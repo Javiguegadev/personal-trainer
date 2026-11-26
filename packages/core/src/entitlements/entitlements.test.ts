@@ -1,4 +1,5 @@
 import {
+  ASSISTANT_LIMITS,
   FEEDBACK_LIMITS,
   LABEL_SCAN_LIMITS,
   MEAL_DRAFT_LIMITS,
@@ -15,6 +16,7 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
       meal_text: MEAL_DRAFT_LIMITS.textsPerDay,
       daily_feedback: FEEDBACK_LIMITS.aiPerDay,
       workout_text: WORKOUT_DRAFT_LIMITS.textsPerDay,
+      assistant: ASSISTANT_LIMITS.perDay,
     });
   });
 
@@ -23,5 +25,10 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
     expect(canUse('beta', 'meal_text', 39)).toEqual({ allowed: true, remaining: 1, cap: 40 });
     expect(canUse('beta', 'meal_text', 40)).toEqual({ allowed: false, remaining: 0, cap: 40 });
     expect(canUse('beta', 'label_scan', 25)).toEqual({ allowed: false, remaining: 0, cap: 20 });
+  });
+
+  it('allows 20 assistant questions a day (spec 015 AC15)', () => {
+    expect(canUse('beta', 'assistant', 19)).toEqual({ allowed: true, remaining: 1, cap: 20 });
+    expect(canUse('beta', 'assistant', 20)).toEqual({ allowed: false, remaining: 0, cap: 20 });
   });
 });

@@ -1,4 +1,5 @@
 import {
+  ASSISTANT_LIMITS,
   FEEDBACK_LIMITS,
   LABEL_SCAN_LIMITS,
   MEAL_DRAFT_LIMITS,
@@ -18,6 +19,7 @@ export const PLANS: Record<PlanId, Record<CappedFeature, number>> = {
     meal_text: MEAL_DRAFT_LIMITS.textsPerDay,
     daily_feedback: FEEDBACK_LIMITS.aiPerDay,
     workout_text: WORKOUT_DRAFT_LIMITS.textsPerDay,
+    assistant: ASSISTANT_LIMITS.perDay,
   },
 };
 

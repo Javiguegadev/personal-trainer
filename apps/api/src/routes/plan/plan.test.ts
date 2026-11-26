@@ -187,7 +187,7 @@ describe('plan routes: auth and consent (spec 013 AC24)', () => {
   });
 
   it('asks again a user who accepted the text before plans (2026-11-v9)', async () => {
-    expect(CONSENT_VERSION).toBe('2026-11-v10');
+    expect(CONSENT_VERSION).toBe('2026-11-v11');
     await t.store.grantConsent(USER_ID, 'health_data', '2026-11-v9', NOW);
     const res = await t.call('GET', `/me/plan?from=${TODAY}&to=${TODAY}`);
     expect(res.status).toBe(403);

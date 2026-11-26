@@ -51,6 +51,12 @@ export const FEATURES = {
    * 2026-11-24 (177 of 178 sentences, `apps/api/evals/workout-text/`).
    */
   workout_text: { model: MODELS.haiku, effort: 'low', maxTokens: 4096, maxToolRounds: 0 },
+  /**
+   * The questions assistant (spec 015): one call, no tools. The instructions and the guideline
+   * passages are the cached system prompt; the context slice, the history and the question are the
+   * user turn. Haiku first; the eval decides between Haiku 5.5 and Opus 5.5 (AC18). Provisional.
+   */
+  assistant: { model: MODELS.haiku, effort: 'low', maxTokens: 1500, maxToolRounds: 0 },
 } as const satisfies Record<string, FeatureConfig>;
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;
