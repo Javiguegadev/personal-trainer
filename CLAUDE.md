@@ -123,6 +123,11 @@ pnpm format
   day and week): every step implemented with E2E on 2026-11-25; migration `0013` applied on dev; consent
   `2026-11-v10`. Left: the phone check in Expo Go (time picker, chips at 360 px, plan-mode keyboard,
   copy confirmation and undo), the professional review (Open questions). E5c is complete.
+- Spec 014 (E5b part 1: weekly review, logging streak, "Lo que sé de ti", `canUse()` with the `beta`
+  plan): every step implemented with E2E on 2026-11-26; migrations `0014` and `0015` applied on dev.
+  Left: the phone check in Expo Go (review card, review screen, streak, "Lo que sé de ti"), a read of
+  the copy, the professional review (Open questions). Next: spec 015 (questions assistant), spec 016
+  (voice messages).
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).

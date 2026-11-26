@@ -266,7 +266,7 @@ onboardedAt)`, `applyCalibration(current, delta)` (bounds); `streak/` with `logg
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e
 - Decisions taken during implementation:
   - Plan approved by the human (2026-11-25) with: `GET /me/review` takes the app's `today` and reviews
     only the last complete week (no backfill); clearing an optional item in "Lo que sé de ti" waits 5 s
@@ -313,3 +313,19 @@ onboardedAt)`, `applyCalibration(current, delta)` (bounds); `streak/` with `logg
       comida" for an eating-disorder signal). "Volver al cálculo inicial" asks no confirmation: the
       old and new kcal show after it, as after "Aplicar". Experience, equipment and routine open
       "Mi rutina".
+  - E2E (2026-11-26, `apps/e2e/tests/review.spec.ts`, six journeys): the account is created with the
+    clock on Monday 26 October and a four-week history (weights, one quick add a day at the target,
+    check-ins) is written into the mock server; the review is read on Tuesday 24 November. Covered: a
+    slow loss at the target proposes −100 kcal, "Aplicar" changes Today's target and "¿Cómo se
+    calcula?", "Volver al cálculo inicial" undoes it (AC1–AC3, AC6, AC8, AC9, AC12); offline the
+    decision is disabled while the last review and streak show, and "Ahora no" changes nothing (AC6,
+    AC15); three short nights block the decrease and say why, "Entendido" closes it (AC1, AC5); the
+    streak after a fourth logged day and the first review date (AC1, AC9, AC10); "Lo que sé de ti"
+    (AC11–AC13, AC15); `ed_soft_stop` shows neither review nor streak (AC1, AC10).
+  - Fix found by the E2E: a logged weight, meal item or workout did not refetch the review, so
+    Progress kept the old streak after the fourth day (AC9). The three log writes now invalidate the
+    `review` query (`reviewKey` in `api-client/src/keys.ts`), with a client test each.
+- Left for the human: the phone check in Expo Go ("Tu semana" card and "Aplicar" at 360 px, the review
+  screen, the streak on Progress, "Lo que sé de ti" with the undo toast and the check-ins
+  confirmation), a read of the review and "Lo que sé de ti" copy, and the professional review (Open
+  questions).
