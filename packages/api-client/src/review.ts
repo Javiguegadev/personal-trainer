@@ -17,12 +17,12 @@ import { sameTargets, targetsOnly } from '@pt/core';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
 import { checkinKeys } from './checkins';
-import { meKey } from './keys';
+import { meKey, reviewKey } from './keys';
 import { isRejected } from './weights';
 
 export const reviewKeys = {
   /** The latest review, the ones before it and the streak (`GET /me/review`). */
-  current: ['review'] as const,
+  current: reviewKey,
   /** The targets change of the last "Aplicar" or "Volver al cálculo inicial", until dismissed. */
   targetsChange: ['review-targets-change'] as const,
 };

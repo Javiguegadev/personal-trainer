@@ -31,7 +31,7 @@ import {
 } from '@pt/core';
 import { queryOptions, skipToken, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
-import { meKey } from './keys';
+import { meKey, reviewKey } from './keys';
 import { cachedWeekWorkout, cancelWeekLogs, invalidateWeekLogs, setWeekWorkout } from './week';
 import { isRejected } from './weights';
 
@@ -300,6 +300,8 @@ export function registerTrainingMutations(queryClient: QueryClient, api: ApiClie
         queryClient.invalidateQueries({ queryKey: trainingKeys.stats }),
         queryClient.invalidateQueries({ queryKey: trainingKeys.historyAll }),
         invalidateWeekLogs(queryClient),
+        // A logged day can start or extend the streak (spec 014 AC9).
+        queryClient.invalidateQueries({ queryKey: reviewKey }),
       ]);
     },
   };
