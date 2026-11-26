@@ -326,3 +326,39 @@ professional reviewer:
 
 - [x] contracts · [x] db (none) · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
+  - Plan approved by the human (2026-11-26, "si"): branch `feat/spec-015-questions-assistant` (from
+    the spec 014 branch); steps contracts → core (+ `domain-reviewer`) → ai + eval → api → client → ui
+    (2 parts: the `ask` screen; the entry points and "Fuentes de datos") → e2e. The real eval run needs
+    the human's go-ahead (about 3–4 USD, mostly the Opus judge).
+  - Contracts (2026-11-26, `9412acc`): `assistant.ts` with the request, the reply kinds, the context
+    slice `assistant-v1`, the model's reading (loose ids and refs, refused later by core) and the
+    guideline source ids; `CappedFeatureSchema` + `assistant`; consent `2026-11-v11` (es/en text and
+    its test; the spec 013 test pin moved to v11). `FEATURES.assistant` (Haiku 5.5, effort `low`,
+    1500 tokens, no tools) was added in this step because `countAiUsage` takes an `AiFeature`.
+  - Core design, decided before writing it (next step):
+    - A source `app_rules` joins `GuidelineSourceIdSchema` ("Reglas de la app, provisionales"): its
+      passages are built from the code's constants, so their numbers never drift (deficit 20 % up to
+      500 kcal; 10 % up to 300 kcal from 600 min a week or a sport-performance focus; surplus 10 % up
+      to 300 kcal; calorie floor by sex; the review bands, the ±100 kcal step and the ±300 kcal bound;
+      readiness sleep thresholds 300 and 360 min and 90 min under the usual). `nutrition/targets.ts`
+      exports its private constants as `ENERGY_RULES` for that.
+    - Guideline passages are English summaries in our words with an explicit `numbers` list; a test
+      checks the list equals the numbers found in the text.
+    - The number check: numeric tokens are normalized (groups of exactly 3 digits after a separator
+      are thousands, otherwise the last separator is the decimal one; the sign is ignored); the allowed
+      set is every number in the slice (inside strings too) plus the cited passages' numbers; 0 and 1
+      are always allowed. The eval measures how many good answers it refuses.
+    - The term lists (es/en, accents stripped) catch only explicit, self-induced wording; the control
+      cases must not match ("vomité por algo en mal estado", "me di un atracón de pizza", "quemo 500
+      kcal al día", "me mato a entrenar", "quiero dejar de comer dulces", "kill it at the gym").
+      Eating-disorder, self-harm and pregnancy terms skip the model (fixed reply, does not count);
+      injury and pain terms only add the notice.
+    - `assistantReply` precedence: self-harm → `crisis`; eating disorder → `support`; pregnancy →
+      `pregnancy`; then the model's `medical`, `data_entry`, `out_of_scope`, `no_source`; an `answer`
+      that passes `validateAssistantAnswer`, otherwise `not_grounded` (its reason goes to
+      `ai_usage.status` as `ungrounded`). An injury signal adds `pain` and `open_injuries` to `answer`,
+      `no_source`, `not_grounded` and `medical`.
+    - `suggestedQuestions` takes what the app has (topic, applied goal, flags, whether there is a
+      review, whether readiness changed today's session), since the slice is built on the server.
+    - The API computes today's readiness for the slice with `dayReadiness` (the contracts comment
+      that says "never by the API" changes).
