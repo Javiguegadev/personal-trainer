@@ -131,13 +131,38 @@ export function isApiError(error: unknown, code?: ApiErrorCode): error is ApiErr
   return error instanceof ApiError && (code === undefined || error.code === code);
 }
 
+/**
+ * How long a request waits for the response. Without a limit, a request to an address that does not
+ * answer (a stale LAN IP in Expo Go) hangs and the app spins forever. The AI calls get more: the API
+ * itself gives the model up to 20 s, and a photo takes time to upload.
+ */
+export const API_TIMEOUTS = { defaultMs: 15_000, aiMs: 45_000 } as const;
+
+/**
+ * The response did not arrive in time. A `TypeError`, as `fetch` throws when the server is
+ * unreachable, so the app shows the network message with "Reintentar" and retries it like one.
+ */
+export class ApiTimeoutError extends TypeError {
+  constructor(path: string, timeoutMs: number) {
+    super(`${path} timed out after ${timeoutMs} ms`);
+    this.name = 'ApiTimeoutError';
+  }
+}
+
 export interface ApiClientOptions {
   baseUrl: string;
   getAccessToken?: () => Promise<string | null>;
   /** Called on every 401 (expired or revoked session), e.g. to sign out locally. */
   onUnauthorized?: () => void;
   fetchImpl?: typeof fetch;
+  /** The time-out of every request but the AI ones (`API_TIMEOUTS.defaultMs` by default). */
+  timeoutMs?: number;
 }
+
+type SendInit = RequestInit & { json?: unknown; timeoutMs?: number };
+
+/** The time-out of the AI calls (drafts, label photo, daily feedback). */
+const AI = { timeoutMs: API_TIMEOUTS.aiMs } as const;
 
 async function toApiError(res: Response, fallbackMessage: string): Promise<ApiError> {
   const body: unknown = await res.json().catch(() => null);
@@ -154,31 +179,50 @@ export function createApiClient({
   getAccessToken,
   onUnauthorized,
   fetchImpl = fetch,
+  timeoutMs: defaultTimeoutMs = API_TIMEOUTS.defaultMs,
 }: ApiClientOptions) {
-  async function send(path: string, init: RequestInit & { json?: unknown } = {}) {
-    const { json, ...rest } = init;
+  async function send(path: string, init: SendInit = {}) {
+    const { json, timeoutMs = defaultTimeoutMs, signal, ...rest } = init;
     const headers = new Headers(rest.headers);
     headers.set('accept', 'application/json');
     if (json !== undefined) headers.set('content-type', 'application/json');
     const token = await getAccessToken?.();
     if (token) headers.set('authorization', `Bearer ${token}`);
 
-    const res = await fetchImpl(new URL(path, baseUrl), {
-      ...rest,
-      headers,
-      ...(json === undefined ? {} : { body: JSON.stringify(json) }),
-    });
-    if (!res.ok) {
-      if (res.status === 401) onUnauthorized?.();
-      throw await toApiError(res, `${rest.method ?? 'GET'} ${path} failed (${res.status})`);
+    // AbortController + setTimeout rather than AbortSignal.timeout/any, which React Native lacks.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    const forward = () => controller.abort();
+    signal?.addEventListener('abort', forward);
+    try {
+      const res = await fetchImpl(new URL(path, baseUrl), {
+        ...rest,
+        headers,
+        signal: controller.signal,
+        ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+      });
+      if (!res.ok) {
+        if (res.status === 401) onUnauthorized?.();
+        throw await toApiError(res, `${rest.method ?? 'GET'} ${path} failed (${res.status})`);
+      }
+      return res;
+    } catch (error) {
+      if (timedOut) throw new ApiTimeoutError(path, timeoutMs);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', forward);
     }
-    return res;
   }
 
   async function request<S extends z.ZodType>(
     path: string,
     schema: S,
-    init: RequestInit & { json?: unknown } = {},
+    init: SendInit = {},
   ): Promise<z.infer<S>> {
     const res = await send(path, init);
     return schema.parse(await res.json());
@@ -322,28 +366,44 @@ export function createApiClient({
      * `ai_cap_reached`, 503 `ai_unavailable`, 413 `image_too_large` (spec 006 AC14–AC18).
      */
     scanLabel: (body: LabelScanRequest): Promise<LabelScanResponse> =>
-      request('/me/foods/label-scan', LabelScanResponseSchema, { method: 'POST', json: body }),
+      request('/me/foods/label-scan', LabelScanResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
 
     /**
      * `POST /me/food-log/drafts/text`: the editable draft of a typed or dictated meal, or why it gives
      * none. Needs a connection (never queued). 429 `ai_cap_reached`, 503 `ai_unavailable` (spec 007).
      */
     draftFromText: (body: MealTextDraftRequest): Promise<MealDraftResponse> =>
-      request('/me/food-log/drafts/text', MealDraftResponseSchema, { method: 'POST', json: body }),
+      request('/me/food-log/drafts/text', MealDraftResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
 
     /**
      * `POST /me/food-log/drafts/photo`: the editable draft of a plate photo, or why it gives none.
      * Needs a connection (never queued). 413 `image_too_large`, 429, 503 (spec 007).
      */
     draftFromPhoto: (body: MealPhotoDraftRequest): Promise<MealDraftResponse> =>
-      request('/me/food-log/drafts/photo', MealDraftResponseSchema, { method: 'POST', json: body }),
+      request('/me/food-log/drafts/photo', MealDraftResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
 
     /**
      * `POST /me/food-log/feedback`: a few notes on one day (spec 008). Needs a connection (never
      * queued). 422 `feedback_unavailable` with `ed_soft_stop` or without numeric targets (AC2).
      */
     dailyFeedback: (body: DailyFeedbackRequest): Promise<DailyFeedbackResponse> =>
-      request('/me/food-log/feedback', DailyFeedbackResponseSchema, { method: 'POST', json: body }),
+      request('/me/food-log/feedback', DailyFeedbackResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
 
     /** `GET /exercises`: the whole catalog and the user's own exercises, cached on the device (spec 009). */
     exerciseCatalog: (): Promise<ExerciseCatalogResponse> =>
@@ -386,6 +446,7 @@ export function createApiClient({
       request('/me/workouts/drafts/text', WorkoutDraftResponseSchema, {
         method: 'POST',
         json: body,
+        ...AI,
       }),
 
     /** `DELETE /me/workouts/:id`: succeeds when it does not exist; leaves a tombstone (AC19, AC23). */

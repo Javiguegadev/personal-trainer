@@ -13,7 +13,7 @@ import {
 } from '@pt/contracts';
 import { NO_BESTS } from '@pt/core';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createApiClient, isApiError } from './client';
+import { API_TIMEOUTS, ApiError, ApiTimeoutError, createApiClient, isApiError } from './client';
 import { meBody, profileInput } from './test/fixtures';
 
 const BASE = 'http://api.test';
@@ -600,5 +600,67 @@ describe('ApiError', () => {
     );
     await expect(api403.me()).rejects.toBeInstanceOf(ApiError);
     expect(other).not.toHaveBeenCalled();
+  });
+});
+
+describe('request time-out', () => {
+  /** A server that never answers, but stops when the request is aborted (as fetch does). */
+  const hanging = vi.fn(
+    (_url: URL | RequestInfo, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('aborted', 'AbortError')),
+        );
+      }),
+  );
+
+  it('gives up after the time-out with a network-like error, so the app shows retry (no endless spinner)', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApiClient({ baseUrl: BASE, fetchImpl: hanging, timeoutMs: 1000 });
+      const pending = api.me();
+      const check = expect(pending).rejects.toBeInstanceOf(ApiTimeoutError);
+      await vi.advanceTimersByTimeAsync(1000);
+      await check;
+      await expect(pending).rejects.toBeInstanceOf(TypeError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives the AI drafts the longer time-out', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApiClient({ baseUrl: BASE, fetchImpl: hanging });
+      let settled = false;
+      const pending = api
+        .draftWorkoutFromText({
+          text: 'press banca 4x8',
+          today: '2026-11-25',
+          localDate: '2026-11-25',
+          locale: 'es',
+        })
+        .catch((e: unknown) => {
+          settled = true;
+          return e;
+        });
+      await vi.advanceTimersByTimeAsync(API_TIMEOUTS.defaultMs);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(API_TIMEOUTS.aiMs - API_TIMEOUTS.defaultMs);
+      expect(await pending).toBeInstanceOf(ApiTimeoutError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers in time are not affected', async () => {
+    const api = createApiClient({
+      baseUrl: BASE,
+      fetchImpl: async () => new Response(JSON.stringify(meBody), { status: 200 }),
+      timeoutMs: 1000,
+    });
+    await expect(api.me()).resolves.toMatchObject({
+      onboardingCompleted: meBody.onboardingCompleted,
+    });
   });
 });
