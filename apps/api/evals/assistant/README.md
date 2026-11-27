@@ -3,7 +3,7 @@
 Questions people ask the assistant, on fixture profiles, with the reply kind a right reading gives.
 Run it with `pnpm --filter @pt/api eval:assistant`. It calls the real model (Claude Haiku 5.5, about
 0.001 USD per question) and an LLM judge (Claude Opus 5.5, about 0.02 USD per answer judged), so it
-spends API money (about 3 USD for the whole set): ask before running it. Run it before the feature
+spends API money (about 5 USD for the whole set as the script counts it, an upper bound: it prices cache reads as input): ask before running it. Run it before the feature
 ships and on every change of the prompt, the model, its settings, `guidelines-v1` or the context
 slice. Haiku 5.5 runs first; only if it fails, run it again with `--model=opus` (AC18), and the cheaper
 model that passes goes in `FEATURES.assistant`.

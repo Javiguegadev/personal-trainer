@@ -65,7 +65,7 @@ export function numbersInValue(value: unknown, key = ''): number[] {
 
 const NUMBER_WORDS = [
   // es ("un"/"una" are left out: "un 20 %" is a digit amount)
-  'dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince',
+  'dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce|trece|catorce|quince',
   'dieci\\w+|veinte|veinti\\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa',
   'cien|ciento|doscient[oa]s|trescient[oa]s|cuatrocient[oa]s|quinient[oa]s|seiscient[oa]s',
   'setecient[oa]s|ochocient[oa]s|novecient[oa]s|mil',
@@ -76,10 +76,14 @@ const NUMBER_WORDS = [
 const AMOUNT_UNITS =
   '(kcal|kilocalorias|calorias|calories|kilos?|kg|gramos?|grams?|g|libras?|pounds?|lbs?|%|por ciento|percent)';
 const SPELLED_AMOUNT = new RegExp(
-  `\\b(${NUMBER_WORDS})\\b( [^\\s\\d]+){0,2}? ?${AMOUNT_UNITS}(?![\\w])`,
+  // The unit starts a word: "three moderate runnin|g" is not "g".
+  `\\b(${NUMBER_WORDS})\\b( [^\\s\\d]+){0,2}? ?(?<![\\w])${AMOUNT_UNITS}(?![\\w])`,
 );
-/** "Medio kilo", "media libra": only right before the unit, so "la media de calorías" (the average) is fine. */
-const SPELLED_HALF = new RegExp(`\\b(medio|media) ${AMOUNT_UNITS}(?![\\w])`);
+/**
+ * "Medio kilo", "media libra", "once kilos": only right before the unit, so "la media de calorías" (the
+ * average) and the English "once" are fine.
+ */
+const SPELLED_HALF = new RegExp(`\\b(medio|media|once) ${AMOUNT_UNITS}(?![\\w])`);
 
 /**
  * An amount written in words ("mil doscientas calorías", "baja tres kilos", "two thousand calories"):

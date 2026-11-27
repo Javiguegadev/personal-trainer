@@ -79,6 +79,7 @@ describe('hasSpelledAmount (domain review)', () => {
     'Medio kilo a la semana',
     'About two thousand calories',
     'Lose half a pound a week',
+    'Bajaste once kilos',
   ])('finds: %s', (text) => {
     expect(hasSpelledAmount(text)).toBe(true);
   });
@@ -93,6 +94,9 @@ describe('hasSpelledAmount (domain review)', () => {
     'La media de calorías fue de 2320 kcal',
     'Tu media de 2104 kcal está cerca del objetivo',
     'Comes de media unas 2100 kcal',
+    // English "once" and a unit inside a word (eval 2026-11-27).
+    'Once you log meals, the totals will show where you stand',
+    'A physical job and three moderate running sessions a week',
   ])('ignores: %s', (text) => {
     expect(hasSpelledAmount(text)).toBe(false);
   });
