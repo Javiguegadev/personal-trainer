@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ReadinessLevelSchema, ReadinessReasonSchema, StressLevelSchema } from './checkin';
 import {
   ActivityKindSchema,
+  IntensitySchema,
   DietTypeSchema,
   GoalSchema,
   IsoDateSchema,
@@ -99,6 +100,11 @@ export const GuidelineSourceIdSchema = z.enum([
   'acsm_progression_2009',
   'aasm_srs_sleep_2015',
   'glim_2019',
+  /**
+   * The app's own rules ("Reglas de la app, provisionales"): passages built from the code's constants
+   * (deficit, floor, review, readiness), so their numbers never drift. Links to "¿Cómo se calcula?".
+   */
+  'app_rules',
 ]);
 export type GuidelineSourceId = z.infer<typeof GuidelineSourceIdSchema>;
 
@@ -136,6 +142,8 @@ const DisplayWeightSchema = z.object({ value: z.number(), unit: z.enum(['kg', 'l
 
 const AssistantActivitySchema = z.object({
   kind: ActivityKindSchema,
+  /** With the kind, it sets the MET of the training factor (`app_rules` passage g-targets-02). */
+  intensity: IntensitySchema,
   label: z.string().nullable(),
   sessionsPerWeek: z.number().int(),
   minutesPerSession: z.number().int(),
@@ -231,7 +239,7 @@ export const AssistantContextSchema = z.object({
       exerciseCut: z.boolean(),
     }),
   }),
-  /** The last weekly review (spec 014); null before the first one or with `numbers_hidden`. */
+  /** The last weekly review (spec 014); null before the first one, with `numbers_hidden` or pregnancy. */
   review: z
     .object({
       weekStart: IsoDateSchema,

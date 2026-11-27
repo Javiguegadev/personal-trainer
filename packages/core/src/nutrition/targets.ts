@@ -67,6 +67,25 @@ const FIBER_MIN_G = 25; // EFSA adequate intake for adults
 const PROTEIN_MAX_KCAL_RATIO = 0.35; // top of the IOM AMDR
 const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const;
 
+/**
+ * The constants above, read by the assistant's `app_rules` passages (spec 015), so the passages always
+ * state the numbers the code uses.
+ */
+export const ENERGY_RULES = {
+  deficitRatio: DEFICIT_RATIO,
+  deficitMaxKcal: DEFICIT_MAX_KCAL,
+  smallDeficitRatio: SMALL_DEFICIT_RATIO,
+  smallDeficitMaxKcal: SMALL_DEFICIT_MAX_KCAL,
+  surplusRatio: SURPLUS_RATIO,
+  surplusMaxKcal: SURPLUS_MAX_KCAL,
+  fatKcalRatio: FAT_KCAL_RATIO,
+  fatMinGPerKg: FAT_MIN_G_PER_KG,
+  fatMinKcalRatio: FAT_MIN_KCAL_RATIO,
+  fiberGPer1000Kcal: FIBER_G_PER_1000_KCAL,
+  fiberMinG: FIBER_MIN_G,
+  proteinMaxKcalRatio: PROTEIN_MAX_KCAL_RATIO,
+} as const;
+
 /** Mifflin-St Jeor (1990). "other" uses the mean of the male and female equations. */
 export function computeBmr(sex: Sex, weightKg: number, heightCm: number, ageYears: number): number {
   const base = 10 * weightKg + 6.25 * heightCm - 5 * ageYears;

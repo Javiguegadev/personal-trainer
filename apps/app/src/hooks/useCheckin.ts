@@ -1,15 +1,10 @@
-import type { DailyCheckin, Profile, Readiness, Weekday } from '@pt/contracts';
+import type { DailyCheckin, Profile, Readiness } from '@pt/contracts';
 import {
   checkinToRequest,
   dayReadiness,
-  isoWeekday,
   latestPerDay,
-  nextProgramSession,
-  readinessPlanSession,
-  routineDueOn,
-  typicalDay,
+  todayTraining,
   usualSleep,
-  withTodayPlan,
   type CheckinAnswers,
   type ReadinessPlan,
 } from '@pt/core';
@@ -65,30 +60,14 @@ export function useTodayPlan(profile: Profile): ReadinessPlan {
   const program = useProgram();
   const log = useWorkouts(today);
   const plan = usePlan(today);
-  const activities = profileActivities(profile);
-  const weekday = isoWeekday(today) as Weekday;
-  const routine = program.data;
-  const next =
-    routine && routineDueOn(activities, weekday)
-      ? nextProgramSession(routine, log.data ?? [])
-      : null;
-  const slots = typicalDay({ workBlocks: [], plannedActivities: activities }, weekday).training;
-  const planned = slots.map((slot) => ({ isMatch: slot.isMatch }));
-  // A gym activity without days may fall on any day (spec 010 AC17): without a routine it still counts
-  // as today's training, as it does for the card (AC1).
-  const undatedGym = activities.some((a) => a.kind === 'strength' && a.days.length === 0);
-  if (!next && undatedGym && !slots.some((slot) => slot.kind === 'strength')) {
-    planned.push({ isMatch: false });
-  }
-  return withTodayPlan(
-    { session: next ? readinessPlanSession(next) : null, activities: planned },
-    {
-      today,
-      planned: plan.data?.workouts ?? [],
-      workouts: log.data ?? [],
-      program: routine ?? null,
-    },
-  );
+  // The same plan the assistant's context reads on the server (spec 015).
+  return todayTraining({
+    today,
+    activities: profileActivities(profile),
+    program: program.data ?? null,
+    workouts: log.data ?? [],
+    planned: plan.data?.workouts ?? [],
+  }).readinessPlan;
 }
 
 /** Saving and deleting a check-in: optimistic, queued offline in its own scope (AC14). */

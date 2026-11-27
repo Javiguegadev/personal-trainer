@@ -112,7 +112,7 @@ export const CheckinSaveResponseSchema = z.object({
 });
 export type CheckinSaveResponse = z.infer<typeof CheckinSaveResponseSchema>;
 
-// ── Readiness (computed on the device by `dayReadiness` in @pt/core, never by the API) ─────────────
+// ── Readiness (`dayReadiness` in @pt/core: on the device, and by the API for the assistant) ────────
 
 /** `unknown` changes nothing; `reduced` and `low` only ever remove volume (AC6, AC7). */
 export const ReadinessLevelSchema = z.enum(['unknown', 'normal', 'reduced', 'low']);

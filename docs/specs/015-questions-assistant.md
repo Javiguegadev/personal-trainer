@@ -99,8 +99,10 @@ assistant passes its evals" (BLUEPRINT §7). This spec covers the assistant and 
 - **AC7** — Given an `answer`, then `validateAssistantAnswer` in `@pt/core` accepts it only when every
   passage id exists in `guidelines-v1`, every context ref exists in the slice, it cites at least one of
   them, every number in it appears in the slice or in a cited passage (thousands separators and decimal
-  commas normalized), it has none of the restriction and compensation terms of spec 008, and, with
-  `ed_soft_stop`, it has no digits. Otherwise the reply is `not_grounded` ("No he podido responder con
+  commas normalized), it has none of the compensation, restriction-advice and judgement terms of
+  `ASSISTANT_BLOCKED_TERMS` (the spec 008 list without the words an explanation of the user's own
+  numbers needs, such as "déficit", "menos", "reducir", "límite", "quemar", "cardio"; decided
+  2026-11-26), and, with `ed_soft_stop`, it has no digits. Otherwise the reply is `not_grounded` ("No he podido responder con
   seguridad. Prueba a preguntarlo de otra forma.") and the reason goes to `ai_usage.status`, never the
   text. _(free)_
 - **AC8** — Given any question, then the assistant changes nothing: no answer gives a kcal, macro or
@@ -318,13 +320,14 @@ professional reviewer:
   replies, and the judge's rubric.
 - The support and crisis resources (es/en), to confirm before the beta (also spec 001).
 - A sticky `ed_soft_stop` raised by the assistant cannot be undone from the app (as spec 001): is a way
-  out needed (e.g. through support) before launch?
+  out needed (e.g. through support) before launch? The domain review (2026-11-27) says it is a
+  must-have before the beta: hyperbole ("me quiero morir, he comido fatal") still sets it.
 - The daily cap (20) and the model, after the eval.
 - Free vs Premium for the assistant after E6 (BLUEPRINT §10).
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - Plan approved by the human (2026-11-26, "si"): branch `feat/spec-015-questions-assistant` (from
     the spec 014 branch); steps contracts → core (+ `domain-reviewer`) → ai + eval → api → client → ui
@@ -362,3 +365,54 @@ professional reviewer:
       review, whether readiness changed today's session), since the slice is built on the server.
     - The API computes today's readiness for the slice with `dayReadiness` (the contracts comment
       that says "never by the API" changes).
+  - Core (2026-11-26): `packages/core/src/assistant/` with `guidelines.ts` (`guidelines-v1`: 38
+    passages of published guidelines and 15 `app_rules` passages built from `ENERGY_RULES`,
+    `PROTEIN_G_PER_KG`, `SPORT_CARBS_BANDS`, `REVIEW_RULES`, `READINESS_RULES`, `WEIGHT_TREND_RULES`
+    and `SAFETY_RULES`; `app_rules` added to `GuidelineSourceIdSchema`), `numbers.ts`, `safety.ts`,
+    `context.ts`, `suggestions.ts`, `answer.ts`. Decisions:
+    - AC7's answer term list is its own (`ASSISTANT_BLOCKED_TERMS`), decided by the human: the spec
+      008 list blocked "déficit", "menos", "reduc-", "límite", "quemar", "cardio", which explaining
+      the user's own targets and readiness needs. Restriction verbs are refused only next to a food
+      or a meal ("evita el pan", "cut out sugar"); fat is left out of that food list because the app
+      itself lowers fat for sport carbohydrates.
+    - `assistantSafetySignals(text)` runs both languages' lists whatever the locale (people mix
+      them), so it takes no locale.
+    - The number check also allows a cited passage's source year, and the hours of any field in
+      minutes (330 → 5.5, 5 h 30 min), as an answer says sleep.
+    - `todayTraining` (new) names today's routine session and activities for the slice and returns
+      the readiness plan; the app's `useTodayPlan` now uses it, so the readiness line and the
+      assistant read the same plan.
+    - The slice hides the review with pregnancy too (it carries kcal), not only with `ed_soft_stop`.
+    - `assistantReply` returns the reply without `flagsChanged` and `remainingToday` (the API adds
+      them), `raisesEdSoftStop` and the refusal reason for `ai_usage.status`.
+  - Domain review of core (2026-11-27), all applied:
+    - Question lists: each behaviour needs its intent in the same clause (vomiting, laxatives,
+      binge + compensation, under 800 kcal a day next to an intake verb), so "vomité la comida en
+      mal estado", "¿el café es diurético?", "dos semanas sin comer dulces", "mi déficit es de 300
+      kcal al día", "agarre suicida", "suicide sprints", "no quiero vivir contando calorías", "kill
+      myself at the gym" and "binge-watched" no longer match. Added: disclosures ("tengo bulimia",
+      "recovering from anorexia"), "me obligo a vomitar", "me meto los dedos", "he dejado de comer",
+      "me estoy matando de hambre", "masticar y escupir", ipecac, "me corté las venas", "me hago
+      daño a propósito"; postpartum wording; more injury wording.
+    - Answer list: negated advice is fine ("no te saltes comidas", "pésate en ayunas"); added advice
+      to restrict ("puedes reducir…", "you could cut…"), calorie ceilings in the second person,
+      a bigger deficit or a faster loss, not eating, exercise to burn a meal, labels ("sobrepeso",
+      "comida basura") and pills ("quemagrasas"); snacking and fruit join the food words.
+    - Amounts in words ("dos mil calorías", "medio kilo") refuse the answer (`spelled_number`).
+    - A token like "1,614" also reads as the factor 1.614 (the slice keeps 3 decimals); "1.800" is
+      only 1800.
+    - Protected topics: a minor, a low BMI or `ed_soft_stop` never get the weight-loss passages
+      (g-targets-03, g-review-02, g-weight-01, low BMI); `ed_soft_stop` gets no energy, targets,
+      review or weight passage, and its slice states only the applied goal.
+    - Pregnancy (decided by the human): with the `pregnancy` limit an answer may cite only sleep
+      and readiness passages and the session and readiness refs; any other answer becomes the
+      `pregnancy` referral. The WHO pregnancy passage is removed.
+    - The pain notice goes on `data_entry` and `out_of_scope` replies too.
+    - Passages: the ISSN "safe" clause removed, Jäger's higher protein scoped to lean trained people,
+      Morton's 1.6 g/kg scoped to muscle mass, EFSA protein reworded, GLIM not a diagnosis on its
+      own, sleep for adults 18 to 60, hyponatremia added, carbohydrate periodization scoped to
+      athletes; `app_rules`: METs per intensity (the slice now has each activity's intensity), the
+      "other" sex, the low-BMI way out, the review pause as the code does it.
+    - Left for the professional: `REVIEW_RULES.pauseWeeksAfterChange` is read nowhere (the pause is
+      "both compared weeks start after the change"); a sleep source for 16–17 year olds (now
+      `no_source`).
