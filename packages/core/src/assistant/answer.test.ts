@@ -173,6 +173,30 @@ describe('validateAssistantAnswer (AC7, AC8, AC14)', () => {
     ).toEqual({ ok: false, reason: 'protected_topic' });
   });
 
+  it('never cites the adult sleep and activity passages for a minor (domain review 2026-11-27)', () => {
+    const minor = context({
+      profile: profile({ safetyFlags: ['teen_limited'], goal: 'maintain' }),
+    });
+    const sleep = reading({
+      text: 'Se recomienda dormir 7 horas o más.',
+      passageIds: ['g-sleep-01'],
+      contextRefs: [],
+    });
+    expect(validateAssistantAnswer(sleep, slice).ok).toBe(true);
+    expect(validateAssistantAnswer(sleep, minor)).toEqual({ ok: false, reason: 'age_scope' });
+    for (const id of ['g-activity-01', 'g-activity-04', 'g-sleep-03']) {
+      expect(
+        validateAssistantAnswer(reading({ text: 'Muévete a diario.', passageIds: [id] }), minor),
+      ).toEqual({ ok: false, reason: 'age_scope' });
+    }
+    const youth = reading({
+      text: 'A tu edad se recomiendan 60 minutos al día de actividad.',
+      passageIds: ['g-activity-05'],
+      contextRefs: [],
+    });
+    expect(validateAssistantAnswer(youth, minor).ok).toBe(true);
+  });
+
   it('refuses compensation and restriction advice', () => {
     expect(
       validateAssistantAnswer(

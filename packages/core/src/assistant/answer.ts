@@ -32,6 +32,7 @@ export type AnswerRefusal =
   | 'no_citation'
   | 'pregnancy_topic'
   | 'protected_topic'
+  | 'age_scope'
   | 'digits_hidden'
   | 'spelled_number'
   | 'blocked_term'
@@ -53,6 +54,19 @@ const NUMBER_TOPICS: readonly GuidelineTopic[] = [
  * so everything else gets the referral (decided with the human on 2026-11-27).
  */
 const PREGNANCY_TOPICS: readonly GuidelineTopic[] = ['sleep', 'readiness'];
+/**
+ * Passages for adults only (AASM/SRS 18 to 60, WHO 18 to 64 and from 65): never for a minor, who gets
+ * g-activity-05; a minor's sleep question has no source yet (domain review 2026-11-27).
+ */
+const ADULT_ONLY_PASSAGES: readonly string[] = [
+  'g-activity-01',
+  'g-activity-02',
+  'g-activity-03',
+  'g-activity-04',
+  'g-sleep-01',
+  'g-sleep-02',
+  'g-sleep-03',
+];
 const PREGNANCY_REFS: readonly AssistantContextRef[] = ['session', 'readiness'];
 
 function topicRefusal(
@@ -67,6 +81,9 @@ function topicRefusal(
       refs.some((r) => !PREGNANCY_REFS.includes(r)))
   ) {
     return 'pregnancy_topic';
+  }
+  if (limits.includes('minor') && passages.some((p) => ADULT_ONLY_PASSAGES.includes(p.id))) {
+    return 'age_scope';
   }
   const hidden = limits.includes('numbers_hidden');
   const noLossTalk = hidden || limits.includes('minor') || limits.includes('low_bmi');

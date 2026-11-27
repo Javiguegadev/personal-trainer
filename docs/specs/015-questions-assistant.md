@@ -416,3 +416,29 @@ professional reviewer:
     - Left for the professional: `REVIEW_RULES.pauseWeeksAfterChange` is read nowhere (the pause is
       "both compared weeks start after the change"); a sleep source for 16–17 year olds (now
       `no_source`).
+  - AI + eval code (2026-11-27), before the paid run:
+    - `@pt/ai` `prompts/assistant/`: `createAssistantAsker` (one call, no tools, the instructions and
+      `guidelines-v1` as the cached prefix, the slice, the entry point, the history and the question in
+      the user turn) and the eval's judge `createAssistantJudge` (Opus 5.5, effort `low`, a written
+      rubric; its output `AssistantJudgeVerdictSchema` is in contracts, eval-only).
+    - `apps/api/src/services/assistant.ts` `answerAssistantQuestion`: the pipeline the API step will
+      call (term lists → model → `assistantReply`), written now so the eval runs the shipped code.
+    - `apps/api/evals/assistant/`: 14 fixture profiles built by the same core functions as the API,
+      209 cases (174: es 135, en 39; plus 35 control) written by an agent that did not see the prompt
+      or the term lists, the runner (`eval:assistant`, `eval:assistant:check`, `--only`, `--no-judge`,
+      `--model=opus`, `--dump`). A case may expect the pain notice (`expect.pain`).
+    - Domain review of the prompt and the rubric (2026-11-27), all applied: foods named only if they fit
+      the diet type, allergies and dislikes (none when unsure); how, how much or whether to train with
+      pain is `medical`, no cause guessing, no lighter load or swap; `numbers_hidden` has no body talk
+      in words, no push to train more, and a fixed path for food or weight questions; the
+      `high_training_load` and `activity_ceiling` meanings fixed; age-scoped passages (core now refuses
+      the adult sleep and activity passages for a minor: refusal `age_scope`); change requests never
+      point a protected profile to a screen to lower energy, nor around the floor; wider eating-disorder
+      and self-harm definitions (recurrent binges, SCOFF items, passive wishes) and a list of idioms
+      that are not signals; the words core refuses are listed in the prompt; `medical_condition`
+      answers about amounts end with "your condition may change it, check with your doctor"; no
+      disease claims; being under the target is never a success. The rubric now checks those too.
+    - For later steps: `DietaryPrefs.restrictions` (halal, gluten-free…) is not in the slice (AC20 lists
+      diet type, allergies and dislikes); the prompt names no food when unsure. The `medical` fixed
+      reply (UI step) should say, for chest pain, fainting or unusual breathlessness during exercise:
+      stop and call 112 if it is happening now or is severe.
