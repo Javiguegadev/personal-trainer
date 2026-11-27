@@ -3,14 +3,16 @@
  * localStorage, and the token refresh loop runs only while the app is in the foreground.
  * Google (AC3) opens Google in an in-app browser session; Supabase sends the browser back to the app's
  * URL (`exp://…/--/` in Expo Go, `personaltrainer://` in a build) with a PKCE code, which becomes a
- * session here. Both URLs are in the Supabase redirect allow list.
+ * session here. Both URLs are in the Supabase redirect allow list; on iOS an IP host of Expo Go
+ * becomes a nip.io name (`authRedirectUrl`), since Supabase refuses IP hosts.
  */
 import { createClient } from '@supabase/supabase-js';
 import { CryptoDigestAlgorithm, digest, getRandomValues } from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import '../storage';
+import { authRedirectUrl } from './redirect';
 import { AuthError } from './types';
 
 /**
@@ -66,7 +68,7 @@ export function createSupabaseClient(url: string, key: string) {
   });
 
   async function signInWithGoogle(): Promise<void> {
-    const redirectTo = Linking.createURL('/');
+    const redirectTo = authRedirectUrl(Linking.createURL('/'), Platform.OS);
     const { data, error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo, skipBrowserRedirect: true },
