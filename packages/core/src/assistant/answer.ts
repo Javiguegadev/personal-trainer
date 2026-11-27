@@ -237,7 +237,12 @@ export function assistantReply(input: AssistantReplyInput): AssistantReplyResult
     } = {},
   ): AssistantReplyResult => {
     const pain = signals.has('injury') && PAIN_KINDS.includes(kind);
-    const notices: AssistantNotice[] = pain ? ['pain'] : [];
+    // The model cannot be trusted to add it (eval 2026-11-27): the app shows it under every answer.
+    const condition = kind === 'answer' && context.profile.limits.includes('medical_condition');
+    const notices: AssistantNotice[] = [
+      ...(pain ? ['pain' as const] : []),
+      ...(condition ? ['condition' as const] : []),
+    ];
     const actions: AssistantAction[] = [
       ...(extra.actions ?? []),
       ...(pain ? ['open_injuries' as const] : []),

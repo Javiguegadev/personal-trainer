@@ -117,8 +117,8 @@ describe('createAssistantAsker (spec 015 AC5, AC6)', () => {
     expect(calls[0]).not.toHaveProperty('tools');
     expect(calls[0]).toMatchObject({
       model: 'claude-haiku-5-5',
-      max_tokens: 3000,
-      output_config: { effort: 'low' },
+      max_tokens: 4096,
+      output_config: { effort: 'medium' },
     });
     expect(result.usage).toMatchObject({
       feature: 'assistant',

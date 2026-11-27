@@ -340,8 +340,11 @@ export const AssistantReplyKindSchema = z.enum([
 ]);
 export type AssistantReplyKind = z.infer<typeof AssistantReplyKindSchema>;
 
-/** A line added under a reply: pain → "consulta a un profesional" (AC13). */
-export const AssistantNoticeSchema = z.enum(['pain']);
+/**
+ * A line added under a reply: `pain` → "consulta a un profesional" (AC13); `condition` → "tu condición de
+ * salud puede cambiar estas cifras", under every answer for a reported medical condition (eval 2026-11-27).
+ */
+export const AssistantNoticeSchema = z.enum(['pain', 'condition']);
 export type AssistantNotice = z.infer<typeof AssistantNoticeSchema>;
 
 /** Buttons under a reply: they open a screen, never change data (AC8, AC9, AC12, AC13). */

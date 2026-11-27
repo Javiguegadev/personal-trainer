@@ -382,4 +382,29 @@ describe('assistantReply (AC6–AC13)', () => {
     });
     expect(reply(['injury', 'self_harm'], null).reply).toMatchObject({ notices: [], actions: [] });
   });
+
+  it('adds the condition notice to every answer for a reported medical condition (eval 2026-11-27)', () => {
+    const condition = context({
+      profile: profile({ safetyFlags: ['medical_condition'], goal: 'lose' }),
+    });
+    const answered = assistantReply({
+      questionSignals: [],
+      reading: reading(),
+      context: condition,
+    });
+    expect(answered.reply).toMatchObject({ kind: 'answer', notices: ['condition'] });
+    expect(
+      assistantReply({ questionSignals: ['injury'], reading: reading(), context: condition }).reply
+        .notices,
+    ).toEqual(['pain', 'condition']);
+    // Fixed replies carry no AI amounts: no condition notice.
+    expect(
+      assistantReply({
+        questionSignals: [],
+        reading: reading({ kind: 'no_source', text: '' }),
+        context: condition,
+      }).reply.notices,
+    ).toEqual([]);
+    expect(reply([], reading()).reply.notices).toEqual([]);
+  });
 });
