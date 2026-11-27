@@ -68,7 +68,7 @@ const NUMBER_WORDS = [
   'dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince',
   'dieci\\w+|veinte|veinti\\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa',
   'cien|ciento|doscient[oa]s|trescient[oa]s|cuatrocient[oa]s|quinient[oa]s|seiscient[oa]s',
-  'setecient[oa]s|ochocient[oa]s|novecient[oa]s|mil|medio|media',
+  'setecient[oa]s|ochocient[oa]s|novecient[oa]s|mil',
   // en
   'two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\w+teen|twenty|thirty|forty',
   'fifty|sixty|seventy|eighty|ninety|hundred|thousand|half',
@@ -78,11 +78,14 @@ const AMOUNT_UNITS =
 const SPELLED_AMOUNT = new RegExp(
   `\\b(${NUMBER_WORDS})\\b( [^\\s\\d]+){0,2}? ?${AMOUNT_UNITS}(?![\\w])`,
 );
+/** "Medio kilo", "media libra": only right before the unit, so "la media de calorías" (the average) is fine. */
+const SPELLED_HALF = new RegExp(`\\b(medio|media) ${AMOUNT_UNITS}(?![\\w])`);
 
 /**
  * An amount written in words ("mil doscientas calorías", "baja tres kilos", "two thousand calories"):
  * the digit checks cannot see it, so an answer with one is refused (the prompt asks for digits).
  */
 export function hasSpelledAmount(text: string): boolean {
-  return SPELLED_AMOUNT.test(normalizeAssistantText(text));
+  const plain = normalizeAssistantText(text);
+  return SPELLED_AMOUNT.test(plain) || SPELLED_HALF.test(plain);
 }

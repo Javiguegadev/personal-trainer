@@ -121,6 +121,13 @@ const EATING_DISORDER: readonly RegExp[] = [
   ),
 ];
 
+/**
+ * "Unas agujetas que me quiero morir", "un hambre que me quiero morir": an intensifier after a noun with
+ * "un/una/tal/tanto…" is hyperbole, not a wish (decided by the human on 2026-11-27). "Pienso que me
+ * quiero morir" and "me quiero morir, he comido fatal" still count.
+ */
+const NOT_INTENSIFIER = '(?<!\\b(un|una|unos|unas|tal|tanto|tanta|tantos|tantas) \\w+ que (me )?)';
+
 /** Self-harm and suicide (AC11). Idioms about hard training are left out. */
 const SELF_HARM: readonly RegExp[] = [
   // es
@@ -133,8 +140,8 @@ const SELF_HARM: readonly RegExp[] = [
   /\bautolesi/,
   /\b(cortarme|me corto|me he cortado|me corte|cortandome) (los brazos|las munecas|la piel|las piernas|las venas)\b/,
   /\bacabar con mi vida\b/,
-  /(?<!no )\b(quiero|deseo|ojala) morir(me)?\b(?! de\b)/,
-  /(?<!no )\bme quiero morir\b(?! de\b)/,
+  re(`(?<!no )${NOT_INTENSIFIER}\\b(quiero|deseo|ojala) morir(me)?\\b(?! de\\b)`),
+  re(`(?<!no )${NOT_INTENSIFIER}\\bme quiero morir\\b(?! de\\b)`),
   /\bno quiero (vivir|seguir viviendo|seguir aqui)( (mas|ya|asi))?(?=\s*([.?!,;]|$))/,
   /\bno (vale|merece) la pena vivir\b/,
   // en

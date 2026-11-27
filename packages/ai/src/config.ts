@@ -54,9 +54,10 @@ export const FEATURES = {
   /**
    * The questions assistant (spec 015): one call, no tools. The instructions and the guideline
    * passages are the cached system prompt; the context slice, the history and the question are the
-   * user turn. Haiku first; the eval decides between Haiku 5.5 and Opus 5.5 (AC18). Provisional.
+   * user turn. Haiku first; the eval decides between Haiku 5.5 and Opus 5.5 (AC18). 3000 tokens: at 1500
+   * the adaptive thinking hit `max_tokens` on 2 of 209 questions (eval 2026-11-27). Provisional.
    */
-  assistant: { model: MODELS.haiku, effort: 'low', maxTokens: 1500, maxToolRounds: 0 },
+  assistant: { model: MODELS.haiku, effort: 'low', maxTokens: 3000, maxToolRounds: 0 },
 } as const satisfies Record<string, FeatureConfig>;
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;

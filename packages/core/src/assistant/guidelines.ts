@@ -638,7 +638,7 @@ function appRules(): GuidelinePassage[] {
       'g-readiness-01',
       'readiness',
       'app_rules',
-      `The daily check-in sets readiness. Sleep under ${R.veryShortSleepMinutes} minutes (${hours(R.veryShortSleepMinutes)} hours) is very short and under ${R.shortSleepMinutes} minutes (${hours(R.shortSleepMinutes)} hours) is short; ${R.belowUsualMinutes} minutes (${hours(R.belowUsualMinutes)} hours) under the usual sleep and high stress count too. Very short sleep, or short sleep with high stress, makes the day low; any other reason makes it reduced.`,
+      `The daily check-in sets readiness. Sleep under ${R.veryShortSleepMinutes} minutes (${hours(R.veryShortSleepMinutes)} hours) is very short and under ${R.shortSleepMinutes} minutes (${hours(R.shortSleepMinutes)} hours) is short. Each of these is a reason on its own too: sleeping ${R.belowUsualMinutes} minutes (${hours(R.belowUsualMinutes)} hours) or more under one's usual sleep, and high stress. Very short sleep, or short sleep with high stress, makes the day low; any other reason makes it reduced.`,
       [
         R.veryShortSleepMinutes,
         hours(R.veryShortSleepMinutes),

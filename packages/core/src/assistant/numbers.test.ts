@@ -89,6 +89,10 @@ describe('hasSpelledAmount (domain review)', () => {
     'Un 20 % de tu gasto',
     'Media hora de paseo',
     'Two or three meals a day',
+    // "Media" as the average (eval 2026-11-27).
+    'La media de calorías fue de 2320 kcal',
+    'Tu media de 2104 kcal está cerca del objetivo',
+    'Comes de media unas 2100 kcal',
   ])('ignores: %s', (text) => {
     expect(hasSpelledAmount(text)).toBe(false);
   });
