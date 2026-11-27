@@ -327,7 +327,7 @@ professional reviewer:
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [x] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core · [x] ai + eval · [x] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - Plan approved by the human (2026-11-26, "si"): branch `feat/spec-015-questions-assistant` (from
     the spec 014 branch); steps contracts → core (+ `domain-reviewer`) → ai + eval → api → client → ui
@@ -476,3 +476,25 @@ professional reviewer:
       20 %", es-084 says the app spreads protein in 20–40 g portions. Within the gate, but worth a look
       with the professional: a second check of the answer (core already checks the numbers, not their
       direction) or Opus for the `review` topic are options for E7.
+  - API (2026-11-27): `POST /me/assistant/ask` (`routes/me/assistant.ts`, service `askAssistant`), 15
+    route tests (200, 400, 401, 403, 429, 503, the safety replies, the cap) and the store's integration
+    case on dev. Decisions:
+    - The question's own safety terms run before the cap: a support, crisis or pregnancy reply is
+      never held back by a 429 (it does not count, AC15).
+    - The cap counts the calls that gave a 200 (`countAiUsage(..., { answeredOnly: true })`): failed
+      calls (`error`, `refusal`, `max_tokens`, `invalid_output`) are still recorded for cost, and do
+      not count (AC16). A refused answer stores `ungrounded:<reason>` in `ai_usage.status`.
+    - The slice reads the latest stored weekly review (the one the user saw), the weights of the last
+      14 days, today's food, the check-ins of the last 14 days (usual sleep), the routine, today's plan
+      and the last 60 days of workouts (the rotation, as the app's cache).
+    - The breakdown is today's evaluation of the stored profile (`assistantBreakdown` in core), and only
+      when it gives the stored targets: otherwise null, so an answer never explains numbers the user
+      does not see (a birthday since the last save).
+    - `ed_soft_stop` (`profileWithEdSoftStop` in core, `updateSafety` in the store, one transaction with
+      the profile locked): the profile evaluated again as a save does; the targets row changes only when
+      the numbers do; a profile without a job (before spec 002) gets no targets. Already set: nothing is
+      written and `flagsChanged` is false.
+    - No profile yet: 400 `validation_error` `{ profile: 'required' }`, as the review routes.
+    - Without `ANTHROPIC_API_KEY` every question that needs the model answers 503; the safety replies
+      still work.
+    - Left for later: no per-minute limit on failed calls (a run of 503s is recorded but not capped).

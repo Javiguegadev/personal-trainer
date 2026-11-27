@@ -1,6 +1,6 @@
 import type { CappedFeature, PlanId } from '@pt/contracts';
 import { canUse } from '@pt/core';
-import type { Deps } from '../deps';
+import type { CountAiUsageOptions, Deps } from '../deps';
 import { utcDayStart } from '../images';
 
 /** Every user is on the beta plan until E6 adds `entitlements` (spec 014 AC14). */
@@ -15,6 +15,16 @@ export async function withinDailyCap(
   userId: string,
   feature: CappedFeature,
 ): Promise<boolean> {
-  const used = await deps.store.countAiUsage(userId, feature, utcDayStart(deps.now()));
-  return canUse(planOf(userId), feature, used).allowed;
+  return (await dailyCap(deps, userId, feature)).allowed;
+}
+
+/** The plan's cap of a feature today and what is left (UTC day). */
+export async function dailyCap(
+  deps: Pick<Deps, 'store' | 'now'>,
+  userId: string,
+  feature: CappedFeature,
+  options?: CountAiUsageOptions,
+): Promise<ReturnType<typeof canUse>> {
+  const used = await deps.store.countAiUsage(userId, feature, utcDayStart(deps.now()), options);
+  return canUse(planOf(userId), feature, used);
 }

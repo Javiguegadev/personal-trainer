@@ -6,8 +6,21 @@ import type {
   WorkBlock,
 } from '@pt/contracts';
 import { SafetyFlagSchema } from '@pt/contracts';
-import { and, asc, count, desc, eq, gte, isNull, lte, schema, sql, type Db } from '@pt/db';
-import type { Store } from '../deps';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  isNull,
+  lte,
+  notInArray,
+  schema,
+  sql,
+  type Db,
+} from '@pt/db';
+import { FAILED_AI_STATUSES, type Store } from '../deps';
 import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createFoodStore, exportFoodLog } from './food-store';
@@ -452,7 +465,7 @@ export function createDrizzleStore(db: Db): Store {
       });
     },
 
-    async countAiUsage(userId, feature, since) {
+    async countAiUsage(userId, feature, since, options = {}) {
       const [row] = await db
         .select({ n: count() })
         .from(aiUsage)
@@ -461,9 +474,50 @@ export function createDrizzleStore(db: Db): Store {
             eq(aiUsage.userId, userId),
             eq(aiUsage.feature, feature),
             gte(aiUsage.createdAt, since),
+            options.answeredOnly ? notInArray(aiUsage.status, [...FAILED_AI_STATUSES]) : undefined,
           ),
         );
       return row?.n ?? 0;
+    },
+
+    async updateSafety(userId, decide, at) {
+      return db.transaction(async (tx) => {
+        // The row lock serialises this with the user's other profile writes.
+        const [profile] = await tx
+          .select()
+          .from(profiles)
+          .where(eq(profiles.id, userId))
+          .for('update');
+        if (!profile) return false;
+        const [profileRows, [targets]] = await Promise.all([
+          loadProfileRows(tx, userId),
+          tx
+            .select()
+            .from(nutritionTargets)
+            .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)))
+            .orderBy(desc(nutritionTargets.validFrom))
+            .limit(1),
+        ]);
+        const change = decide({
+          profile: toProfile(profile, profileRows),
+          targets: targets ? toTargets(targets) : null,
+        });
+        if (!change) return false;
+        await tx
+          .update(profiles)
+          .set({ goal: change.goal, safetyFlags: change.safetyFlags, updatedAt: at })
+          .where(eq(profiles.id, userId));
+        if (change.targets !== undefined) {
+          await tx
+            .update(nutritionTargets)
+            .set({ validTo: at })
+            .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)));
+          if (change.targets) {
+            await tx.insert(nutritionTargets).values({ userId, ...change.targets, validFrom: at });
+          }
+        }
+        return true;
+      });
     },
 
     async saveWeek(userId, write, at) {

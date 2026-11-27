@@ -2,12 +2,14 @@ import { serve } from '@hono/node-server';
 import {
   AiUnavailableError,
   FEATURES,
+  createAssistantAsker,
   createFeedbackWriter,
   createLabelReader,
   createMealReader,
   createWorkoutReader,
   createMessageFn,
   type AiFeature,
+  type AskAssistant,
   type ReadLabel,
   type ReadMeal,
   type WordFeedback,
@@ -71,6 +73,14 @@ function createReadWorkout(apiKey: string | undefined): ReadWorkout {
   };
 }
 
+/** Without an API key every question that needs the model answers 503; the safety replies still work. */
+function createAskAssistant(apiKey: string | undefined): AskAssistant {
+  if (apiKey) return createAssistantAsker(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('assistant');
+  };
+}
+
 /** Open Food Facts asks every app for `AppName/Version (ContactEmail)`. */
 function offUserAgent(env: NodeJS.ProcessEnv): string {
   const app = `PersonalTrainer/${env.APP_VERSION ?? '0.0.0'}`;
@@ -103,6 +113,7 @@ function createDeps(env: NodeJS.ProcessEnv): Deps | undefined {
     readMeal: createReadMeal(env.ANTHROPIC_API_KEY),
     wordFeedback: createWordFeedback(env.ANTHROPIC_API_KEY),
     readWorkout: createReadWorkout(env.ANTHROPIC_API_KEY),
+    askAssistant: createAskAssistant(env.ANTHROPIC_API_KEY),
     now: () => new Date(),
   };
 }

@@ -64,5 +64,6 @@ export * from './assistant/answer';
 export * from './assistant/context';
 export * from './assistant/guidelines';
 export * from './assistant/numbers';
+export * from './assistant/profile';
 export * from './assistant/safety';
 export * from './assistant/suggestions';

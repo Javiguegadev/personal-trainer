@@ -1,4 +1,13 @@
-import type { AiFeature, AiUsage, ReadLabel, ReadMeal, ReadWorkout, WordFeedback } from '@pt/ai';
+import type {
+  AiCallStatus,
+  AiFeature,
+  AiUsage,
+  AskAssistant,
+  ReadLabel,
+  ReadMeal,
+  ReadWorkout,
+  WordFeedback,
+} from '@pt/ai';
 import type {
   ConsentKind,
   DailyCheckin,
@@ -30,7 +39,13 @@ import type {
   WeeklyReview,
   WorkPattern,
 } from '@pt/contracts';
-import type { ExerciseSetRow, LoggableExercise, ReviewDraft } from '@pt/core';
+import type {
+  AnswerRefusal,
+  EdSoftStopChange,
+  ExerciseSetRow,
+  LoggableExercise,
+  ReviewDraft,
+} from '@pt/core';
 import type { LookupProduct } from './off/client';
 
 /** The signed-in user, taken from a verified Supabase access token. */
@@ -120,6 +135,37 @@ export interface WeightWriteResult {
 export type ExportRecord = Omit<ExportResponse, 'exportedAt' | 'userId' | 'email'>;
 
 /**
+ * One `ai_usage` row: the call's own status, or, for an assistant answer that `@pt/core` refused,
+ * `ungrounded:<reason>` (spec 015 AC7: the reason is stored, never the text).
+ */
+export type AiUsageRecord = Omit<AiUsage, 'status'> & {
+  status: AiCallStatus | `ungrounded:${AnswerRefusal}`;
+};
+
+/** The statuses of a call that gave no answer (`AiUnavailableError`). */
+export const FAILED_AI_STATUSES: readonly AiCallStatus[] = [
+  'error',
+  'refusal',
+  'max_tokens',
+  'invalid_output',
+];
+
+export interface CountAiUsageOptions {
+  /**
+   * Only the calls that gave the user an answer: the failed ones (`error`, `refusal`, `max_tokens`,
+   * `invalid_output`) are left out (spec 015 AC15, AC16). By default every call counts.
+   */
+  answeredOnly?: boolean;
+}
+
+/** What `updateSafety` shows its `decide` callback, read inside the transaction. */
+export interface SafetyState {
+  profile: Profile;
+  /** The current targets, or null. */
+  targets: Targets | null;
+}
+
+/**
  * A food in both languages, as stored: of the curated catalog (spec 005), a product read from Open Food
  * Facts, or a food its owner created (spec 006).
  */
@@ -199,7 +245,17 @@ export interface Store {
     decide: (state: WeightState) => WeightDecision | null,
     at: Date,
   ): Promise<WeightWriteResult | null>;
-  recordAiUsage(userId: string, usage: AiUsage, at: Date): Promise<void>;
+  /**
+   * In one transaction (spec 015 AC11): locks the profile, asks `decide` what its goal, flags and
+   * targets become and applies it. Returns true when something was written; false when the user has no
+   * profile or `decide` returned null.
+   */
+  updateSafety(
+    userId: string,
+    decide: (state: SafetyState) => EdSoftStopChange | null,
+    at: Date,
+  ): Promise<boolean>;
+  recordAiUsage(userId: string, usage: AiUsageRecord, at: Date): Promise<void>;
   exportUser(userId: string): Promise<ExportRecord>;
 
   // Food catalog and food log (spec 005)
@@ -253,7 +309,12 @@ export interface Store {
   /** The products the user has logged, for their own search (AC11). */
   listLoggedProducts(userId: string, limit: number): Promise<CatalogFood[]>;
   /** Calls of a feature by the user from `since` on, whatever their outcome (AC18). */
-  countAiUsage(userId: string, feature: AiFeature, since: Date): Promise<number>;
+  countAiUsage(
+    userId: string,
+    feature: AiFeature,
+    since: Date,
+    options?: CountAiUsageOptions,
+  ): Promise<number>;
 
   // Exercise catalog and workout log (spec 009)
   /** The curated catalog (about 200 rows) and its version, which changes with every import (AC1). */
@@ -437,5 +498,7 @@ export interface Deps {
   wordFeedback: WordFeedback;
   /** Claude turning a sentence into exercises with sets or an activity (spec 012). */
   readWorkout: ReadWorkout;
+  /** Claude answering a question about the user's targets, session and review (spec 015). */
+  askAssistant: AskAssistant;
   now: () => Date;
 }

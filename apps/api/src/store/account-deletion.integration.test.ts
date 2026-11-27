@@ -806,6 +806,49 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       '2026-11-16',
     ]);
 
+    // Spec 015: the assistant's usage (an answer refused by core stores its reason; failed calls are
+    // left out of the cap) and the sticky `ed_soft_stop` with its targets.
+    const assistantCall = {
+      feature: 'assistant' as const,
+      model: 'claude-haiku-5-5' as const,
+      inputTokens: 11_000,
+      outputTokens: 400,
+      costUsd: 0.0016,
+      latencyMs: 4700,
+    };
+    await store.recordAiUsage(id, { ...assistantCall, status: 'ok' }, new Date());
+    await store.recordAiUsage(
+      id,
+      { ...assistantCall, status: 'ungrounded:ungrounded_number' },
+      new Date(),
+    );
+    await store.recordAiUsage(id, { ...assistantCall, status: 'error' }, new Date());
+    expect(await store.countAiUsage(id, 'assistant', new Date(0))).toBe(3);
+    expect(await store.countAiUsage(id, 'assistant', new Date(0), { answeredOnly: true })).toBe(2);
+    const beforeStop = await store.getMe(id);
+    const seen: unknown[] = [];
+    expect(
+      await store.updateSafety(
+        id,
+        (state) => {
+          seen.push(state.targets?.kcal);
+          return {
+            goal: 'maintain',
+            safetyFlags: [...state.profile.safetyFlags, 'ed_soft_stop'],
+            targets: { ...state.targets!, kcal: 2010 },
+          };
+        },
+        new Date(),
+      ),
+    ).toBe(true);
+    expect(seen).toEqual([beforeStop.targets?.kcal]);
+    const afterStop = await store.getMe(id);
+    expect(afterStop.profile?.safetyFlags).toContain('ed_soft_stop');
+    expect(afterStop.profile?.goal).toBe('maintain');
+    expect(afterStop.targets?.kcal).toBe(2010);
+    expect(await store.updateSafety(id, () => null, new Date())).toBe(false);
+    expect(await store.updateSafety(crypto.randomUUID(), () => null, new Date())).toBe(false);
+
     // Spec 002 AC16: the list of user tables comes from the database, so a new table with a user
     // column that is not covered below fails this test.
     const userTables = await db.execute<{ table_name: string; column_name: string }>(sql`

@@ -8,6 +8,7 @@ import {
 } from '@pt/contracts';
 import { addDays, evaluateProfileInput } from '@pt/core';
 import type { Deps } from '../../deps';
+import { assistantRoutes } from './assistant';
 import { checkinRoutes } from './checkins';
 import { reviewRoutes } from './review';
 import { weekRoutes } from './week';
@@ -141,5 +142,6 @@ export function meRoutes(deps: Deps) {
     .route('/', weightRoutes(deps))
     .route('/', weekRoutes(deps))
     .route('/', checkinRoutes(deps))
-    .route('/', reviewRoutes(deps));
+    .route('/', reviewRoutes(deps))
+    .route('/', assistantRoutes(deps));
 }

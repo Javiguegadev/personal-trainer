@@ -26,7 +26,10 @@ export const aiUsage = pgTable(
     outputTokens: integer('output_tokens').notNull().default(0),
     costUsd: numeric('cost_usd', { precision: 10, scale: 6, mode: 'number' }).notNull().default(0),
     latencyMs: integer('latency_ms').notNull().default(0),
-    /** ok | error | refusal | max_tokens */
+    /**
+     * ok | error | refusal | max_tokens | invalid_output, or `ungrounded:<reason>` for an assistant
+     * answer that @pt/core refused (spec 015 AC7: the reason, never the text).
+     */
     status: text('status').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

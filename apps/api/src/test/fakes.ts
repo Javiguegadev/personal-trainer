@@ -2,6 +2,8 @@ import {
   AiUnavailableError,
   type AiFeature,
   type AiUsage,
+  type AskAssistant,
+  type AssistantAskInput,
   type FeedbackPromptInput,
   type MealInput,
   type ReadLabel,
@@ -12,6 +14,7 @@ import {
 } from '@pt/ai';
 import { EMPTY_WEEK } from '@pt/contracts';
 import type {
+  AssistantReading,
   ConsentKind,
   DailyCheckin,
   CustomFoodUpsertRequest,
@@ -36,19 +39,22 @@ import { USER_FOOD_SOURCE, customExercise, type ExerciseSetRow, type ReviewDraft
 import { randomUUID } from 'node:crypto';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import { createApp } from '../app';
-import type {
-  AuthAdmin,
-  BarcodeMissReason,
-  CalibrationWrite,
-  CatalogFood,
-  Deps,
-  ProductWrite,
-  ExportRecord,
-  KnowledgeSourceRecord,
-  MeRecord,
-  ReviewDecisionResult,
-  Store,
-  WeekWrite,
+import {
+  FAILED_AI_STATUSES,
+  type AiUsageRecord,
+  type AuthAdmin,
+  type BarcodeMissReason,
+  type CalibrationWrite,
+  type CatalogFood,
+  type CountAiUsageOptions,
+  type Deps,
+  type ProductWrite,
+  type ExportRecord,
+  type KnowledgeSourceRecord,
+  type MeRecord,
+  type ReviewDecisionResult,
+  type Store,
+  type WeekWrite,
 } from '../deps';
 import { createJwtVerifier } from '../middleware/auth';
 import type { OffLookup } from '../off/client';
@@ -65,7 +71,7 @@ interface UserRows {
   profile: MeRecord['profile'];
   dietaryPrefs: MeRecord['dietaryPrefs'];
   targets: ExportRecord['targets'];
-  aiUsage: (AiUsage & { createdAt: string })[];
+  aiUsage: (AiUsageRecord & { createdAt: string })[];
   /** Kept sorted by day. */
   weights: WeightEntry[];
   /** The food log, with deleted items kept as tombstones (spec 005 AC20). */
@@ -451,13 +457,39 @@ export class FakeStore implements Store {
     return this.extraFoods.filter((f) => f.origin === 'off' && logged.has(f.id)).slice(0, limit);
   }
 
-  async countAiUsage(userId: string, feature: AiFeature, since: Date) {
+  async countAiUsage(
+    userId: string,
+    feature: AiFeature,
+    since: Date,
+    options: CountAiUsageOptions = {},
+  ) {
     return this.rows(userId).aiUsage.filter(
-      (u) => u.feature === feature && Date.parse(u.createdAt) >= since.getTime(),
+      (u) =>
+        u.feature === feature &&
+        Date.parse(u.createdAt) >= since.getTime() &&
+        !(options.answeredOnly && (FAILED_AI_STATUSES as readonly string[]).includes(u.status)),
     ).length;
   }
 
-  async recordAiUsage(userId: string, usage: AiUsage, at: Date) {
+  async updateSafety(userId: string, decide: Parameters<Store['updateSafety']>[1], at: Date) {
+    const rows = this.rows(userId);
+    if (!rows.profile) return false;
+    const current = rows.targets.find((t) => t.validTo === null);
+    const change = decide({
+      profile: rows.profile,
+      targets: current ? (({ validTo: _, ...t }) => t)(current) : null,
+    });
+    if (!change) return false;
+    rows.profile = { ...rows.profile, goal: change.goal, safetyFlags: change.safetyFlags };
+    if (change.targets !== undefined) {
+      const iso = at.toISOString();
+      for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
+      if (change.targets) rows.targets.push({ ...change.targets, validFrom: iso, validTo: null });
+    }
+    return true;
+  }
+
+  async recordAiUsage(userId: string, usage: AiUsageRecord, at: Date) {
     this.rows(userId).aiUsage.push({ ...usage, createdAt: at.toISOString() });
   }
 
@@ -1053,6 +1085,24 @@ export function workoutUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/** The assistant model (spec 015): its answer, built from the input, and the inputs it received. */
+export interface FakeAssistantModel {
+  answer: ((input: AssistantAskInput) => AssistantReading) | AiUnavailableError | null;
+  calls: AssistantAskInput[];
+}
+
+export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'assistant',
+    model: 'claude-haiku-5-5',
+    inputTokens: status === 'error' ? 0 : 11_000,
+    outputTokens: status === 'error' ? 0 : 400,
+    costUsd: status === 'error' ? 0 : 0.0016,
+    latencyMs: status === 'error' ? 20_000 : 4700,
+    status,
+  };
+}
+
 export async function createTestApp() {
   const store = new FakeStore();
   const deleted: string[] = [];
@@ -1106,6 +1156,14 @@ export async function createTestApp() {
     if (workout.answer instanceof AiUnavailableError) throw workout.answer;
     return { reading: workout.answer(input), usage: workoutUsage() };
   };
+  /** The assistant model: what it answers next and the inputs it received (spec 015). */
+  const assistant: FakeAssistantModel = { answer: null, calls: [] };
+  const askAssistant: AskAssistant = async (input) => {
+    assistant.calls.push(input);
+    if (assistant.answer === null) throw new Error('no fake assistant answer set');
+    if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
+    return { reading: assistant.answer(input), usage: assistantUsage() };
+  };
   const clock = { now: NOW };
   const deps: Deps = {
     verifyToken: tokens.verifyToken,
@@ -1119,6 +1177,7 @@ export async function createTestApp() {
     readMeal,
     wordFeedback,
     readWorkout,
+    askAssistant,
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps });
@@ -1135,7 +1194,21 @@ export async function createTestApp() {
     });
   }
 
-  return { app, store, deleted, tokens, token, call, off, label, meal, feedback, workout, clock };
+  return {
+    app,
+    store,
+    deleted,
+    tokens,
+    token,
+    call,
+    off,
+    label,
+    meal,
+    feedback,
+    workout,
+    assistant,
+    clock,
+  };
 }
 
 /** A valid adult profile (35-year-old woman, 165 cm, 70 kg, seated, no training, lose). */
