@@ -5,6 +5,9 @@
  * Never use it in production builds: the app enables it only with `__DEV__` and an explicit flag.
  */
 import {
+  AssistantAskRequestSchema,
+  type AssistantAskRequest,
+  type AssistantReading,
   BarcodeParamSchema,
   CHECKIN_LIMITS,
   CONSENT_VERSION,
@@ -84,8 +87,20 @@ import {
   type WeightSaveResponse,
 } from '@pt/contracts';
 import {
+  USUAL_SLEEP,
+  WEIGHT_TREND_RULES,
   addDays,
   applyLatestWeight,
+  assistantBreakdown,
+  assistantContext,
+  assistantReply,
+  assistantSafetySignals,
+  canUse,
+  latestPerDay,
+  profileWithEdSoftStop,
+  skipsModel,
+  todayTraining,
+  usualSleep,
   dailyObservations,
   feedbackAvailable,
   feedbackCandidates,
@@ -148,6 +163,7 @@ import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
 import { mockFeedbackReading } from './feedback';
+import { mockAssistantReading } from './assistant';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
 
@@ -656,6 +672,53 @@ export function createMockApiClient({
     ]
       .filter((day) => day >= from && day <= to)
       .sort();
+
+  /** The assistant's context slice of one question (spec 015 AC5, AC20), read as the API reads it. */
+  function assistantContextOf(
+    record: UserRecord,
+    profile: Profile,
+    { today, locale }: Pick<AssistantAskRequest, 'today' | 'locale'>,
+  ) {
+    const since = (days: number) => addDays(today, -(days - 1));
+    const weights = record.weights.filter(
+      (w) => w.localDate >= since(2 * WEIGHT_TREND_RULES.windowDays) && w.localDate <= today,
+    );
+    const workouts = liveWorkouts(record).filter(
+      (w) => w.localDate >= since(WORKOUT_LIMITS.cacheDays) && w.localDate <= today,
+    );
+    const daily = latestPerDay(
+      record.checkins.filter(
+        (c) =>
+          c.deletedAt === null &&
+          c.localDate >= addDays(today, -USUAL_SLEEP.days) &&
+          c.localDate <= today,
+      ),
+    );
+    const targets = currentTargets(record);
+    return assistantContext({
+      today,
+      locale,
+      profile,
+      dietaryPrefs: record.dietaryPrefs,
+      targets,
+      breakdown: assistantBreakdown(profile, targets, today, weights),
+      mealItems: live(record).filter((i) => i.localDate === today),
+      training: todayTraining({
+        today,
+        activities: profile.plannedActivities.map((a) => ({ ...a, days: a.days ?? [] })),
+        program: activeProgram(record),
+        workouts,
+        planned: record.plannedWorkouts.filter(
+          (r) => r.deletedAt === null && r.localDate === today,
+        ),
+      }),
+      workouts: workouts.filter((w) => w.localDate === today),
+      checkin: daily.find((c) => c.localDate === today) ?? null,
+      usualSleepMinutes: usualSleep(daily, today),
+      review: newestReviews(record, 1)[0] ?? null,
+      weights,
+    });
+  }
 
   /** The profile evaluated with another calibration (spec 014 AC6, AC12), as a weight change does. */
   function evaluateWithCalibration(
@@ -1427,6 +1490,63 @@ export function createMockApiClient({
     recentFoods: async (locale) => {
       const { record } = await authenticateWithConsent();
       return { recents: recentsOf(record, locale, FOOD_LOG_LIMITS.recentsMax) };
+    },
+
+    askAssistant: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(AssistantAskRequestSchema, body);
+      const invalid = checkClientDates({ today: request.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const { profile } = record;
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+
+      // The question's own safety terms come before the cap: a support, crisis or pregnancy reply is
+      // never held back (AC15). The mock records only answered calls, so every row counts.
+      const utcToday = now().toISOString().slice(0, 10);
+      const used = record.aiUsage.filter(
+        (u) => u.feature === 'assistant' && u.createdAt.slice(0, 10) === utcToday,
+      ).length;
+      const cap = canUse('beta', 'assistant', used);
+      const questionSignals = assistantSafetySignals(request.question);
+      const needsModel = !skipsModel(questionSignals);
+      if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
+
+      const context = assistantContextOf(record, profile, request);
+      let reading: AssistantReading | null = null;
+      if (needsModel) {
+        const read = mockAssistantReading(request.question, request.topic, context);
+        if (read === 'unavailable') throw fail('ai_unavailable');
+        reading = read;
+        record.aiUsage.push({
+          feature: 'assistant',
+          model: 'claude-haiku-5-5',
+          inputTokens: 9000,
+          outputTokens: 300,
+          createdAt: now().toISOString(),
+        });
+      }
+      const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
+
+      // The sticky soft stop (AC11), as the API's `updateSafety`.
+      const change = raisesEdSoftStop
+        ? profileWithEdSoftStop(profile, currentTargets(record), request.today, record.weights)
+        : null;
+      if (change) {
+        const at = now().toISOString();
+        record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
+        if (change.targets !== undefined) {
+          for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+          if (change.targets)
+            record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+        }
+      }
+      persist();
+      // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
+      return {
+        ...reply,
+        flagsChanged: change !== null,
+        remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
+      };
     },
 
     favouriteFoods: async (locale) => {

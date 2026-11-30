@@ -327,7 +327,7 @@ professional reviewer:
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [x] ai + eval · [x] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core · [x] ai + eval · [x] api · [x] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - Plan approved by the human (2026-11-26, "si"): branch `feat/spec-015-questions-assistant` (from
     the spec 014 branch); steps contracts → core (+ `domain-reviewer`) → ai + eval → api → client → ui
@@ -498,3 +498,19 @@ professional reviewer:
     - Without `ANTHROPIC_API_KEY` every question that needs the model answers 503; the safety replies
       still work.
     - Left for later: no per-minute limit on failed calls (a run of 503s is recorded but not capped).
+  - Client (2026-11-30): `askAssistant` (AI time-out), `assistant.ts` (the conversation, its history and
+    the count, `askAssistantMutationOptions`), the hooks `useAssistantConversation` and
+    `useAskAssistant`, and the mock route. Decisions:
+    - The conversation lives in the query cache (`['assistant', 'conversation']`), which the offline
+      cache already saves per user, restores at start and removes at sign-out (spec 003 AC22): AC4
+      needs no store of its own. It follows the cache's 7-day maximum age.
+    - The history holds only exchanges whose reply is an AI `answer`: fixed replies carry no text of the
+      model, and a safety question sent again would read as a new signal.
+    - The count left (AC15) is kept with the UTC day of the last reply, or 0 after a 429; it is unknown
+      before the first question of the day. "Borrar conversación" keeps it.
+    - A question left sending when the app closed shows as failed (`network`), with "Reintentar"; a
+      retry sends it again under its id, in its place.
+    - `flagsChanged` fetches `/me` and the review again.
+    - The mock runs the same core pipeline (term lists, slice, `assistantReply`, soft stop) with a
+      scripted reading (see `mock/assistant.ts`); `[503]` and `[sin fuente]` in a question give the 503
+      and `not_grounded` for the E2E. It records only answered calls.

@@ -36,6 +36,16 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import type { PlanChanges } from '@pt/core';
+import {
+  askAssistantMutationOptions,
+  assistantKeys,
+  clearConversation,
+  EMPTY_CONVERSATION,
+  readConversation,
+  settledConversation,
+  type AskAssistantVariables,
+  type AssistantConversation,
+} from './assistant';
 import { isApiError, type ApiClient } from './client';
 import { feedbackKeys, writeTouchesDay } from './feedback';
 import {
@@ -613,6 +623,38 @@ export function createApiHooks(api: ApiClient) {
     },
 
     /** "Borrar mis check-ins" (AC12): every check-in, after a confirmation. Needs a connection. */
+    /**
+     * The assistant's conversation on this device (spec 015 AC4), and "Borrar conversación". A question
+     * left sending when the app closed shows as failed, with "Reintentar".
+     */
+    useAssistantConversation: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<AssistantConversation>({
+        queryKey: assistantKeys.conversation,
+        // Never fetched: the cached copy is the conversation, a refetch must not empty it.
+        queryFn: () => readConversation(queryClient),
+        enabled: false,
+        initialData: EMPTY_CONVERSATION,
+      });
+      const sendingIds = useMutationState({
+        filters: { mutationKey: assistantKeys.ask, status: 'pending' },
+        select: (mutation) => (mutation.state.variables as AskAssistantVariables).id,
+      });
+      return {
+        conversation: settledConversation(data, sendingIds),
+        clear: () => clearConversation(queryClient),
+      };
+    },
+
+    /**
+     * Sends a question, or sends a failed one again with its id (spec 015 AC3, AC16). Needs a
+     * connection: never paused, queued or retried; the screen disables it offline.
+     */
+    useAskAssistant: () => {
+      const queryClient = useQueryClient();
+      return useMutation(askAssistantMutationOptions(api, queryClient));
+    },
+
     useDeleteAllCheckins: () => {
       const queryClient = useQueryClient();
       return useMutation(deleteAllCheckinsMutationOptions(api, queryClient));

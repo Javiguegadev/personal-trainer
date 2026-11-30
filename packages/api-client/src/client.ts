@@ -1,5 +1,6 @@
 import {
   ApiErrorSchema,
+  AssistantAskResponseSchema,
   CalibrationResetResponseSchema,
   CheckinListResponseSchema,
   CheckinSaveResponseSchema,
@@ -34,6 +35,8 @@ import {
   WorkoutSaveResponseSchema,
   WorkoutDraftResponseSchema,
   type ApiErrorCode,
+  type AssistantAskRequest,
+  type AssistantAskResponse,
   type CalibrationResetResponse,
   type CheckinDeleteQuery,
   type CheckinListQuery,
@@ -161,7 +164,7 @@ export interface ApiClientOptions {
 
 type SendInit = RequestInit & { json?: unknown; timeoutMs?: number };
 
-/** The time-out of the AI calls (drafts, label photo, daily feedback). */
+/** The time-out of the AI calls (drafts, label photo, daily feedback, the assistant). */
 const AI = { timeoutMs: API_TIMEOUTS.aiMs } as const;
 
 async function toApiError(res: Response, fallbackMessage: string): Promise<ApiError> {
@@ -400,6 +403,18 @@ export function createApiClient({
      */
     dailyFeedback: (body: DailyFeedbackRequest): Promise<DailyFeedbackResponse> =>
       request('/me/food-log/feedback', DailyFeedbackResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
+
+    /**
+     * `POST /me/assistant/ask`: one question to the assistant, with the last answered exchanges as
+     * history (spec 015 AC4, AC5). Needs a connection (never queued, never retried). 429
+     * `ai_cap_reached`, 503 `ai_unavailable` (neither counts).
+     */
+    askAssistant: (body: AssistantAskRequest): Promise<AssistantAskResponse> =>
+      request('/me/assistant/ask', AssistantAskResponseSchema, {
         method: 'POST',
         json: body,
         ...AI,
