@@ -1189,6 +1189,25 @@ export const es = {
       other: 'Algo ha fallado al enviar la pregunta.',
     },
   },
+  voice: {
+    dictate: 'Dictar',
+    dictateA11y: 'Dictar con la voz; se transcribe en tu móvil',
+    stop: 'Parar',
+    stopA11y: 'Parar de dictar',
+    listening: 'Escuchando…',
+    hint: 'Toca «Dictar»: tu voz se transcribe en tu móvil y no se envía.',
+    ready: 'Texto dictado: revísalo antes de enviarlo',
+    permissionDenied: 'Para dictar, permite el micrófono en Ajustes.',
+    openSettings: 'Abrir Ajustes',
+    downloadNeeded:
+      'Para dictar sin enviar tu voz, tu móvil tiene que descargar el idioma una vez.',
+    download: 'Descargar',
+    downloadStarted: 'Descargando el idioma. Cuando termine, toca «Dictar».',
+    noSpeech: 'No te he oído. Prueba otra vez.',
+    failed: 'No he podido usar el micrófono.',
+    languageUnavailable: 'El dictado no está disponible en este idioma en tu móvil.',
+    limitReached: 'Has llegado al límite de caracteres.',
+  },
   guidelines: {
     title: 'Guías del asistente',
     intro:

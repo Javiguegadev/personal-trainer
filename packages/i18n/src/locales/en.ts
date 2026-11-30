@@ -1180,6 +1180,25 @@ export const en: DeepStringRecord<typeof es> = {
       other: 'Something went wrong sending the question.',
     },
   },
+  voice: {
+    dictate: 'Dictate',
+    dictateA11y: 'Dictate with your voice; it is transcribed on your phone',
+    stop: 'Stop',
+    stopA11y: 'Stop dictating',
+    listening: 'Listening…',
+    hint: 'Tap "Dictate": your voice is transcribed on your phone and never sent.',
+    ready: 'Dictated text: check it before you send it',
+    permissionDenied: 'To dictate, allow the microphone in Settings.',
+    openSettings: 'Open Settings',
+    downloadNeeded:
+      'To dictate without sending your voice, your phone needs to download the language once.',
+    download: 'Download',
+    downloadStarted: 'Downloading the language. When it is done, tap "Dictate".',
+    noSpeech: "I didn't hear you. Try again.",
+    failed: 'I could not use the microphone.',
+    languageUnavailable: 'Dictation is not available in this language on your phone.',
+    limitReached: 'You have reached the character limit.',
+  },
   guidelines: {
     title: 'Assistant guidelines',
     intro:
