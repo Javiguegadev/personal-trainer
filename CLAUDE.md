@@ -14,6 +14,7 @@ pnpm dev                          # app (Expo, web on :8081) + api (:8787)
 pnpm check                        # typecheck + lint + test (run before saying "done")
 pnpm build                        # API bundle + Expo web export
 pnpm --filter @pt/app dev         # Expo only: press w (web), scan QR with Expo Go (phone)
+pnpm --filter @pt/app dev:client  # same, for the EAS development build (voice dictation, spec 016)
 pnpm --filter @pt/core test -- --watch
 pnpm --filter @pt/app exec expo install <pkg>   # ALWAYS add app deps this way (SDK-compatible versions)
 pnpm --filter @pt/app run doctor  # expo-doctor

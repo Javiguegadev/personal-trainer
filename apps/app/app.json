@@ -43,28 +43,36 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Personal Trainer uses the camera to read the barcode and the nutrition label of a product.",
-          "recordAudioAndroid": false
+          "cameraPermission": "Personal Trainer uses the camera to read the barcode and the nutrition label of a product."
         }
       ],
       [
         "expo-image-picker",
         {
           "cameraPermission": "Personal Trainer uses the camera to read the barcode and the nutrition label of a product.",
-          "photosPermission": "Personal Trainer opens your photos only when you choose the image of a label.",
-          "microphonePermission": false
+          "photosPermission": "Personal Trainer opens your photos only when you choose the image of a label."
         }
       ],
       [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
       ],
       "expo-asset",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Personal Trainer uses the microphone only while you dictate, to write what you say.",
+          "speechRecognitionPermission": "Personal Trainer turns your voice into text on your phone; the audio is never sent or stored.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as",
+            "com.google.android.tts"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
