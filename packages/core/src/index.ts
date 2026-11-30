@@ -14,6 +14,7 @@ export * from './checkin/checkin';
 export * from './checkin/readiness';
 export * from './context/snapshot';
 export * from './safety/profile';
+export * from './safety/softStop';
 export * from './profile/evaluate';
 export * from './profile/about';
 export * from './profile/form';
