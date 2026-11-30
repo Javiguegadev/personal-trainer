@@ -29,7 +29,9 @@ const form = (weightKg: number, overrides: Partial<ProfileInput> = {}): ProfileI
 /** The profile and targets the API stores when that form is saved. */
 function stored(weightKg: number, overrides: Partial<ProfileInput> = {}) {
   const input = form(weightKg, overrides);
-  const evaluation = evaluateProfileInput(input, [], NOW);
+  // A stored `ed_soft_stop` comes from the assistant (spec 017): the form keeps it, never sets it.
+  const previous = input.healthFlags.includes('ed_soft_stop') ? (['ed_soft_stop'] as const) : [];
+  const evaluation = evaluateProfileInput(input, previous, NOW);
   if (evaluation.kind !== 'ok') throw new Error('fixture must be a valid profile');
   const profile: Profile = {
     sex: input.sex,

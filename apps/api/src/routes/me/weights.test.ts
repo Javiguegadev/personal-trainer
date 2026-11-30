@@ -230,7 +230,12 @@ describe('safety rules on a logged weight (AC12)', () => {
   });
 
   it('keeps ed_soft_stop whatever the weight', async () => {
-    await onboard({ healthFlags: ['ed_soft_stop'] });
+    await onboard();
+    // Only the assistant raises it (spec 017): an explicit eating-disorder question.
+    await t.call('POST', '/me/assistant/ask', {
+      question: 'Tomo laxantes para adelgazar',
+      today: TODAY,
+    });
     const saved = await put(TODAY, 66);
     expect(saved.targetsChange?.safety.appliedGoal).toBe('maintain');
     const profile = (await me()).profile;

@@ -364,7 +364,10 @@ export const AssistantAskResponseSchema = z.object({
   contextRefs: z.array(AssistantContextRefSchema),
   notices: z.array(AssistantNoticeSchema),
   actions: z.array(AssistantActionSchema),
-  /** The API set `ed_soft_stop` (AC11): the app refetches `/me`. */
+  /**
+   * The API set `ed_soft_stop` (AC11), or recorded a new signal while it was set (spec 017 AC1): the
+   * app refetches `/me`.
+   */
   flagsChanged: z.boolean(),
   /** Questions left today after this one (AC15). */
   remainingToday: z.number().int().min(0),

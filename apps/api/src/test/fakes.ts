@@ -34,6 +34,7 @@ import type {
   Program,
   TrainingProfileUpdate,
   WeeklyReview,
+  SafetyEvent,
 } from '@pt/contracts';
 import { USER_FOOD_SOURCE, customExercise, type ExerciseSetRow, type ReviewDraft } from '@pt/core';
 import { randomUUID } from 'node:crypto';
@@ -90,6 +91,8 @@ interface UserRows {
   weeklyReviews: WeeklyReview[];
   /** When the calibration last changed (spec 014 AC5b). */
   calibratedAt: string | null;
+  /** Raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
+  safetyEvents: SafetyEvent[];
 }
 
 /** A custom exercise as stored: its owner, write time and tombstone (spec 009). */
@@ -134,6 +137,7 @@ export class FakeStore implements Store {
         plannedWorkouts: [],
         weeklyReviews: [],
         calibratedAt: null,
+        safetyEvents: [],
       };
       this.users.set(userId, rows);
     }
@@ -149,6 +153,7 @@ export class FakeStore implements Store {
       profile: rows.profile,
       dietaryPrefs: rows.dietaryPrefs,
       targets: current ? (({ validTo: _, ...t }) => t)(current) : null,
+      safetyEvents: structuredClone(rows.safetyEvents),
     };
   }
 
@@ -478,9 +483,21 @@ export class FakeStore implements Store {
     const change = decide({
       profile: rows.profile,
       targets: current ? (({ validTo: _, ...t }) => t)(current) : null,
+      events: structuredClone(rows.safetyEvents),
     });
     if (!change) return false;
-    rows.profile = { ...rows.profile, goal: change.goal, safetyFlags: change.safetyFlags };
+    if (change.profile) {
+      const { goal, requestedGoal, safetyFlags, energyCalibrationKcal } = change.profile;
+      rows.profile = {
+        ...rows.profile,
+        goal,
+        requestedGoal: requestedGoal ?? rows.profile.requestedGoal,
+        safetyFlags,
+        energyCalibrationKcal: energyCalibrationKcal ?? rows.profile.energyCalibrationKcal,
+      };
+      if (energyCalibrationKcal !== undefined) rows.calibratedAt = at.toISOString();
+    }
+    rows.safetyEvents.push({ flag: 'ed_soft_stop', ...change.event, createdAt: at.toISOString() });
     if (change.targets !== undefined) {
       const iso = at.toISOString();
       for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
@@ -957,7 +974,7 @@ export class FakeStore implements Store {
         workouts: structuredClone(rows.plannedWorkouts).sort(byDayThenStart),
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
-      safetyEvents: [],
+      safetyEvents: structuredClone(rows.safetyEvents),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,

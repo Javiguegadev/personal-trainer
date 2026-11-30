@@ -13,8 +13,10 @@ import type {
   DailyCheckin,
   DietaryPrefs,
   ExportResponse,
+  Goal,
   JobActivity,
   Profile,
+  SafetyEvent,
   SafetyFlag,
   StoredTargets,
   Targets,
@@ -39,13 +41,7 @@ import type {
   WeeklyReview,
   WorkPattern,
 } from '@pt/contracts';
-import type {
-  AnswerRefusal,
-  EdSoftStopChange,
-  ExerciseSetRow,
-  LoggableExercise,
-  ReviewDraft,
-} from '@pt/core';
+import type { AnswerRefusal, ExerciseSetRow, LoggableExercise, ReviewDraft } from '@pt/core';
 import type { LookupProduct } from './off/client';
 
 /** The signed-in user, taken from a verified Supabase access token. */
@@ -62,6 +58,8 @@ export interface MeRecord {
   profile: Profile | null;
   dietaryPrefs: DietaryPrefs | null;
   targets: StoredTargets | null;
+  /** The raises and lifts of `ed_soft_stop`, oldest first (spec 017 AC2). */
+  safetyEvents: SafetyEvent[];
 }
 
 export interface ProfileWrite {
@@ -163,6 +161,29 @@ export interface SafetyState {
   profile: Profile;
   /** The current targets, or null. */
   targets: Targets | null;
+  /** The raises and lifts of `ed_soft_stop`, oldest first (spec 017): the windows read them. */
+  events: SafetyEvent[];
+}
+
+/** What `updateSafety` writes: the profile's goals, flags and targets, and the event that caused it. */
+export interface SafetyChange {
+  /**
+   * The profile's new goals and flags; null when only the event is recorded (a new signal while the
+   * flag is already set still restarts the windows, spec 017 AC1).
+   */
+  profile: {
+    /** The goal applied after the safety rules. */
+    goal: Goal;
+    /** Absent: the requested goal stays (a raise); a lift turns a requested loss into maintenance. */
+    requestedGoal?: Goal;
+    safetyFlags: SafetyFlag[];
+    /** Absent: the calibration stays; a lift resets a negative one to 0 (spec 017, domain review). */
+    energyCalibrationKcal?: number;
+  } | null;
+  /** Absent: the targets row stays. Otherwise it is closed and these are inserted (null = none). */
+  targets?: Targets | null;
+  /** Recorded in the same transaction (spec 017 AC1, AC6). */
+  event: Pick<SafetyEvent, 'action' | 'source'>;
 }
 
 /**
@@ -246,13 +267,13 @@ export interface Store {
     at: Date,
   ): Promise<WeightWriteResult | null>;
   /**
-   * In one transaction (spec 015 AC11): locks the profile, asks `decide` what its goal, flags and
-   * targets become and applies it. Returns true when something was written; false when the user has no
-   * profile or `decide` returned null.
+   * In one transaction (spec 015 AC11, spec 017 AC1, AC6): locks the profile, asks `decide` what its
+   * goal, flags and targets become, applies it and records its safety event. Returns true when something
+   * was written; false when the user has no profile or `decide` returned null.
    */
   updateSafety(
     userId: string,
-    decide: (state: SafetyState) => EdSoftStopChange | null,
+    decide: (state: SafetyState) => SafetyChange | null,
     at: Date,
   ): Promise<boolean>;
   recordAiUsage(userId: string, usage: AiUsageRecord, at: Date): Promise<void>;

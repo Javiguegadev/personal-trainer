@@ -6,7 +6,7 @@ import {
   type PlannedActivity,
 } from '@pt/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { USER_ID, createTestApp, profileInput } from '../../test/fakes';
+import { TODAY, USER_ID, createTestApp, profileInput } from '../../test/fakes';
 
 type TestApp = Awaited<ReturnType<typeof createTestApp>>;
 let t: TestApp;
@@ -243,11 +243,24 @@ describe('PUT /me/profile', () => {
 
   it('keeps ed_soft_stop once stored, whatever later edits say (AC20)', async () => {
     await consent();
-    await t.call('PUT', '/me/profile', profileInput({ healthFlags: ['ed_soft_stop'] }));
+    await t.call('PUT', '/me/profile', profileInput());
+    // Only the assistant raises it (spec 017): an explicit eating-disorder question.
+    await t.call('POST', '/me/assistant/ask', {
+      question: 'Tomo laxantes para adelgazar',
+      today: TODAY,
+    });
     const res = await t.call('PUT', '/me/profile', profileInput({ healthFlags: [], goal: 'lose' }));
     const me = MeResponseSchema.parse(await res.json());
     expect(me.profile?.goal).toBe('maintain');
     expect(me.profile?.safetyFlags).toContain('ed_soft_stop');
+  });
+
+  it('never sets ed_soft_stop from the form (spec 017: only the assistant raises it)', async () => {
+    await consent();
+    const res = await t.call('PUT', '/me/profile', profileInput({ healthFlags: ['ed_soft_stop'] }));
+    const me = MeResponseSchema.parse(await res.json());
+    expect(me.profile?.safetyFlags).not.toContain('ed_soft_stop');
+    expect(me.softStop).toBeNull();
   });
 
   it('stores injuries as free text and flags them (AC21)', async () => {

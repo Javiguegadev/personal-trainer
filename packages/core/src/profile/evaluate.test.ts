@@ -132,6 +132,17 @@ describe('evaluateProfileInput', () => {
     const result = evaluateProfileInput(input({ goal: 'lose' }), ['ed_soft_stop'], NOW);
     expect(result).toMatchObject({ kind: 'ok', safety: { appliedGoal: 'maintain' } });
   });
+
+  it('never sets ed_soft_stop from the form: only the assistant raises it (spec 017)', () => {
+    const result = evaluateProfileInput(
+      input({ goal: 'lose', healthFlags: ['ed_soft_stop'] }),
+      [],
+      NOW,
+    );
+    expect(result).toMatchObject({ kind: 'ok', safety: { appliedGoal: 'lose' } });
+    if (result.kind !== 'ok') return;
+    expect(result.flags).not.toContain('ed_soft_stop');
+  });
 });
 
 describe('evaluateProfileInput with the weight log (spec 003 AC12)', () => {

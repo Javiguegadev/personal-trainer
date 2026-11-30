@@ -51,6 +51,8 @@ const COVERED_USER_TABLES = [
   'planned_workouts',
   // Spec 014: the weekly reviews.
   'weekly_reviews',
+  // Spec 017: the raises and lifts of the numbers-hidden mode.
+  'safety_events',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
@@ -833,9 +835,12 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         (state) => {
           seen.push(state.targets?.kcal);
           return {
-            goal: 'maintain',
-            safetyFlags: [...state.profile.safetyFlags, 'ed_soft_stop'],
+            profile: {
+              goal: 'maintain',
+              safetyFlags: [...state.profile.safetyFlags, 'ed_soft_stop'],
+            },
             targets: { ...state.targets!, kcal: 2010 },
+            event: { action: 'raised', source: 'assistant' },
           };
         },
         new Date(),
@@ -846,6 +851,11 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(afterStop.profile?.safetyFlags).toContain('ed_soft_stop');
     expect(afterStop.profile?.goal).toBe('maintain');
     expect(afterStop.targets?.kcal).toBe(2010);
+    // Spec 017 AC1, AC10: the raise is recorded in the same transaction, and exported.
+    expect(afterStop.safetyEvents.map((e) => [e.action, e.source])).toEqual([
+      ['raised', 'assistant'],
+    ]);
+    expect((await store.exportUser(id)).safetyEvents).toHaveLength(1);
     expect(await store.updateSafety(id, () => null, new Date())).toBe(false);
     expect(await store.updateSafety(crypto.randomUUID(), () => null, new Date())).toBe(false);
 

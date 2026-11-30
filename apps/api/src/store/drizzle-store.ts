@@ -21,11 +21,27 @@ import {
   type Db,
 } from '@pt/db';
 import { FAILED_AI_STATUSES, type Store } from '../deps';
+import { SafetyEventActionSchema, SafetyEventSourceSchema, type SafetyEvent } from '@pt/contracts';
 import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
 import { createTrainingStore, exportTrainingLog } from './training-store';
+
+/** The user's raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
+async function loadSafetyEvents(db: Pick<Db, 'select'>, userId: string): Promise<SafetyEvent[]> {
+  const rows = await db
+    .select()
+    .from(schema.safetyEvents)
+    .where(eq(schema.safetyEvents.userId, userId))
+    .orderBy(asc(schema.safetyEvents.createdAt));
+  return rows.map((row) => ({
+    flag: 'ed_soft_stop',
+    action: SafetyEventActionSchema.parse(row.action),
+    source: SafetyEventSourceSchema.parse(row.source),
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
 
 const {
   aiUsage,
@@ -37,6 +53,7 @@ const {
   plannedActivities,
   plannedActivityDays,
   profiles,
+  safetyEvents,
   trainingProfiles,
   workBlocks,
 } = schema;
@@ -220,7 +237,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createReviewStore(db),
 
     async getMe(userId) {
-      const [[consent], [profile], profileRows, [prefs], [targets]] = await Promise.all([
+      const [[consent], [profile], profileRows, [prefs], [targets], events] = await Promise.all([
         activeConsent(userId, 'health_data'),
         db.select().from(profiles).where(eq(profiles.id, userId)),
         loadProfileRows(db, userId),
@@ -231,12 +248,14 @@ export function createDrizzleStore(db: Db): Store {
           .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)))
           .orderBy(desc(nutritionTargets.validFrom))
           .limit(1),
+        loadSafetyEvents(db, userId),
       ]);
       return {
         consentVersion: consent?.version ?? null,
         profile: profile ? toProfile(profile, profileRows) : null,
         dietaryPrefs: prefs ? toPrefs(prefs) : null,
         targets: targets ? toTargets(targets) : null,
+        safetyEvents: events,
       };
     },
 
@@ -489,7 +508,7 @@ export function createDrizzleStore(db: Db): Store {
           .where(eq(profiles.id, userId))
           .for('update');
         if (!profile) return false;
-        const [profileRows, [targets]] = await Promise.all([
+        const [profileRows, [targets], events] = await Promise.all([
           loadProfileRows(tx, userId),
           tx
             .select()
@@ -497,16 +516,36 @@ export function createDrizzleStore(db: Db): Store {
             .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)))
             .orderBy(desc(nutritionTargets.validFrom))
             .limit(1),
+          loadSafetyEvents(tx, userId),
         ]);
         const change = decide({
           profile: toProfile(profile, profileRows),
           targets: targets ? toTargets(targets) : null,
+          events,
         });
         if (!change) return false;
-        await tx
-          .update(profiles)
-          .set({ goal: change.goal, safetyFlags: change.safetyFlags, updatedAt: at })
-          .where(eq(profiles.id, userId));
+        if (change.profile) {
+          const { goal, requestedGoal, safetyFlags, energyCalibrationKcal } = change.profile;
+          await tx
+            .update(profiles)
+            .set({
+              goal,
+              ...(requestedGoal ? { requestedGoal } : {}),
+              safetyFlags,
+              ...(energyCalibrationKcal === undefined
+                ? {}
+                : { energyCalibrationKcal, energyCalibratedAt: at }),
+              updatedAt: at,
+            })
+            .where(eq(profiles.id, userId));
+        }
+        await tx.insert(safetyEvents).values({
+          userId,
+          flag: 'ed_soft_stop',
+          action: change.event.action,
+          source: change.event.source,
+          createdAt: at,
+        });
         if (change.targets !== undefined) {
           await tx
             .update(nutritionTargets)
@@ -621,8 +660,7 @@ export function createDrizzleStore(db: Db): Store {
         checkins: await exportCheckins(db, userId),
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
-        // Spec 017: filled in the API step.
-        safetyEvents: [],
+        safetyEvents: await loadSafetyEvents(db, userId),
         consents: consentRows.map((c) => ({
           kind: c.kind,
           version: c.version,

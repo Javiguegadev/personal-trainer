@@ -229,13 +229,15 @@ describe('POST /me/assistant/ask (spec 015)', () => {
     expect(t.store.rows(USER_ID).profile!.safetyFlags).toContain('ed_soft_stop');
   });
 
-  it('keeps the sticky flag without writing it again', async () => {
+  it('keeps the sticky flag without changing the profile, and records the new signal (spec 017 AC1)', async () => {
     await withProfile();
     await replyOf(await ask({ question: 'Tomo laxantes para adelgazar' }));
     const targets = t.store.rows(USER_ID).targets.length;
     const reply = await replyOf(await ask({ question: 'Tomo laxantes para adelgazar' }));
-    expect(reply).toMatchObject({ kind: 'support', flagsChanged: false });
+    // The app refetches /me: the new signal closes the undo and restarts the 7 days.
+    expect(reply).toMatchObject({ kind: 'support', flagsChanged: true });
     expect(t.store.rows(USER_ID).targets).toHaveLength(targets);
+    expect(t.store.rows(USER_ID).safetyEvents.map((e) => e.action)).toEqual(['raised', 'raised']);
   });
 
   it('gives the pregnancy reply without a model call and sets nothing (AC12)', async () => {

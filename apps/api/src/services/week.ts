@@ -48,5 +48,5 @@ export async function saveWeek(
   }
 
   if (!(await deps.store.saveWeek(userId, write, deps.now()))) return 'no_profile';
-  return toMeResponse(userId, await deps.store.getMe(userId));
+  return toMeResponse(userId, await deps.store.getMe(userId), deps.now());
 }

@@ -67,8 +67,11 @@ export function evaluateProfileInput(
     history && history.storedWeightKg !== input.weightKg
       ? withWeightOnDay(history.entries, input.today, input.weightKg)
       : (history?.entries ?? []);
+  // Spec 017: only the assistant raises `ed_soft_stop`, with a recorded raise; the form keeps a stored
+  // one (sticky, through `previousFlags`) but cannot set it, nor set it again after a lift.
+  const healthFlags = input.healthFlags.filter((flag) => flag !== 'ed_soft_stop');
   return evaluate(
-    input,
+    { ...input, healthFlags },
     previousFlags,
     input.today,
     weightTrend(entries, input.today).averageKg,

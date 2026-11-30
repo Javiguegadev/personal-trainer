@@ -67,11 +67,30 @@ describe('softStopStatus (AC2, AC3, AC4, AC9)', () => {
       event({ action: 'lifted', source: 'user', createdAt: '2026-11-15T10:00:00.000Z' }),
       event({ createdAt: '2026-11-05T10:00:00.000Z' }),
     ];
-    expect(softStopStatus(events, ['ed_soft_stop'], hours(2))?.raisedAt).toBe(RAISED);
-    // A lift after 7 days does not use up the undo.
-    expect(softStopStatus(events, ['ed_soft_stop'], hours(2))?.undoUntil).toBe(
-      '2026-11-21T10:00:00.000Z',
-    );
+    expect(softStopStatus(events, ['ed_soft_stop'], hours(2))).toEqual({
+      raisedAt: RAISED,
+      // A raise after any lift meets the 7-day path only.
+      undoUntil: null,
+      liftFrom: '2026-11-27T10:00:00.000Z',
+    });
+  });
+
+  it('closes the undo when a second signal comes within the 24 hours (domain review)', () => {
+    const second = event({ createdAt: hours(2).toISOString() });
+    expect(softStopStatus([event(), second], ['ed_soft_stop'], hours(3))).toEqual({
+      raisedAt: hours(2).toISOString(),
+      undoUntil: null,
+      liftFrom: new Date(hours(2).getTime() + 7 * 24 * 3_600_000).toISOString(),
+    });
+  });
+
+  it('offers no undo to a minor or with a low BMI or a target under it (domain review)', () => {
+    for (const flag of ['teen_limited', 'low_bmi', 'low_target_bmi'] as const) {
+      expect(softStopStatus([event()], ['ed_soft_stop', flag], hours(1))?.undoUntil).toBeNull();
+    }
+    expect(
+      softStopStatus([event()], ['ed_soft_stop', 'injury'], hours(1))?.undoUntil,
+    ).not.toBeNull();
   });
 
   it('lets a flag from before spec 017 (nothing recorded) be lifted at once', () => {
@@ -80,6 +99,14 @@ describe('softStopStatus (AC2, AC3, AC4, AC9)', () => {
       undoUntil: null,
       liftFrom: null,
     });
+  });
+
+  it('offers no undo when that flag was lifted and a new one is raised', () => {
+    const events = [
+      event({ action: 'lifted', source: 'user', createdAt: '2026-11-10T10:00:00.000Z' }),
+      event(),
+    ];
+    expect(softStopStatus(events, ['ed_soft_stop'], hours(1))?.undoUntil).toBeNull();
   });
 });
 
@@ -156,6 +183,41 @@ describe('profileWithoutEdSoftStop (AC6, AC8)', () => {
     const change = profileWithoutEdSoftStop(both, evaluated(both).targets, TODAY, WEIGHTS);
     expect(change!.safetyFlags).toContain('medical_condition');
     expect(change!.safetyFlags).not.toContain('ed_soft_stop');
+  });
+
+  it('keeps a low BMI without a deficit and pregnancy without numbers', () => {
+    const low = profile({
+      weightKg: 55,
+      requestedGoal: 'lose',
+      goal: 'maintain',
+      safetyFlags: ['ed_soft_stop', 'low_bmi'],
+    });
+    const lowChange = profileWithoutEdSoftStop(low, evaluated(low).targets, TODAY, WEIGHTS);
+    expect(lowChange!.safetyFlags).toContain('low_bmi');
+    expect(lowChange!.goal).toBe('maintain');
+
+    const pregnant = profile({
+      sex: 'female',
+      requestedGoal: 'lose',
+      goal: 'maintain',
+      safetyFlags: ['ed_soft_stop', 'pregnancy'],
+    });
+    const pregnantChange = profileWithoutEdSoftStop(pregnant, null, TODAY, WEIGHTS);
+    expect(pregnantChange!.safetyFlags).toContain('pregnancy');
+    expect(pregnantChange).not.toHaveProperty('targets');
+  });
+
+  it('resets a negative calibration: the way out lowers no calories (domain review)', () => {
+    const calibrated = { ...raised, energyCalibrationKcal: -300 };
+    // During the soft stop the negative calibration is not applied (targets-v4).
+    const during = evaluated(calibrated).targets;
+    const change = profileWithoutEdSoftStop(calibrated, during, TODAY, WEIGHTS);
+    expect(change!.energyCalibrationKcal).toBe(0);
+    expect(change).not.toHaveProperty('targets');
+    // A positive one stays as it is.
+    const positive = { ...raised, energyCalibrationKcal: 100 };
+    const kept = profileWithoutEdSoftStop(positive, evaluated(positive).targets, TODAY, WEIGHTS);
+    expect(kept).not.toHaveProperty('energyCalibrationKcal');
   });
 
   it('writes new targets when the stored ones are not the maintenance numbers', () => {

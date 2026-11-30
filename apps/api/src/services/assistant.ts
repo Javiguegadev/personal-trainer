@@ -158,7 +158,21 @@ export async function askAssistant(
   const flagsChanged = answer.raisesEdSoftStop
     ? await deps.store.updateSafety(
         userId,
-        (state) => profileWithEdSoftStop(state.profile, state.targets, request.today, weights),
+        (state) => {
+          const change = profileWithEdSoftStop(
+            state.profile,
+            state.targets,
+            request.today,
+            weights,
+          );
+          // Spec 017 AC1: every signal is recorded, also while the flag is set (it restarts the
+          // windows and closes the undo); the profile changes only the first time.
+          return {
+            profile: change && { goal: change.goal, safetyFlags: change.safetyFlags },
+            ...(change && change.targets !== undefined ? { targets: change.targets } : {}),
+            event: { action: 'raised', source: 'assistant' },
+          };
+        },
         deps.now(),
       )
     : false;

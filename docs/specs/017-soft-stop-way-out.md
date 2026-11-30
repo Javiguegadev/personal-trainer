@@ -48,8 +48,11 @@ review, the streak and the daily feedback, and applies no deficit.
 
 ### Recording and status
 
-- **AC1** — Given the assistant raises `ed_soft_stop` (spec 015 AC11), then the API records a `raised`
-  event (source `assistant`, the server time) in the same transaction as the profile change. _(free)_
+- **AC1** — Given an eating-disorder or self-harm signal to the assistant (spec 015 AC11), then the API
+  records a `raised` event (source `assistant`, the server time) in the same transaction as the profile
+  change, also when the flag is already set (the profile does not change then; the new signal closes
+  the undo and restarts the 7 days, and the reply's `flagsChanged` makes the app refetch `/me`). The
+  profile form never sets the flag (only keeps a stored one). _(free)_
 - **AC2** — Given `GET /me` with the flag set, then `softStop` gives `raisedAt` (the latest raise, or
   null for a flag from before this spec), `undoUntil` (raise + 24 h, only while that is in the future and
   no undo was ever used on this account, otherwise null) and `liftFrom` (raise + 7 days, or null when it
@@ -60,8 +63,11 @@ review, the streak and the daily feedback, and applies no deficit.
 
 - **AC3** — Given the assistant's support or crisis reply (spec 015 AC11) and an open undo window, then
   under the resources a quiet button "No me refería a eso" opens the confirmation (undo). The same
-  button shows on "Tu relación con la comida" in "Lo que sé de ti" while the window is open. After 24
-  hours, or once used, it never shows again for that account. _(free)_
+  button shows on "Tu relación con la comida" in "Lo que sé de ti" while the window is open. It exists
+  only for the account's first raise: after 24 hours, a second signal or any lift, it never shows again
+  for that account. A minor (`teen_limited`), a low BMI or a target under it (`low_bmi`,
+  `low_target_bmi`) never get it: only the 7-day path (domain review, decided by the human
+  2026-11-30). _(free)_
 
 ### Lift after 7 days
 
@@ -73,8 +79,8 @@ review, the streak and the daily feedback, and applies no deficit.
 
 - **AC5** — Given the confirmation (route `settings/numbers`, `?kind=undo|lift`), then it shows, in this
   order: the support resources (spec 001), what comes back ("Las cifras de calorías, macros y peso, la
-  revisión semanal, la racha y las notas del día"), what stays ("Tu objetivo sigue en mantener, sin
-  déficit, hasta que lo cambies en «Tus datos»") and "La app no sustituye a un profesional". The buttons
+  revisión semanal, la racha y las notas del día"), what stays ("Tu objetivo se queda en mantener tu peso, sin
+  déficit.", with no pointer to the form: decided by the human 2026-11-30 after the domain review) and "La app no sustituye a un profesional". The buttons
   are "Sí, no me refería a eso" (undo) or "Volver a ver las cifras" (lift), and "Cancelar". Nothing
   changes until the button; offline the button is disabled with "Necesitas conexión" and nothing is
   queued. _(free)_
@@ -82,7 +88,9 @@ review, the streak and the daily feedback, and applies no deficit.
   profile again as a save does: the stored goal stays (maintenance after the raise), the targets row
   changes only if the numbers change, and a `lifted` event is recorded (source `undo` or `user`) in the
   same transaction. The app refetches `/me` and the review, and the screen says "Ya vuelves a ver tus
-  cifras. Tu objetivo es mantener: puedes cambiarlo en «Tus datos»." with a button to Today. _(free)_
+  cifras. Tu objetivo se queda en mantener tu peso." with a button to Today. A negative calibration of
+  the weekly reviews (not applied during the soft stop) is reset to 0, so the way out lowers no
+  calories. _(free)_
 - **AC7** — Given the request when its path is closed (no flag, an undo after 24 hours or after one
   was used, a lift before 7 days), then 409 `soft_stop_locked` and nothing changes; the app shows the
   status again. 400 for an invalid body or day, 401, 403 without consent. _(free)_
@@ -128,7 +136,8 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
 - `POST /me/safety/soft-stop/lift` → 200 (`MeResponseSchema`) / 400 / 401 / 403 / 409
   `soft_stop_locked`.
 - `@pt/core` (test-first): `safety/softStop.ts` with `SOFT_STOP_RULES` (24 h undo, 7-day lift),
-  `softStopStatus(events, flags, now)`, `canLiftSoftStop(status, kind, now)` and
+  `softStopStatus(events, flags, now)`, `canLiftSoftStop(status, kind)` (the status carries the time)
+  and
   `profileWithoutEdSoftStop(profile, targets, today, weights)` (the counterpart of
   `profileWithEdSoftStop`).
 - `@pt/api-client`: `liftSoftStop` and `useLiftSoftStop` (never queued; on success it refetches `/me`
@@ -186,6 +195,15 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
 
 - [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
+  - Domain review of core (2026-11-30), applied: a lift resets a negative `energyCalibrationKcal` to 0
+    (with the flag set it was not applied, so lifting would have lowered the calories by up to 300
+    kcal); every signal records a `raised` event, also with the flag set (`updateSafety` takes an
+    event-only change), so a second signal closes the undo and restarts the 7 days; the undo exists
+    only for the account's first raise and never after any lift; the profile form can no longer set
+    `ed_soft_stop` (`evaluateProfileInput` drops it from `healthFlags`; a stored one stays sticky),
+    which closes a way to raise it without an event; no undo for `teen_limited`, `low_bmi`,
+    `low_target_bmi`; no pointer to "Tus datos" in the copy; the confirmation's support block gets the
+    024 line (UI step). The eating-disorder helplines are still to confirm before the beta.
   - Plan approved by the human (2026-11-30, "si"): contracts → db (migration `0016`) → core (+
     `domain-reviewer`) → api → client → ui → e2e; the keyboard fixes of the backlog in a commit of
     their own; close.

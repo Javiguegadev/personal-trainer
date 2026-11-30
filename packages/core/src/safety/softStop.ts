@@ -24,9 +24,16 @@ export const SOFT_STOP_RULES = {
 const HOUR_MS = 3_600_000;
 
 /**
+ * No quick undo with these (domain review 2026-11-30, NICE NG69): a signal from a minor or with a low
+ * BMI, or a target under it, is unlikely to be a misread figure of speech; the 7-day path stays.
+ */
+const NO_UNDO_FLAGS: readonly SafetyFlag[] = ['teen_limited', 'low_bmi', 'low_target_bmi'];
+
+/**
  * Where the user stands (AC2): null without the flag. The windows count from the latest raise, with the
- * server's clock; the undo is closed for good once one was used. A flag without any recorded raise
- * (from before spec 017) can be lifted at once.
+ * server's clock. The undo exists only for the account's first raise, never after any lift, and never
+ * for a minor or a low BMI. A flag without any recorded raise (from before spec 017) can be lifted at
+ * once.
  */
 export function softStopStatus(
   events: readonly SafetyEvent[],
@@ -41,13 +48,16 @@ export function softStopStatus(
     .sort((a, b) => a - b);
   const raised = raises.at(-1);
   if (raised === undefined) return { raisedAt: null, undoUntil: null, liftFrom: null };
-  const undoUsed = mine.some((e) => e.action === 'lifted' && e.source === 'undo');
+  const undoAllowed =
+    raises.length === 1 &&
+    !mine.some((e) => e.action === 'lifted') &&
+    !flags.some((flag) => NO_UNDO_FLAGS.includes(flag));
   const undoEnd = raised + SOFT_STOP_RULES.undoHours * HOUR_MS;
   const liftStart = raised + SOFT_STOP_RULES.liftDays * 24 * HOUR_MS;
   const time = now.getTime();
   return {
     raisedAt: new Date(raised).toISOString(),
-    undoUntil: !undoUsed && time < undoEnd ? new Date(undoEnd).toISOString() : null,
+    undoUntil: undoAllowed && time < undoEnd ? new Date(undoEnd).toISOString() : null,
     liftFrom: time < liftStart ? new Date(liftStart).toISOString() : null,
   };
 }
@@ -64,6 +74,11 @@ export interface EdSoftStopLift {
   goal: Goal;
   /** A loss asked before becomes maintenance: the deficit returns only if the user asks again. */
   requestedGoal: Goal;
+  /**
+   * Present when a negative calibration of the weekly reviews is reset to 0 (domain review): the soft
+   * stop did not apply it, and applying it now would be a deficit on the way out.
+   */
+  energyCalibrationKcal?: number;
   safetyFlags: SafetyFlag[];
   /** Absent: the targets row stays. Otherwise it is closed and these are inserted (null = none). */
   targets?: Targets | null;
@@ -72,8 +87,9 @@ export interface EdSoftStopLift {
 /**
  * The stored profile without `ed_soft_stop` (AC6, AC8), evaluated again as a profile save does, the
  * counterpart of `profileWithEdSoftStop`. The numbers come back; the deficit does not: a requested loss
- * becomes maintenance until the user chooses "Perder peso" again in "Tus datos". Every other flag stays
- * as the rules give it. Null when the flag is not set.
+ * becomes maintenance until the user chooses "Perder peso" again, and a negative calibration (not
+ * applied during the soft stop) goes back to 0. Every other flag stays as the rules give it. Null when
+ * the flag is not set.
  */
 export function profileWithoutEdSoftStop(
   profile: Profile,
@@ -84,23 +100,26 @@ export function profileWithoutEdSoftStop(
   if (!profile.safetyFlags.includes('ed_soft_stop')) return null;
   const safetyFlags = profile.safetyFlags.filter((flag) => flag !== 'ed_soft_stop');
   const requestedGoal: Goal = profile.requestedGoal === 'lose' ? 'maintain' : profile.requestedGoal;
+  const stored = profile.energyCalibrationKcal ?? 0;
+  const calibration = stored < 0 ? { energyCalibrationKcal: 0 } : {};
   const { jobActivity } = profile;
   const evaluation =
     jobActivity === null
       ? null
       : evaluateStoredProfile(
-          { ...profile, jobActivity, safetyFlags, requestedGoal },
+          { ...profile, jobActivity, safetyFlags, requestedGoal, ...calibration },
           profile.weightKg,
           today,
           weights,
         );
   if (evaluation === null || evaluation.kind !== 'ok') {
-    return { goal: requestedGoal, requestedGoal, safetyFlags, targets: null };
+    return { goal: requestedGoal, requestedGoal, safetyFlags, ...calibration, targets: null };
   }
   return {
     goal: evaluation.safety.appliedGoal,
     requestedGoal,
     safetyFlags: evaluation.flags,
+    ...calibration,
     ...(sameTargets(targets, evaluation.targets) ? {} : { targets: evaluation.targets }),
   };
 }

@@ -11,6 +11,7 @@ import type { Deps } from '../../deps';
 import { assistantRoutes } from './assistant';
 import { checkinRoutes } from './checkins';
 import { reviewRoutes } from './review';
+import { safetyRoutes } from './safety';
 import { weekRoutes } from './week';
 import { weightRoutes } from './weights';
 import { apiError, createRouter } from '../../http';
@@ -99,7 +100,7 @@ export function meRoutes(deps: Deps) {
   return createRouter()
     .openapi(getMe, async (c) => {
       const { userId } = c.var.user;
-      return c.json(toMeResponse(userId, await deps.store.getMe(userId)), 200);
+      return c.json(toMeResponse(userId, await deps.store.getMe(userId), deps.now()), 200);
     })
     .openapi(postConsent, async (c) => {
       const body = c.req.valid('json');
@@ -143,5 +144,6 @@ export function meRoutes(deps: Deps) {
     .route('/', weekRoutes(deps))
     .route('/', checkinRoutes(deps))
     .route('/', reviewRoutes(deps))
-    .route('/', assistantRoutes(deps));
+    .route('/', assistantRoutes(deps))
+    .route('/', safetyRoutes(deps));
 }
