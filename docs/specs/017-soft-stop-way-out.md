@@ -193,7 +193,7 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e · [ ] keyboard fixes
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e · [ ] keyboard fixes
       (backlog) · [ ] close
 - Decisions taken during implementation:
   - Domain review of core (2026-11-30), applied: a lift resets a negative `energyCalibrationKcal` to 0
@@ -239,4 +239,14 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
     one; any other error keeps the button with "Reintentar"; done says so and "Ir a Hoy" goes back
     to the open tabs (`dismissTo('/')`). Verified on web with the mock at 390 px (light and dark)
     and 1280 px, no console errors.
-  - Next: the E2E `soft-stop.spec.ts`, the keyboard fixes, close.
+  - E2E (`apps/e2e/tests/soft-stop.spec.ts`, two journeys): the undo under the support reply, the
+    confirmation's order and copy, the lift with maintenance kept and the events recorded, "Ir a Hoy"
+    with "¿Por qué este objetivo?" back, a second signal without undo and the date in "Lo que sé de
+    ti" (AC1, AC3–AC6, AC8, AC9); two days later the date and a closed undo with no button, seven
+    days later "Volver a ver las cifras", disabled offline with nothing queued, then lifted by the
+    user (AC2, AC4, AC5, AC7, AC8). The assistant, review, planner, week, onboarding, workout
+    sentence and voice suites still pass (37). AC10 (export, deletion) is covered by the API and
+    client tests. Found while testing: with `ed_soft_stop` the targets card on Today still shows the
+    calories and macros (only "¿Por qué este objetivo?" goes), unlike the Problem section's "hides
+    every number": left for the human to decide.
+  - Next: the keyboard fixes (backlog), close.
