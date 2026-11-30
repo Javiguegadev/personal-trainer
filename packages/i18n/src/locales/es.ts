@@ -1892,6 +1892,7 @@ export const es = {
     program_exists: 'Ya tienes una rutina. Cámbiala desde Mi rutina.',
     review_decided: 'Ya habías decidido sobre esta revisión.',
     review_stale: 'Hay una revisión más reciente: mira la de esta semana.',
+    soft_stop_locked: 'Esta opción ya no está disponible.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',
     unknown: 'Algo ha fallado. Vuelve a intentarlo.',

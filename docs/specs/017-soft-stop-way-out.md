@@ -1,6 +1,6 @@
 # 017 — A way out of the numbers-hidden mode (`ed_soft_stop`)
 
-- Status: draft
+- Status: approved (2026-11-30)
 - Phase: before the beta (spec 015 Open questions: the domain review of 2026-11-27 calls it a must-have
   before the beta).
 - Tier: free.
@@ -186,3 +186,6 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
 
 - [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
+  - Plan approved by the human (2026-11-30, "si"): contracts → db (migration `0016`) → core (+
+    `domain-reviewer`) → api → client → ui → e2e; the keyboard fixes of the backlog in a commit of
+    their own; close.

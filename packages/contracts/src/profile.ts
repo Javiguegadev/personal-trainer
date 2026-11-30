@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SoftStopStatusSchema } from './safety';
 
 /** Plausibility limits (spec 001 AC22). Values are metric; conversion happens in @pt/core/units. */
 export const PROFILE_LIMITS = {
@@ -427,5 +428,7 @@ export const MeResponseSchema = z.object({
   profile: ProfileSchema.nullable(),
   dietaryPrefs: DietaryPrefsSchema.nullable(),
   targets: StoredTargetsSchema.nullable(),
+  /** The way out of `ed_soft_stop` (spec 017 AC2); null without the flag. */
+  softStop: SoftStopStatusSchema.nullable(),
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;

@@ -621,6 +621,8 @@ export function createDrizzleStore(db: Db): Store {
         checkins: await exportCheckins(db, userId),
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
+        // Spec 017: filled in the API step.
+        safetyEvents: [],
         consents: consentRows.map((c) => ({
           kind: c.kind,
           version: c.version,

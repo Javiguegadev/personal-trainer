@@ -957,6 +957,7 @@ export class FakeStore implements Store {
         workouts: structuredClone(rows.plannedWorkouts).sort(byDayThenStart),
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
+      safetyEvents: [],
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,

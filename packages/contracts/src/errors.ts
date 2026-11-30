@@ -27,6 +27,8 @@ export const ApiErrorCodeSchema = z.enum([
   // Weekly review (spec 014)
   'review_decided',
   'review_stale',
+  // The way out of the numbers-hidden mode (spec 017)
+  'soft_stop_locked',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

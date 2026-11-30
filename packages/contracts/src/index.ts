@@ -16,6 +16,7 @@ export * from './plan';
 export * from './privacy';
 export * from './profile';
 export * from './review';
+export * from './safety';
 export * from './training';
 export * from './weight';
 export * from './workout-draft';

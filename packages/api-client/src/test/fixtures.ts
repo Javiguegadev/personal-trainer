@@ -7,6 +7,7 @@ export const meBody: MeResponse = {
   profile: null,
   dietaryPrefs: null,
   targets: null,
+  softStop: null,
 };
 
 export const profileInput: ProfileInput = {

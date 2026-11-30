@@ -6,6 +6,7 @@ import { FoodSchema, MealItemSchema } from './food';
 import { ExerciseSchema, ProgramSchema, WorkoutSchema } from './training';
 import { ExportedPlanSchema } from './plan';
 import { WeeklyReviewSchema } from './review';
+import { SafetyEventSchema } from './safety';
 
 /**
  * Version of the consent text shown to the user. Bump it when the text changes: a consent given to an
@@ -52,6 +53,8 @@ export const ExportResponseSchema = z.object({
   plan: ExportedPlanSchema,
   /** The weekly reviews with their numbers and decisions, oldest first (spec 014 AC16). */
   weeklyReviews: z.array(WeeklyReviewSchema),
+  /** When the numbers-hidden mode was raised and lifted, oldest first (spec 017 AC10). */
+  safetyEvents: z.array(SafetyEventSchema),
   consents: z.array(
     z.object({
       kind: ConsentKindSchema,

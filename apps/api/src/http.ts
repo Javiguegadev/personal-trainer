@@ -31,6 +31,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   program_exists: 'Another routine is active: delete it first',
   review_decided: 'This weekly review was already decided',
   review_stale: 'A newer weekly review replaces this one',
+  soft_stop_locked: 'This way out of the numbers-hidden mode is not open',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

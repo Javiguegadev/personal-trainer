@@ -49,5 +49,7 @@ export function toMeResponse(userId: string, record: MeRecord): MeResponse {
     profile: record.profile,
     dietaryPrefs: record.dietaryPrefs,
     targets: record.targets,
+    // Spec 017: filled in the API step.
+    softStop: null,
   };
 }

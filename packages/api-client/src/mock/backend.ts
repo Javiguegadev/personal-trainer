@@ -336,6 +336,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   program_exists: 'Another routine is active: delete it first',
   review_decided: 'This weekly review was already decided',
   review_stale: 'A newer weekly review replaces this one',
+  soft_stop_locked: 'This way out of the numbers-hidden mode is not open',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -359,6 +360,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   program_exists: 409,
   review_decided: 409,
   review_stale: 409,
+  soft_stop_locked: 409,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -791,6 +793,8 @@ export function createMockApiClient({
       profile: record.profile,
       dietaryPrefs: record.dietaryPrefs,
       targets: storedTargets(record),
+      // Spec 017: filled in the client step.
+      softStop: null,
     };
   }
 
@@ -1998,6 +2002,7 @@ export function createMockApiClient({
         },
         // With their numbers and decisions (spec 014 AC16).
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
+        safetyEvents: [],
         consents: record.consents,
         aiUsage: record.aiUsage,
       };
