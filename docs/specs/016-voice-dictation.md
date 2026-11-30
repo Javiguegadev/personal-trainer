@@ -1,6 +1,6 @@
 # 016 — Voice dictation on the device: the assistant and the sentence shortcuts
 
-- Status: draft
+- Status: approved (2026-11-30)
 - Phase: E5b (ADR 004), third of three specs: 014 weekly review (done), 015 questions assistant (done),
   016 (this one).
 - Tier: free (beta). Nothing reaches a server and nothing costs money, so there is no cap.
@@ -229,3 +229,10 @@ send (`AssistantAskRequestSchema`, the meal sentence and the workout sentence re
       (module, dev client, eas.json, permissions) · [ ] ui · [ ] e2e · [ ] human: development build, phone
       check and accuracy check (AC12)
 - Decisions taken during implementation:
+  - Plan approved by the human (2026-11-30, "si, adelante"): core → app config (module, dev client,
+    eas.json, permissions) → UI part 1 (recognizer, hook, button, assistant) → UI part 2 (meal and
+    workout sentences) → e2e → close. No bundle identifier in `app.json` yet: `eas build` asks for it
+    the first time and writes it.
+  - iOS reports on-device support only for the recognizer of the device's own language
+    (`supportsOnDeviceRecognition()` reads `SFSpeechRecognizer()`), so on iOS the button shows only when
+    the device's language is the app's, and recognition uses the device's locale (e.g. `es-MX`).
