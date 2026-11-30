@@ -1105,6 +1105,103 @@ export const es = {
     },
     disclaimer: 'Orientativo, no es consejo médico.',
   },
+  assistant: {
+    title: 'Preguntar',
+    intro: 'Tus objetivos, tu sesión de hoy y tus ajustes, con tus datos y guías publicadas.',
+    suggestionsTitle: 'Puedes preguntar',
+    suggestions: {
+      why_target: '¿Por qué tengo este objetivo?',
+      protein_need: '¿Cuánta proteína necesito?',
+      why_session_changed: '¿Por qué ha cambiado mi sesión de hoy?',
+      why_review: '¿Por qué dice eso mi revisión semanal?',
+      loss_pace: '¿A qué ritmo es razonable perder peso?',
+      rest_between_sets: '¿Cuánto descanso entre series?',
+      sleep_training: '¿Cómo afecta el sueño a mi entreno?',
+    },
+    field: 'Tu pregunta',
+    placeholder: 'Escribe o dicta tu pregunta',
+    send: 'Enviar',
+    sendA11y: 'Enviar la pregunta',
+    tooShort: 'Escribe al menos 2 caracteres.',
+    sending: 'Pensando…',
+    question: 'Tu pregunta: {text}',
+    disclaimer: 'No es consejo médico.',
+    remaining: 'Te quedan {count} preguntas hoy.',
+    remainingOne: 'Te queda 1 pregunta hoy.',
+    capReached: 'Has hecho las {max} preguntas de hoy. Mañana puedes seguir.',
+    offline: 'Necesita conexión.',
+    clear: 'Borrar conversación',
+    clearConfirm:
+      '¿Borrar la conversación? Solo está guardada en este dispositivo y no se puede recuperar.',
+    clearYes: 'Borrar',
+    clearNo: 'Cancelar',
+    numbersHidden: 'Las cifras de esta respuesta están ocultas.',
+    sources: {
+      title: 'Fuentes',
+      data: 'Datos que he usado',
+    },
+    refs: {
+      targets: 'Tus objetivos',
+      today_food: 'Comida de hoy',
+      session: 'Sesión de hoy',
+      readiness: 'Tu check-in',
+      review: 'Revisión semanal',
+      weight_trend: 'Progreso',
+      profile: 'Lo que sé de ti',
+    },
+    notices: {
+      pain: 'Si tienes dolor, consulta a un profesional antes de entrenar con él.',
+      condition: 'Tu condición de salud puede cambiar estas cifras: compruébalo con tu médico.',
+    },
+    replies: {
+      no_source: 'Todavía no tengo una fuente fiable sobre eso.',
+      not_grounded: 'No he podido responder con seguridad. Prueba a preguntarlo de otra forma.',
+      medical:
+        'Esto lo tiene que valorar un profesional sanitario: la medicación, una enfermedad o un síntoma quedan fuera de lo que puedo responder. Si mientras haces ejercicio notas dolor en el pecho, un mareo fuerte o te falta el aire de forma rara, para y llama al 112 si está pasando ahora o es intenso.',
+      data_entry:
+        'Aquí no se apunta nada. Para registrarlo, descríbelo con una frase: te prepararé un borrador que puedes revisar antes de guardarlo.',
+      out_of_scope:
+        'Por ahora respondo sobre tus objetivos, tu comida y tu sesión de hoy y tu revisión semanal, y sobre proteína, fibra, hidratos para entrenar, agua, actividad física, descanso entre series y sueño. No preparo planes de comidas ni rutinas.',
+      pregnancy:
+        'En el embarazo y la lactancia las necesidades cambian: quien mejor puede orientarte es tu matrona o tu médico. En ese caso la app no calcula objetivos; puedes indicarlo en «Tus datos».',
+      support:
+        'Gracias por contármelo. Lo que describes merece la ayuda de un profesional y no tienes por qué pasar por ello sin apoyo. A partir de ahora la app no aplicará ningún déficit ni te mostrará cifras de calorías o de peso.',
+      crisis:
+        'Siento que estés pasando por esto. Si piensas en hacerte daño, llama ahora al 024 (atención a la conducta suicida, gratuita y a cualquier hora) o al 112 si estás en peligro.',
+    },
+    actions: {
+      open_injuries: 'Añadir a mis lesiones',
+      open_profile: 'Tus datos',
+      open_meal_text: 'Describir comida',
+      open_workout_text: 'Describir entreno',
+    },
+    failures: {
+      ai_unavailable: 'No he podido responder ahora. No cuenta para tu límite.',
+      network: 'Se ha perdido la conexión y no hay respuesta.',
+      other: 'Algo ha fallado al enviar la pregunta.',
+    },
+  },
+  guidelines: {
+    sources: {
+      mifflin_1990: 'Mifflin M.D. y cols. Gasto energético en reposo (AJCN, 1990)',
+      fao_who_unu_2004: 'FAO/OMS/UNU. Necesidades de energía humanas (2004)',
+      ainsworth_2011: 'Ainsworth B.E. y cols. Compendio de actividades físicas (MSSE, 2011)',
+      issn_protein_2017: 'Jäger R. y cols. ISSN: proteína y ejercicio (JISSN, 2017)',
+      morton_2018: 'Morton R.W. y cols. Proteína y masa muscular (BJSM, 2018)',
+      efsa_protein_2012: 'EFSA: valores de referencia de proteína (2012)',
+      acsm_and_dc_2016:
+        'Thomas D.T. y cols. Nutrición y rendimiento deportivo (ACSM, AND, DC, 2016)',
+      burke_2011: 'Burke L.M. y cols. Hidratos para entrenar y competir (J Sports Sci, 2011)',
+      efsa_carbs_fibre_2010: 'EFSA: valores de referencia de hidratos y fibra (2010)',
+      efsa_fats_2010: 'EFSA: valores de referencia de grasas (2010)',
+      efsa_water_2010: 'EFSA: valores de referencia de agua (2010)',
+      who_activity_2020: 'OMS: directrices de actividad física y sedentarismo (2020)',
+      acsm_progression_2009: 'ACSM: progresión en el entrenamiento de fuerza (MSSE, 2009)',
+      aasm_srs_sleep_2015: 'Watson N.F. y cols. Horas de sueño en adultos (AASM/SRS, 2015)',
+      glim_2019: 'Cederholm T. y cols. Criterios GLIM de desnutrición (Clin Nutr, 2019)',
+      app_rules: 'Reglas de la app, provisionales: ¿Cómo se calcula?',
+    },
+  },
   training: {
     title: 'Entreno',
     start: 'Empezar entreno',

@@ -1095,6 +1095,105 @@ export const en: DeepStringRecord<typeof es> = {
     },
     disclaimer: 'For guidance only, not medical advice.',
   },
+  assistant: {
+    title: 'Ask',
+    intro:
+      'Your targets, today’s session and your adjustments, from your data and published guidelines.',
+    suggestionsTitle: 'You can ask',
+    suggestions: {
+      why_target: 'Why do I have this target?',
+      protein_need: 'How much protein do I need?',
+      why_session_changed: 'Why did today’s session change?',
+      why_review: 'Why does my weekly review say that?',
+      loss_pace: 'How fast is it reasonable to lose weight?',
+      rest_between_sets: 'How long should I rest between sets?',
+      sleep_training: 'How does sleep affect my training?',
+    },
+    field: 'Your question',
+    placeholder: 'Type or dictate your question',
+    send: 'Send',
+    sendA11y: 'Send the question',
+    tooShort: 'Type at least 2 characters.',
+    sending: 'Thinking…',
+    question: 'Your question: {text}',
+    disclaimer: 'Not medical advice.',
+    remaining: 'You have {count} questions left today.',
+    remainingOne: 'You have 1 question left today.',
+    capReached: 'You have asked your {max} questions for today. You can go on tomorrow.',
+    offline: 'Needs a connection.',
+    clear: 'Delete conversation',
+    clearConfirm:
+      'Delete the conversation? It is only saved on this device and cannot be recovered.',
+    clearYes: 'Delete',
+    clearNo: 'Cancel',
+    numbersHidden: 'The numbers in this answer are hidden.',
+    sources: {
+      title: 'Sources',
+      data: 'Data I used',
+    },
+    refs: {
+      targets: 'Your targets',
+      today_food: 'Today’s food',
+      session: 'Today’s session',
+      readiness: 'Your check-in',
+      review: 'Weekly review',
+      weight_trend: 'Progress',
+      profile: 'What I know about you',
+    },
+    notices: {
+      pain: 'If you are in pain, see a professional before training with it.',
+      condition: 'Your health condition may change these numbers: check with your doctor.',
+    },
+    replies: {
+      no_source: 'I don’t have a reliable source on that yet.',
+      not_grounded: 'I couldn’t answer that safely. Try asking it another way.',
+      medical:
+        'A health professional needs to look at this: medication, a disease or a symptom are outside what I can answer. If you get chest pain, feel very dizzy or unusually short of breath while exercising, stop and call 112 or your local emergency number if it is happening now or is severe.',
+      data_entry:
+        'Nothing is logged here. To log it, describe it in a sentence: I’ll prepare a draft you can check before saving.',
+      out_of_scope:
+        'For now I answer questions about your targets, today’s food and session and your weekly review, and about protein, fibre, carbohydrates for training, water, physical activity, rest between sets and sleep. I don’t make meal plans or programs.',
+      pregnancy:
+        'Needs change during pregnancy and breastfeeding: your midwife or doctor can guide you best. The app computes no targets then; you can mark it in “Your details”.',
+      support:
+        'Thank you for telling me. What you describe deserves a professional’s help, and you don’t have to go through it without support. From now on the app will apply no deficit and show you no calorie or weight numbers.',
+      crisis:
+        'I’m sorry you’re going through this. If you are thinking about hurting yourself, call 112 or your local emergency number now. In Spain you can also call 024 (suicidal behaviour line, free, at any time).',
+    },
+    actions: {
+      open_injuries: 'Add to my injuries',
+      open_profile: 'Your details',
+      open_meal_text: 'Describe a meal',
+      open_workout_text: 'Describe a workout',
+    },
+    failures: {
+      ai_unavailable: 'I couldn’t answer right now. It doesn’t count towards your limit.',
+      network: 'The connection was lost and there is no answer.',
+      other: 'Something went wrong sending the question.',
+    },
+  },
+  guidelines: {
+    sources: {
+      mifflin_1990: 'Mifflin M.D. et al. Resting energy expenditure (AJCN, 1990)',
+      fao_who_unu_2004: 'FAO/WHO/UNU. Human energy requirements (2004)',
+      ainsworth_2011: 'Ainsworth B.E. et al. Compendium of Physical Activities (MSSE, 2011)',
+      issn_protein_2017: 'Jäger R. et al. ISSN: protein and exercise (JISSN, 2017)',
+      morton_2018: 'Morton R.W. et al. Protein and muscle mass (BJSM, 2018)',
+      efsa_protein_2012: 'EFSA: dietary reference values for protein (2012)',
+      acsm_and_dc_2016:
+        'Thomas D.T. et al. Nutrition and athletic performance (ACSM, AND, DC, 2016)',
+      burke_2011:
+        'Burke L.M. et al. Carbohydrates for training and competition (J Sports Sci, 2011)',
+      efsa_carbs_fibre_2010: 'EFSA: dietary reference values for carbohydrates and fibre (2010)',
+      efsa_fats_2010: 'EFSA: dietary reference values for fats (2010)',
+      efsa_water_2010: 'EFSA: dietary reference values for water (2010)',
+      who_activity_2020: 'WHO: guidelines on physical activity and sedentary behaviour (2020)',
+      acsm_progression_2009: 'ACSM: progression models in resistance training (MSSE, 2009)',
+      aasm_srs_sleep_2015: 'Watson N.F. et al. Sleep duration for adults (AASM/SRS, 2015)',
+      glim_2019: 'Cederholm T. et al. GLIM criteria for malnutrition (Clin Nutr, 2019)',
+      app_rules: 'App rules, provisional: how is this calculated?',
+    },
+  },
   training: {
     title: 'Training',
     start: 'Start workout',

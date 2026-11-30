@@ -105,6 +105,8 @@ export const {
   useResetCalibration,
   useCalibrationTargetsChange,
   useDeleteAllCheckins,
+  useAssistantConversation,
+  useAskAssistant,
   useExportData,
   useDeleteAccount,
 } = createApiHooks(api);

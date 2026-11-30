@@ -514,3 +514,21 @@ professional reviewer:
     - The mock runs the same core pipeline (term lists, slice, `assistantReply`, soft stop) with a
       scripted reading (see `mock/assistant.ts`); `[503]` and `[sin fuente]` in a question give the 503
       and `not_grounded` for the E2E. It records only answered calls.
+  - UI part 1 (2026-11-30): the `ask` screen (`?topic=`), with `AssistantMessage`, `AnswerSources`,
+    `SuggestionChips`, `AskField`, `SupportReply`, `FixedReply` and a shared `Chip`; i18n `assistant.*`
+    and `guidelines.sources.*`; `food/add?describe=1` opens the meal sentence (AC9). Decisions:
+    - Decided by the human (2026-11-30): once `ed_soft_stop` is set, older answers in the conversation
+      show their numbers hidden (`maskAnswerNumbers` in core: a number and its unit become "…", with
+      "Las cifras de esta respuesta están ocultas"), as every other screen hides them.
+    - The suggestions stay under the conversation (not only when it is empty), so an entry point's
+      question is one tap away after earlier questions; a question is sent with the screen's topic.
+    - The "targets" chip and `app_rules` open "Tus datos" (the targets card with "¿Cómo se calcula?",
+      as the daily feedback does); `open_injuries` and `open_profile` open it too.
+    - The medical reply says to stop and call 112 for chest pain, fainting or unusual breathlessness
+      during exercise (AI + eval note). Support and crisis replies reuse the support resources of spec
+      001; the crisis message (024 and 112 in Spain; 112 or the local number in English) comes first.
+    - With `ed_soft_stop` the empty screen shows the support resources under the intro.
+    - Verified on web (390 px light and dark, 1280 px, mock): suggestions, answer with sources and
+      chips, pain notice and "Añadir a mis lesiones", data entry, 503 with "Reintentar", support with
+      the numbers of older answers hidden, crisis, "Borrar conversación", restore after a reload; no
+      console errors.

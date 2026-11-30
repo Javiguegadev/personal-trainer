@@ -147,6 +147,7 @@ export default function FoodAddRoute() {
     foodId?: string;
     portion?: string;
     plan?: string;
+    describe?: string;
   }>();
   // The meal is chosen once, when the screen opens: it must not change while the user adds foods.
   const [timeMeal] = useState(() => {
@@ -179,6 +180,7 @@ export default function FoodAddRoute() {
       showNumbers={showsFoodNumbers(me.data.profile.safetyFlags)}
       suggested={planMode ? null : suggestedFood(params.foodId, params.portion)}
       planMode={planMode}
+      startDescribing={params.describe === '1' && !planMode}
     />
   );
 }
@@ -205,6 +207,7 @@ function FoodAdd({
   showNumbers,
   suggested,
   planMode,
+  startDescribing,
 }: {
   date: string;
   today: string;
@@ -214,6 +217,8 @@ function FoodAdd({
   suggested: { foodId: string; portion: Portion } | null;
   /** Spec 013 AC5: the foods go to the plan of `date`, not to the log. */
   planMode: boolean;
+  /** `?describe=1`: opens on "Describe lo que has comido" (the assistant's data-entry reply, spec 015 AC9). */
+  startDescribing: boolean;
 }) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -237,7 +242,9 @@ function FoodAdd({
   const recents = useRecentFoods(locale);
   const favourites = useFavouriteFoods(locale);
   const ownFoods = useCustomFoods(locale);
-  const [step, setStep] = useState<Step>({ kind: 'search' });
+  const [step, setStep] = useState<Step>(() =>
+    startDescribing ? { kind: 'describe', text: '' } : { kind: 'search' },
+  );
   // A suggestion of the daily feedback opens its portion sheet once, with the suggested portion; the
   // food is in the cache already (the feedback card put it there). Nothing is logged until "Añadir".
   const suggestion = useFood(suggested?.foodId ?? null, locale);
