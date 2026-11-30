@@ -261,16 +261,6 @@ function FoodAdd({
   }, [suggested, suggestion.data]);
   const [mealType, setMealType] = useState(initialMeal);
   const [query, setQuery] = useState('');
-  /**
-   * Whether the search field opens the keyboard when it shows. Off after the camera (a scan or a plate
-   * photo), so the confirmation of a scanned product is not covered by the keyboard; back on when the
-   * user types again.
-   */
-  const [focusSearch, setFocusSearch] = useState(true);
-  const openCamera = (next: { kind: 'scan' } | { kind: 'platePhoto' }) => {
-    setFocusSearch(false);
-    setStep(next);
-  };
   /** What just happened ("Añadido: 2 huevos"), shown above the search. */
   const [done, setDone] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
@@ -807,12 +797,10 @@ function FoodAdd({
             label={a.search}
             placeholder={a.searchPlaceholder}
             value={query}
-            onChangeText={(text) => {
-              setQuery(text);
-              setFocusSearch(true);
-            }}
+            onChangeText={setQuery}
             maxLength={FOOD_LOG_LIMITS.searchMaxLength}
-            autoFocus={focusSearch}
+            // No autofocus (human, 2026-11-27): the keyboard opens when the user taps the field, so
+            // the recents, favourites and shortcuts are in view first, and after each addition.
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
@@ -826,7 +814,7 @@ function FoodAdd({
             variant="secondary"
             label={s.open}
             accessibilityLabel={s.openLabel}
-            onPress={() => openCamera({ kind: 'scan' })}
+            onPress={() => setStep({ kind: 'scan' })}
             testID="food-scan"
           />
         )}
@@ -838,7 +826,7 @@ function FoodAdd({
               variant="secondary"
               label={t.food.shortcuts.photo}
               accessibilityLabel={t.food.shortcuts.photoLabel}
-              onPress={() => openCamera({ kind: 'platePhoto' })}
+              onPress={() => setStep({ kind: 'platePhoto' })}
               disabled={!online}
               testID="food-plate-photo"
             />

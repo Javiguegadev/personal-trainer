@@ -1,6 +1,6 @@
 import { tokens, type Palette } from '@pt/ui';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -53,7 +53,12 @@ export function Button({
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
-      onPress={onPress}
+      onPress={() => {
+        // A press ends the typing (save, send, next step): the screens let taps through an open
+        // keyboard (`keyboardShouldPersistTaps="handled"`), so it would otherwise stay over the result.
+        Keyboard.dismiss();
+        onPress();
+      }}
       testID={testID}
       style={({ pressed }) => [
         styles.button,

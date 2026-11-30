@@ -5,13 +5,6 @@ fix when its turn comes; move it out of this list then, with the spec or commit 
 
 ## From the phone test of 2026-11-27
 
-### UX fixes (small)
-
-- **Hide the keyboard after saving.** When a form is saved, the keyboard should close
-  (`Keyboard.dismiss()` on submit, or the screen closes). Check every form with a save button.
-- **No autofocus when adding a meal.** The text field of "Añadir comida" should not take the focus on
-  open, so the keyboard does not appear at first; the user taps the field when they want to type.
-
 ### Food logging
 
 - **Drinks in millilitres.** Drinks (milk, juice, a shake, a soft drink) should show and take their
