@@ -50,6 +50,14 @@ describe('guidelines-v1 (AC19)', () => {
       expect(source.title.length, id).toBeGreaterThan(0);
       expect(source.year, id).toBeGreaterThanOrEqual(1990);
       expect(source.license.length, id).toBeGreaterThan(0);
+      // The kind worded in i18n says the same as the English note.
+      const kind = {
+        own_words: /^Summarized in our own words/,
+        open_access_cc_by_4: /^Open access \(CC BY 4\.0\)\. Summarized/,
+        cc_by_nc_sa_3_igo: /^CC BY-NC-SA 3\.0 IGO\. Summarized/,
+        app_rules: /^Our own rules/,
+      }[source.licenseKind];
+      expect(source.license, id).toMatch(kind);
       if (id === 'app_rules') expect(source.url).toBeNull();
       else expect(source.url, id).toMatch(/^https:\/\//);
     }

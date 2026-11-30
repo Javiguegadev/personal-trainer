@@ -1,7 +1,10 @@
 import { formatLongDate, profileNotices } from '@pt/core';
-import { View } from 'react-native';
+import { tokens } from '@pt/ui';
+import { useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { BlockingState } from '@/components/BlockingState';
+import { Button } from '@/components/Button';
 import { CalibrationNotice } from '@/components/CalibrationNotice';
 import { CheckinRejectedNotice } from '@/components/CheckinRejectedNotice';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
@@ -41,6 +44,7 @@ export default function TodayScreen() {
   const view = useTodayView();
   const planActions = usePlanActions();
   const planUndo = usePlanUndo();
+  const router = useRouter();
   if (!me.data?.profile) return <BlockingState />;
 
   const { profile, targets } = me.data;
@@ -56,11 +60,21 @@ export default function TodayScreen() {
         ) : undefined
       }
     >
-      <View>
-        <AppText variant="title">{t.today.title}</AppText>
-        <AppText tone="muted" testID="today-date">
-          {formatLongDate(today, locale)}
-        </AppText>
+      <View style={styles.header}>
+        <View style={styles.headerText}>
+          <AppText variant="title">{t.today.title}</AppText>
+          <AppText tone="muted" testID="today-date">
+            {formatLongDate(today, locale)}
+          </AppText>
+        </View>
+        {/* The questions assistant (spec 015 AC1): opens the screen, sends nothing. */}
+        <Button
+          variant="secondary"
+          label={t.assistant.open}
+          accessibilityLabel={t.assistant.openA11y}
+          onPress={() => router.push('/ask')}
+          testID="today-ask"
+        />
       </View>
       <SegmentedControl<TodayView>
         label={t.today.dayWeek.label}
@@ -100,3 +114,8 @@ export default function TodayScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm },
+  headerText: { flex: 1 },
+});

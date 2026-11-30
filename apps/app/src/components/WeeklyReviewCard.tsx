@@ -64,12 +64,32 @@ export function WeeklyReviewCard({
           onPress={() => router.push('/review')}
           testID="review-open"
         />
+        <AskAboutReview />
       </View>
     </Card>
   );
 }
 
+/** "Preguntar sobre esta revisión" (spec 015 AC1): the assistant with the review's question first. */
+export function AskAboutReview() {
+  const { t } = useI18n();
+  const router = useRouter();
+  return (
+    <Button
+      variant="ghost"
+      label={t.assistant.entry.review}
+      onPress={() => router.push({ pathname: '/ask', params: { topic: 'review' } })}
+      testID="ask-review-link"
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   summary: { gap: tokens.space.xs },
-  link: { alignSelf: 'flex-start', marginLeft: -tokens.space.md },
+  link: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+    marginLeft: -tokens.space.md,
+  },
 });

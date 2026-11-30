@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { maskAnswerNumbers } from './display';
+import { guidelineReference, maskAnswerNumbers } from './display';
+import { GUIDELINE_SOURCES } from './guidelines';
+
+describe('guidelineReference (AC19)', () => {
+  it('reads as one reference whether the authors end with a full stop or not', () => {
+    expect(guidelineReference(GUIDELINE_SOURCES.issn_protein_2017)).toBe(
+      'Jäger R. et al. International Society of Sports Nutrition position stand: protein and exercise. Journal of the International Society of Sports Nutrition, 2017.',
+    );
+    expect(guidelineReference(GUIDELINE_SOURCES.fao_who_unu_2004)).toBe(
+      'FAO/WHO/UNU Expert Consultation. Human energy requirements. FAO Food and Nutrition Technical Report Series 1, 2004.',
+    );
+  });
+});
 
 describe('maskAnswerNumbers (spec 015, decided 2026-11-30)', () => {
   it('hides every number with the unit right after it', () => {

@@ -37,9 +37,14 @@ export interface GuidelineSource {
   year: number;
   /** A DOI link or the publisher's page; null for the app's own rules ("¿Cómo se calcula?"). */
   url: string | null;
-  /** Why the summary may be used (shown in "Fuentes de datos"). */
+  /** Why the summary may be used, in English (the eval's reports). */
   license: string;
+  /** The same note for "Fuentes de datos", worded in i18n (`guidelines.licenses`). */
+  licenseKind: GuidelineLicenseKind;
 }
+
+export type GuidelineLicenseKind =
+  'own_words' | 'open_access_cc_by_4' | 'cc_by_nc_sa_3_igo' | 'app_rules';
 
 const OWN_WORDS = 'Summarized in our own words; no text, table or figure reproduced.';
 
@@ -52,6 +57,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 1990,
     url: 'https://doi.org/10.1093/ajcn/51.2.241',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   fao_who_unu_2004: {
     authors: 'FAO/WHO/UNU Expert Consultation',
@@ -60,6 +66,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2004,
     url: 'https://www.fao.org/4/y5686e/y5686e00.htm',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   ainsworth_2011: {
     authors: 'Ainsworth B.E. et al.',
@@ -68,6 +75,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2011,
     url: 'https://doi.org/10.1249/MSS.0b013e31821ece12',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   issn_protein_2017: {
     authors: 'Jäger R. et al.',
@@ -76,6 +84,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2017,
     url: 'https://doi.org/10.1186/s12970-017-0177-8',
     license: `Open access (CC BY 4.0). ${OWN_WORDS}`,
+    licenseKind: 'open_access_cc_by_4',
   },
   morton_2018: {
     authors: 'Morton R.W. et al.',
@@ -85,6 +94,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2018,
     url: 'https://doi.org/10.1136/bjsports-2017-097608',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   efsa_protein_2012: {
     authors: 'EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA)',
@@ -93,6 +103,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2012,
     url: 'https://doi.org/10.2903/j.efsa.2012.2557',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   acsm_and_dc_2016: {
     authors: 'Thomas D.T., Erdman K.A., Burke L.M.',
@@ -102,6 +113,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2016,
     url: 'https://doi.org/10.1016/j.jand.2015.12.006',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   burke_2011: {
     authors: 'Burke L.M., Hawley J.A., Wong S.H., Jeukendrup A.E.',
@@ -110,6 +122,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2011,
     url: 'https://doi.org/10.1080/02640414.2011.585473',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   efsa_carbs_fibre_2010: {
     authors: 'EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA)',
@@ -118,6 +131,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2010,
     url: 'https://doi.org/10.2903/j.efsa.2010.1462',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   efsa_fats_2010: {
     authors: 'EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA)',
@@ -126,6 +140,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2010,
     url: 'https://doi.org/10.2903/j.efsa.2010.1461',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   efsa_water_2010: {
     authors: 'EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA)',
@@ -134,6 +149,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2010,
     url: 'https://doi.org/10.2903/j.efsa.2010.1459',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   who_activity_2020: {
     authors: 'World Health Organization',
@@ -142,6 +158,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2020,
     url: 'https://www.who.int/publications/i/item/9789240015128',
     license: `CC BY-NC-SA 3.0 IGO. ${OWN_WORDS}`,
+    licenseKind: 'cc_by_nc_sa_3_igo',
   },
   acsm_progression_2009: {
     authors: 'American College of Sports Medicine',
@@ -150,6 +167,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2009,
     url: 'https://doi.org/10.1249/MSS.0b013e3181915670',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   aasm_srs_sleep_2015: {
     authors: 'Watson N.F. et al.',
@@ -159,6 +177,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2015,
     url: 'https://doi.org/10.5664/jcsm.4758',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   glim_2019: {
     authors: 'Cederholm T., Jensen G.L. et al.',
@@ -167,6 +186,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2019,
     url: 'https://doi.org/10.1016/j.clnu.2018.08.002',
     license: OWN_WORDS,
+    licenseKind: 'own_words',
   },
   app_rules: {
     authors: 'Personal Trainer',
@@ -175,6 +195,7 @@ export const GUIDELINE_SOURCES: Readonly<Record<GuidelineSourceId, GuidelineSour
     year: 2026,
     url: null,
     license: 'Our own rules, provisional until the professional review.',
+    licenseKind: 'app_rules',
   },
 };
 

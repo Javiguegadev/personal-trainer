@@ -1107,6 +1107,14 @@ export const es = {
   },
   assistant: {
     title: 'Preguntar',
+    open: 'Preguntar',
+    openA11y: 'Preguntar sobre tus objetivos, tu sesión de hoy o tus ajustes',
+    entry: {
+      targets: '¿Por qué este objetivo?',
+      review: 'Preguntar sobre esta revisión',
+      session: '¿Por qué?',
+      sessionA11y: 'Preguntar por qué ha cambiado tu sesión de hoy',
+    },
     intro: 'Tus objetivos, tu sesión de hoy y tus ajustes, con tus datos y guías publicadas.',
     suggestionsTitle: 'Puedes preguntar',
     suggestions: {
@@ -1182,6 +1190,20 @@ export const es = {
     },
   },
   guidelines: {
+    title: 'Guías del asistente',
+    intro:
+      'El asistente responde con resúmenes de estas guías publicadas, escritos con nuestras palabras, y con las reglas con las que la app calcula tus objetivos.',
+    open: 'Abrir la publicación',
+    openA11y: 'Abrir la publicación: {name}',
+    openRules: 'Ver «¿Cómo se calcula?»',
+    licenses: {
+      own_words: 'Resumida con nuestras palabras; no reproducimos texto, tablas ni figuras.',
+      open_access_cc_by_4:
+        'Acceso abierto (CC BY 4.0). Resumida con nuestras palabras; no reproducimos texto, tablas ni figuras.',
+      cc_by_nc_sa_3_igo:
+        'CC BY-NC-SA 3.0 IGO. Resumida con nuestras palabras; no reproducimos texto, tablas ni figuras.',
+      app_rules: 'Reglas propias, provisionales hasta la revisión de un profesional.',
+    },
     sources: {
       mifflin_1990: 'Mifflin M.D. y cols. Gasto energético en reposo (AJCN, 1990)',
       fao_who_unu_2004: 'FAO/OMS/UNU. Necesidades de energía humanas (2004)',

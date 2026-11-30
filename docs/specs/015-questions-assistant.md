@@ -327,7 +327,7 @@ professional reviewer:
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [x] ai + eval · [x] api · [x] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core · [x] ai + eval · [x] api · [x] client · [x] ui · [ ] e2e
 - Decisions taken during implementation:
   - Plan approved by the human (2026-11-26, "si"): branch `feat/spec-015-questions-assistant` (from
     the spec 014 branch); steps contracts → core (+ `domain-reviewer`) → ai + eval → api → client → ui
@@ -532,3 +532,15 @@ professional reviewer:
       chips, pain notice and "Añadir a mis lesiones", data entry, 503 with "Reintentar", support with
       the numbers of older answers hidden, crisis, "Borrar conversación", restore after a reload; no
       console errors.
+  - UI part 2 (2026-11-30): the entry points (AC1) and "Fuentes de datos" (AC19). Decisions:
+    - "Preguntar" sits in Today's header; "¿Por qué este objetivo?" next to "¿Cómo se calcula?" on
+      Today's food card, only with numeric targets (with `ed_soft_stop` the card has no numbers);
+      "Preguntar sobre esta revisión" on the "Tu semana" card and in the review screen's week card;
+      "¿Por qué?" under the readiness line when the day has a readiness reason, and in the live
+      session's readiness banner.
+    - "Fuentes de datos" lists the 16 guideline sources after the food and exercise ones: the es/en
+      name, the reference (`guidelineReference` in core), the license note and a link ("Ver «¿Cómo se
+      calcula?»" for the app's rules). The license note is worded in i18n from a new `licenseKind` of
+      each source; the prompt reads neither, so the eval does not need to run again (AC18).
+    - Verified on web (390 px, mock): the three Today entry points, the review topic first among the
+      suggestions, the readiness "¿Por qué?" after a short-sleep check-in, and the guideline sources.

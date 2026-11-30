@@ -1097,6 +1097,14 @@ export const en: DeepStringRecord<typeof es> = {
   },
   assistant: {
     title: 'Ask',
+    open: 'Ask',
+    openA11y: 'Ask about your targets, today’s session or your adjustments',
+    entry: {
+      targets: 'Why this target?',
+      review: 'Ask about this review',
+      session: 'Why?',
+      sessionA11y: 'Ask why today’s session changed',
+    },
     intro:
       'Your targets, today’s session and your adjustments, from your data and published guidelines.',
     suggestionsTitle: 'You can ask',
@@ -1173,6 +1181,20 @@ export const en: DeepStringRecord<typeof es> = {
     },
   },
   guidelines: {
+    title: 'Assistant guidelines',
+    intro:
+      'The assistant answers with summaries of these published guidelines, written in our own words, and with the rules the app uses to compute your targets.',
+    open: 'Open the publication',
+    openA11y: 'Open the publication: {name}',
+    openRules: 'See “How is this calculated?”',
+    licenses: {
+      own_words: 'Summarized in our own words; no text, table or figure reproduced.',
+      open_access_cc_by_4:
+        'Open access (CC BY 4.0). Summarized in our own words; no text, table or figure reproduced.',
+      cc_by_nc_sa_3_igo:
+        'CC BY-NC-SA 3.0 IGO. Summarized in our own words; no text, table or figure reproduced.',
+      app_rules: 'Our own rules, provisional until a professional reviews them.',
+    },
     sources: {
       mifflin_1990: 'Mifflin M.D. et al. Resting energy expenditure (AJCN, 1990)',
       fao_who_unu_2004: 'FAO/WHO/UNU. Human energy requirements (2004)',

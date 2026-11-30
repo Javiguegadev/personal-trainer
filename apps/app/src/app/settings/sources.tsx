@@ -1,5 +1,8 @@
+import { GuidelineSourceIdSchema } from '@pt/contracts';
+import { GUIDELINE_SOURCES, guidelineReference } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { openURL } from 'expo-linking';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { BackLink } from '@/components/BackLink';
@@ -10,7 +13,10 @@ import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useFoodSources } from '@/lib/api';
 
-/** "Fuentes de datos" (spec 005 AC3): the attribution each source's license asks for. */
+/**
+ * "Fuentes de datos" (spec 005 AC3): the attribution each source's license asks for, then the sources of
+ * the assistant's guidelines (spec 015 AC19).
+ */
 export default function SourcesSettingsScreen() {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -58,7 +64,65 @@ export default function SourcesSettingsScreen() {
       ) : (
         <ActivityIndicator color={colors.primary} accessibilityLabel={t.common.loading} />
       )}
+      <GuidelineSources />
     </Screen>
+  );
+}
+
+/**
+ * The sources of the assistant's guidelines (spec 015 AC19): each with its name, the reference, the year,
+ * the license note and a link (the app's own rules open "¿Cómo se calcula?"). They ship with the app.
+ */
+function GuidelineSources() {
+  const { t, format } = useI18n();
+  const { colors } = useTheme();
+  const router = useRouter();
+  const g = t.guidelines;
+  return (
+    <View style={styles.gap} testID="guideline-sources">
+      <AppText variant="subtitle" weight="bold" accessibilityRole="header">
+        {g.title}
+      </AppText>
+      <AppText tone="muted">{g.intro}</AppText>
+      {GuidelineSourceIdSchema.options.map((id) => {
+        const source = GUIDELINE_SOURCES[id];
+        const { url } = source;
+        const name = g.sources[id];
+        return (
+          <View
+            key={id}
+            style={[styles.source, { borderColor: colors.border, backgroundColor: colors.surface }]}
+            testID={`guideline-source-${id}`}
+          >
+            <AppText weight="bold">{name}</AppText>
+            {url ? (
+              <AppText variant="caption" tone="muted">
+                {guidelineReference(source)}
+              </AppText>
+            ) : null}
+            <AppText variant="caption" tone="muted">
+              {format(t.sources.license, { license: g.licenses[source.licenseKind] })}
+            </AppText>
+            <View style={styles.link}>
+              {url ? (
+                <Button
+                  variant="ghost"
+                  label={g.open}
+                  accessibilityLabel={format(g.openA11y, { name })}
+                  onPress={() => void openURL(url)}
+                />
+              ) : (
+                <Button
+                  variant="ghost"
+                  label={g.openRules}
+                  onPress={() => router.push('/settings/profile')}
+                />
+              )}
+            </View>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
@@ -70,4 +134,5 @@ const styles = StyleSheet.create({
     gap: tokens.space.xs,
   },
   gap: { gap: tokens.space.sm },
+  link: { alignSelf: 'flex-start', marginLeft: -tokens.space.md },
 });

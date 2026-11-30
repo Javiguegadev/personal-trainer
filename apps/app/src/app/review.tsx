@@ -13,6 +13,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { ReviewDecision } from '@/components/ReviewDecision';
 import { Screen } from '@/components/Screen';
 import { StreakLine } from '@/components/StreakLine';
+import { AskAboutReview } from '@/components/WeeklyReviewCard';
 import { useI18n } from '@/hooks/useI18n';
 import { useReviewText } from '@/hooks/useReviewText';
 import { useToday } from '@/hooks/useToday';
@@ -99,6 +100,9 @@ function ReviewContent({
             ))}
           </View>
           <ReviewDecision review={review} today={today} units={profile.units} />
+          <View style={styles.ask}>
+            <AskAboutReview />
+          </View>
         </Card>
       ) : (
         <AppText tone="muted" testID="review-none">
@@ -143,4 +147,5 @@ function ReviewContent({
 const styles = StyleSheet.create({
   lines: { gap: tokens.space.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.sm },
+  ask: { alignSelf: 'flex-start', marginLeft: -tokens.space.md },
 });
