@@ -225,8 +225,8 @@ send (`AssistantAskRequestSchema`, the meal sentence and the workout sentence re
 
 ## Progress
 
-- [ ] contracts (none) · [ ] db (none) · [ ] core · [ ] api (none) · [ ] client (none) · [ ] app config
-      (module, dev client, eas.json, permissions) · [ ] ui · [ ] e2e · [ ] human: development build, phone
+- [x] contracts (none) · [x] db (none) · [x] core · [x] api (none) · [x] client (none) · [x] app config
+      (module, dev client, eas.json, permissions) · [x] ui · [x] e2e · [ ] human: development build, phone
       check and accuracy check (AC12)
 - Decisions taken during implementation:
   - Plan approved by the human (2026-11-30, "si, adelante"): core → app config (module, dev client,
@@ -236,3 +236,40 @@ send (`AssistantAskRequestSchema`, the meal sentence and the workout sentence re
   - iOS reports on-device support only for the recognizer of the device's own language
     (`supportsOnDeviceRecognition()` reads `SFSpeechRecognizer()`), so on iOS the button shows only when
     the device's language is the app's, and recognition uses the device's locale (e.g. `es-MX`).
+  - Core (2026-11-30, `35ae2b2`): `voice/voice.ts` with `VOICE_LIMITS` (60 s, 3 s of silence, and
+    6 s before the first word for "No te he oído"), `voiceAvailability`, `recognitionLocale` (Android
+    prefers an installed model of the language, which counts as supported), `appendTranscript` (cut at
+    the last whole word that fits, never inside the typed text) and `dictationShouldStop`.
+  - App config (`dcc046f`): `expo-speech-recognition` 58.0.2 and `expo-dev-client` 58.0.22;
+    `eas.json` with a `development` profile. `npx expo config --type introspect` showed that the
+    `recordAudioAndroid: false` of `expo-camera` and `expo-audio` wrote `RECORD_AUDIO` with
+    `tools:node="remove"` and that another plugin replaced the microphone text: the four `false`
+    switches are gone, and the final Info.plist and manifest have our texts and `RECORD_AUDIO`. The
+    plugin's Android package visibility includes `com.google.android.as` (the on-device service that
+    lists installed models). With the development client installed, `expo start` would open the
+    development build instead of Expo Go, so `dev`, `android`, `ios` and `dev:mock` pass `--go`;
+    `dev:client` starts for the build.
+  - UI (`689953d`, `09aa188`): the platform split follows the repo's pattern (`recognizer.ts` for the
+    phones, `recognizer.web.ts`), not `.native.ts`. The native module is read with
+    `requireOptionalNativeModule` (importing the package in Expo Go would throw). Both permissions are
+    asked together (`requestPermissionsAsync`), as AC2 says. Module errors map to the notices:
+    `no-speech`/`speech-timeout` → no speech; `language-not-supported`, `service-not-allowed` and
+    `network` (it wanted the network) → language unavailable; `aborted` and `interrupted` end quietly
+    with the words kept; the rest → microphone failed. A stop that never ends is closed after 2 s.
+    "Dictar" sits under the field in the three screens (in the assistant, beside its hint, so the field
+    and "Enviar" keep their width at 360 px). Verified on web with the fake at 390 px, light and dark.
+  - E2E (`36e4ba6`, `apps/e2e/tests/voice.spec.ts`, four journeys): no button on the web without the
+    fake; the words joining the typed text, the on-device options, the stop, nothing sent until "Enviar"
+    (AC1, AC3, AC4, AC8, AC10); refused permission, a microphone failure, no speech, the silence stop,
+    the 500-character limit, leaving the screen (AC2–AC5); the assistant offline and the meal sentence
+    dictated offline (AC6); the Android download (AC7). The assistant, meal-draft and workout-sentence
+    suites still pass.
+- Left for the human:
+  - Choose the iOS bundle identifier (Open questions), then `cd apps/app`, `npx eas-cli@latest
+device:create` (register the iPhone), `npx eas-cli@latest build --profile development --platform
+ios`, install it from the link, and run `pnpm --filter @pt/app dev:client` with the phone on the
+    same network.
+  - The phone check: the permission prompts in Spanish, the three fields, the keyboard and the button,
+    VoiceOver on, a call during dictation, and Expo Go still opening the app without the button.
+  - AC12: the 25 sentences of "Accuracy check" in airplane mode, turned on once the app has loaded
+    (the development build gets its code from the computer); record the result here.

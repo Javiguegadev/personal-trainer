@@ -135,7 +135,13 @@ pnpm format
   every step implemented with E2E on 2026-11-30; no migration; consent `2026-11-v11`. The eval passed on
   2026-11-27 on Claude Haiku 5.5, effort `medium` (judge 92.5 %). Left: the phone check in Expo Go
   (ask screen and keyboard, entry points), a read of 20 eval answers and the fixed replies, the support
-  resources, the professional review (Open questions). Next: spec 016 (voice messages, to write).
+  resources, the professional review (Open questions).
+- Spec 016 (E5b part 3: voice dictation on the device in the assistant and the meal and workout
+  sentences, `expo-speech-recognition`): every step implemented with E2E on 2026-11-30 (a scripted
+  recognizer in the web mock build); no migration, no consent change. Needs an EAS development build
+  (`pnpm --filter @pt/app dev:client`); `dev` now pins Expo Go with `--go`. Left: the bundle
+  identifier, the iPhone development build, the phone check and the accuracy check (AC12). E5b is
+  complete once AC12 passes.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).
