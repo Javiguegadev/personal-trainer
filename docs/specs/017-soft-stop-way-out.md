@@ -193,7 +193,8 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e · [ ] keyboard fixes
+      (backlog) · [ ] close
 - Decisions taken during implementation:
   - Domain review of core (2026-11-30), applied: a lift resets a negative `energyCalibrationKcal` to 0
     (with the flag set it was not applied, so lifting would have lowered the calories by up to 300
@@ -207,3 +208,19 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
   - Plan approved by the human (2026-11-30, "si"): contracts → db (migration `0016`) → core (+
     `domain-reviewer`) → api → client → ui → e2e; the keyboard fixes of the backlog in a commit of
     their own; close.
+  - Contracts (`fe490ae`): `safety.ts`; `MeResponse.softStop` and `ExportResponse.safetyEvents` are
+    required (producers updated in the same commit); `soft_stop_locked` (409).
+  - DB (`78191aa`): migration `0016_safety_events` (create only), applied to dev. A check also ties the
+    source to the action (raised: assistant; lifted: undo or user).
+  - Core (`29d8717`, fixes in `475136e`): `safety/softStop.ts`.
+  - API (`475136e`): `routes/me/safety.ts`, `services/safety.ts`; `updateSafety` takes a
+    `SafetyChange` whose `profile` may be null (only the event is recorded) and reads the events inside
+    the transaction; `toMeResponse(userId, record, now)`. Tests: 11 route tests (200, 400, 401, 403,
+    409, re-raise, calibration), the assistant records a second signal, and the account deletion
+    integration test covers `safety_events` (passed on dev). API tests that put the flag through the
+    form now raise it through the assistant.
+  - Next (client): `liftSoftStop` and `useLiftSoftStop` (never queued; refetch `/me` and the review);
+    the mock backend records events (the raise in `askAssistant`, also event-only), computes `softStop`
+    in `toMe`, exports them, and enforces the windows (the form already drops the flag through core).
+    Then the UI (`SupportReply` undo, "Lo que sé de ti", route `settings/numbers` with 024 in its
+    support block), the E2E `soft-stop.spec.ts`, the keyboard fixes, close.
