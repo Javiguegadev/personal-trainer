@@ -4,10 +4,11 @@ import {
   type AssistantSuggestion,
   type AssistantTopic,
   type Profile,
+  type SoftStopStatus,
 } from '@pt/contracts';
 import { remainingToday, type AssistantConversationEntry } from '@pt/api-client';
 import { tokens } from '@pt/ui';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { AppText } from '@/components/AppText';
@@ -23,6 +24,7 @@ import { SuggestionChips } from '@/components/SuggestionChips';
 import { useAssistantSuggestions } from '@/hooks/useAssistant';
 import { useI18n } from '@/hooks/useI18n';
 import { useOnline } from '@/hooks/useOnline';
+import { useSoftStop } from '@/hooks/useSoftStop';
 import { useToday } from '@/hooks/useToday';
 import { useAskAssistant, useAssistantConversation, useMe } from '@/lib/api';
 import { newId } from '@/lib/id';
@@ -38,13 +40,29 @@ export default function AskRoute() {
   const params = useLocalSearchParams<{ topic?: string }>();
   if (!me.data?.profile) return <BlockingState />;
   const topic = AssistantTopicSchema.safeParse(params.topic);
-  return <AskScreen profile={me.data.profile} topic={topic.success ? topic.data : null} />;
+  return (
+    <AskScreen
+      profile={me.data.profile}
+      softStop={me.data.softStop}
+      topic={topic.success ? topic.data : null}
+    />
+  );
 }
 
-function AskScreen({ profile, topic }: { profile: Profile; topic: AssistantTopic | null }) {
+function AskScreen({
+  profile,
+  softStop,
+  topic,
+}: {
+  profile: Profile;
+  softStop: SoftStopStatus | null;
+  topic: AssistantTopic | null;
+}) {
   const { t, format, locale } = useI18n();
   const a = t.assistant;
+  const router = useRouter();
   const online = useOnline();
+  const paths = useSoftStop(softStop);
   const today = useToday();
   const { conversation, clear } = useAssistantConversation();
   const ask = useAskAssistant();
@@ -60,6 +78,12 @@ function AskScreen({ profile, topic }: { profile: Profile; topic: AssistantTopic
   const sending = entries.some((e) => e.reply === null && e.failure === null);
   const canSend = online && !capped && !sending;
   const hideNumbers = profile.safetyFlags.includes('ed_soft_stop');
+  // "No me refería a eso" sits under the latest support or crisis reply while the undo is open (spec
+  // 017 AC3).
+  const undoId = paths?.undo
+    ? entries.findLast((e) => e.reply?.kind === 'support' || e.reply?.kind === 'crisis')?.id
+    : undefined;
+  const openUndo = () => router.push({ pathname: '/settings/numbers', params: { kind: 'undo' } });
 
   const send = (question: string, id: string = newId()) =>
     ask.mutate({ id, question, topic, today, locale, askedAt: new Date().toISOString() });
@@ -167,6 +191,7 @@ function AskScreen({ profile, topic }: { profile: Profile; topic: AssistantTopic
               canRetry={canSend}
               onRetry={() => retry(entry)}
               announce={index === entries.length - 1}
+              onUndo={entry.id === undoId ? openUndo : undefined}
             />
           ))
         )}

@@ -193,7 +193,7 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] keyboard fixes
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e · [ ] keyboard fixes
       (backlog) · [ ] close
 - Decisions taken during implementation:
   - Domain review of core (2026-11-30), applied: a lift resets a negative `energyCalibrationKcal` to 0
@@ -226,5 +226,17 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
     calibration reset sets `calibratedAt`) and exports the events; `MOCK_DB_KEY` is `v12` (the E2E
     seeds follow). The client tests that put `ed_soft_stop` through the form (assistant AC14, feedback
     AC2), broken since the core step, now raise it through the assistant.
-  - Next: the UI (`SupportReply` undo, "Lo que sé de ti", route `settings/numbers` with 024 in its
-    support block), the E2E `soft-stop.spec.ts`, the keyboard fixes, close.
+  - UI: `softStopPaths(status, now)` in core (the windows keep moving after `/me` was read: the undo
+    closes at its end and the lift opens at 7 days on a screen left open; the server checks again).
+    `useSoftStop` adds "Desde el {fecha} a las {hora}…" in the device's date and time. "No me refería
+    a eso" (ghost) sits under the latest support or crisis reply while the undo is open. In "Lo que sé
+    de ti", `ed_soft_stop` left "Lo que nos has indicado" (the form does not change it) for a line of
+    its own, "Tu relación con la comida", with the undo, the lift or the date. `settings/numbers`
+    (`?kind=undo|lift`, lift when missing): the support resources with the 024 line
+    (`SupportResources crisis`), what comes back, what stays, "no sustituye a un profesional", then
+    the button (disabled offline with "Necesitas conexión") and "Cancelar"; a closed path (409 or
+    the local check) shows the date the lift opens, or "Esta opción ya no está disponible" without
+    one; any other error keeps the button with "Reintentar"; done says so and "Ir a Hoy" goes back
+    to the open tabs (`dismissTo('/')`). Verified on web with the mock at 390 px (light and dark)
+    and 1280 px, no console errors.
+  - Next: the E2E `soft-stop.spec.ts`, the keyboard fixes, close.

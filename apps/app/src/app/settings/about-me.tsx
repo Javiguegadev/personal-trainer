@@ -1,4 +1,11 @@
-import type { DailyCheckin, DietaryPrefs, Profile, Program, WeightEntry } from '@pt/contracts';
+import type {
+  DailyCheckin,
+  DietaryPrefs,
+  Profile,
+  Program,
+  SoftStopStatus,
+  WeightEntry,
+} from '@pt/contracts';
 import {
   cmToFeetInches,
   computeAge,
@@ -28,6 +35,7 @@ import type { WeekdayKey } from '@/components/WeekdayChips';
 import { useDeferredClear } from '@/hooks/useDeferredClear';
 import { useI18n } from '@/hooks/useI18n';
 import { useOnline } from '@/hooks/useOnline';
+import { useSoftStop } from '@/hooks/useSoftStop';
 import { useToday } from '@/hooks/useToday';
 import { useWeightFormat } from '@/hooks/useWeightFormat';
 import {
@@ -44,7 +52,8 @@ import { profileWeek } from '@/lib/week';
 /**
  * "Lo que sé de ti" (spec 014 AC11–AC13): everything the app knows, grouped, declared or computed from
  * the logs, with "Cambiar" (the screen where it is edited today) and "Borrar" for the optional items.
- * The deletes and the reset need a connection (AC15).
+ * The deletes and the reset need a connection (AC15). With `ed_soft_stop`, "Tu relación con la comida"
+ * offers the way out open now, or the date it opens (spec 017 AC3, AC4).
  */
 export default function AboutMeRoute() {
   const me = useMe();
@@ -57,6 +66,7 @@ export default function AboutMeRoute() {
     <AboutMe
       profile={me.data.profile}
       prefs={me.data.dietaryPrefs}
+      softStop={me.data.softStop}
       weights={weights.data ?? []}
       checkins={checkins.data ?? []}
       program={program.data ?? null}
@@ -68,6 +78,7 @@ export default function AboutMeRoute() {
 function AboutMe({
   profile,
   prefs,
+  softStop,
   weights,
   checkins,
   program,
@@ -75,6 +86,7 @@ function AboutMe({
 }: {
   profile: Profile;
   prefs: DietaryPrefs | null;
+  softStop: SoftStopStatus | null;
   weights: readonly WeightEntry[];
   checkins: readonly DailyCheckin[];
   program: Program | null;
@@ -88,6 +100,7 @@ function AboutMe({
   const deleteCheckins = useDeleteAllCheckins();
   const reset = useResetCalibration();
   const [confirmCheckins, setConfirmCheckins] = useState(false);
+  const paths = useSoftStop(softStop);
   const a = t.aboutMe;
   const v = a.values;
   const f = t.onboarding.form;
@@ -216,7 +229,8 @@ function AboutMe({
     },
   ];
 
-  const reported = (['pregnancy', 'medical_condition', 'ed_soft_stop'] as const).filter((flag) =>
+  // `ed_soft_stop` has a line of its own: the form does not change it (spec 017).
+  const reported = (['pregnancy', 'medical_condition'] as const).filter((flag) =>
     profile.safetyFlags.includes(flag),
   );
   const health: AboutMeItem[] = [
@@ -233,7 +247,12 @@ function AboutMe({
       change: '/settings/profile',
       clear: optional('injuries', profile.injuries !== null),
     },
+    ...(paths
+      ? [{ key: 'softStop', label: v.conditions.ed_soft_stop, value: t.softStop.hidden }]
+      : []),
   ];
+  const openNumbers = (kind: 'undo' | 'lift') =>
+    router.push({ pathname: '/settings/numbers', params: { kind } });
 
   const wizard = t.routine.wizard;
   const training: AboutMeItem[] = [
@@ -351,7 +370,31 @@ function AboutMe({
       <AboutMeSection title={a.groups.goals} items={goals} online={online} />
       <AboutMeSection title={a.groups.week} items={week} online={online} />
       <AboutMeSection title={a.groups.eating} items={eating} online={online} />
-      <AboutMeSection title={a.groups.health} items={health} online={online} />
+      <AboutMeSection title={a.groups.health} items={health} online={online}>
+        {paths?.undo ? (
+          <View style={styles.actions}>
+            <Button
+              variant="secondary"
+              label={t.softStop.undo}
+              onPress={() => openNumbers('undo')}
+              testID="about-soft-stop-undo"
+            />
+          </View>
+        ) : paths?.lift ? (
+          <View style={styles.actions}>
+            <Button
+              variant="secondary"
+              label={t.softStop.lift}
+              onPress={() => openNumbers('lift')}
+              testID="about-soft-stop-lift"
+            />
+          </View>
+        ) : paths?.availableFrom ? (
+          <AppText variant="caption" tone="muted" testID="about-soft-stop-from">
+            {paths.availableFrom}
+          </AppText>
+        ) : null}
+      </AboutMeSection>
       <AboutMeSection title={a.groups.training} items={training} online={online} />
       <AboutMeSection
         title={a.groups.computed}

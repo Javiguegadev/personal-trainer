@@ -304,6 +304,8 @@ export const es = {
       emergency: 'Si estás en peligro, llama al 112.',
       associations:
         'Hay asociaciones de apoyo para los trastornos de la conducta alimentaria; añadiremos sus teléfonos antes del lanzamiento.',
+      crisis:
+        'Si piensas en hacerte daño, llama al 024: atención a la conducta suicida, gratuita y a cualquier hora.',
     },
   },
   tabs: {
@@ -745,6 +747,27 @@ export const es = {
     resetCalibration: 'Volver al cálculo inicial',
     cancel: 'Cancelar',
     needsConnection: 'Necesita conexión',
+  },
+  softStop: {
+    title: 'Volver a ver las cifras',
+    titleUndo: 'No me refería a eso',
+    hidden: 'Ocultamos las cifras y no aplicamos ningún déficit.',
+    undo: 'No me refería a eso',
+    lift: 'Volver a ver las cifras',
+    availableFrom: 'Desde el {date} a las {time} podrás volver a ver las cifras.',
+    comesBackTitle: 'Lo que vuelve',
+    comesBack:
+      'Las cifras de calorías, macros y peso, la revisión semanal, la racha y las notas del día.',
+    staysTitle: 'Lo que se queda',
+    stays: 'Tu objetivo se queda en mantener tu peso, sin déficit.',
+    notAProfessional: 'La app no sustituye a un profesional.',
+    confirmUndo: 'Sí, no me refería a eso',
+    confirmLift: 'Volver a ver las cifras',
+    cancel: 'Cancelar',
+    done: 'Ya vuelves a ver tus cifras. Tu objetivo se queda en mantener tu peso.',
+    toToday: 'Ir a Hoy',
+    offline: 'Necesitas conexión.',
+    locked: 'Esta opción ya no está disponible.',
   },
   streak: {
     weeksOne: 'Racha: 1 semana registrando',

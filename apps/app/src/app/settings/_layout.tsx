@@ -8,6 +8,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="sources" />
       <Stack.Screen name="week" />
       <Stack.Screen name="about-me" />
+      <Stack.Screen name="numbers" />
     </Stack>
   );
 }

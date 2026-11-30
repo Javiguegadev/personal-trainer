@@ -17,7 +17,8 @@ import { SupportReply } from './SupportReply';
  * One question and its reply (spec 015 AC3, AC9–AC13, AC16): the question on the right, the reply on
  * the left with its sources, notices and buttons, "Pensando…" while it is sent, or the failure with
  * "Reintentar". Text is plain (AC21). With `hideNumbers` (`ed_soft_stop`), an older answer shows its
- * numbers hidden (decided 2026-11-30).
+ * numbers hidden (decided 2026-11-30). `onUndo`: "No me refería a eso" under a support or crisis reply
+ * (spec 017 AC3).
  */
 export function AssistantMessage({
   entry,
@@ -25,6 +26,7 @@ export function AssistantMessage({
   canRetry,
   onRetry,
   announce,
+  onUndo,
 }: {
   entry: AssistantConversationEntry;
   hideNumbers: boolean;
@@ -32,6 +34,7 @@ export function AssistantMessage({
   onRetry: () => void;
   /** The latest reply is announced to screen readers. */
   announce: boolean;
+  onUndo?: (() => void) | undefined;
 }) {
   const { t, format } = useI18n();
   const { colors } = useTheme();
@@ -47,7 +50,7 @@ export function AssistantMessage({
       </View>
       <View accessibilityLiveRegion={announce ? 'polite' : 'none'} style={styles.replyWrap}>
         {entry.reply ? (
-          <ReplyCard reply={entry.reply} hideNumbers={hideNumbers} />
+          <ReplyCard reply={entry.reply} hideNumbers={hideNumbers} onUndo={onUndo} />
         ) : entry.failure === 'ai_cap_reached' ? (
           <Notice
             tone="warning"
@@ -81,7 +84,15 @@ export function AssistantMessage({
   );
 }
 
-function ReplyCard({ reply, hideNumbers }: { reply: AssistantReply; hideNumbers: boolean }) {
+function ReplyCard({
+  reply,
+  hideNumbers,
+  onUndo,
+}: {
+  reply: AssistantReply;
+  hideNumbers: boolean;
+  onUndo: (() => void) | undefined;
+}) {
   const { t } = useI18n();
   const { colors } = useTheme();
   const nav = useAssistantNavigation();
@@ -105,7 +116,7 @@ function ReplyCard({ reply, hideNumbers }: { reply: AssistantReply; hideNumbers:
           ) : null}
         </>
       ) : reply.kind === 'support' || reply.kind === 'crisis' ? (
-        <SupportReply kind={reply.kind} />
+        <SupportReply kind={reply.kind} onUndo={onUndo} />
       ) : (
         <FixedReply kind={reply.kind} />
       )}

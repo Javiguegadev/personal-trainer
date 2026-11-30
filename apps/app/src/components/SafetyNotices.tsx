@@ -53,16 +53,22 @@ export function SafetyNotices({
   );
 }
 
-/** AC20. Helpline numbers are an open question in the spec: confirm them before launch. */
-export function SupportResources() {
+/**
+ * AC20. Helpline numbers are an open question in the spec: confirm them before launch. `crisis` adds
+ * the suicide crisis line (024), as on the way out of the numbers-hidden mode (spec 017).
+ */
+export function SupportResources({ crisis = false }: { crisis?: boolean }) {
   const { t } = useI18n();
   const s = t.safety.support;
+  const lines = crisis
+    ? [s.doctor, s.crisis, s.emergency, s.associations]
+    : [s.doctor, s.emergency, s.associations];
   return (
     <View style={styles.support} testID="support-resources">
       <AppText variant="label" weight="bold">
         {s.title}
       </AppText>
-      {[s.doctor, s.emergency, s.associations].map((line) => (
+      {lines.map((line) => (
         <AppText key={line} variant="label" weight="regular">
           • {line}
         </AppText>

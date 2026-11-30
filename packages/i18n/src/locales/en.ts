@@ -303,6 +303,8 @@ export const en: DeepStringRecord<typeof es> = {
       emergency: 'If you are in danger, call 112 (EU) or your local emergency number.',
       associations:
         "There are support organisations for eating disorders; we'll add their helplines before launch.",
+      crisis:
+        'If you are thinking about hurting yourself, call 112 or your local emergency number. In Spain you can also call 024 (suicidal behaviour line, free, at any time).',
     },
   },
   tabs: {
@@ -739,6 +741,27 @@ export const en: DeepStringRecord<typeof es> = {
     resetCalibration: 'Back to the initial calculation',
     cancel: 'Cancel',
     needsConnection: 'Needs a connection',
+  },
+  softStop: {
+    title: 'See the numbers again',
+    titleUndo: 'That’s not what I meant',
+    hidden: 'We hide the numbers and apply no deficit.',
+    undo: 'That’s not what I meant',
+    lift: 'See the numbers again',
+    availableFrom: 'From {date} at {time} you can see the numbers again.',
+    comesBackTitle: 'What comes back',
+    comesBack:
+      'The calorie, macro and weight numbers, the weekly review, the streak and the day notes.',
+    staysTitle: 'What stays',
+    stays: 'Your goal stays at maintaining your weight, with no deficit.',
+    notAProfessional: 'The app does not replace a professional.',
+    confirmUndo: 'Yes, that’s not what I meant',
+    confirmLift: 'See the numbers again',
+    cancel: 'Cancel',
+    done: 'You see your numbers again. Your goal stays at maintaining your weight.',
+    toToday: 'Go to Today',
+    offline: 'You need a connection.',
+    locked: 'This option is no longer available.',
   },
   streak: {
     weeksOne: 'Streak: 1 week logging',

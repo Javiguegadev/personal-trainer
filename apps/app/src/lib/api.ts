@@ -105,6 +105,7 @@ export const {
   useResetCalibration,
   useCalibrationTargetsChange,
   useDeleteAllCheckins,
+  useLiftSoftStop,
   useAssistantConversation,
   useAskAssistant,
   useExportData,
