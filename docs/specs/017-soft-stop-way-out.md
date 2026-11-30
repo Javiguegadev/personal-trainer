@@ -13,8 +13,10 @@ sentence does not change the app for good; and as the product, we want that way 
 that someone who does need support meets it first.
 
 Today `ed_soft_stop` is sticky (spec 001 AC20, spec 015 AC11): once the assistant raises it, nothing in
-the app removes it. It hides every number (calories, macros, weight trend, records), stops the weekly
-review, the streak and the daily feedback, and applies no deficit.
+the app removes it. It hides the numbers of the food log (kcal and macros of items, meals and the day,
+spec 005 AC18), the weight trend and the records, stops the weekly review, the streak and the daily
+feedback, and applies no deficit. Today keeps its targets card at maintenance (spec 001 AC20, spec 005
+AC18).
 
 ## Decisions taken with the human
 
@@ -190,11 +192,15 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
   confirmation's copy and order.
 - Should a second raise within a short time (e.g. 30 days after a lift) lengthen the wait? Not in this
   spec unless the reviewer asks for it.
+- For the professional reviewer: with the flag, Today's targets card still shows the maintenance
+  calories and macros (spec 001 AC20, spec 005 AC18), while the Food tab hides every number. Should
+  the card hide them too? Kept as is by the human (2026-11-30) until the review.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e · [ ] keyboard fixes
-      (backlog) · [ ] close
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e · [x] keyboard fixes
+      (backlog) · [x] close · [ ] human: phone check, copy read, helplines, professional review
+- [x] AC1 · [x] AC2 · [x] AC3 · [x] AC4 · [x] AC5 · [x] AC6 · [x] AC7 · [x] AC8 · [x] AC9 · [x] AC10
 - Decisions taken during implementation:
   - Domain review of core (2026-11-30), applied: a lift resets a negative `energyCalibrationKcal` to 0
     (with the flag set it was not applied, so lifting would have lowered the calories by up to 300
@@ -247,6 +253,21 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
     user (AC2, AC4, AC5, AC7, AC8). The assistant, review, planner, week, onboarding, workout
     sentence and voice suites still pass (37). AC10 (export, deletion) is covered by the API and
     client tests. Found while testing: with `ed_soft_stop` the targets card on Today still shows the
-    calories and macros (only "¿Por qué este objetivo?" goes), unlike the Problem section's "hides
-    every number": left for the human to decide.
-  - Next: the keyboard fixes (backlog), close.
+    maintenance calories and macros (only "¿Por qué este objetivo?" goes), as spec 001 AC20 and spec
+    005 AC18 ask; the human kept it (2026-11-30): the Problem section now says so, and the question
+    is in Open questions for the professional review.
+  - Keyboard fixes of the backlog (`75065d5`, from the phone test of 2026-11-27): every `Button`
+    press and a ticked set close the keyboard (the screens let taps through an open keyboard, so it
+    stayed over the result after a save); the search of "Añadir comida" no longer takes the focus on
+    open or after an addition (spec 005 AC7 amended; its E2E asserts it). The full E2E suite passes
+    (75).
+- Left for the human:
+  - The phone check in Expo Go: "No me refería a eso" under a support reply, the confirmation screen
+    (support block with the 024 line, scrolling, the button offline), "Tu relación con la comida" in
+    "Lo que sé de ti", "Ir a Hoy". The keyboard: it closes after "Guardar" in "Tus datos", the weight
+    sheet, the portion sheet, the check-in, the finish sheet and a ticked set; "Añadir comida" opens
+    without it.
+  - A read of the copy (es and en) of the confirmation and of "Tu relación con la comida".
+  - Confirm the eating-disorder helplines before the beta (Decisions).
+  - The professional review (Open questions: the 24 hours, the 7 days, the date shown before, the
+    confirmation's order, Today's targets card).

@@ -142,6 +142,11 @@ pnpm format
   (`pnpm --filter @pt/app dev:client`); `dev` now pins Expo Go with `--go`. Left: the bundle
   identifier, the iPhone development build, the phone check and the accuracy check (AC12). E5b is
   complete once AC12 passes.
+- Spec 017 (a way out of `ed_soft_stop`: "No me refería a eso" within 24 h once per account, "Volver a
+  ver las cifras" after 7 days, maintenance kept): every step implemented with E2E on 2026-11-30;
+  migration `0016` applied on dev; no consent change. Also the backlog keyboard fixes (a `Button`
+  press closes the keyboard; "Añadir comida" opens without it). Left: the phone check in Expo Go, a
+  read of the copy, the eating-disorder helplines, the professional review (Open questions).
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).
