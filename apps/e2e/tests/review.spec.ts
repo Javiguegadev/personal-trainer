@@ -491,4 +491,25 @@ test.describe('weekly review, streak and "Lo que sé de ti" (spec 014)', () => {
     await expect(progress.getByTestId('progress-review')).toBeHidden();
     await expect(progress.getByTestId('streak-line')).toBeHidden();
   });
+
+  test('"Preguntar sobre esta revisión" opens the assistant with the review question first; the answer uses the review (spec 015 AC1, AC3)', async ({
+    page,
+  }) => {
+    const { today } = await openWithHistory(page, 'review-ask@example.com');
+    await today.getByTestId('weekly-review-card').getByTestId('ask-review-link').click();
+    const ask = await screen(page, 'ask-screen');
+    const chips = ask.locator('[data-testid^="ask-suggestion-"]');
+    // Nothing is sent until a tap.
+    await expect(chips.first()).toHaveAttribute('data-testid', 'ask-suggestion-why_review');
+    await expect(ask.locator('[data-testid^="ask-entry-"]')).toHaveCount(0);
+
+    await chips.first().click();
+    await expect(ask.getByTestId('ask-answer')).toContainText('La revisión semanal compara');
+    await expect(ask.getByTestId('ask-ref-review')).toHaveText('Revisión semanal');
+    // The data chip opens the review, which can be asked about too.
+    await ask.getByTestId('ask-ref-review').click();
+    const review = await screen(page, 'review-screen');
+    await expect(review.getByTestId('review-summary')).toBeVisible();
+    await expect(review.getByTestId('ask-review-link')).toHaveText('Preguntar sobre esta revisión');
+  });
 });

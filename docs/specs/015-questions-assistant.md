@@ -327,7 +327,7 @@ professional reviewer:
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [x] ai + eval · [x] api · [x] client · [x] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core · [x] ai + eval · [x] api · [x] client · [x] ui · [x] e2e
 - Decisions taken during implementation:
   - Plan approved by the human (2026-11-26, "si"): branch `feat/spec-015-questions-assistant` (from
     the spec 014 branch); steps contracts → core (+ `domain-reviewer`) → ai + eval → api → client → ui
@@ -544,3 +544,28 @@ professional reviewer:
       each source; the prompt reads neither, so the eval does not need to run again (AC18).
     - Verified on web (390 px, mock): the three Today entry points, the review topic first among the
       suggestions, the readiness "¿Por qué?" after a short-sleep check-in, and the guideline sources.
+  - E2E (2026-11-30, `apps/e2e/tests/assistant.spec.ts`, four journeys, plus one in `review.spec.ts`):
+    the mock answers with the scripted reading and the core pipeline. Covered: Today → "Preguntar",
+    the intro and 4 suggestions, an answer with its guideline and data chip (which opens "Tus datos"), a
+    data-entry question that logs nothing and opens the meal sentence, the conversation after a reload,
+    "Borrar conversación" with its confirmation (AC1–AC4, AC8, AC9); the pain notice and "Añadir a mis
+    lesiones", the medical, out-of-scope and pregnancy fixed replies (no flag set), an eating-disorder
+    question that sets `ed_soft_stop`, hides the numbers of older answers and the numeric suggestions,
+    self-harm with 024 and 112, only the 4 model calls counted, and no "¿Por qué este objetivo?" on
+    Today afterwards (AC9, AC11–AC15); a 503 with "Reintentar" that does not count, offline with the
+    field, the chips and "Reintentar" disabled, `not_grounded`, "Te quedan 2" and "Te queda 1", then a
+    429 after the last question was used on another device, with the input closed (AC7, AC15, AC16);
+    the readiness "¿Por qué?" after a short-sleep check-in and the targets link put their question
+    first, the session answer's chips and the app's rules, and the 16 guideline sources (AC1, AC3,
+    AC19); the review card's link puts the review question first and its chip opens the review (AC1,
+    AC3).
+  - Test note: the assistant journeys start the clock with `setSystemTime`, not `setFixedTime`. The
+    offline cache saves through TanStack's `asyncThrottle`, which waits until `Date.now()` passes the
+    next slot: with a frozen clock it saves once and never again, so a reload would lose the
+    conversation (a test artifact; real clocks move).
+  - Not in the E2E: AC4's history of 3 exchanges and the 40-message limit (client tests), the session
+    banner's "¿Por qué?" (verified by hand in UI part 2).
+- Left for the human: the phone check in Expo Go (the ask screen at 360 px with the keyboard over the
+  field, the entry points on Today, the review and the live session), a read of 20 answers of the eval
+  report and of the fixed replies, the support and crisis resources (spec 001), and the professional
+  review (Open questions).

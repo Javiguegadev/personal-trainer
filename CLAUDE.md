@@ -129,8 +129,12 @@ pnpm format
 - Spec 014 (E5b part 1: weekly review, logging streak, "Lo que sé de ti", `canUse()` with the `beta`
   plan): every step implemented with E2E on 2026-11-26; migrations `0014` and `0015` applied on dev.
   Left: the phone check in Expo Go (review card, review screen, streak, "Lo que sé de ti"), a read of
-  the copy, the professional review (Open questions). Next: spec 015 (questions assistant), spec 016
-  (voice messages).
+  the copy, the professional review (Open questions).
+- Spec 015 (E5b part 2: questions assistant by text, `guidelines-v1`, safety term lists, daily cap 20):
+  every step implemented with E2E on 2026-11-30; no migration; consent `2026-11-v11`. The eval passed on
+  2026-11-27 on Claude Haiku 5.5, effort `medium` (judge 92.5 %). Left: the phone check in Expo Go
+  (ask screen and keyboard, entry points), a read of 20 eval answers and the fixed replies, the support
+  resources, the professional review (Open questions). Next: spec 016 (voice messages, to write).
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).
