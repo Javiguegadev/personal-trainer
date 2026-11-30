@@ -23,7 +23,7 @@ const TUESDAY = new Date('2026-11-24T12:00:00+01:00');
 const REVIEWED_WEEK = '2026-11-16';
 
 /** Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts. */
-const MOCK_DB_KEY = 'pt.mock-db.v11';
+const MOCK_DB_KEY = 'pt.mock-db.v12';
 
 interface StoredReview {
   weekStart: string;

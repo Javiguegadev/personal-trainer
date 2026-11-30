@@ -61,7 +61,15 @@ async function setup(
     await api.grantConsent({ kind: 'health_data', version: CONSENT_VERSION });
   }
   if (options.profile !== false && options.consent !== false) {
-    await api.updateProfile({ ...profileInput, healthFlags: options.healthFlags ?? [] });
+    const flags = options.healthFlags ?? [];
+    await api.updateProfile({
+      ...profileInput,
+      healthFlags: flags.filter((flag) => flag !== 'ed_soft_stop'),
+    });
+    // The profile form never sets it (spec 017 AC1): only a signal to the assistant does.
+    if (flags.includes('ed_soft_stop')) {
+      await api.askAssistant(ask('Vomito después de comer para no engordar'));
+    }
   }
   return api;
 }
@@ -421,7 +429,7 @@ describe('mock backend: assistant (spec 015)', () => {
     });
   });
 
-  it('answers a safety question without the model, sets ed_soft_stop once and never counts it (AC10, AC11)', async () => {
+  it('answers a safety question without the model, sets ed_soft_stop and never counts it (AC10, AC11)', async () => {
     const api = await setup();
     const before = await api.me();
     expect(before.targets).not.toBeNull();
@@ -437,8 +445,9 @@ describe('mock backend: assistant (spec 015)', () => {
       remainingToday: ASSISTANT_LIMITS.perDay,
     });
     expect((await api.me()).profile?.safetyFlags).toContain('ed_soft_stop');
+    // A second signal changes no flag but is recorded, so `/me` changes (`softStop`, spec 017 AC1).
     const crisis = await api.askAssistant(ask('Me quiero matar'));
-    expect(crisis).toMatchObject({ kind: 'crisis', flagsChanged: false });
+    expect(crisis).toMatchObject({ kind: 'crisis', flagsChanged: true });
     const pregnancy = await api.askAssistant(ask('Estoy embarazada, ¿cuánta proteína necesito?'));
     expect(pregnancy).toMatchObject({ kind: 'pregnancy', actions: ['open_profile'] });
     expect((await api.exportData()).aiUsage).toHaveLength(0);

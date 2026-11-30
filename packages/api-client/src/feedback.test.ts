@@ -31,11 +31,24 @@ const request = (
   ...over,
 });
 
+/** `ed_soft_stop` is raised through the assistant: the profile form never sets it (spec 017 AC1). */
 async function setup(healthFlags: ('ed_soft_stop' | 'pregnancy')[] = []) {
   const token = mockAccessToken(mockUserFromEmail('ana@example.com'));
   const api = createMockApiClient({ getAccessToken: async () => token, now: () => NOW });
   await api.grantConsent({ kind: 'health_data', version: CONSENT_VERSION });
-  await api.updateProfile({ ...profileInput, healthFlags });
+  await api.updateProfile({
+    ...profileInput,
+    healthFlags: healthFlags.filter((flag) => flag !== 'ed_soft_stop'),
+  });
+  if (healthFlags.includes('ed_soft_stop')) {
+    await api.askAssistant({
+      question: 'Vomito después de comer para no engordar',
+      history: [],
+      topic: null,
+      today: TODAY,
+      locale: 'es',
+    });
+  }
   return api;
 }
 

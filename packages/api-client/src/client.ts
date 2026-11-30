@@ -84,6 +84,7 @@ import {
   type ReviewQuery,
   type ReviewResponse,
   type ProfileInput,
+  type SoftStopLiftRequest,
   type TargetsPreviewResponse,
   type WeightDeleteQuery,
   type WeightListQuery,
@@ -537,6 +538,14 @@ export function createApiClient({
       request(`/me/energy-calibration?today=${today}`, CalibrationResetResponseSchema, {
         method: 'DELETE',
       }),
+
+    /**
+     * `POST /me/safety/soft-stop/lift`: "No me refería a eso" or "Volver a ver las cifras" (spec 017
+     * AC6). Returns the new `/me`; 409 `soft_stop_locked` when that path is closed (AC7). Needs a
+     * connection (never queued, AC5).
+     */
+    liftSoftStop: (body: SoftStopLiftRequest): Promise<MeResponse> =>
+      request('/me/safety/soft-stop/lift', MeResponseSchema, { method: 'POST', json: body }),
 
     /** `GET /me/plan`: the planned items and sessions of at most 63 days (spec 013 AC22). */
     getPlan: ({ from, to }: PlanQuery): Promise<PlanResponse> =>

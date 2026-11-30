@@ -103,6 +103,7 @@ import {
   reviewQueryOptions,
   type CalibrationTargetsChange,
 } from './review';
+import { liftSoftStopMutationOptions } from './safety';
 import { weekLogQueryOptions, type WeekSaveResult } from './week';
 import {
   dismissWeightNotice,
@@ -622,7 +623,6 @@ export function createApiHooks(api: ApiClient) {
       return { change: data, dismiss: () => dismissCalibrationNotice(queryClient) };
     },
 
-    /** "Borrar mis check-ins" (AC12): every check-in, after a confirmation. Needs a connection. */
     /**
      * The assistant's conversation on this device (spec 015 AC4), and "Borrar conversación". A question
      * left sending when the app closed shows as failed, with "Reintentar".
@@ -655,9 +655,20 @@ export function createApiHooks(api: ApiClient) {
       return useMutation(askAssistantMutationOptions(api, queryClient));
     },
 
+    /** "Borrar mis check-ins" (AC12): every check-in, after a confirmation. Needs a connection. */
     useDeleteAllCheckins: () => {
       const queryClient = useQueryClient();
       return useMutation(deleteAllCheckinsMutationOptions(api, queryClient));
+    },
+
+    /**
+     * "No me refería a eso" or "Volver a ver las cifras" (spec 017 AC5–AC7). Needs a connection: never
+     * paused, queued or retried. It writes the new `/me` and fetches the review again; a 409 fetches
+     * `/me` again, so the screen shows the status.
+     */
+    useLiftSoftStop: () => {
+      const queryClient = useQueryClient();
+      return useMutation(liftSoftStopMutationOptions(api, queryClient));
     },
 
     useExportData: () => useMutation({ mutationFn: () => api.exportData() }),

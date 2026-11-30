@@ -193,7 +193,7 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e · [ ] keyboard fixes
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] keyboard fixes
       (backlog) · [ ] close
 - Decisions taken during implementation:
   - Domain review of core (2026-11-30), applied: a lift resets a negative `energyCalibrationKcal` to 0
@@ -219,8 +219,12 @@ The account deletion test (`COVERED_USER_TABLES`) and the export gain the table.
     409, re-raise, calibration), the assistant records a second signal, and the account deletion
     integration test covers `safety_events` (passed on dev). API tests that put the flag through the
     form now raise it through the assistant.
-  - Next (client): `liftSoftStop` and `useLiftSoftStop` (never queued; refetch `/me` and the review);
-    the mock backend records events (the raise in `askAssistant`, also event-only), computes `softStop`
-    in `toMe`, exports them, and enforces the windows (the form already drops the flag through core).
-    Then the UI (`SupportReply` undo, "Lo que sé de ti", route `settings/numbers` with 024 in its
+  - Client: `liftSoftStop` and `useLiftSoftStop` (`safety.ts`: `networkMode: 'always'`, no retry;
+    success writes the returned `/me` and invalidates the review; a 409 invalidates `/me`). The mock
+    backend records every raise in `askAssistant` (also event-only, so `flagsChanged` is true on a
+    second signal, as the API), computes `softStop` in `toMe`, lifts with the same core rules (the
+    calibration reset sets `calibratedAt`) and exports the events; `MOCK_DB_KEY` is `v12` (the E2E
+    seeds follow). The client tests that put `ed_soft_stop` through the form (assistant AC14, feedback
+    AC2), broken since the core step, now raise it through the assistant.
+  - Next: the UI (`SupportReply` undo, "Lo que sé de ti", route `settings/numbers` with 024 in its
     support block), the E2E `soft-stop.spec.ts`, the keyboard fixes, close.

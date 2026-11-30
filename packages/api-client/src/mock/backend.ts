@@ -63,6 +63,7 @@ import {
   ReviewDecisionRequestSchema,
   ReviewQuerySchema,
   ReviewWeekParamSchema,
+  SoftStopLiftRequestSchema,
   type PlanDelete,
   type PlannedMealItem,
   type PlannedWorkout,
@@ -82,6 +83,7 @@ import {
   type Profile,
   type RecentFood,
   type DailyCheckin,
+  type SafetyEvent,
   type WeeklyReview,
   type WeightEntry,
   type WeightSaveResponse,
@@ -97,7 +99,10 @@ import {
   assistantSafetySignals,
   canUse,
   latestPerDay,
+  canLiftSoftStop,
   profileWithEdSoftStop,
+  profileWithoutEdSoftStop,
+  softStopStatus,
   skipsModel,
   todayTraining,
   usualSleep,
@@ -213,6 +218,8 @@ interface UserRecord {
   weeklyReviews: WeeklyReview[];
   /** When the energy calibration last changed (spec 014 AC5b). */
   calibratedAt: string | null;
+  /** Each raise and lift of `ed_soft_stop`, oldest first, never with any text (spec 017 AC1, AC10). */
+  safetyEvents: SafetyEvent[];
 }
 
 type PlanTable = 'plannedMealItems' | 'plannedWorkouts';
@@ -231,8 +238,8 @@ interface StoredCustomExercise {
 
 type MockDb = Record<string, UserRecord>;
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v11: spec 014). */
-export const MOCK_DB_KEY = 'pt.mock-db.v11';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v12: spec 017). */
+export const MOCK_DB_KEY = 'pt.mock-db.v12';
 
 const exerciseById = new Map(MOCK_EXERCISES.map((e) => [e.id, e]));
 
@@ -401,6 +408,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   plannedWorkouts: [],
   weeklyReviews: [],
   calibratedAt: null,
+  safetyEvents: [],
 });
 
 /** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
@@ -793,9 +801,17 @@ export function createMockApiClient({
       profile: record.profile,
       dietaryPrefs: record.dietaryPrefs,
       targets: storedTargets(record),
-      // Spec 017: filled in the client step.
-      softStop: null,
+      softStop: softStopStatus(record.safetyEvents, record.profile?.safetyFlags ?? [], now()),
     };
+  }
+
+  /** A raise or a lift of `ed_soft_stop`, at the time of the change it goes with (spec 017). */
+  function recordSafetyEvent(
+    record: UserRecord,
+    event: Pick<SafetyEvent, 'action' | 'source'>,
+    at: string,
+  ) {
+    record.safetyEvents.push({ flag: 'ed_soft_stop', ...event, createdAt: at });
   }
 
   const currentTargets = (record: UserRecord) => {
@@ -1531,24 +1547,32 @@ export function createMockApiClient({
       }
       const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
 
-      // The sticky soft stop (AC11), as the API's `updateSafety`.
-      const change = raisesEdSoftStop
-        ? profileWithEdSoftStop(profile, currentTargets(record), request.today, record.weights)
-        : null;
-      if (change) {
+      // The soft stop (AC11), as the API's `updateSafety`: every signal is recorded, also while the
+      // flag is set (it restarts the windows and closes the undo, spec 017 AC1); the profile changes
+      // only the first time.
+      if (raisesEdSoftStop) {
         const at = now().toISOString();
-        record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
-        if (change.targets !== undefined) {
-          for (const row of record.targets) if (row.validTo === null) row.validTo = at;
-          if (change.targets)
-            record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+        const change = profileWithEdSoftStop(
+          profile,
+          currentTargets(record),
+          request.today,
+          record.weights,
+        );
+        if (change) {
+          record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
+          if (change.targets !== undefined) {
+            for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+            if (change.targets)
+              record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+          }
         }
+        recordSafetyEvent(record, { action: 'raised', source: 'assistant' }, at);
       }
       persist();
       // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
       return {
         ...reply,
-        flagsChanged: change !== null,
+        flagsChanged: raisesEdSoftStop,
         remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
       };
     },
@@ -1968,6 +1992,42 @@ export function createMockApiClient({
       return { targets: storedTargets(record) };
     },
 
+    liftSoftStop: async (body) => {
+      const { user, record } = await authenticateWithConsent();
+      const request = parse(SoftStopLiftRequestSchema, body);
+      const invalid = checkClientDates({ today: request.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const { profile } = record;
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+      // As the API's `liftSoftStop` (spec 017 AC6, AC7): the path open now, with the server's clock.
+      const status = softStopStatus(record.safetyEvents, profile.safetyFlags, now());
+      const change = canLiftSoftStop(status, request.kind)
+        ? profileWithoutEdSoftStop(profile, currentTargets(record), request.today, record.weights)
+        : null;
+      if (!change) throw fail('soft_stop_locked');
+      const at = now().toISOString();
+      record.profile = {
+        ...profile,
+        goal: change.goal,
+        requestedGoal: change.requestedGoal,
+        safetyFlags: change.safetyFlags,
+        energyCalibrationKcal: change.energyCalibrationKcal ?? profile.energyCalibrationKcal,
+      };
+      if (change.energyCalibrationKcal !== undefined) record.calibratedAt = at;
+      if ('targets' in change) {
+        for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+        if (change.targets)
+          record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+      }
+      recordSafetyEvent(
+        record,
+        { action: 'lifted', source: request.kind === 'undo' ? 'undo' : 'user' },
+        at,
+      );
+      persist();
+      return toMe(user.userId, record);
+    },
+
     exportData: async () => {
       const { user, record } = await authenticate();
       return {
@@ -2002,7 +2062,8 @@ export function createMockApiClient({
         },
         // With their numbers and decisions (spec 014 AC16).
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
-        safetyEvents: [],
+        // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
+        safetyEvents: record.safetyEvents,
         consents: record.consents,
         aiUsage: record.aiUsage,
       };
