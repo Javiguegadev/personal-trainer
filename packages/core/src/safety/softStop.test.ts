@@ -6,6 +6,7 @@ import {
   canLiftSoftStop,
   profileWithoutEdSoftStop,
   SOFT_STOP_RULES,
+  softStopPaths,
   softStopStatus,
 } from './softStop';
 
@@ -135,6 +136,40 @@ describe('canLiftSoftStop (AC7)', () => {
     expect(canLiftSoftStop(softStopStatus([event()], ['ed_soft_stop'], at(RAISED)), 'undo')).toBe(
       true,
     );
+  });
+});
+
+describe('softStopPaths (AC3, AC4)', () => {
+  // `/me` was read an hour after the raise; the screen asks later.
+  const read = softStopStatus([event()], ['ed_soft_stop'], hours(1));
+
+  it('offers the undo while it is open, and the date the lift opens', () => {
+    expect(softStopPaths(read, hours(2))).toEqual({
+      undo: true,
+      lift: false,
+      liftFrom: hours(7 * 24).toISOString(),
+    });
+  });
+
+  it('closes the undo at its end even if /me was read before', () => {
+    expect(softStopPaths(read, hours(24))).toEqual({
+      undo: false,
+      lift: false,
+      liftFrom: hours(7 * 24).toISOString(),
+    });
+  });
+
+  it('opens the lift at 7 days even if /me was read before', () => {
+    expect(softStopPaths(read, hours(7 * 24))).toEqual({ undo: false, lift: true, liftFrom: null });
+  });
+
+  it('opens the lift at once for a flag from before spec 017', () => {
+    const old = softStopStatus([], ['ed_soft_stop'], hours(1));
+    expect(softStopPaths(old, hours(1))).toEqual({ undo: false, lift: true, liftFrom: null });
+  });
+
+  it('is null without the flag', () => {
+    expect(softStopPaths(null, hours(1))).toBeNull();
   });
 });
 

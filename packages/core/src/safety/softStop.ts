@@ -68,6 +68,29 @@ export function canLiftSoftStop(status: SoftStopStatus | null, kind: SoftStopLif
   return kind === 'undo' ? status.undoUntil !== null : status.liftFrom === null;
 }
 
+/** What the app offers now (AC3, AC4). */
+export interface SoftStopPaths {
+  /** "No me refería a eso". */
+  undo: boolean;
+  /** "Volver a ver las cifras". */
+  lift: boolean;
+  /** When the lift opens ("Desde el {fecha}…"); null when it is open. */
+  liftFrom: string | null;
+}
+
+/**
+ * The paths open at `now` (the device's clock), from the status `/me` gave when it was read: the
+ * windows keep moving after that read, so a screen left open closes the undo at its end and opens the
+ * lift at 7 days. The server checks again with its own clock (AC7). Null without the flag.
+ */
+export function softStopPaths(status: SoftStopStatus | null, now: Date): SoftStopPaths | null {
+  if (status === null) return null;
+  const time = now.getTime();
+  const undo = status.undoUntil !== null && time < Date.parse(status.undoUntil);
+  const lift = status.liftFrom === null || time >= Date.parse(status.liftFrom);
+  return { undo, lift, liftFrom: lift ? null : status.liftFrom };
+}
+
 /** What the profile becomes when `ed_soft_stop` is lifted (AC6). */
 export interface EdSoftStopLift {
   /** The goal applied after the safety rules. */
