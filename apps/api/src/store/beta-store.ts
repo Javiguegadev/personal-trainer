@@ -1,12 +1,18 @@
 import { eq, schema, type Db } from '@pt/db';
 import type { Store } from '../deps';
 
-const { betaInvites, consents, profiles } = schema;
+const { appleTokens, betaInvites, consents, profiles } = schema;
 
-/** The closed beta's invite list (spec 018 AC7, AC9): read and deleted by the API, written by the script. */
+/**
+ * The closed beta (spec 018): the invite list, read and deleted by the API and written by the script
+ * (AC7, AC9), and the Apple refresh tokens, kept only to revoke them (AC11).
+ */
 export function createBetaStore(
   db: Db,
-): Pick<Store, 'isInvited' | 'hasAccountData' | 'deleteInvite'> {
+): Pick<
+  Store,
+  'isInvited' | 'hasAccountData' | 'deleteInvite' | 'saveAppleToken' | 'getAppleToken'
+> {
   return {
     async isInvited(email) {
       const [row] = await db
@@ -34,6 +40,22 @@ export function createBetaStore(
 
     async deleteInvite(email) {
       await db.delete(betaInvites).where(eq(betaInvites.email, email));
+    },
+
+    async saveAppleToken(userId, refreshToken, at) {
+      await db
+        .insert(appleTokens)
+        .values({ userId, refreshToken, createdAt: at })
+        .onConflictDoUpdate({ target: appleTokens.userId, set: { refreshToken, createdAt: at } });
+    },
+
+    async getAppleToken(userId) {
+      const [row] = await db
+        .select({ refreshToken: appleTokens.refreshToken })
+        .from(appleTokens)
+        .where(eq(appleTokens.userId, userId))
+        .limit(1);
+      return row?.refreshToken ?? null;
     },
   };
 }

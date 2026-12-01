@@ -7,7 +7,8 @@ import type { AuthUser } from './deps';
 
 /** Hono env for authenticated routers: `requireAuth` sets `user`. */
 export interface AuthEnv {
-  Variables: { user: AuthUser };
+  /** `requestId` is set for every request by `createApp` (spec 018 AC13). */
+  Variables: { user: AuthUser; requestId: string };
 }
 
 const MESSAGES: Record<ApiErrorCode, string> = {

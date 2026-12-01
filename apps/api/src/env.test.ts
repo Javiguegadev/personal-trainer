@@ -150,3 +150,28 @@ describe('a dev API without Supabase', () => {
     expect((await app.request('/me')).status).toBe(404);
   });
 });
+
+describe('the Sign in with Apple key (spec 018 AC11)', () => {
+  const APPLE = {
+    APPLE_CLIENT_ID: 'com.javiguegadev.personaltrainer',
+    APPLE_TEAM_ID: 'TEAM123456',
+    APPLE_KEY_ID: 'KEY1234567',
+    APPLE_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----',
+  };
+
+  it('is optional, and read whole with the PEM line breaks restored', () => {
+    expect(readEnv({}).config.apple).toBeNull();
+    const { config, problems } = readEnv(APPLE);
+    expect(problems).toEqual({});
+    expect(config.apple).toMatchObject({ clientId: APPLE.APPLE_CLIENT_ID, keyId: 'KEY1234567' });
+    expect(config.apple?.privateKey).toBe(
+      '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----',
+    );
+  });
+
+  it('names the variables missing from a partial key', () => {
+    const { config, problems } = readEnv({ ...APPLE, APPLE_KEY_ID: undefined, APPLE_TEAM_ID: '' });
+    expect(config.apple).toBeNull();
+    expect(problems).toEqual({ APPLE_KEY_ID: 'missing', APPLE_TEAM_ID: 'missing' });
+  });
+});

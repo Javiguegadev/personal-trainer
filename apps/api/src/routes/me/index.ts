@@ -8,6 +8,7 @@ import {
 } from '@pt/contracts';
 import { addDays, evaluateProfileInput } from '@pt/core';
 import type { Deps } from '../../deps';
+import { appleRoutes } from './apple';
 import { assistantRoutes } from './assistant';
 import { checkinRoutes } from './checkins';
 import { reviewRoutes } from './review';
@@ -145,7 +146,7 @@ export function meRoutes(deps: Deps) {
       return c.json({ exportedAt, userId, email, ...record }, 200);
     })
     .openapi(deleteMe, async (c) => {
-      await deleteAccount(deps, c.var.user);
+      await deleteAccount(deps, c.var.user, c.var.requestId);
       return c.body(null, 204);
     })
     .route('/', weightRoutes(deps))
@@ -153,5 +154,6 @@ export function meRoutes(deps: Deps) {
     .route('/', checkinRoutes(deps))
     .route('/', reviewRoutes(deps))
     .route('/', assistantRoutes(deps))
-    .route('/', safetyRoutes(deps));
+    .route('/', safetyRoutes(deps))
+    .route('/', appleRoutes(deps));
 }

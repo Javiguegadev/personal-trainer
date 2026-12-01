@@ -42,6 +42,7 @@ import type {
   WorkPattern,
 } from '@pt/contracts';
 import type { AnswerRefusal, ExerciseSetRow, LoggableExercise, ReviewDraft } from '@pt/core';
+import type { AppleAuth } from './apple/client';
 import type { Monitor } from './monitor';
 import type { LookupProduct } from './off/client';
 
@@ -484,6 +485,10 @@ export interface Store {
   hasAccountData(userId: string): Promise<boolean>;
   /** Removes the invite of a deleted account (AC9). */
   deleteInvite(email: string): Promise<void>;
+  /** Stores (or replaces) the account's Apple refresh token (AC11). Never returned to the app. */
+  saveAppleToken(userId: string, refreshToken: string, at: Date): Promise<void>;
+  /** The account's Apple refresh token, read only to revoke it (AC11). */
+  getAppleToken(userId: string): Promise<string | null>;
 }
 
 /** A calibration change (spec 014): the value and the profile evaluated again with it. */
@@ -538,5 +543,7 @@ export interface Deps {
   betaInviteOnly: boolean;
   /** The global AI budget per UTC day in USD (spec 018 AC14). Null: none (dev). */
   aiDailyBudgetUsd: number | null;
+  /** Apple's token endpoints (spec 018 AC11). Null without the Sign in with Apple key. */
+  apple: AppleAuth | null;
   now: () => Date;
 }

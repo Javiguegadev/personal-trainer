@@ -6,6 +6,8 @@
  * invalid value is still an error.
  */
 
+import type { AppleConfig } from './apple/client';
+
 export const PRODUCTION_REQUIRED = [
   'SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
@@ -36,6 +38,40 @@ export interface ApiConfig {
   /** The closed beta's invite list (AC7). Off in dev, tests and E2E. */
   betaInviteOnly: boolean;
   offContactEmail: string | null;
+  /**
+   * The Sign in with Apple key (AC11): all four variables or none. Without it the API cannot exchange
+   * or revoke Apple tokens (dev; Apple sign-in itself still works).
+   */
+  apple: AppleConfig | null;
+}
+
+/** All or none: a partial Apple key is a mistake (the missing ones are named). */
+const APPLE_VARIABLES = {
+  clientId: 'APPLE_CLIENT_ID',
+  teamId: 'APPLE_TEAM_ID',
+  keyId: 'APPLE_KEY_ID',
+  privateKey: 'APPLE_PRIVATE_KEY',
+} as const;
+
+function readApple(env: Env, problems: Record<string, EnvProblem>): AppleConfig | null {
+  const values = Object.fromEntries(
+    Object.entries(APPLE_VARIABLES).map(([key, name]) => [key, value(env, name)]),
+  ) as Record<keyof AppleConfig, string | null>;
+  const set = Object.values(values).filter(Boolean).length;
+  if (set === 0) return null;
+  if (set < 4) {
+    for (const [key, name] of Object.entries(APPLE_VARIABLES)) {
+      if (!values[key as keyof AppleConfig]) problems[name] = 'missing';
+    }
+    return null;
+  }
+  return {
+    clientId: values.clientId as string,
+    teamId: values.teamId as string,
+    keyId: values.keyId as string,
+    // A one-line secret store keeps the PEM's line breaks as "\n".
+    privateKey: (values.privateKey as string).replace(/\\n/g, '\n'),
+  };
 }
 
 export interface EnvResult {
@@ -126,6 +162,7 @@ export function readEnv(env: Env): EnvResult {
       aiDailyBudgetUsd,
       betaInviteOnly: inviteRaw === 'true',
       offContactEmail: value(env, 'OFF_CONTACT_EMAIL'),
+      apple: readApple(env, problems),
     },
     problems,
   };

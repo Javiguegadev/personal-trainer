@@ -20,6 +20,7 @@ import type { Deps } from './deps';
 import { readEnv, type ApiConfig } from './env';
 import { supabaseJwtVerifier } from './middleware/auth';
 import { createSentryMonitor, silentMonitor, type Monitor } from './monitor';
+import { createAppleClient } from './apple/client';
 import { createOffClient } from './off/client';
 import { createDrizzleStore } from './store/drizzle-store';
 import { createSupabaseAuthAdmin } from './store/supabase-admin';
@@ -100,6 +101,9 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     );
     return undefined;
   }
+  if (!config.apple) {
+    console.warn('APPLE_* missing: Apple tokens are neither stored nor revoked (spec 018 AC11)');
+  }
 
   return {
     verifyToken: supabaseJwtVerifier(supabase.url),
@@ -117,6 +121,7 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     monitor,
     betaInviteOnly: config.betaInviteOnly,
     aiDailyBudgetUsd: config.aiDailyBudgetUsd,
+    apple: config.apple ? createAppleClient(config.apple) : null,
     now: () => new Date(),
   };
 }

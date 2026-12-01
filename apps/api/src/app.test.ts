@@ -46,6 +46,7 @@ describe('user routes', () => {
       '/me/plan',
       '/me/plan/meal-items',
       '/me/plan/workouts',
+      '/me/apple/authorization',
     ]) {
       expect(doc.paths).toHaveProperty([path]);
     }

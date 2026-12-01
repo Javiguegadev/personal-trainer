@@ -1013,6 +1013,17 @@ export class FakeStore implements Store {
   async deleteInvite(email: string) {
     this.invites.delete(email);
   }
+
+  /** Apple refresh tokens by account (spec 018 AC11); the fake auth admin cascades them. */
+  appleTokens = new Map<string, string>();
+
+  async saveAppleToken(userId: string, refreshToken: string) {
+    this.appleTokens.set(userId, refreshToken);
+  }
+
+  async getAppleToken(userId: string) {
+    return this.appleTokens.get(userId) ?? null;
+  }
 }
 
 export async function createTestTokens() {
@@ -1154,6 +1165,18 @@ export interface TestAppOptions {
   betaInviteOnly?: boolean;
   /** The global AI budget per UTC day (spec 018 AC14). None by default, as in dev. */
   aiDailyBudgetUsd?: number;
+  /** Whether the Sign in with Apple key is configured (spec 018 AC11). Yes by default. */
+  apple?: boolean;
+}
+
+/** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
+export interface FakeApple {
+  /** The refresh token the next exchange returns; null: Apple refuses the code. */
+  refreshToken: string | null;
+  revokeFails: boolean;
+  exchanged: string[];
+  /** Each revoked token, with the number of deleted accounts at that moment. */
+  revoked: { token: string; deletedBefore: number }[];
 }
 
 export async function createTestApp(options: TestAppOptions = {}) {
@@ -1165,6 +1188,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       deleted.push(userId);
       store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
       store.users.delete(userId);
+      store.appleTokens.delete(userId);
       store.extraFoods = store.extraFoods.filter((f) => f.ownerId !== userId);
       store.customExercises = store.customExercises.filter((e) => e.ownerId !== userId);
     },
@@ -1220,6 +1244,12 @@ export async function createTestApp(options: TestAppOptions = {}) {
   };
   const clock = { now: NOW };
   const monitor = createRecordingMonitor();
+  const apple: FakeApple = {
+    refreshToken: 'apple-refresh-token',
+    revokeFails: false,
+    exchanged: [],
+    revoked: [],
+  };
   const deps: Deps = {
     verifyToken: tokens.verifyToken,
     store,
@@ -1236,6 +1266,19 @@ export async function createTestApp(options: TestAppOptions = {}) {
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
     aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,
+    apple:
+      options.apple === false
+        ? null
+        : {
+            async exchange(code) {
+              apple.exchanged.push(code);
+              return apple.refreshToken;
+            },
+            async revoke(token) {
+              apple.revoked.push({ token, deletedBefore: deleted.length });
+              if (apple.revokeFails) throw new Error('Apple token revoke failed with HTTP 500');
+            },
+          },
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });
@@ -1267,6 +1310,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     assistant,
     clock,
     monitor,
+    apple,
   };
 }
 

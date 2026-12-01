@@ -11,6 +11,7 @@ import { CONSENT_VERSION } from '@pt/contracts';
 import { addDays, targetsOnly } from '@pt/core';
 import { createDb, eq, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
+import { silentMonitor } from '../monitor';
 import { deleteAccount } from '../services/account';
 import { profileInput } from '../test/fakes';
 import { createDrizzleStore } from './drizzle-store';
@@ -160,7 +161,10 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     // Spec 018 AC14: the day's spend of every user, as a number.
     expect(await store.sumAiCost(new Date(now.getTime() - 1))).toBeGreaterThanOrEqual(0.000123);
     // Spec 018 AC11: a Sign in with Apple token goes with the auth user.
-    await db.insert(schema.appleTokens).values({ userId: id, refreshToken: 'test-refresh-token' });
+    expect(await store.getAppleToken(id)).toBeNull();
+    await store.saveAppleToken(id, 'first-refresh-token', now);
+    await store.saveAppleToken(id, 'test-refresh-token', now);
+    expect(await store.getAppleToken(id)).toBe('test-refresh-token');
     const me = await store.getMe(id);
     expect(me.targets?.kcal).toBe(1800);
     expect(me.profile).toMatchObject({
@@ -884,12 +888,26 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       order by c.table_name`);
     expect(userTables.map((t) => t.table_name)).toEqual([...COVERED_USER_TABLES].sort());
 
-    // "Borrar mi cuenta" as the API runs it: the auth user, then the invite (spec 018 AC9).
+    // "Borrar mi cuenta" as the API runs it: the Apple token revoked first (Apple itself is not
+    // called here), then the auth user, then the invite (spec 018 AC9, AC11).
+    const revoked: string[] = [];
     await deleteAccount(
-      { store, authAdmin: createSupabaseAuthAdmin({ supabaseUrl: base, serviceRoleKey: key }) },
+      {
+        store,
+        authAdmin: createSupabaseAuthAdmin({ supabaseUrl: base, serviceRoleKey: key }),
+        apple: {
+          exchange: async () => null,
+          revoke: async (token) => {
+            revoked.push(token);
+          },
+        },
+        monitor: silentMonitor,
+      },
       { userId: id, email },
+      'integration-test',
     );
     userId = null;
+    expect(revoked).toEqual(['test-refresh-token']);
     expect(await store.isInvited(email)).toBe(false);
 
     const [authUser] = await db.execute<{ n: number }>(
