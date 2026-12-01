@@ -256,7 +256,7 @@ deletion test's table list follows.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] infra (Vercel,
+- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e · [ ] infra (Vercel,
       EAS, Sentry, runbook, smoke) · [ ] human (prerequisites, production setup, checks)
 - Decisions taken during implementation:
   - Plan approved by the human (2026-12-01, "si"): contracts → db (migration `0017`) → core → api →
@@ -280,7 +280,31 @@ deletion test's table list follows.
     breadcrumb messages and stack-frame variables go; URLs keep their path with ids, dates, codes and
     encoded text as `:id`; messages lose quoted values and emails (an error may quote what the user
     typed, as `JSON.parse` does).
-  - Next: the API step (env check with `APP_ENV=production`, the invite check in `requireAuth` with
-    `DELETE /me` exempt and the empty-account removal, the invite deleted with the account, the budget
-    guard before every model call with its Sentry alerts, `@sentry/node` with `scrubEvent` and the
-    request id on 500s, `POST /me/apple/authorization` and the revoke on deletion, the Vercel entry).
+  - API, in four commits (2026-12-01): `src/env.ts` `readEnv` (AC2): production requires the eight
+    variables of AC2; an invalid value (`AI_DAILY_BUDGET_USD` not a number ≥ 0, `BETA_INVITE_ONLY`
+    not `true`/`false`, a `WEB_ORIGINS` entry that is not an origin) is an error in any environment;
+    `AI_DAILY_BUDGET_USD=0` is allowed (turns every AI feature off); the version is `APP_VERSION`, else
+    the Vercel commit. Misconfigured: every route, `/openapi.json` and unknown paths included,
+    answers 503 with the names in `fields`, CORS still applies. `src/runtime.ts` `appFromEnv` builds
+    the app for the local server (`index.ts`) and for Vercel (`vercel.ts`, default export with
+    `fetch`; tsup builds both). Every answer has `x-request-id`; a 500 returns it as `requestId`.
+  - Sentry (`@sentry/node` 11, `src/monitor.ts`): v11 collects user info, headers, cookies, bodies,
+    query strings and AI inputs **by default**, so every `dataCollection` category is off, only
+    error integrations are on (no request data, console, HTTP or local-variable integrations), no
+    transactions, and `scrubEvent` is `beforeSend` (the app must do the same). `scrubEvent` now accepts
+    any object (SDK event types are interfaces). The 500 report carries the route pattern
+    (`/me/weights/:localDate`), the method, the request id and the account id.
+  - Invites: `requireAuth(deps, { invite })` on every route (a test walks `/openapi.json`); only
+    `DELETE /me` passes `invite: false`. `GET /me/export` answers `invite_removed` too, as written.
+    `deleteAccount` (revoke → auth user → invite) is shared with the dev-DB deletion test.
+  - Budget: `withAiBudget` (in `createApp`) wraps the five model dependencies, so no route can skip
+    it; a refusal is an `AiBudgetRefusal` (an `AiUnavailableError`) and `recordAiFailure` stores no row
+    for it. `recordAiCall` reads the day's sum after its insert (of two calls at once only the one that
+    crossed the line warns); fingerprint `['ai-budget', '80' | '100', <UTC date>]`.
+  - Apple: `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (all or none; not
+    in AC2's required list, so web can deploy first; a warning at start without them). Without the
+    key, `POST /me/apple/authorization` answers 502 and a deletion reports the skipped revoke.
+  - Human: add to `.env.example` (hook-protected) the new variables: `APP_ENV`, `SUPABASE_URL`,
+    `SENTRY_DSN`, `AI_DAILY_BUDGET_USD`, `BETA_INVITE_ONLY`, `APP_VERSION` and the four `APPLE_*`.
+  - Next: the client step (`@pt/api-client`: the Apple authorization call; `not_invited` and
+    `invite_removed` reach the auth gate without retries).
