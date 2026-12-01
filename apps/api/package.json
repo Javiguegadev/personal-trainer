@@ -7,6 +7,7 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsup",
     "start": "node --env-file-if-exists=../../.env dist/index.js",
+    "smoke": "tsx src/smoke-cli.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@pt/config": "workspace:*",
+    "@sentry/cli": "3.8.0",
     "@types/node": "^26.6.6",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15"

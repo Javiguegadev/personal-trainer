@@ -3,6 +3,9 @@
     "name": "Personal Trainer",
     "slug": "personal-trainer",
     "version": "0.1.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "personaltrainer",
@@ -11,7 +14,10 @@
       "icon": "./assets/expo.icon",
       "supportsTablet": false,
       "bundleIdentifier": "com.javiguegadev.personaltrainer",
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.javiguegadev.personaltrainer",
@@ -76,6 +82,13 @@
             "com.google.android.tts"
           ]
         }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://de.sentry.io/",
+          "note": "SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN come from the EAS environment (docs/runbooks/production.md)."
+        }
       ]
     ],
     "experiments": {
@@ -91,6 +104,9 @@
     "locales": {
       "es": "./locales/es.json",
       "en": "./locales/en.json"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/5b66b624-7ea7-4527-bbc4-b8dac8299362"
     }
   }
 }

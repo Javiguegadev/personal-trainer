@@ -147,6 +147,10 @@ pnpm format
   migration `0016` applied on dev; no consent change. Also the backlog keyboard fixes (a `Button`
   press closes the keyboard; "Añadir comida" opens without it). Left: the phone check in Expo Go, a
   read of the copy, the eating-disorder helplines, the professional review (Open questions).
+- Spec 018 (beta readiness: invite list, Sign in with Apple on iOS, Sentry EU scrubbed, global AI
+  budget, Vercel + EAS + EAS Update, `pnpm smoke`): every step implemented on 2026-12-01; migration
+  `0017` applied on dev. Domain `personal-trainer-app.es` (web `app.`, API `api.`). Left: the human's
+  production setup and launch checks in `docs/runbooks/production.md`.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).

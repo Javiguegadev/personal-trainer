@@ -261,8 +261,9 @@ deletion test's table list follows.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e · [ ] infra (Vercel,
-      EAS, Sentry, runbook, smoke) · [ ] human (prerequisites, production setup, checks)
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e · [x] infra (Vercel,
+      EAS, Sentry, runbook, smoke) · [ ] human (prerequisites, production setup, checks: see
+      `docs/runbooks/production.md`)
 - Decisions taken during implementation:
   - Plan approved by the human (2026-12-01, "si"): contracts → db (migration `0017`) → core → api →
     client → ui → e2e → infra (Vercel, EAS, runbook, smoke) → close, on `feat/spec-018-beta-readiness`.
@@ -347,4 +348,37 @@ deletion test's table list follows.
     export and deletes the account, then the same sign-in is simply not invited (AC7, AC8); an invited
     account onboards as today and deleting it from "Privacidad y datos" deletes its invite, the others
     untouched (AC7, AC9, AC17). The Playwright MCP check of the same screens was done in the UI step.
-  - Next: the infra step (Vercel, EAS, Sentry in the app, runbook, smoke); needs the domain.
+  - Infra (2026-12-01). The human chose: domain `personal-trainer-app.es` (DonDominio), Supabase
+    Free and Vercel Hobby (no daily backups, accepted for the beta), Brevo for the email, Google Play
+    closed testing for the testers (internal for the human). Layout: web `app.`, API `api.`, legal
+    pages under the web app (`/legal/<locale>/<page>`, `apps/app/public/legal`, so
+    `EXPO_PUBLIC_LEGAL_URL=https://app.personal-trainer-app.es/legal`).
+    - Vercel, two projects. API (`apps/api/vercel.json`): framework "Other", `api/index.js`
+      re-exports the tsup bundle (`dist/vercel.js`, Web `fetch` export), every path rewritten to it,
+      `fra1`, a `public/robots.txt` as the static output (so no repo file is served). Web
+      (`apps/app/vercel.json`): `expo export`, every path to the single page. Both skip non-production
+      deploys (`ignoreCommand`): a preview web could not reach a matching preview API, so the
+      spec's "preview deploys against dev" is dropped for the beta.
+    - AC3's release guard is in Metro's config (`scripts/release-env.js`, tests beside it), so it runs
+      wherever a bundle is made (Vercel, EAS builds, EAS Update): a release (`APP_ENV=production`,
+      `VERCEL_ENV=production`, EAS profile `production`/`preview`) needs the API, Supabase, legal and
+      Sentry public values, https and not a LAN host, and refuses `EXPO_PUBLIC_MOCK_BACKEND`.
+    - Sentry in the app (`@sentry/react-native` 8.28, `lib/monitor.ts`): only with
+      `EXPO_PUBLIC_SENTRY_DSN` and never with the mock; `sendDefaultPii` off, no tracing, profiling,
+      replay, logs, screenshots or view hierarchy; `scrubEvent` as `beforeSend`, console breadcrumbs
+      dropped (`monitorOptions.ts`, tested); the account id set from the root layout, which is
+      wrapped by `Sentry.wrap`. Source maps (AC13): Sentry's Metro serializer adds Debug IDs; native
+      builds upload through the config plugin (EU URL), the web build and `update:production` through
+      `scripts/sentry-sourcemaps.mjs` (deletes the maps so the web never serves them), the API through
+      `sentry-cli inject` + `upload` after tsup. Without `SENTRY_AUTH_TOKEN` nothing is uploaded.
+      `@sentry/cli` is allowed to run its install script (`pnpm-workspace.yaml`).
+    - EAS (`eas.json`): `development` (dev client, Sentry upload off), `preview` (internal, production
+      environment, APK), `production` (remote auto-increment, channel `production`); submit to Play's
+      internal track as a draft (a new Play app accepts only drafts), promoted to closed testing by
+      hand. `expo-updates` with `runtimeVersion` policy `appVersion` (AC5). iOS declares no non-exempt
+      encryption (no export question per build).
+    - `pnpm smoke <api-url> <web-url> [version]` (`apps/api/src/smoke.ts`, tested with a fake fetch).
+    - Checked: release guard refuses a dev environment; `pnpm build` (web) passes and removes 46
+      maps; the built `api/index.js` answers `/health` 200 and `/me` 401 with dev env, and 503
+      `misconfigured` with the eight names under `APP_ENV=production`; expo-doctor 20/20.
+  - Next: the human's steps in `docs/runbooks/production.md`, then the launch checks there.

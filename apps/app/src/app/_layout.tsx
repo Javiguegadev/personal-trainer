@@ -12,12 +12,15 @@ import { setBetaAccessUser, useBetaRefusal } from '@/lib/betaAccess';
 import { setCheckinPrefsUser } from '@/lib/checkinPrefs';
 import { errorMessage } from '@/lib/errors';
 import { setSessionUser } from '@/lib/liveSession';
+import { setMonitorUser, withMonitor } from '@/lib/monitor';
 import { startOfflineCache, useOfflineCacheRestored } from '@/lib/offline';
 import { queryClient } from '@/lib/query';
 import { setReviewPrefsUser } from '@/lib/reviewPrefs';
 import { signOut } from '@/lib/session';
 
-export default function RootLayout() {
+export default withMonitor(RootLayout);
+
+function RootLayout() {
   const { scheme, colors } = useTheme();
   const authState = useAuth();
   const userId = authState.status === 'signedIn' ? authState.session.userId : null;
@@ -28,6 +31,7 @@ export default function RootLayout() {
     setCheckinPrefsUser(userId);
     setReviewPrefsUser(userId);
     setBetaAccessUser(userId);
+    setMonitorUser(userId);
   }, [userId]);
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const theme = {
