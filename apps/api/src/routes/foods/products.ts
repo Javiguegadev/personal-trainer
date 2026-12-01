@@ -17,6 +17,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type { Deps } from '../../deps';
 import { apiError, createRouter, errorBody } from '../../http';
 import { IMAGE_BODY_MAX, checkImage } from '../../images';
+import { recordAiCall, recordAiFailure } from '../../services/ai-budget';
 import { withinDailyCap } from '../../services/entitlements';
 import { requireAuth, requireConsent } from '../../middleware/auth';
 import { toFood } from '../../services/foods';
@@ -198,11 +199,11 @@ export function productRoutes(deps: Deps) {
       // AC19: the image goes to the model and nowhere else. It is never stored or logged.
       try {
         const { reading, usage } = await deps.readLabel(image);
-        await deps.store.recordAiUsage(userId, usage, deps.now());
+        await recordAiCall(deps, userId, usage);
         return c.json(labelDraft(reading), 200);
       } catch (failure) {
         if (!(failure instanceof AiUnavailableError)) throw failure;
-        await deps.store.recordAiUsage(userId, failure.usage, deps.now());
+        await recordAiFailure(deps, userId, failure);
         return apiError(c, 503, 'ai_unavailable');
       }
     });

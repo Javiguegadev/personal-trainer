@@ -486,6 +486,15 @@ export function createDrizzleStore(db: Db): Store {
       });
     },
 
+    async sumAiCost(since) {
+      // `ai_usage_created_idx` keeps this cheap; rows of deleted accounts (no user id) count too.
+      const [row] = await db
+        .select({ total: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)`.mapWith(Number) })
+        .from(aiUsage)
+        .where(gte(aiUsage.createdAt, since));
+      return row?.total ?? 0;
+    },
+
     async countAiUsage(userId, feature, since, options = {}) {
       const [row] = await db
         .select({ n: count() })

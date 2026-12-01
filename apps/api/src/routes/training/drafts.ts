@@ -9,6 +9,7 @@ import {
 import { addDays, checkClientDates } from '@pt/core';
 import type { Deps } from '../../deps';
 import { apiError, createRouter } from '../../http';
+import { recordAiCall, recordAiFailure } from '../../services/ai-budget';
 import { withinDailyCap } from '../../services/entitlements';
 import { requireAuth, requireConsent } from '../../middleware/auth';
 import type { ExerciseCatalog } from '../../services/training';
@@ -68,11 +69,11 @@ export function workoutDraftRoutes(deps: Deps, getCatalog: () => Promise<Exercis
     }
     try {
       const { draft, usage } = await draftWorkout(userId, request);
-      await deps.store.recordAiUsage(userId, usage, deps.now());
+      await recordAiCall(deps, userId, usage);
       return c.json(draft, 200);
     } catch (failure) {
       if (!(failure instanceof AiUnavailableError)) throw failure;
-      await deps.store.recordAiUsage(userId, failure.usage, deps.now());
+      await recordAiFailure(deps, userId, failure);
       return apiError(c, 503, 'ai_unavailable');
     }
   });

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import type { AuthUser, Deps } from './deps';
 import { errorBody } from './http';
 import { silentMonitor, type Monitor } from './monitor';
+import { withAiBudget } from './services/ai-budget';
 import { healthRoutes } from './routes/health';
 import { foodRoutes } from './routes/foods';
 import { draftRoutes } from './routes/foods/drafts';
@@ -58,14 +59,16 @@ export function createApp(config: AppConfig) {
 
   app.route('/', healthRoutes(config));
   if (config.deps) {
-    app.route('/', meRoutes(config.deps));
-    app.route('/', onboardingRoutes(config.deps));
-    app.route('/', productRoutes(config.deps));
-    app.route('/', draftRoutes(config.deps));
-    app.route('/', feedbackRoutes(config.deps));
-    app.route('/', foodRoutes(config.deps));
-    app.route('/', trainingRoutes(config.deps));
-    app.route('/', planRoutes(config.deps));
+    // Every model call of every route asks the global daily budget first (spec 018 AC14).
+    const deps = withAiBudget(config.deps);
+    app.route('/', meRoutes(deps));
+    app.route('/', onboardingRoutes(deps));
+    app.route('/', productRoutes(deps));
+    app.route('/', draftRoutes(deps));
+    app.route('/', feedbackRoutes(deps));
+    app.route('/', foodRoutes(deps));
+    app.route('/', trainingRoutes(deps));
+    app.route('/', planRoutes(deps));
   }
 
   app.doc('/openapi.json', {

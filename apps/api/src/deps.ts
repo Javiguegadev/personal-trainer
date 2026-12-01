@@ -278,6 +278,8 @@ export interface Store {
     at: Date,
   ): Promise<boolean>;
   recordAiUsage(userId: string, usage: AiUsageRecord, at: Date): Promise<void>;
+  /** The cost in USD of every model call of every user from `since` on (spec 018 AC14). */
+  sumAiCost(since: Date): Promise<number>;
   exportUser(userId: string): Promise<ExportRecord>;
 
   // Food catalog and food log (spec 005)
@@ -534,5 +536,7 @@ export interface Deps {
   monitor: Monitor;
   /** The closed beta's invite list is on (spec 018 AC7, `BETA_INVITE_ONLY=true`). */
   betaInviteOnly: boolean;
+  /** The global AI budget per UTC day in USD (spec 018 AC14). Null: none (dev). */
+  aiDailyBudgetUsd: number | null;
   now: () => Date;
 }

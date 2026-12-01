@@ -146,7 +146,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         model: 'claude-haiku-5-5',
         inputTokens: 1,
         outputTokens: 1,
-        costUsd: 0,
+        costUsd: 0.000123,
         latencyMs: 1,
         status: 'ok',
       },
@@ -157,6 +157,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .from(schema.aiUsage)
       .where(eq(schema.aiUsage.userId, id));
     expect(usageRow).toBeDefined();
+    // Spec 018 AC14: the day's spend of every user, as a number.
+    expect(await store.sumAiCost(new Date(now.getTime() - 1))).toBeGreaterThanOrEqual(0.000123);
     // Spec 018 AC11: a Sign in with Apple token goes with the auth user.
     await db.insert(schema.appleTokens).values({ userId: id, refreshToken: 'test-refresh-token' });
     const me = await store.getMe(id);

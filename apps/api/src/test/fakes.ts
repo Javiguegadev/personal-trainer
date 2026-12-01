@@ -513,6 +513,16 @@ export class FakeStore implements Store {
     this.rows(userId).aiUsage.push({ ...usage, createdAt: at.toISOString() });
   }
 
+  /** Rows of deleted accounts (spec 001 AC24: kept without a user id); tests add to it. */
+  orphanAiUsage: (AiUsageRecord & { createdAt: string })[] = [];
+
+  async sumAiCost(since: Date) {
+    const rows = [...[...this.users.values()].flatMap((r) => r.aiUsage), ...this.orphanAiUsage];
+    return rows
+      .filter((u) => u.createdAt >= since.toISOString())
+      .reduce((sum, u) => sum + u.costUsd, 0);
+  }
+
   // Exercise catalog and workout log (spec 009), same semantics as `store/training-store.ts`.
 
   private liveWorkouts(rows: UserRows): Workout[] {
@@ -1142,6 +1152,8 @@ export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
 export interface TestAppOptions {
   /** The closed beta's invite list (spec 018 AC7). Off by default, as in dev. */
   betaInviteOnly?: boolean;
+  /** The global AI budget per UTC day (spec 018 AC14). None by default, as in dev. */
+  aiDailyBudgetUsd?: number;
 }
 
 export async function createTestApp(options: TestAppOptions = {}) {
@@ -1151,6 +1163,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     async deleteUser(userId) {
       // Mirrors the DB: cascade on everything except ai_usage, which only loses its user id.
       deleted.push(userId);
+      store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
       store.users.delete(userId);
       store.extraFoods = store.extraFoods.filter((f) => f.ownerId !== userId);
       store.customExercises = store.customExercises.filter((e) => e.ownerId !== userId);
@@ -1222,6 +1235,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     askAssistant,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
+    aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });

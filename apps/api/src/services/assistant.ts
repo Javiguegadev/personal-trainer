@@ -24,6 +24,7 @@ import {
   type AssistantReplyResult,
 } from '@pt/core';
 import type { AiUsageRecord, Deps, MeRecord } from '../deps';
+import { recordAiCall, recordAiFailure } from './ai-budget';
 import { dailyCap } from './entitlements';
 
 /** One question answered, before the API adds the flag change and the count (spec 015). */
@@ -148,11 +149,11 @@ export async function askAssistant(
     answer = await answerAssistantQuestion(deps.askAssistant, context, request);
   } catch (failure) {
     if (!(failure instanceof AiUnavailableError)) throw failure;
-    await deps.store.recordAiUsage(userId, failure.usage, deps.now());
+    await recordAiFailure(deps, userId, failure);
     return 'ai_unavailable';
   }
   if (answer.usage) {
-    await deps.store.recordAiUsage(userId, usageRecord(answer.usage, answer.refusal), deps.now());
+    await recordAiCall(deps, userId, usageRecord(answer.usage, answer.refusal));
   }
 
   const flagsChanged = answer.raisesEdSoftStop

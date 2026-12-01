@@ -24,6 +24,7 @@ import {
   type FeedbackCandidates,
 } from '@pt/core';
 import type { Deps } from '../deps';
+import { recordAiCall, recordAiFailure } from './ai-budget';
 import { withinDailyCap } from './entitlements';
 import { resolveFoods, toFood, toRecentFoods, type Catalog } from './foods';
 
@@ -38,7 +39,7 @@ const RECENT_FOODS_MAX = 60;
  * besides the `ai_usage` row of the call.
  */
 export function createFeedbackService(
-  deps: Pick<Deps, 'store' | 'wordFeedback' | 'now'>,
+  deps: Pick<Deps, 'store' | 'wordFeedback' | 'now' | 'monitor' | 'aiDailyBudgetUsd'>,
   getCatalog: () => Promise<Catalog>,
 ) {
   return async function dailyFeedback(
@@ -126,11 +127,11 @@ export function createFeedbackService(
     if (!(await withinDailyCap(deps, userId, 'daily_feedback'))) return null;
     try {
       const { reading, usage } = await deps.wordFeedback(input);
-      await deps.store.recordAiUsage(userId, usage, deps.now());
+      await recordAiCall(deps, userId, usage);
       return reading;
     } catch (failure) {
       if (!(failure instanceof AiUnavailableError)) throw failure;
-      await deps.store.recordAiUsage(userId, failure.usage, deps.now());
+      await recordAiFailure(deps, userId, failure);
       return null;
     }
   }

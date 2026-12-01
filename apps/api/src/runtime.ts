@@ -116,6 +116,7 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     askAssistant: createAskAssistant(anthropicApiKey),
     monitor,
     betaInviteOnly: config.betaInviteOnly,
+    aiDailyBudgetUsd: config.aiDailyBudgetUsd,
     now: () => new Date(),
   };
 }

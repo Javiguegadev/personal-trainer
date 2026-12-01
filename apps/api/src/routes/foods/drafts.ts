@@ -12,6 +12,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type { Deps } from '../../deps';
 import { apiError, createRouter, errorBody } from '../../http';
 import { IMAGE_BODY_MAX, checkImage } from '../../images';
+import { recordAiCall, recordAiFailure } from '../../services/ai-budget';
 import { withinDailyCap } from '../../services/entitlements';
 import { requireAuth, requireConsent } from '../../middleware/auth';
 import { createCatalogCache } from '../../services/foods';
@@ -83,11 +84,11 @@ export function draftRoutes(deps: Deps) {
     if (!(await withinDailyCap(deps, userId, feature))) return { status: 'cap' };
     try {
       const { draft, usage } = await draftMeal(userId, input, locale);
-      await deps.store.recordAiUsage(userId, usage, deps.now());
+      await recordAiCall(deps, userId, usage);
       return { status: 'ok', draft };
     } catch (failure) {
       if (!(failure instanceof AiUnavailableError)) throw failure;
-      await deps.store.recordAiUsage(userId, failure.usage, deps.now());
+      await recordAiFailure(deps, userId, failure);
       return { status: 'unavailable' };
     }
   }
