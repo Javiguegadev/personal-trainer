@@ -76,15 +76,32 @@ describe('the invite list on (spec 018 AC7)', () => {
 
     for (const [method, path] of [
       ['GET', '/me'],
-      ['GET', '/me/export'],
+      ['PUT', '/me/profile'],
       ['GET', `/me/weights?from=2026-11-01&to=${TODAY}`],
     ] as const) {
-      const res = await t.call(method, path);
+      const res = await t.call(method, path, method === 'GET' ? undefined : profileInput());
       expect(res.status).toBe(403);
       expect(await codeOf(res)).toBe('invite_removed');
     }
     expect(t.deleted).toEqual([]);
     expect(t.store.users.get(USER_ID)?.profile).not.toBeNull();
+  });
+
+  it('lets GET /me/export through after the invite is removed', async () => {
+    t.store.invites.add('ana@example.com');
+    await onboard(t);
+    t.store.invites.delete('ana@example.com');
+    const res = await t.call('GET', '/me/export');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { userId: string }).userId).toBe(USER_ID);
+    expect(t.deleted).toEqual([]);
+  });
+
+  it('still refuses GET /me/export to an account that was never invited', async () => {
+    const res = await t.call('GET', '/me/export');
+    expect(res.status).toBe(403);
+    expect(await codeOf(res)).toBe('not_invited');
+    expect(t.deleted).toEqual([USER_ID]);
   });
 
   it('lets DELETE /me through without an invite', async () => {

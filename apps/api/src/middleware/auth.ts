@@ -41,10 +41,12 @@ export function supabaseJwtVerifier(supabaseUrl: string): VerifyToken {
 
 export interface AuthOptions {
   /**
-   * Whether the closed beta's invite list applies (spec 018 AC7). Only `DELETE /me` turns it off:
-   * the person can always delete their data.
+   * How the closed beta's invite list applies (spec 018 AC7). `required` (the default): only an
+   * invited account. `or-removed`: also an account whose invite was removed, so the person can still
+   * download their data (`GET /me/export`); `not_invited` is still refused. `off`: no check, only
+   * `DELETE /me` (the person can always delete their data).
    */
-  invite?: boolean;
+  invite?: 'required' | 'or-removed' | 'off';
 }
 
 /**
@@ -61,9 +63,12 @@ export function requireAuth(
     const user = match ? await deps.verifyToken(match[1] as string) : null;
     if (!user) return apiError(c, 401, 'unauthorized');
     c.set('user', user);
-    if (deps.betaInviteOnly && options.invite !== false) {
+    const mode = options.invite ?? 'required';
+    if (deps.betaInviteOnly && mode !== 'off') {
       const access = await betaAccess(deps, user);
-      if (access !== 'invited') return apiError(c, 403, access);
+      const allowed =
+        access === 'invited' || (access === 'invite_removed' && mode === 'or-removed');
+      if (!allowed) return apiError(c, 403, access);
     }
     await next();
   });

@@ -104,13 +104,15 @@ AI within the per-user caps.
   user when the account has no profile and no consent (it never used the app). Given an invited email
   (compared lower-cased), then every route works as today. Given the flag off (dev, tests, E2E), nothing
   changes. Given an invite removed later from an account that holds data, then every route except
-  `DELETE /me` answers 403 `invite_removed` and the data stays until the person deletes it. _(free)_
+  `DELETE /me` and `GET /me/export` answers 403 `invite_removed` and the data stays until the person
+  deletes it; the export still works, so the person can take their data (`not_invited` is still
+  refused there). _(free)_
 - **AC8** — Given 403 `not_invited`, then the app shows "Esta beta es solo por invitación" with the email
   used, a line for Apple's "Ocultar mi correo" ("Si entraste con Apple ocultando tu correo, vuelve a
   entrar compartiéndolo o con tu código por email") and "Salir" (signs out, back to sign-in). Given 403
-  `invite_removed`, then it says the invitation ended and offers "Borrar mi cuenta" (the existing
-  deletion confirmation) and "Salir". It does not retry by itself and shows no app data. Same on iOS,
-  Android and web; es and en. _(free)_
+  `invite_removed`, then it says the invitation ended and offers "Descargar mis datos" (the existing
+  export), "Borrar mi cuenta" (the existing deletion confirmation) and "Salir". It does not retry by
+  itself and shows no app data. Same on iOS, Android and web; es and en. _(free)_
 - **AC9** — Given `pnpm --filter @pt/db beta:invite add|remove|list [email]`, then it adds (normalised
   to lower case, idempotent), removes or lists invites in the database of the `DATABASE_URL` it runs
   with. Given "Borrar mi cuenta", then the matching invite row is deleted too (nothing of the person
@@ -198,7 +200,9 @@ deletion test's table list follows.
 - `POST /me/apple/authorization` → 204 / 400 / 401 / 403 (`not_invited`) / 502 `apple_unavailable` (Apple refused the
   code: the app ignores it, sign-in already succeeded).
 - Every authenticated route: 403 `not_invited` or `invite_removed` when the invite list is on (AC7),
-  except `DELETE /me`, which works without an invite (the person can always delete their data).
+  except `DELETE /me`, which works without an invite (the person can always delete their data), and
+  `GET /me/export`, which answers only `not_invited` (after a removed invite the person can still
+  download their data).
 - No change to the AI routes' contracts: the budget answers the existing 503 `ai_unavailable`.
 
 ## UI
@@ -224,8 +228,9 @@ deletion test's table list follows.
   address does not match; AC8 tells the user what to do. The human can also invite the relay address.
 - **Apple gives the email only at the first sign-in**; Supabase keeps it on the auth user. The name is
   never asked.
-- **A removed invite** keeps the data until the person deletes it: the not-invited screen offers "Borrar
-  mi cuenta" when the account holds data (`DELETE /me` works without an invite).
+- **A removed invite** keeps the data until the person deletes it: the not-invited screen offers
+  "Descargar mis datos" and "Borrar mi cuenta" when the account holds data (`GET /me/export` and
+  `DELETE /me` work after the invite is removed).
 - **Minors**: unchanged (spec 001 age gate). Invited testers are adults; the beta terms say so.
 - **Offline**: the not-invited screen needs no connection after the 403; the write queue never holds
   writes of an uninvited user (it is checked before the first write, at `/me`).
@@ -295,7 +300,9 @@ deletion test's table list follows.
     any object (SDK event types are interfaces). The 500 report carries the route pattern
     (`/me/weights/:localDate`), the method, the request id and the account id.
   - Invites: `requireAuth(deps, { invite })` on every route (a test walks `/openapi.json`); only
-    `DELETE /me` passes `invite: false`. `GET /me/export` answers `invite_removed` too, as written.
+    `DELETE /me` passes `invite: 'off'`. 2026-12-01 (human): `GET /me/export` passes
+    `invite: 'or-removed'`, so a person whose invite was removed can still download their data
+    (AC7, AC8 and the contracts updated; `not_invited` is still refused there).
     `deleteAccount` (revoke → auth user → invite) is shared with the dev-DB deletion test.
   - Budget: `withAiBudget` (in `createApp`) wraps the five model dependencies, so no route can skip
     it; a refusal is an `AiBudgetRefusal` (an `AiUnavailableError`) and `recordAiFailure` stores no row

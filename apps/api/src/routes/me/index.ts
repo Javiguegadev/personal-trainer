@@ -25,7 +25,7 @@ const error = (description: string) => ({
   content: { 'application/json': { schema: ApiErrorSchema } },
 });
 
-/** Every authenticated route but `DELETE /me` answers it with the invite list on. */
+/** Every authenticated route but `DELETE /me` and `GET /me/export` answers it with the list on. */
 const NOT_INVITED = '`not_invited` or `invite_removed`: the closed beta (spec 018 AC7)';
 
 export function meRoutes(deps: Deps) {
@@ -83,14 +83,15 @@ export function meRoutes(deps: Deps) {
     method: 'get',
     path: '/me/export',
     tags: ['me'],
-    middleware: [auth] as const,
+    // Works after the invite is removed: the person can always take their data (spec 018 AC7).
+    middleware: [requireAuth(deps, { invite: 'or-removed' })] as const,
     responses: {
       200: {
         description: 'Every row linked to the account (GDPR art. 15/20)',
         content: { 'application/json': { schema: ExportResponseSchema } },
       },
       401: error('Unauthenticated'),
-      403: error(NOT_INVITED),
+      403: error('`not_invited`: the closed beta (spec 018 AC7)'),
     },
   });
 
@@ -99,7 +100,7 @@ export function meRoutes(deps: Deps) {
     path: '/me',
     tags: ['me'],
     // Works without an invite: the person can always delete their data (spec 018 AC7).
-    middleware: [requireAuth(deps, { invite: false })] as const,
+    middleware: [requireAuth(deps, { invite: 'off' })] as const,
     responses: {
       204: { description: 'Account and every user row deleted' },
       401: error('Unauthenticated'),
