@@ -12,6 +12,7 @@ import {
 import { createMockApiClient } from '@pt/api-client/mock';
 import { auth } from './auth';
 import { MOCK_BACKEND } from './backend';
+import { refuseBetaAccess } from './betaAccess';
 import { setupOnlineManager } from './online';
 import { queryClient } from './query';
 import { signOut } from './session';
@@ -21,6 +22,8 @@ const session = {
   getAccessToken: () => auth.getAccessToken(),
   /** An expired or revoked session signs the user out locally (AC4). */
   onUnauthorized: () => void signOut(),
+  /** The closed beta refused the account, from any call: the root guard shows why (spec 018 AC8). */
+  onAccessRefused: refuseBetaAccess,
 };
 
 /**

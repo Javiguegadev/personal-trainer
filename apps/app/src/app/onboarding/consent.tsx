@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Checkbox } from '@/components/Checkbox';
+import { LegalLinks } from '@/components/LegalLinks';
 import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
 import { useI18n } from '@/hooks/useI18n';
@@ -14,7 +15,8 @@ import { signOut } from '@/lib/session';
 
 /**
  * Explicit health-data consent before anything is collected (spec 001 AC6). It is also shown again to
- * an account whose consent is for an older version of the text (spec 002 AC13, AC14).
+ * an account whose consent is for an older version of the text (spec 002 AC13, AC14). It links the
+ * privacy policy and the beta terms (spec 018 AC17).
  */
 export default function ConsentScreen() {
   const { t } = useI18n();
@@ -57,9 +59,7 @@ export default function ConsentScreen() {
           </View>
         ))}
       </View>
-      <AppText variant="caption" tone="muted">
-        {t.consent.privacyPending}
-      </AppText>
+      <LegalLinks />
       <Checkbox
         label={t.consent.checkbox}
         checked={checked}

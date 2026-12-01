@@ -66,7 +66,6 @@ export const es = {
     },
     checkbox:
       'Doy mi consentimiento explícito para que se traten mis datos de salud con esta finalidad.',
-    privacyPending: 'La política de privacidad completa estará disponible antes del lanzamiento.',
     accept: 'Aceptar y continuar',
   },
   onboarding: {
@@ -1892,6 +1891,21 @@ export const es = {
       word: 'ELIMINAR',
       button: 'Borrar mi cuenta para siempre',
     },
+  },
+  legal: {
+    privacyLink: 'Política de privacidad',
+    termsLink: 'Condiciones de la beta',
+  },
+  notInvited: {
+    title: 'Esta beta es solo por invitación',
+    emailUsed: 'Has entrado con {email}, que no está en la lista de invitados.',
+    askInvite: 'Si te han invitado con otro email, sal y entra con ese.',
+    appleHidden:
+      'Si entraste con Apple ocultando tu correo, vuelve a entrar compartiéndolo o con tu código por email.',
+    removedTitle: 'Tu invitación a la beta ha terminado',
+    removedText:
+      'Tus datos siguen guardados hasta que los borres. Puedes descargarlos o borrar tu cuenta.',
+    signOut: 'Salir',
   },
   errors: {
     unauthorized: 'Tu sesión ha caducado. Vuelve a entrar.',

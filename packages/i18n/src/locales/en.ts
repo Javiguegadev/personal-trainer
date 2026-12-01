@@ -67,7 +67,6 @@ export const en: DeepStringRecord<typeof es> = {
       advice: 'Recommendations are for guidance only and do not replace a healthcare professional.',
     },
     checkbox: 'I give my explicit consent to the processing of my health data for this purpose.',
-    privacyPending: 'The full privacy policy will be available before launch.',
     accept: 'Accept and continue',
   },
   onboarding: {
@@ -1882,6 +1881,21 @@ export const en: DeepStringRecord<typeof es> = {
       word: 'DELETE',
       button: 'Delete my account forever',
     },
+  },
+  legal: {
+    privacyLink: 'Privacy policy',
+    termsLink: 'Beta terms',
+  },
+  notInvited: {
+    title: 'This beta is invitation only',
+    emailUsed: 'You signed in with {email}, which is not on the invite list.',
+    askInvite: 'If you were invited with another email, sign out and use that one.',
+    appleHidden:
+      'If you signed in with Apple and hid your email, sign in again sharing it, or with your email code.',
+    removedTitle: 'Your beta invitation has ended',
+    removedText:
+      'Your data stays saved until you delete it. You can download it or delete your account.',
+    signOut: 'Sign out',
   },
   errors: {
     unauthorized: 'Your session has expired. Please sign in again.',

@@ -6,6 +6,8 @@
 import { createRequire } from 'node:module';
 
 process.env.EXPO_PUBLIC_MOCK_BACKEND = '1';
+// The legal pages (spec 018 AC17) need a base URL to show their links; without one, a placeholder.
+process.env.EXPO_PUBLIC_LEGAL_URL ??= 'https://example.com/legal';
 const require = createRequire(import.meta.url);
 const cli = require.resolve('expo/bin/cli');
 process.argv = [process.argv[0] ?? 'node', cli, 'start', ...process.argv.slice(2)];
