@@ -344,6 +344,10 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   review_decided: 'This weekly review was already decided',
   review_stale: 'A newer weekly review replaces this one',
   soft_stop_locked: 'This way out of the numbers-hidden mode is not open',
+  not_invited: 'This beta is by invitation only',
+  invite_removed: 'The invitation to this beta has ended',
+  misconfigured: 'The server is not configured',
+  apple_unavailable: 'Apple did not accept the authorization code',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -368,6 +372,10 @@ const STATUS: Record<ApiErrorCode, number> = {
   review_decided: 409,
   review_stale: 409,
   soft_stop_locked: 409,
+  not_invited: 403,
+  invite_removed: 403,
+  misconfigured: 503,
+  apple_unavailable: 502,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>

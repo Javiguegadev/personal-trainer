@@ -3,6 +3,7 @@
  * Rules: Zod schemas only, no runtime dependencies besides zod, no I/O.
  */
 export * from './assistant';
+export * from './auth';
 export * from './checkin';
 export * from './context';
 export * from './entitlements';

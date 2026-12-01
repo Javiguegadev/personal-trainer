@@ -192,9 +192,10 @@ deletion test's table list follows.
 ## API contracts
 
 - `ApiErrorCodeSchema` gains `not_invited` (403), `invite_removed` (403) and `misconfigured` (503).
-- `HealthResponseSchema` gains an optional `missing: string[]` for the 503 (names only).
+- The 503 `misconfigured` (`/health` and every route) is an `ApiErrorSchema` body whose `fields` map
+  each missing variable name to `missing` (names only); `ApiErrorSchema` gains `requestId` (AC13).
 - `AppleAuthorizationRequestSchema` `{ authorizationCode: string (1–2000) }`.
-- `POST /me/apple/authorization` → 204 / 400 / 401 / 403 (`not_invited`) / 502 (Apple refused the
+- `POST /me/apple/authorization` → 204 / 400 / 401 / 403 (`not_invited`) / 502 `apple_unavailable` (Apple refused the
   code: the app ignores it, sign-in already succeeded).
 - Every authenticated route: 403 `not_invited` or `invite_removed` when the invite list is on (AC7),
   except `DELETE /me`, which works without an invite (the person can always delete their data).
@@ -258,3 +259,12 @@ deletion test's table list follows.
 - [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] infra (Vercel,
       EAS, Sentry, runbook, smoke) · [ ] human (prerequisites, production setup, checks)
 - Decisions taken during implementation:
+  - Plan approved by the human (2026-12-01, "si"): contracts → db (migration `0017`) → core → api →
+    client → ui → e2e → infra (Vercel, EAS, runbook, smoke) → close, on `feat/spec-018-beta-readiness`.
+    Bundle identifier and package name: `com.javiguegadev.personaltrainer` (both). The domain comes
+    before the infra step.
+  - Contracts: `auth.ts` (`AppleAuthorizationRequestSchema`, `BETA_INVITE_LIMITS`); error codes
+    `not_invited`, `invite_removed` (403), `misconfigured` (503) and `apple_unavailable` (502), with
+    es/en copy and the mock
+    backend's maps; `ApiErrorSchema.requestId`. The 503 carries the missing names in `fields`
+    instead of a new `missing` field on `HealthResponseSchema` (one error shape for every route).
