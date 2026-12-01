@@ -224,7 +224,16 @@ describe('POST /me/food-log/feedback (spec 008)', () => {
     for (const healthFlags of [['ed_soft_stop'], ['pregnancy']] as const) {
       t = await createTestApp();
       await t.call('POST', '/me/consent', { kind: 'health_data', version: CONSENT_VERSION });
-      await t.call('PUT', '/me/profile', profileInput({ healthFlags: [...healthFlags] }));
+      if (healthFlags[0] === 'pregnancy') {
+        await t.call('PUT', '/me/profile', profileInput({ healthFlags: [...healthFlags] }));
+      } else {
+        await t.call('PUT', '/me/profile', profileInput());
+        // Only the assistant raises it (spec 017): an explicit eating-disorder question.
+        await t.call('POST', '/me/assistant/ask', {
+          question: 'Tomo laxantes para adelgazar',
+          today: TODAY,
+        });
+      }
       const res = await ask();
       expect(res.status).toBe(422);
       expect((await errorOf(res)).code).toBe('feedback_unavailable');

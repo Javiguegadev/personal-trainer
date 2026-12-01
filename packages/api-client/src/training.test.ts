@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createMockApiClient } from './mock/backend';
 import { MOCK_EXERCISES } from './mock/exercises';
 import { mockAccessToken, mockUserFromEmail } from './mock/identity';
+import { reviewKeys, reviewQueryOptions } from './review';
 import {
   exerciseCatalogQueryOptions,
   exerciseHistoryQueryOptions,
@@ -257,6 +258,13 @@ describe('workout mutations (AC10, AC19, AC22, AC23)', () => {
     await pending;
     expect(cached()).toEqual(await stored(api));
     expect(stats()).toEqual((await api.exerciseStats()).stats);
+  });
+
+  it('refetches the streak after a write (spec 014 AC9)', async () => {
+    const { api, queryClient, save } = await setup();
+    await queryClient.fetchQuery(reviewQueryOptions(api, TODAY));
+    await save(benchSession(workoutId(1), 60));
+    expect(queryClient.getQueryState(reviewKeys.current)?.isInvalidated).toBe(true);
   });
 
   it('removes a workout at once, and an undo brings it back (AC19)', async () => {

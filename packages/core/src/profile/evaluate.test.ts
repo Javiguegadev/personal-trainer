@@ -45,7 +45,7 @@ describe('evaluateProfileInput', () => {
     const result = evaluateProfileInput(input(), [], NOW);
     expect(result.kind).toBe('ok');
     if (result.kind !== 'ok') return;
-    expect(result.targets?.formulaVersion).toBe('targets-v3');
+    expect(result.targets?.formulaVersion).toBe('targets-v4');
     expect(result.breakdown).not.toBeNull();
     expect(result.flags).toEqual([]);
   });
@@ -131,6 +131,17 @@ describe('evaluateProfileInput', () => {
   it('keeps ed_soft_stop from earlier evaluations (AC20)', () => {
     const result = evaluateProfileInput(input({ goal: 'lose' }), ['ed_soft_stop'], NOW);
     expect(result).toMatchObject({ kind: 'ok', safety: { appliedGoal: 'maintain' } });
+  });
+
+  it('never sets ed_soft_stop from the form: only the assistant raises it (spec 017)', () => {
+    const result = evaluateProfileInput(
+      input({ goal: 'lose', healthFlags: ['ed_soft_stop'] }),
+      [],
+      NOW,
+    );
+    expect(result).toMatchObject({ kind: 'ok', safety: { appliedGoal: 'lose' } });
+    if (result.kind !== 'ok') return;
+    expect(result.flags).not.toContain('ed_soft_stop');
   });
 });
 

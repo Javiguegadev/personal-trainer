@@ -1,8 +1,10 @@
 import { auth } from './auth';
+import { removeBetaAccess } from './betaAccess';
 import { removeCheckinPrefs } from './checkinPrefs';
 import { removeSessions } from './liveSession';
 import { stopOfflineCache } from './offline';
 import { queryClient } from './query';
+import { removeReviewPrefs } from './reviewPrefs';
 
 /**
  * Signs out and removes everything cached on the device, the queue of writes included, so the next
@@ -17,9 +19,12 @@ export async function signOut(): Promise<void> {
   queryClient.clear();
   await removeSavedCache();
   // The workout in progress and a draft are this user's too (spec 009 AC11), and so are "Hoy no" and
-  // the preferred shift hours of the check-in (spec 011).
+  // the preferred shift hours of the check-in (spec 011), the dismissed weekly review (spec 014) and
+  // the closed beta's refusal (spec 018: "Salir" lets the person sign in again once invited).
   if (user) {
     removeSessions(user);
     removeCheckinPrefs(user);
+    removeReviewPrefs(user);
+    removeBetaAccess(user);
   }
 }

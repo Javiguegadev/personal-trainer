@@ -7,7 +7,8 @@ import type { AuthUser } from './deps';
 
 /** Hono env for authenticated routers: `requireAuth` sets `user`. */
 export interface AuthEnv {
-  Variables: { user: AuthUser };
+  /** `requestId` is set for every request by `createApp` (spec 018 AC13). */
+  Variables: { user: AuthUser; requestId: string };
 }
 
 const MESSAGES: Record<ApiErrorCode, string> = {
@@ -29,6 +30,13 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   exercise_limit_reached: 'Too many exercises of your own',
   id_taken: 'This id is already used',
   program_exists: 'Another routine is active: delete it first',
+  review_decided: 'This weekly review was already decided',
+  review_stale: 'A newer weekly review replaces this one',
+  soft_stop_locked: 'This way out of the numbers-hidden mode is not open',
+  not_invited: 'This beta is by invitation only',
+  invite_removed: 'The invitation to this beta has ended',
+  misconfigured: 'The server is not configured',
+  apple_unavailable: 'Apple did not accept the authorization code',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

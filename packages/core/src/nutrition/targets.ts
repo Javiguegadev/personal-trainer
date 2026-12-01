@@ -1,6 +1,7 @@
 import type {
   ContextSnapshot,
   SafetyEvaluation,
+  SafetyFlag,
   Sex,
   Targets,
   TargetsBreakdown,
@@ -17,13 +18,29 @@ import {
 export { computeAge };
 
 /**
- * Daily calorie and macro targets, version `targets-v3` (spec 004; spec 002 AC6, AC9–AC11; spec 001
- * AC13–AC15). v2 replaced the single activity level of v1 with a job factor plus a training factor
- * (`./activity`); v3 adds what the user trains for (`./focus`): protein by focus, a smaller deficit and a
- * carbohydrate minimum for sport performance. Changing any constant here means a new formula version,
- * new fixtures and a domain review.
+ * Profiles whose calories the weekly review never lowers (spec 014, domain review): a low BMI or target
+ * BMI, a minor and an eating-disorder signal get no deficit, so a negative calibration, which acts as
+ * one, is not applied to them either; a positive one is.
  */
-export const TARGETS_FORMULA_VERSION = 'targets-v3';
+export const NO_DECREASE_FLAGS: readonly SafetyFlag[] = [
+  'low_bmi',
+  'low_target_bmi',
+  'teen_limited',
+  'ed_soft_stop',
+];
+
+export const blocksDecrease = (flags: readonly SafetyFlag[]): boolean =>
+  flags.some((flag) => NO_DECREASE_FLAGS.includes(flag));
+
+/**
+ * Daily calorie and macro targets, version `targets-v4` (spec 014; spec 004; spec 002 AC6, AC9–AC11;
+ * spec 001 AC13–AC15). v2 replaced the single activity level of v1 with a job factor plus a training
+ * factor (`./activity`); v3 adds what the user trains for (`./focus`): protein by focus, a smaller
+ * deficit and a carbohydrate minimum for sport performance; v4 adds the weekly reviews' accepted
+ * calibration to the TDEE, before the deficit or surplus, so their limits and the floor still apply.
+ * Changing any constant here means a new formula version, new fixtures and a domain review.
+ */
+export const TARGETS_FORMULA_VERSION = 'targets-v4';
 
 /** Minimum daily kcal by sex (AC14); the BMR is also a floor. */
 export const CALORIE_FLOOR: Record<Sex, number> = { female: 1200, male: 1500, other: 1350 };
@@ -49,6 +66,25 @@ const FIBER_G_PER_1000_KCAL = 14; // IOM 2005
 const FIBER_MIN_G = 25; // EFSA adequate intake for adults
 const PROTEIN_MAX_KCAL_RATIO = 0.35; // top of the IOM AMDR
 const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const;
+
+/**
+ * The constants above, read by the assistant's `app_rules` passages (spec 015), so the passages always
+ * state the numbers the code uses.
+ */
+export const ENERGY_RULES = {
+  deficitRatio: DEFICIT_RATIO,
+  deficitMaxKcal: DEFICIT_MAX_KCAL,
+  smallDeficitRatio: SMALL_DEFICIT_RATIO,
+  smallDeficitMaxKcal: SMALL_DEFICIT_MAX_KCAL,
+  surplusRatio: SURPLUS_RATIO,
+  surplusMaxKcal: SURPLUS_MAX_KCAL,
+  fatKcalRatio: FAT_KCAL_RATIO,
+  fatMinGPerKg: FAT_MIN_G_PER_KG,
+  fatMinKcalRatio: FAT_MIN_KCAL_RATIO,
+  fiberGPer1000Kcal: FIBER_G_PER_1000_KCAL,
+  fiberMinG: FIBER_MIN_G,
+  proteinMaxKcalRatio: PROTEIN_MAX_KCAL_RATIO,
+} as const;
 
 /** Mifflin-St Jeor (1990). "other" uses the mean of the male and female equations. */
 export function computeBmr(sex: Sex, weightKg: number, heightCm: number, ageYears: number): number {
@@ -81,7 +117,11 @@ export function computeTargets(
   // Tolerance: 1.8 + 0.6 is 2.4000000000000004 in floating point, which is not above the ceiling.
   const capped = uncapped - ACTIVITY_FACTOR_CEILING > 1e-9;
   const activityFactor = capped ? ACTIVITY_FACTOR_CEILING : uncapped;
-  const tdee = bmr * activityFactor;
+  // The calibration corrects the estimate of the expenditure (spec 014), not the goal; it never lowers
+  // the calories of a profile that gets no deficit.
+  const stored = snapshot.energy.calibrationKcal;
+  const calibrationKcal = blocksDecrease(safety.flags) ? Math.max(0, stored) : stored;
+  const tdee = bmr * activityFactor + calibrationKcal;
   const goal = safety.appliedGoal;
   const { focus, minutesPerWeek } = snapshot.training;
   const smallDeficit = isHighTrainingLoad(minutesPerWeek) || focus === 'sport_performance';
@@ -154,6 +194,7 @@ export function computeTargets(
       activityFactor: roundTo(activityFactor, 3),
       jobFactor: snapshot.job.factor,
       trainingFactor: roundTo(snapshot.training.factor, 3),
+      calibrationKcal,
       tdeeKcal: Math.round(tdee),
       goalAdjustmentKcal: Math.round(adjustment),
       floorKcal: Math.round(floor),

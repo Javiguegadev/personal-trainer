@@ -4,6 +4,7 @@ import {
   registerCheckinMutations,
   registerCustomFoodMutations,
   registerFoodMutations,
+  registerPlanMutations,
   registerTrainingMutations,
   registerWeightMutations,
   type ApiClient,
@@ -11,6 +12,7 @@ import {
 import { createMockApiClient } from '@pt/api-client/mock';
 import { auth } from './auth';
 import { MOCK_BACKEND } from './backend';
+import { refuseBetaAccess } from './betaAccess';
 import { setupOnlineManager } from './online';
 import { queryClient } from './query';
 import { signOut } from './session';
@@ -20,6 +22,8 @@ const session = {
   getAccessToken: () => auth.getAccessToken(),
   /** An expired or revoked session signs the user out locally (AC4). */
   onUnauthorized: () => void signOut(),
+  /** The closed beta refused the account, from any call: the root guard shows why (spec 018 AC8). */
+  onAccessRefused: refuseBetaAccess,
 };
 
 /**
@@ -40,6 +44,7 @@ registerFoodMutations(queryClient, api);
 registerCustomFoodMutations(queryClient, api);
 registerTrainingMutations(queryClient, api);
 registerCheckinMutations(queryClient, api);
+registerPlanMutations(queryClient, api);
 setupOnlineManager();
 
 export const {
@@ -94,6 +99,18 @@ export const {
   useRejectedCheckinWrite,
   useWeekLog,
   useSaveWeek,
+  usePlan,
+  useSavePlanChanges,
+  usePendingPlanIds,
+  useRejectedPlanWrite,
+  useReview,
+  useDecideReview,
+  useResetCalibration,
+  useCalibrationTargetsChange,
+  useDeleteAllCheckins,
+  useLiftSoftStop,
+  useAssistantConversation,
+  useAskAssistant,
   useExportData,
   useDeleteAccount,
 } = createApiHooks(api);

@@ -1,3 +1,4 @@
+import { betaRefusal } from '@pt/api-client';
 import { IsRestoringProvider, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
@@ -7,14 +8,19 @@ import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useMe } from '@/lib/api';
+import { setBetaAccessUser, useBetaRefusal } from '@/lib/betaAccess';
 import { setCheckinPrefsUser } from '@/lib/checkinPrefs';
 import { errorMessage } from '@/lib/errors';
 import { setSessionUser } from '@/lib/liveSession';
+import { setMonitorUser, withMonitor } from '@/lib/monitor';
 import { startOfflineCache, useOfflineCacheRestored } from '@/lib/offline';
 import { queryClient } from '@/lib/query';
+import { setReviewPrefsUser } from '@/lib/reviewPrefs';
 import { signOut } from '@/lib/session';
 
-export default function RootLayout() {
+export default withMonitor(RootLayout);
+
+function RootLayout() {
   const { scheme, colors } = useTheme();
   const authState = useAuth();
   const userId = authState.status === 'signedIn' ? authState.session.userId : null;
@@ -23,6 +29,9 @@ export default function RootLayout() {
     if (userId) startOfflineCache(userId);
     setSessionUser(userId);
     setCheckinPrefsUser(userId);
+    setReviewPrefsUser(userId);
+    setBetaAccessUser(userId);
+    setMonitorUser(userId);
   }, [userId]);
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const theme = {
@@ -51,19 +60,24 @@ export default function RootLayout() {
 
 /**
  * Root guard (spec 001): signed out → (auth); signed in without a completed onboarding → onboarding
- * (consent first, see onboarding/_layout); otherwise the tabs (spec 003). Guards are client-side only: the API enforces
- * auth and consent on every request.
+ * (consent first, see onboarding/_layout); otherwise the tabs (spec 003). An account the closed beta
+ * refuses goes to the not-invited screen before anything else (spec 018 AC8). Guards are client-side
+ * only: the API enforces auth, the invite and consent on every request.
  */
 function RootNavigator() {
   const { t } = useI18n();
   const authState = useAuth();
   const signedIn = authState.status === 'signedIn';
-  const me = useMe({ enabled: signedIn });
+  // A refused account stays on the not-invited screen: nothing asks the API again by itself.
+  const stored = useBetaRefusal(authState.session?.userId ?? null);
+  const me = useMe({ enabled: signedIn && stored === null });
+  const refused = signedIn && (stored ?? betaRefusal(me.error)) !== null;
   const onboarded = me.data?.onboardingCompleted === true;
   const consented = me.data?.consent.healthData === true;
 
-  const loading = authState.status === 'loading' || (signedIn && me.isPending && !me.isError);
-  const failed = signedIn && me.isError && !me.data;
+  const loading =
+    authState.status === 'loading' || (signedIn && !refused && me.isPending && !me.isError);
+  const failed = signedIn && !refused && me.isError && !me.data;
   // While the session or the account is still loading, no guard redirects: a deep link (or a reload
   // on /settings/privacy) must survive until we know where the user belongs. BlockingState covers it.
   const allow = (condition: boolean) => loading || condition;
@@ -73,12 +87,14 @@ function RootNavigator() {
   // account whose consent is for an older version of the text (spec 002 AC14).
   const destination = !signedIn
     ? '/sign-in'
-    : !consented
-      ? '/onboarding/consent'
-      : onboarded
-        ? '/'
-        : '/onboarding/form';
-  const ready = signedIn && onboarded && consented;
+    : refused
+      ? '/not-invited'
+      : !consented
+        ? '/onboarding/consent'
+        : onboarded
+          ? '/'
+          : '/onboarding/form';
+  const ready = signedIn && !refused && onboarded && consented;
 
   return (
     <>
@@ -86,7 +102,10 @@ function RootNavigator() {
         <Stack.Protected guard={allow(!signedIn)} redirectTo={destination}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
-        <Stack.Protected guard={allow(signedIn && !ready)} redirectTo={destination}>
+        <Stack.Protected guard={allow(refused)} redirectTo={destination}>
+          <Stack.Screen name="not-invited" />
+        </Stack.Protected>
+        <Stack.Protected guard={allow(signedIn && !refused && !ready)} redirectTo={destination}>
           <Stack.Screen name="onboarding" />
         </Stack.Protected>
         <Stack.Protected guard={allow(ready)} redirectTo={destination}>
@@ -105,8 +124,14 @@ function RootNavigator() {
           <Stack.Screen name="training/routine/index" />
           <Stack.Screen name="training/routine/new" />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="review" />
+          <Stack.Screen name="ask" />
           <Stack.Screen name="day/[date]" />
           <Stack.Screen name="checkin/[date]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="plan/item/[id]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="plan/workout" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="plan/copy" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="plan/fill" options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
       {loading ? <BlockingState /> : null}

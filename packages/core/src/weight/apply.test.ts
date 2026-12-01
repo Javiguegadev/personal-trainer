@@ -29,7 +29,9 @@ const form = (weightKg: number, overrides: Partial<ProfileInput> = {}): ProfileI
 /** The profile and targets the API stores when that form is saved. */
 function stored(weightKg: number, overrides: Partial<ProfileInput> = {}) {
   const input = form(weightKg, overrides);
-  const evaluation = evaluateProfileInput(input, [], NOW);
+  // A stored `ed_soft_stop` comes from the assistant (spec 017): the form keeps it, never sets it.
+  const previous = input.healthFlags.includes('ed_soft_stop') ? (['ed_soft_stop'] as const) : [];
+  const evaluation = evaluateProfileInput(input, previous, NOW);
   if (evaluation.kind !== 'ok') throw new Error('fixture must be a valid profile');
   const profile: Profile = {
     sex: input.sex,
@@ -50,6 +52,7 @@ function stored(weightKg: number, overrides: Partial<ProfileInput> = {}) {
     week: EMPTY_WEEK,
     trainingExperience: null,
     equipmentAccess: null,
+    energyCalibrationKcal: 0,
   };
   return { profile, targets: evaluation.targets, safety: evaluation.safety };
 }
@@ -82,7 +85,7 @@ describe('applyLatestWeight (spec 003 AC10–AC13)', () => {
     const viaForm = stored(66, hypertrophy);
     const change = applyLatestWeight(before.profile, before.targets, entry(66), TODAY);
     expect(change?.targetsChange?.current).toEqual(viaForm.targets);
-    expect(viaForm.targets).toMatchObject({ proteinG: 132, formulaVersion: 'targets-v3' }); // 2.0 × 66
+    expect(viaForm.targets).toMatchObject({ proteinG: 132, formulaVersion: 'targets-v4' }); // 2.0 × 66
 
     // A profile without a focus (never after migration 0004) counts as health and general fitness.
     const untagged = { ...before.profile, trainingFocus: null };

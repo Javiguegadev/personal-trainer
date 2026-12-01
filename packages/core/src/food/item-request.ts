@@ -14,10 +14,14 @@ export interface ItemPlacement {
   recordedAt: string;
   today: string;
   locale: Locale;
+  /** The planned item the write logs (spec 013); a move or an undo keeps the item's own link. */
+  plannedItemId?: string | null;
 }
 
-/** The portion an item was logged with: the servings when it has them, else its grams. */
-export function itemPortion(item: MealItem): Portion | null {
+/** The portion an item was logged (or planned) with: the servings when it has them, else its grams. */
+export function itemPortion(
+  item: Pick<MealItem, 'servingId' | 'servings' | 'grams'>,
+): Portion | null {
   if (item.servingId !== null && item.servings !== null) {
     return { kind: 'serving', servingId: item.servingId, servings: item.servings };
   }
@@ -46,7 +50,7 @@ export function itemToRequest(
     proteinG: n.proteinG,
     carbsG: n.carbsG,
     fatG: n.fatG,
-    inputMethod: inputMethod === 'repeat' ? 'repeat' : 'quick_add',
+    inputMethod: inputMethod === 'repeat' || inputMethod === 'plan' ? inputMethod : 'quick_add',
     ...placement,
   };
 }

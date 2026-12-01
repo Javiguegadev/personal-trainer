@@ -17,6 +17,8 @@ import type {
   Locale,
   MealItemSaveResponse,
   MeResponse,
+  PlanMealChangesResponse,
+  PlanWorkoutChangesResponse,
   ProfileInput,
   ProgramResponse,
   TargetsChange,
@@ -33,6 +35,17 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
+import type { PlanChanges } from '@pt/core';
+import {
+  askAssistantMutationOptions,
+  assistantKeys,
+  clearConversation,
+  EMPTY_CONVERSATION,
+  readConversation,
+  settledConversation,
+  type AskAssistantVariables,
+  type AssistantConversation,
+} from './assistant';
 import { isApiError, type ApiClient } from './client';
 import { feedbackKeys, writeTouchesDay } from './feedback';
 import {
@@ -72,6 +85,25 @@ import {
   type SaveWorkoutVariables,
 } from './training';
 import { meKey } from './keys';
+import {
+  dismissRejectedPlanWrite,
+  planKeys,
+  planQueryOptions,
+  planWriteVariables,
+  type RejectedPlanWrite,
+  type SavePlanMealsVariables,
+  type SavePlanWorkoutsVariables,
+} from './plan';
+import {
+  decideReviewMutationOptions,
+  deleteAllCheckinsMutationOptions,
+  dismissCalibrationNotice,
+  resetCalibrationMutationOptions,
+  reviewKeys,
+  reviewQueryOptions,
+  type CalibrationTargetsChange,
+} from './review';
+import { liftSoftStopMutationOptions } from './safety';
 import { weekLogQueryOptions, type WeekSaveResult } from './week';
 import {
   dismissWeightNotice,
@@ -506,6 +538,137 @@ export function createApiHooks(api: ApiClient) {
         retry: false,
         onSuccess: ({ me }) => afterProfileSaved(queryClient, me),
       });
+    },
+
+    /**
+     * The plan from 27 days back to the end of the horizon (spec 013 AC22): one list for the week view,
+     * the day screens, Today and the Training tab. Kept offline.
+     */
+    usePlan: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...planQueryOptions(api, today), enabled: options.enabled ?? true }),
+
+    /**
+     * Saves a change of the plan (spec 013): optimistic and offline-safe, cut into bulk writes queued
+     * with the food log (meals) and the workouts (sessions), whose functions come from the defaults
+     * registered with `registerPlanMutations`. Build the change with `@pt/core`; for an undo, pass the
+     * change's undo stamped at undo time (`stampChanges`).
+     */
+    useSavePlanChanges: () => {
+      const meals = useMutation<PlanMealChangesResponse, unknown, SavePlanMealsVariables>({
+        mutationKey: planKeys.saveMeals,
+      });
+      const workouts = useMutation<PlanWorkoutChangesResponse, unknown, SavePlanWorkoutsVariables>({
+        mutationKey: planKeys.saveWorkouts,
+      });
+      return (changes: PlanChanges, locale: Locale): void => {
+        const writes = planWriteVariables(changes, locale);
+        for (const variables of writes.mealItems) meals.mutate(variables);
+        for (const variables of writes.workouts) workouts.mutate(variables);
+      };
+    },
+
+    /** Planned rows with a write that has not reached the server yet ("pendiente de sincronizar"). */
+    usePendingPlanIds: (): string[] =>
+      useMutationState({
+        filters: { mutationKey: planKeys.mutations, status: 'pending' },
+        select: (mutation) => {
+          const { batch } = mutation.state.variables as SavePlanMealsVariables;
+          return [...batch.upserts.map((r) => r.id), ...batch.deletes.map((d) => d.id)];
+        },
+      }).flat(),
+
+    /** The last plan write the API rejected, and how to dismiss it. */
+    useRejectedPlanWrite: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<RejectedPlanWrite | null>({
+        queryKey: planKeys.rejected,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return { rejected: data, dismiss: () => dismissRejectedPlanWrite(queryClient) };
+    },
+
+    /**
+     * The latest weekly review, the ones before it and the streak (spec 014 AC1, AC9). Kept offline:
+     * without a connection the last one received shows (AC15).
+     */
+    useReview: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...reviewQueryOptions(api, today), enabled: options.enabled ?? true }),
+
+    /**
+     * "Aplicar" or "Ahora no" (AC6). Needs a connection (AC15): never paused and replayed, never
+     * retried. A 409 fetches the review and `/me` again; the screen says why.
+     */
+    useDecideReview: () => {
+      const queryClient = useQueryClient();
+      return useMutation(decideReviewMutationOptions(api, queryClient));
+    },
+
+    /** "Volver al cálculo inicial" (AC12): the calibration back to 0. Needs a connection (AC15). */
+    useResetCalibration: () => {
+      const queryClient = useQueryClient();
+      return useMutation(resetCalibrationMutationOptions(api, queryClient));
+    },
+
+    /** The old and new targets of the last calibration change, and how to dismiss them (AC6). */
+    useCalibrationTargetsChange: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<CalibrationTargetsChange | null>({
+        queryKey: reviewKeys.targetsChange,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return { change: data, dismiss: () => dismissCalibrationNotice(queryClient) };
+    },
+
+    /**
+     * The assistant's conversation on this device (spec 015 AC4), and "Borrar conversación". A question
+     * left sending when the app closed shows as failed, with "Reintentar".
+     */
+    useAssistantConversation: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<AssistantConversation>({
+        queryKey: assistantKeys.conversation,
+        // Never fetched: the cached copy is the conversation, a refetch must not empty it.
+        queryFn: () => readConversation(queryClient),
+        enabled: false,
+        initialData: EMPTY_CONVERSATION,
+      });
+      const sendingIds = useMutationState({
+        filters: { mutationKey: assistantKeys.ask, status: 'pending' },
+        select: (mutation) => (mutation.state.variables as AskAssistantVariables).id,
+      });
+      return {
+        conversation: settledConversation(data, sendingIds),
+        clear: () => clearConversation(queryClient),
+      };
+    },
+
+    /**
+     * Sends a question, or sends a failed one again with its id (spec 015 AC3, AC16). Needs a
+     * connection: never paused, queued or retried; the screen disables it offline.
+     */
+    useAskAssistant: () => {
+      const queryClient = useQueryClient();
+      return useMutation(askAssistantMutationOptions(api, queryClient));
+    },
+
+    /** "Borrar mis check-ins" (AC12): every check-in, after a confirmation. Needs a connection. */
+    useDeleteAllCheckins: () => {
+      const queryClient = useQueryClient();
+      return useMutation(deleteAllCheckinsMutationOptions(api, queryClient));
+    },
+
+    /**
+     * "No me refería a eso" or "Volver a ver las cifras" (spec 017 AC5–AC7). Needs a connection: never
+     * paused, queued or retried. It writes the new `/me` and fetches the review again; a 409 fetches
+     * `/me` again, so the screen shows the status.
+     */
+    useLiftSoftStop: () => {
+      const queryClient = useQueryClient();
+      return useMutation(liftSoftStopMutationOptions(api, queryClient));
     },
 
     useExportData: () => useMutation({ mutationFn: () => api.exportData() }),

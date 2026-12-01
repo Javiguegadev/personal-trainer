@@ -31,6 +31,12 @@ export class AuthError extends Error {
   }
 }
 
+/** What an Apple sign-in hands back besides the session (spec 018 AC11). */
+export interface AppleSignInResult {
+  /** Apple's one-time code, for the API to keep a token it can revoke; null when Apple gave none. */
+  authorizationCode: string | null;
+}
+
 export interface AuthAdapter {
   /** Snapshot for `useSyncExternalStore`: the same object until the state changes. */
   getState(): AuthState;
@@ -43,6 +49,11 @@ export interface AuthAdapter {
   verifyEmailCode(email: string, code: string): Promise<void>;
   /** AC3. */
   signInWithGoogle(): Promise<void>;
+  /**
+   * iOS only (spec 018 AC10): the native Apple sheet, then Supabase with its identity token. Throws
+   * `cancelled` when the sheet is closed.
+   */
+  signInWithApple(): Promise<AppleSignInResult>;
   /** Removes the session from the device (AC4). */
   signOut(): Promise<void>;
   getAccessToken(): Promise<string | null>;

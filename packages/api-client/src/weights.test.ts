@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { queryKeys } from './hooks';
 import { createMockApiClient } from './mock/backend';
 import { mockAccessToken, mockUserFromEmail } from './mock/identity';
+import { reviewKeys, reviewQueryOptions } from './review';
 import { profileInput } from './test/fixtures';
 import {
   registerWeightMutations,
@@ -102,6 +103,13 @@ describe('weight mutations (spec 003 AC18–AC21)', () => {
     expect(cached()).toEqual(await stored(api));
     // The profile weight and the targets changed: /me is refetched.
     expect(queryClient.getQueryState(queryKeys.me)?.isInvalidated).toBe(true);
+  });
+
+  it('refetches the streak after a write (spec 014 AC9)', async () => {
+    const { api, queryClient, save } = await setup();
+    await queryClient.fetchQuery(reviewQueryOptions(api, TODAY));
+    await save({ localDate: '2026-11-10', weightKg: 60.2, recordedAt: at(60), today: TODAY });
+    expect(queryClient.getQueryState(reviewKeys.current)?.isInvalidated).toBe(true);
   });
 
   it('removes the entry at once', async () => {

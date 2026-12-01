@@ -4,12 +4,15 @@ import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profil
 import { WeightEntrySchema } from './weight';
 import { FoodSchema, MealItemSchema } from './food';
 import { ExerciseSchema, ProgramSchema, WorkoutSchema } from './training';
+import { ExportedPlanSchema } from './plan';
+import { WeeklyReviewSchema } from './review';
+import { SafetyEventSchema } from './safety';
 
 /**
  * Version of the consent text shown to the user. Bump it when the text changes: a consent given to an
  * older version no longer counts, so the app asks again (spec 002 AC13, AC14).
  */
-export const CONSENT_VERSION = '2026-11-v9';
+export const CONSENT_VERSION = '2026-11-v11';
 
 export const ConsentKindSchema = z.enum(['health_data']);
 export type ConsentKind = z.infer<typeof ConsentKindSchema>;
@@ -46,6 +49,12 @@ export const ExportResponseSchema = z.object({
   programs: z.array(ProgramSchema.extend({ deletedAt: datetime.nullable() })),
   /** The daily check-ins, oldest first, deleted ones included with their date (spec 011 AC16). */
   checkins: z.array(ExportedCheckinSchema),
+  /** The planned meals and sessions, deleted ones included with their date (spec 013 AC25). */
+  plan: ExportedPlanSchema,
+  /** The weekly reviews with their numbers and decisions, oldest first (spec 014 AC16). */
+  weeklyReviews: z.array(WeeklyReviewSchema),
+  /** When the numbers-hidden mode was raised and lifted, oldest first (spec 017 AC10). */
+  safetyEvents: z.array(SafetyEventSchema),
   consents: z.array(
     z.object({
       kind: ConsentKindSchema,

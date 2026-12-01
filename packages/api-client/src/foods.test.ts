@@ -32,6 +32,7 @@ import {
 import { createMockApiClient } from './mock/backend';
 import { MOCK_CATALOG, toMockFood } from './mock/foods';
 import { mockAccessToken, mockUserFromEmail } from './mock/identity';
+import { reviewKeys, reviewQueryOptions } from './review';
 
 const NOW = new Date('2026-11-16T10:00:00.000Z');
 const TODAY = '2026-11-16';
@@ -194,6 +195,13 @@ describe('food-log mutations (AC11, AC19–AC21)', () => {
     await pending;
     expect(cached()).toEqual(await stored(api));
     expect(queryClient.getQueryState(foodKeys.recents('es'))?.isInvalidated).toBe(true);
+  });
+
+  it('refetches the streak after a write (spec 014 AC9)', async () => {
+    const { api, queryClient, save } = await setup();
+    await queryClient.fetchQuery(reviewQueryOptions(api, TODAY));
+    await save(eggs(itemId(1)));
+    expect(queryClient.getQueryState(reviewKeys.current)?.isInvalidated).toBe(true);
   });
 
   it('removes the item at once, and an undo brings it back', async () => {

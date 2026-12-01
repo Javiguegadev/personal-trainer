@@ -2,8 +2,11 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 import { logger } from 'hono/logger';
-import type { Deps } from './deps';
+import { randomUUID } from 'node:crypto';
+import type { AuthUser, Deps } from './deps';
 import { errorBody } from './http';
+import { silentMonitor, type Monitor } from './monitor';
+import { withAiBudget } from './services/ai-budget';
 import { healthRoutes } from './routes/health';
 import { foodRoutes } from './routes/foods';
 import { draftRoutes } from './routes/foods/drafts';
@@ -11,6 +14,7 @@ import { feedbackRoutes } from './routes/me/feedback';
 import { productRoutes } from './routes/foods/products';
 import { meRoutes } from './routes/me';
 import { onboardingRoutes } from './routes/onboarding';
+import { planRoutes } from './routes/plan';
 import { trainingRoutes } from './routes/training';
 
 export interface AppConfig {
@@ -19,23 +23,52 @@ export interface AppConfig {
   version: string;
   /** DB and auth. Without them (missing env in dev) only `/health` is served. */
   deps?: Deps;
+  /** Unexpected exceptions go here (spec 018 AC13). Default: nothing is sent. */
+  monitor?: Monitor;
+  /**
+   * Variables missing or invalid (spec 018 AC2): every route, `/health` included, answers 503
+   * `misconfigured` with their names (never their values).
+   */
+  misconfigured?: Record<string, string>;
+}
+
+/** Hono env of the whole app: every request has an id; `requireAuth` sets the user. */
+export interface AppEnv {
+  Variables: { requestId: string; user?: AuthUser };
 }
 
 export function createApp(config: AppConfig) {
-  const app = new OpenAPIHono();
+  const app = new OpenAPIHono<AppEnv>();
+  const monitor = config.monitor ?? silentMonitor;
 
   app.use('*', logger());
   app.use('*', cors({ origin: config.webOrigins, credentials: true }));
+  // The id a 500 answers with and its Sentry report carries (AC13), also as a response header.
+  app.use('*', async (c, next) => {
+    const requestId = randomUUID();
+    c.set('requestId', requestId);
+    c.header('x-request-id', requestId);
+    await next();
+  });
+
+  const misconfigured = config.misconfigured;
+  if (misconfigured) {
+    app.use('*', async (c) => c.json(errorBody('misconfigured', misconfigured), 503));
+    return app;
+  }
 
   app.route('/', healthRoutes(config));
   if (config.deps) {
-    app.route('/', meRoutes(config.deps));
-    app.route('/', onboardingRoutes(config.deps));
-    app.route('/', productRoutes(config.deps));
-    app.route('/', draftRoutes(config.deps));
-    app.route('/', feedbackRoutes(config.deps));
-    app.route('/', foodRoutes(config.deps));
-    app.route('/', trainingRoutes(config.deps));
+    // Every model call of every route asks the global daily budget first (spec 018 AC14).
+    const deps = withAiBudget(config.deps);
+    app.route('/', meRoutes(deps));
+    app.route('/', onboardingRoutes(deps));
+    app.route('/', productRoutes(deps));
+    app.route('/', draftRoutes(deps));
+    app.route('/', feedbackRoutes(deps));
+    app.route('/', foodRoutes(deps));
+    app.route('/', trainingRoutes(deps));
+    app.route('/', planRoutes(deps));
   }
 
   app.doc('/openapi.json', {
@@ -45,13 +78,21 @@ export function createApp(config: AppConfig) {
 
   app.notFound((c) => c.json(errorBody('not_found'), 404));
 
-  app.onError((err, c) => {
-    // Malformed JSON and similar client errors raised by Hono's validators.
+  app.onError(async (err, c) => {
+    // Malformed JSON and similar client errors raised by Hono's validators (never reported).
     if (err instanceof HTTPException && err.status < 500) {
       return c.json(errorBody('validation_error'), 400);
     }
-    console.error(err);
-    return c.json(errorBody('internal_error'), 500);
+    const requestId = c.get('requestId');
+    console.error(`[${requestId}] ${c.req.method} ${c.req.routePath}`, err);
+    monitor.exception(err, {
+      route: c.req.routePath,
+      method: c.req.method,
+      requestId,
+      userId: c.get('user')?.userId ?? null,
+    });
+    await monitor.flush();
+    return c.json({ ...errorBody('internal_error'), requestId }, 500);
   });
 
   return app;

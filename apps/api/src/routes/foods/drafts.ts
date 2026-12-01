@@ -2,7 +2,6 @@ import { createRoute } from '@hono/zod-openapi';
 import { AiUnavailableError, type AiFeature, type MealInput } from '@pt/ai';
 import {
   ApiErrorSchema,
-  MEAL_DRAFT_LIMITS,
   MealDraftResponseSchema,
   MealPhotoDraftRequestSchema,
   MealTextDraftRequestSchema,
@@ -12,7 +11,9 @@ import {
 import { bodyLimit } from 'hono/body-limit';
 import type { Deps } from '../../deps';
 import { apiError, createRouter, errorBody } from '../../http';
-import { IMAGE_BODY_MAX, checkImage, utcDayStart } from '../../images';
+import { IMAGE_BODY_MAX, checkImage } from '../../images';
+import { recordAiCall, recordAiFailure } from '../../services/ai-budget';
+import { withinDailyCap } from '../../services/entitlements';
 import { requireAuth, requireConsent } from '../../middleware/auth';
 import { createCatalogCache } from '../../services/foods';
 import { createMealDrafter } from '../../services/meal-draft';
@@ -33,11 +34,6 @@ const draftResponses = {
   503: error('`ai_unavailable`: the model gave no usable draft (AC11)'),
 };
 
-const CAPS: Record<'meal_text' | 'meal_photo', number> = {
-  meal_text: MEAL_DRAFT_LIMITS.textsPerDay,
-  meal_photo: MEAL_DRAFT_LIMITS.photosPerDay,
-};
-
 /**
  * The plate photo and sentence shortcuts (spec 007): each returns an editable draft and writes nothing
  * to the log (the app saves the draft with `PUT /me/food-log/items/{id}`). Both need the current
@@ -45,7 +41,7 @@ const CAPS: Record<'meal_text' | 'meal_photo', number> = {
  * (AC16).
  */
 export function draftRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const draftMeal = createMealDrafter(deps, createCatalogCache(deps.store, deps.now));
 
@@ -85,15 +81,14 @@ export function draftRoutes(deps: Deps) {
     input: MealInput,
     locale: Locale,
   ): Promise<{ status: 'ok'; draft: MealDraftResponse } | { status: 'cap' | 'unavailable' }> {
-    const used = await deps.store.countAiUsage(userId, feature, utcDayStart(deps.now()));
-    if (used >= CAPS[feature]) return { status: 'cap' };
+    if (!(await withinDailyCap(deps, userId, feature))) return { status: 'cap' };
     try {
       const { draft, usage } = await draftMeal(userId, input, locale);
-      await deps.store.recordAiUsage(userId, usage, deps.now());
+      await recordAiCall(deps, userId, usage);
       return { status: 'ok', draft };
     } catch (failure) {
       if (!(failure instanceof AiUnavailableError)) throw failure;
-      await deps.store.recordAiUsage(userId, failure.usage, deps.now());
+      await recordAiFailure(deps, userId, failure);
       return { status: 'unavailable' };
     }
   }

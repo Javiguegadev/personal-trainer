@@ -35,7 +35,7 @@ export const ACTIVITY_FACTOR_CEILING = 2.4;
 /** Planned minutes per week from which the deficit is reduced and a notice is shown (AC11). */
 export const HIGH_TRAINING_LOAD_MINUTES = 600;
 
-const HOURS_PER_WEEK = 168;
+export const HOURS_PER_WEEK = 168;
 
 export function jobFactor(job: JobActivity): number {
   return JOB_FACTORS[job];

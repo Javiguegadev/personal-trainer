@@ -65,5 +65,12 @@ describe('consent text', () => {
       /entreno.*Anthropic.*ejercicios que hayas creado/,
     );
     expect(messages.en.consent.points.use).toMatch(/workout.*Anthropic.*exercises you created/);
+    // Spec 015 AC22: the assistant's questions with a summary of the user's context.
+    expect(messages.es.consent.points.use).toMatch(
+      /pregunta al asistente.*resumen de tus datos.*no recibe tu nombre ni tu email/,
+    );
+    expect(messages.en.consent.points.use).toMatch(
+      /assistant a question.*summary of your data.*does not receive your name or email/,
+    );
   });
 });

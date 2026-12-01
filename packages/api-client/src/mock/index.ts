@@ -4,6 +4,7 @@
  */
 export {
   createMockApiClient,
+  MOCK_BETA_KEY,
   MOCK_DB_KEY,
   type KeyValueStorage,
   type MockApiClientOptions,

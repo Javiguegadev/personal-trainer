@@ -89,9 +89,10 @@ this catalog and this log.
 ### Logging
 
 - **AC7** — Given the Food tab, when the user taps "Añadir" on a meal (or "Registrar comida" on Today),
-  then the add screen opens with the search field focused and, while the field is empty, the recents
-  (the 20 foods logged most recently in the last 60 days, with the portion last used) and the favourites.
-  Given a new user with neither, then it shows a short hint to search. _(free)_
+  then the add screen opens (the search field waits for a tap, no keyboard on open: human, 2026-11-27)
+  and, while the field is empty, it shows the recents (the 20 foods logged most recently in the last 60
+  days, with the portion last used) and the favourites. Given a new user with neither, then it shows a
+  short hint to search. _(free)_
 - **AC8** — Given a food tapped from search, recents or favourites, then a portion sheet shows its
   servings as chips (the first preselected, or the serving and quantity last used for that food), a
   stepper for the number of servings (steps of ½, from ½ to 20) and a "Gramos" option with a numeric
@@ -238,8 +239,9 @@ this catalog and this log.
   `MealSection`, `FoodRow`, `PortionSheet`, `QuickAddForm`, `UndoToast`.
 - States: loading, empty day (each meal shows "Añadir"; the first day ever adds a one-line hint), search
   loading / no results (AC6) / offline (AC6) / error with retry, pending sync, saved.
-- Search: debounced (≈250 ms), the field keeps focus between additions, results show the name, the
-  default serving and its kcal (no kcal with `ed_soft_stop`).
+- Search: debounced (≈250 ms), the field is emptied after each addition and the keyboard closes on
+  save (it no longer keeps the focus, human 2026-11-27), results show the name, the default serving
+  and its kcal (no kcal with `ed_soft_stop`).
 - Mobile-first (360–430 px), light and dark, touch targets of at least 44 px, the keyboard never covers
   the portion sheet's buttons.
 - i18n (es reference + en): `tabs.food`, `food.*` (meal names, summary, add, portion, quick add, repeat,

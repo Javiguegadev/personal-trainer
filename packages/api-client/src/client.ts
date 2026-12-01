@@ -1,5 +1,7 @@
 import {
   ApiErrorSchema,
+  AssistantAskResponseSchema,
+  CalibrationResetResponseSchema,
   CheckinListResponseSchema,
   CheckinSaveResponseSchema,
   CustomExerciseSaveResponseSchema,
@@ -19,8 +21,13 @@ import {
   MealDraftResponseSchema,
   MealItemSaveResponseSchema,
   MeResponseSchema,
+  PlanMealChangesResponseSchema,
+  PlanResponseSchema,
+  PlanWorkoutChangesResponseSchema,
   ProgramResponseSchema,
   RecentFoodsResponseSchema,
+  ReviewDecisionResponseSchema,
+  ReviewResponseSchema,
   TargetsPreviewResponseSchema,
   WeightListResponseSchema,
   WeightSaveResponseSchema,
@@ -28,6 +35,10 @@ import {
   WorkoutSaveResponseSchema,
   WorkoutDraftResponseSchema,
   type ApiErrorCode,
+  type AppleAuthorizationRequest,
+  type AssistantAskRequest,
+  type AssistantAskResponse,
+  type CalibrationResetResponse,
   type CheckinDeleteQuery,
   type CheckinListQuery,
   type CheckinListResponse,
@@ -62,8 +73,19 @@ import {
   type MealItemSaveResponse,
   type MealItemUpsertRequest,
   type MeResponse,
+  type PlanMealChangesRequest,
+  type PlanMealChangesResponse,
+  type PlanQuery,
+  type PlanResponse,
+  type PlanWorkoutChangesRequest,
+  type PlanWorkoutChangesResponse,
   type RecentFoodsResponse,
+  type ReviewDecisionRequest,
+  type ReviewDecisionResponse,
+  type ReviewQuery,
+  type ReviewResponse,
   type ProfileInput,
+  type SoftStopLiftRequest,
   type TargetsPreviewResponse,
   type WeightDeleteQuery,
   type WeightListQuery,
@@ -114,13 +136,53 @@ export function isApiError(error: unknown, code?: ApiErrorCode): error is ApiErr
   return error instanceof ApiError && (code === undefined || error.code === code);
 }
 
+/** Why the closed beta refuses the account (spec 018 AC7): never invited, or the invite ended. */
+export type BetaRefusal = 'not_invited' | 'invite_removed';
+
+/** The closed beta's refusal carried by this error, or null for any other error. */
+export function betaRefusal(error: unknown): BetaRefusal | null {
+  return isApiError(error, 'not_invited') || isApiError(error, 'invite_removed')
+    ? (error.code as BetaRefusal)
+    : null;
+}
+
+/**
+ * How long a request waits for the response. Without a limit, a request to an address that does not
+ * answer (a stale LAN IP in Expo Go) hangs and the app spins forever. The AI calls get more: the API
+ * itself gives the model up to 20 s, and a photo takes time to upload.
+ */
+export const API_TIMEOUTS = { defaultMs: 15_000, aiMs: 45_000 } as const;
+
+/**
+ * The response did not arrive in time. A `TypeError`, as `fetch` throws when the server is
+ * unreachable, so the app shows the network message with "Reintentar" and retries it like one.
+ */
+export class ApiTimeoutError extends TypeError {
+  constructor(path: string, timeoutMs: number) {
+    super(`${path} timed out after ${timeoutMs} ms`);
+    this.name = 'ApiTimeoutError';
+  }
+}
+
 export interface ApiClientOptions {
   baseUrl: string;
   getAccessToken?: () => Promise<string | null>;
   /** Called on every 401 (expired or revoked session), e.g. to sign out locally. */
   onUnauthorized?: () => void;
+  /**
+   * Called on every 403 `not_invited` or `invite_removed`, from any route (spec 018 AC8), so the app
+   * leaves its screens for the not-invited one even when the refusal comes from a write.
+   */
+  onAccessRefused?: (code: BetaRefusal) => void;
   fetchImpl?: typeof fetch;
+  /** The time-out of every request but the AI ones (`API_TIMEOUTS.defaultMs` by default). */
+  timeoutMs?: number;
 }
+
+type SendInit = RequestInit & { json?: unknown; timeoutMs?: number };
+
+/** The time-out of the AI calls (drafts, label photo, daily feedback, the assistant). */
+const AI = { timeoutMs: API_TIMEOUTS.aiMs } as const;
 
 async function toApiError(res: Response, fallbackMessage: string): Promise<ApiError> {
   const body: unknown = await res.json().catch(() => null);
@@ -136,32 +198,58 @@ export function createApiClient({
   baseUrl,
   getAccessToken,
   onUnauthorized,
+  onAccessRefused,
   fetchImpl = fetch,
+  timeoutMs: defaultTimeoutMs = API_TIMEOUTS.defaultMs,
 }: ApiClientOptions) {
-  async function send(path: string, init: RequestInit & { json?: unknown } = {}) {
-    const { json, ...rest } = init;
+  async function send(path: string, init: SendInit = {}) {
+    const { json, timeoutMs = defaultTimeoutMs, signal, ...rest } = init;
     const headers = new Headers(rest.headers);
     headers.set('accept', 'application/json');
     if (json !== undefined) headers.set('content-type', 'application/json');
     const token = await getAccessToken?.();
     if (token) headers.set('authorization', `Bearer ${token}`);
 
-    const res = await fetchImpl(new URL(path, baseUrl), {
-      ...rest,
-      headers,
-      ...(json === undefined ? {} : { body: JSON.stringify(json) }),
-    });
-    if (!res.ok) {
-      if (res.status === 401) onUnauthorized?.();
-      throw await toApiError(res, `${rest.method ?? 'GET'} ${path} failed (${res.status})`);
+    // AbortController + setTimeout rather than AbortSignal.timeout/any, which React Native lacks.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    const forward = () => controller.abort();
+    signal?.addEventListener('abort', forward);
+    try {
+      const res = await fetchImpl(new URL(path, baseUrl), {
+        ...rest,
+        headers,
+        signal: controller.signal,
+        ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+      });
+      if (!res.ok) {
+        if (res.status === 401) onUnauthorized?.();
+        const error = await toApiError(
+          res,
+          `${rest.method ?? 'GET'} ${path} failed (${res.status})`,
+        );
+        const refusal = betaRefusal(error);
+        if (refusal) onAccessRefused?.(refusal);
+        throw error;
+      }
+      return res;
+    } catch (error) {
+      if (timedOut) throw new ApiTimeoutError(path, timeoutMs);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', forward);
     }
-    return res;
   }
 
   async function request<S extends z.ZodType>(
     path: string,
     schema: S,
-    init: RequestInit & { json?: unknown } = {},
+    init: SendInit = {},
   ): Promise<z.infer<S>> {
     const res = await send(path, init);
     return schema.parse(await res.json());
@@ -224,6 +312,11 @@ export function createApiClient({
         CheckinSaveResponseSchema,
         { method: 'DELETE' },
       ),
+
+    /** `DELETE /me/checkins`: every check-in of the user ("Borrar mis check-ins", spec 014 AC12). */
+    deleteAllCheckins: async (): Promise<void> => {
+      await send('/me/checkins', { method: 'DELETE' });
+    },
 
     /** `GET /foods/search`: at most 25 foods, best first (spec 005 AC4). */
     searchFoods: (q: string, locale: Locale): Promise<FoodSearchResponse> =>
@@ -300,28 +393,56 @@ export function createApiClient({
      * `ai_cap_reached`, 503 `ai_unavailable`, 413 `image_too_large` (spec 006 AC14–AC18).
      */
     scanLabel: (body: LabelScanRequest): Promise<LabelScanResponse> =>
-      request('/me/foods/label-scan', LabelScanResponseSchema, { method: 'POST', json: body }),
+      request('/me/foods/label-scan', LabelScanResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
 
     /**
      * `POST /me/food-log/drafts/text`: the editable draft of a typed or dictated meal, or why it gives
      * none. Needs a connection (never queued). 429 `ai_cap_reached`, 503 `ai_unavailable` (spec 007).
      */
     draftFromText: (body: MealTextDraftRequest): Promise<MealDraftResponse> =>
-      request('/me/food-log/drafts/text', MealDraftResponseSchema, { method: 'POST', json: body }),
+      request('/me/food-log/drafts/text', MealDraftResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
 
     /**
      * `POST /me/food-log/drafts/photo`: the editable draft of a plate photo, or why it gives none.
      * Needs a connection (never queued). 413 `image_too_large`, 429, 503 (spec 007).
      */
     draftFromPhoto: (body: MealPhotoDraftRequest): Promise<MealDraftResponse> =>
-      request('/me/food-log/drafts/photo', MealDraftResponseSchema, { method: 'POST', json: body }),
+      request('/me/food-log/drafts/photo', MealDraftResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
 
     /**
      * `POST /me/food-log/feedback`: a few notes on one day (spec 008). Needs a connection (never
      * queued). 422 `feedback_unavailable` with `ed_soft_stop` or without numeric targets (AC2).
      */
     dailyFeedback: (body: DailyFeedbackRequest): Promise<DailyFeedbackResponse> =>
-      request('/me/food-log/feedback', DailyFeedbackResponseSchema, { method: 'POST', json: body }),
+      request('/me/food-log/feedback', DailyFeedbackResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
+
+    /**
+     * `POST /me/assistant/ask`: one question to the assistant, with the last answered exchanges as
+     * history (spec 015 AC4, AC5). Needs a connection (never queued, never retried). 429
+     * `ai_cap_reached`, 503 `ai_unavailable` (neither counts).
+     */
+    askAssistant: (body: AssistantAskRequest): Promise<AssistantAskResponse> =>
+      request('/me/assistant/ask', AssistantAskResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
 
     /** `GET /exercises`: the whole catalog and the user's own exercises, cached on the device (spec 009). */
     exerciseCatalog: (): Promise<ExerciseCatalogResponse> =>
@@ -364,6 +485,7 @@ export function createApiClient({
       request('/me/workouts/drafts/text', WorkoutDraftResponseSchema, {
         method: 'POST',
         json: body,
+        ...AI,
       }),
 
     /** `DELETE /me/workouts/:id`: succeeds when it does not exist; leaves a tombstone (AC19, AC23). */
@@ -414,7 +536,73 @@ export function createApiClient({
         { method: 'DELETE' },
       ),
 
-    /** `GET /me/export` (AC23). The caller turns it into a file (platform-specific). */
+    /**
+     * `GET /me/review`: the review of the last complete week (computed and stored on its first read),
+     * the reviews before it and the logging streak (spec 014 AC1, AC9).
+     */
+    getReview: ({ today }: ReviewQuery): Promise<ReviewResponse> =>
+      request(`/me/review?today=${today}`, ReviewResponseSchema),
+
+    /**
+     * `POST /me/review/:weekStart/decision`: "Aplicar" or "Ahora no" (spec 014 AC6). 409
+     * `review_decided` or `review_stale`. Needs a connection (never queued, AC15).
+     */
+    decideReview: (
+      weekStart: string,
+      body: ReviewDecisionRequest,
+    ): Promise<ReviewDecisionResponse> =>
+      request(`/me/review/${weekStart}/decision`, ReviewDecisionResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `DELETE /me/energy-calibration`: "Volver al cálculo inicial" (spec 014 AC12). */
+    resetCalibration: ({ today }: ReviewQuery): Promise<CalibrationResetResponse> =>
+      request(`/me/energy-calibration?today=${today}`, CalibrationResetResponseSchema, {
+        method: 'DELETE',
+      }),
+
+    /**
+     * `POST /me/safety/soft-stop/lift`: "No me refería a eso" or "Volver a ver las cifras" (spec 017
+     * AC6). Returns the new `/me`; 409 `soft_stop_locked` when that path is closed (AC7). Needs a
+     * connection (never queued, AC5).
+     */
+    liftSoftStop: (body: SoftStopLiftRequest): Promise<MeResponse> =>
+      request('/me/safety/soft-stop/lift', MeResponseSchema, { method: 'POST', json: body }),
+
+    /** `GET /me/plan`: the planned items and sessions of at most 63 days (spec 013 AC22). */
+    getPlan: ({ from, to }: PlanQuery): Promise<PlanResponse> =>
+      request(`/me/plan?from=${from}&to=${to}`, PlanResponseSchema),
+
+    /**
+     * `POST /me/plan/meal-items`: planned items to store and to delete, at most 300; stored entirely or
+     * not at all, the later `recordedAt` winning (spec 013 AC23).
+     */
+    savePlanMealChanges: (body: PlanMealChangesRequest): Promise<PlanMealChangesResponse> =>
+      request('/me/plan/meal-items', PlanMealChangesResponseSchema, { method: 'POST', json: body }),
+
+    /** `POST /me/plan/workouts`: planned sessions to store and to delete (spec 013 AC23). */
+    savePlanWorkoutChanges: (
+      body: PlanWorkoutChangesRequest,
+    ): Promise<PlanWorkoutChangesResponse> =>
+      request('/me/plan/workouts', PlanWorkoutChangesResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /**
+     * `POST /me/apple/authorization`: Apple's one-time code after an Apple sign-in, so the API can
+     * revoke the account's token when it is deleted (spec 018 AC11). 502 `apple_unavailable` when
+     * Apple refused it: the sign-in already succeeded, the caller ignores it.
+     */
+    appleAuthorization: async (body: AppleAuthorizationRequest): Promise<void> => {
+      await send('/me/apple/authorization', { method: 'POST', json: body });
+    },
+
+    /**
+     * `GET /me/export` (AC23). The caller turns it into a file (platform-specific). Works after the
+     * invite is removed (spec 018 AC7).
+     */
     exportData: (): Promise<ExportResponse> => request('/me/export', ExportResponseSchema),
 
     /** `DELETE /me` (AC24). The caller then signs out locally. */

@@ -2,6 +2,8 @@ import {
   AiUnavailableError,
   type AiFeature,
   type AiUsage,
+  type AskAssistant,
+  type AssistantAskInput,
   type FeedbackPromptInput,
   type MealInput,
   type ReadLabel,
@@ -12,6 +14,7 @@ import {
 } from '@pt/ai';
 import { EMPTY_WEEK } from '@pt/contracts';
 import type {
+  AssistantReading,
   ConsentKind,
   DailyCheckin,
   CustomFoodUpsertRequest,
@@ -23,28 +26,39 @@ import type {
   ProfileInput,
   WeightEntry,
   CustomExerciseUpsertRequest,
+  PlanDelete,
+  PlannedMealItem,
+  PlannedWorkout,
   Exercise,
   Workout,
   Program,
   TrainingProfileUpdate,
+  WeeklyReview,
+  SafetyEvent,
 } from '@pt/contracts';
-import { USER_FOOD_SOURCE, customExercise, type ExerciseSetRow } from '@pt/core';
+import { USER_FOOD_SOURCE, customExercise, type ExerciseSetRow, type ReviewDraft } from '@pt/core';
 import { randomUUID } from 'node:crypto';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import { createApp } from '../app';
-import type {
-  AuthAdmin,
-  BarcodeMissReason,
-  CatalogFood,
-  Deps,
-  ProductWrite,
-  ExportRecord,
-  KnowledgeSourceRecord,
-  MeRecord,
-  Store,
-  WeekWrite,
+import {
+  FAILED_AI_STATUSES,
+  type AiUsageRecord,
+  type AuthAdmin,
+  type BarcodeMissReason,
+  type CalibrationWrite,
+  type CatalogFood,
+  type CountAiUsageOptions,
+  type Deps,
+  type ProductWrite,
+  type ExportRecord,
+  type KnowledgeSourceRecord,
+  type MeRecord,
+  type ReviewDecisionResult,
+  type Store,
+  type WeekWrite,
 } from '../deps';
 import { createJwtVerifier } from '../middleware/auth';
+import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
 
@@ -59,7 +73,7 @@ interface UserRows {
   profile: MeRecord['profile'];
   dietaryPrefs: MeRecord['dietaryPrefs'];
   targets: ExportRecord['targets'];
-  aiUsage: (AiUsage & { createdAt: string })[];
+  aiUsage: (AiUsageRecord & { createdAt: string })[];
   /** Kept sorted by day. */
   weights: WeightEntry[];
   /** The food log, with deleted items kept as tombstones (spec 005 AC20). */
@@ -71,6 +85,15 @@ interface UserRows {
   programs: (Program & { deletedAt: string | null })[];
   /** Daily check-ins, with deleted ones kept as tombstones (spec 011 AC15). */
   checkins: (DailyCheckin & { deletedAt: string | null })[];
+  /** The plan, with deleted rows kept as tombstones (spec 013 AC23). */
+  plannedMealItems: (PlannedMealItem & { deletedAt: string | null })[];
+  plannedWorkouts: (PlannedWorkout & { deletedAt: string | null })[];
+  /** Weekly reviews, oldest week first (spec 014). */
+  weeklyReviews: WeeklyReview[];
+  /** When the calibration last changed (spec 014 AC5b). */
+  calibratedAt: string | null;
+  /** Raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
+  safetyEvents: SafetyEvent[];
 }
 
 /** A custom exercise as stored: its owner, write time and tombstone (spec 009). */
@@ -95,6 +118,8 @@ export class FakeStore implements Store {
   exerciseCatalogVersion = 'test-1';
   /** Custom exercises of every user, most recent last. */
   customExercises: StoredCustomExercise[] = [];
+  /** The closed beta's invite list (spec 018), emails in lower case. */
+  invites = new Set<string>();
 
   rows(userId: string): UserRows {
     let rows = this.users.get(userId);
@@ -111,6 +136,11 @@ export class FakeStore implements Store {
         workouts: [],
         programs: [],
         checkins: [],
+        plannedMealItems: [],
+        plannedWorkouts: [],
+        weeklyReviews: [],
+        calibratedAt: null,
+        safetyEvents: [],
       };
       this.users.set(userId, rows);
     }
@@ -126,6 +156,7 @@ export class FakeStore implements Store {
       profile: rows.profile,
       dietaryPrefs: rows.dietaryPrefs,
       targets: current ? (({ validTo: _, ...t }) => t)(current) : null,
+      safetyEvents: structuredClone(rows.safetyEvents),
     };
   }
 
@@ -149,6 +180,7 @@ export class FakeStore implements Store {
       flags: rows.profile?.safetyFlags ?? [],
       weightKg: rows.profile?.weightKg ?? null,
       weights: rows.weights.filter((w) => w.localDate >= weightsFrom),
+      energyCalibrationKcal: rows.profile?.energyCalibrationKcal ?? 0,
     };
   }
 
@@ -168,6 +200,8 @@ export class FakeStore implements Store {
       week: rows.profile?.week ?? EMPTY_WEEK,
       trainingExperience: rows.profile?.trainingExperience ?? null,
       equipmentAccess: rows.profile?.equipmentAccess ?? null,
+      // A profile save never changes the calibration (spec 014): only the weekly review does.
+      energyCalibrationKcal: rows.profile?.energyCalibrationKcal ?? 0,
     };
     rows.dietaryPrefs = data.dietaryPrefs;
     for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
@@ -416,6 +450,12 @@ export class FakeStore implements Store {
           item.servingId = null;
         }
       }
+      for (const item of rows.plannedMealItems) {
+        if (item.foodId === id) {
+          item.foodId = null;
+          item.servingId = null;
+        }
+      }
       rows.favourites = rows.favourites.filter((f) => f.foodId !== id);
     }
   }
@@ -425,14 +465,62 @@ export class FakeStore implements Store {
     return this.extraFoods.filter((f) => f.origin === 'off' && logged.has(f.id)).slice(0, limit);
   }
 
-  async countAiUsage(userId: string, feature: AiFeature, since: Date) {
+  async countAiUsage(
+    userId: string,
+    feature: AiFeature,
+    since: Date,
+    options: CountAiUsageOptions = {},
+  ) {
     return this.rows(userId).aiUsage.filter(
-      (u) => u.feature === feature && Date.parse(u.createdAt) >= since.getTime(),
+      (u) =>
+        u.feature === feature &&
+        Date.parse(u.createdAt) >= since.getTime() &&
+        !(options.answeredOnly && (FAILED_AI_STATUSES as readonly string[]).includes(u.status)),
     ).length;
   }
 
-  async recordAiUsage(userId: string, usage: AiUsage, at: Date) {
+  async updateSafety(userId: string, decide: Parameters<Store['updateSafety']>[1], at: Date) {
+    const rows = this.rows(userId);
+    if (!rows.profile) return false;
+    const current = rows.targets.find((t) => t.validTo === null);
+    const change = decide({
+      profile: rows.profile,
+      targets: current ? (({ validTo: _, ...t }) => t)(current) : null,
+      events: structuredClone(rows.safetyEvents),
+    });
+    if (!change) return false;
+    if (change.profile) {
+      const { goal, requestedGoal, safetyFlags, energyCalibrationKcal } = change.profile;
+      rows.profile = {
+        ...rows.profile,
+        goal,
+        requestedGoal: requestedGoal ?? rows.profile.requestedGoal,
+        safetyFlags,
+        energyCalibrationKcal: energyCalibrationKcal ?? rows.profile.energyCalibrationKcal,
+      };
+      if (energyCalibrationKcal !== undefined) rows.calibratedAt = at.toISOString();
+    }
+    rows.safetyEvents.push({ flag: 'ed_soft_stop', ...change.event, createdAt: at.toISOString() });
+    if (change.targets !== undefined) {
+      const iso = at.toISOString();
+      for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
+      if (change.targets) rows.targets.push({ ...change.targets, validFrom: iso, validTo: null });
+    }
+    return true;
+  }
+
+  async recordAiUsage(userId: string, usage: AiUsageRecord, at: Date) {
     this.rows(userId).aiUsage.push({ ...usage, createdAt: at.toISOString() });
+  }
+
+  /** Rows of deleted accounts (spec 001 AC24: kept without a user id); tests add to it. */
+  orphanAiUsage: (AiUsageRecord & { createdAt: string })[] = [];
+
+  async sumAiCost(since: Date) {
+    const rows = [...[...this.users.values()].flatMap((r) => r.aiUsage), ...this.orphanAiUsage];
+    return rows
+      .filter((u) => u.createdAt >= since.toISOString())
+      .reduce((sum, u) => sum + u.costUsd, 0);
   }
 
   // Exercise catalog and workout log (spec 009), same semantics as `store/training-store.ts`.
@@ -653,6 +741,9 @@ export class FakeStore implements Store {
       for (const w of rows.workouts) {
         if (w.programSessionId === removed.id) w.programSessionId = null;
       }
+      for (const p of rows.plannedWorkouts) {
+        if (p.programSessionId === removed.id) p.programSessionId = null;
+      }
     }
     const next = {
       ...structuredClone(program),
@@ -682,6 +773,193 @@ export class FakeStore implements Store {
     return 'missing' as const;
   }
 
+  // Weekly planner (spec 013), same semantics as the Drizzle store.
+
+  async listPlan(userId: string, from: string, to: string) {
+    const rows = this.rows(userId);
+    const inRange = (r: { localDate: string; deletedAt: string | null }) =>
+      r.deletedAt === null && r.localDate >= from && r.localDate <= to;
+    const liveWorkout = (id: string | null) =>
+      id !== null && rows.workouts.some((w) => w.id === id && !w.deleted);
+    return {
+      mealItems: rows.plannedMealItems
+        .filter(inRange)
+        .sort(byDayThenTime)
+        .map(({ deletedAt: _, ...i }) => structuredClone(i)),
+      // A deleted workout to repeat leaves a free gym session with its name.
+      workouts: rows.plannedWorkouts
+        .filter(inRange)
+        .sort(byDayThenStart)
+        .map(({ deletedAt: _, ...w }) => ({
+          ...structuredClone(w),
+          repeatWorkoutId: liveWorkout(w.repeatWorkoutId) ? w.repeatWorkoutId : null,
+        })),
+    };
+  }
+
+  /** The bulk write of one plan table: deletes, then the rows; the later `recordedAt` wins. */
+  private writePlanRows<R extends { id: string; recordedAt: string }>(
+    userId: string,
+    table: 'plannedMealItems' | 'plannedWorkouts',
+    rows: readonly R[],
+    deletes: readonly PlanDelete[],
+  ): R[] | 'id_taken' {
+    const ids = new Set(rows.map((r) => r.id));
+    for (const [owner, other] of this.users) {
+      if (owner !== userId && other[table].some((r) => ids.has(r.id))) return 'id_taken';
+    }
+    const own = this.rows(userId)[table] as unknown as (R & { deletedAt: string | null })[];
+    for (const d of deletes) {
+      const stored = own.find((r) => r.id === d.id);
+      if (stored && Date.parse(stored.recordedAt) <= Date.parse(d.recordedAt)) {
+        stored.deletedAt ??= NOW.toISOString();
+        stored.recordedAt = new Date(d.recordedAt).toISOString();
+      }
+    }
+    for (const row of rows) {
+      const index = own.findIndex((r) => r.id === row.id);
+      const stored = own[index];
+      if (stored && Date.parse(stored.recordedAt) > Date.parse(row.recordedAt)) continue;
+      const next = {
+        ...structuredClone(row),
+        recordedAt: new Date(row.recordedAt).toISOString(),
+        deletedAt: null,
+      };
+      if (index >= 0) own[index] = next;
+      else own.push(next);
+    }
+    return rows.flatMap((row) => {
+      const stored = own.find((r) => r.id === row.id && r.deletedAt === null);
+      if (!stored) return [];
+      return [(({ deletedAt: _, ...live }) => live as unknown as R)(structuredClone(stored))];
+    });
+  }
+
+  async writePlannedMealItems(
+    userId: string,
+    rows: readonly PlannedMealItem[],
+    deletes: readonly PlanDelete[],
+  ) {
+    return this.writePlanRows(userId, 'plannedMealItems', rows, deletes);
+  }
+
+  async writePlannedWorkouts(
+    userId: string,
+    rows: readonly PlannedWorkout[],
+    deletes: readonly PlanDelete[],
+  ) {
+    return this.writePlanRows(userId, 'plannedWorkouts', rows, deletes);
+  }
+
+  private ownerOf(test: (rows: UserRows) => boolean, userId: string) {
+    for (const [owner, rows] of this.users) {
+      if (test(rows)) return owner === userId ? ('own' as const) : ('other' as const);
+    }
+    return 'missing' as const;
+  }
+
+  async plannedItemOwner(userId: string, id: string) {
+    return this.ownerOf((rows) => rows.plannedMealItems.some((r) => r.id === id), userId);
+  }
+
+  async plannedWorkoutOwner(userId: string, id: string) {
+    return this.ownerOf((rows) => rows.plannedWorkouts.some((r) => r.id === id), userId);
+  }
+
+  // Weekly review, streak and calibration (spec 014)
+
+  async listTargetsHistory(userId: string) {
+    return this.rows(userId).targets.map((t) => ({ kcal: t.kcal, validFrom: t.validFrom }));
+  }
+
+  async listLoggedDays(userId: string, from: string, to: string) {
+    const rows = this.rows(userId);
+    const days = [
+      ...rows.mealItems.filter((i) => !i.deleted).map((i) => i.localDate),
+      ...rows.workouts.filter((w) => !w.deleted).map((w) => w.localDate),
+      ...rows.weights.map((w) => w.localDate),
+    ].filter((day) => day >= from && day <= to);
+    return [...new Set(days)].sort();
+  }
+
+  async getCalibrationChange(userId: string) {
+    const at = this.rows(userId).calibratedAt;
+    return at ? new Date(at) : null;
+  }
+
+  async listWeeklyReviews(userId: string, limit: number) {
+    return structuredClone(this.rows(userId).weeklyReviews)
+      .sort((a, b) => b.weekStart.localeCompare(a.weekStart))
+      .slice(0, limit);
+  }
+
+  async insertWeeklyReview(userId: string, draft: ReviewDraft, at: Date) {
+    const rows = this.rows(userId);
+    let stored = rows.weeklyReviews.find((r) => r.weekStart === draft.weekStart);
+    if (!stored) {
+      stored = { ...structuredClone(draft), createdAt: at.toISOString(), decidedAt: null };
+      rows.weeklyReviews.push(stored);
+      rows.weeklyReviews.sort((a, b) => a.weekStart.localeCompare(b.weekStart));
+    }
+    return structuredClone(stored);
+  }
+
+  async decideWeeklyReview(
+    userId: string,
+    weekStart: string,
+    decision: 'accepted' | 'rejected',
+    at: Date,
+    calibration: CalibrationWrite | null,
+  ): Promise<ReviewDecisionResult> {
+    const rows = this.rows(userId);
+    const review = rows.weeklyReviews.find((r) => r.weekStart === weekStart);
+    if (!review) return 'not_found';
+    if (review.status !== 'proposed') return 'decided';
+    if (rows.weeklyReviews.some((r) => r.weekStart > weekStart)) return 'stale';
+    review.status = decision;
+    review.decidedAt = at.toISOString();
+    if (calibration) this.writeCalibration(rows, calibration, at);
+    return 'ok';
+  }
+
+  async setCalibration(userId: string, write: CalibrationWrite, at: Date) {
+    const rows = this.rows(userId);
+    if (!rows.profile) return false;
+    this.writeCalibration(rows, write, at);
+    return true;
+  }
+
+  private writeCalibration(rows: UserRows, write: CalibrationWrite, at: Date) {
+    const iso = at.toISOString();
+    if (rows.profile) {
+      rows.profile = {
+        ...rows.profile,
+        energyCalibrationKcal: write.calibrationKcal,
+        goal: write.evaluation.goal,
+        safetyFlags: write.evaluation.safetyFlags,
+      };
+    }
+    rows.calibratedAt = iso;
+    for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
+    if (write.evaluation.targets) {
+      rows.targets.push({ ...write.evaluation.targets, validFrom: iso, validTo: null });
+    }
+  }
+
+  async deleteAllCheckins(userId: string, at: Date) {
+    const iso = at.toISOString();
+    for (const c of this.rows(userId).checkins) {
+      if (c.deletedAt === null) {
+        c.deletedAt = iso;
+        c.recordedAt = iso;
+      }
+    }
+  }
+
+  async workoutOwner(userId: string, id: string) {
+    return this.ownerOf((rows) => rows.workouts.some((w) => w.id === id), userId);
+  }
+
   async exportUser(userId: string): Promise<ExportRecord> {
     const rows = this.rows(userId);
     return {
@@ -704,6 +982,12 @@ export class FakeStore implements Store {
         key: [...this.catalog, ...this.extraFoods].find((c) => c.id === f.foodId)?.key ?? '',
         createdAt: f.createdAt,
       })),
+      plan: {
+        mealItems: structuredClone(rows.plannedMealItems).sort(byDayThenTime),
+        workouts: structuredClone(rows.plannedWorkouts).sort(byDayThenStart),
+      },
+      weeklyReviews: structuredClone(rows.weeklyReviews),
+      safetyEvents: structuredClone(rows.safetyEvents),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
@@ -713,6 +997,32 @@ export class FakeStore implements Store {
         createdAt: u.createdAt,
       })),
     };
+  }
+
+  // Closed beta (spec 018), same semantics as `store/beta-store.ts`.
+
+  async isInvited(email: string) {
+    return this.invites.has(email);
+  }
+
+  async hasAccountData(userId: string) {
+    const rows = this.users.get(userId);
+    return rows !== undefined && (rows.profile !== null || rows.consents.length > 0);
+  }
+
+  async deleteInvite(email: string) {
+    this.invites.delete(email);
+  }
+
+  /** Apple refresh tokens by account (spec 018 AC11); the fake auth admin cascades them. */
+  appleTokens = new Map<string, string>();
+
+  async saveAppleToken(userId: string, refreshToken: string) {
+    this.appleTokens.set(userId, refreshToken);
+  }
+
+  async getAppleToken(userId: string) {
+    return this.appleTokens.get(userId) ?? null;
   }
 }
 
@@ -832,14 +1142,53 @@ export function workoutUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
-export async function createTestApp() {
+/** The assistant model (spec 015): its answer, built from the input, and the inputs it received. */
+export interface FakeAssistantModel {
+  answer: ((input: AssistantAskInput) => AssistantReading) | AiUnavailableError | null;
+  calls: AssistantAskInput[];
+}
+
+export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'assistant',
+    model: 'claude-haiku-5-5',
+    inputTokens: status === 'error' ? 0 : 11_000,
+    outputTokens: status === 'error' ? 0 : 400,
+    costUsd: status === 'error' ? 0 : 0.0016,
+    latencyMs: status === 'error' ? 20_000 : 4700,
+    status,
+  };
+}
+
+export interface TestAppOptions {
+  /** The closed beta's invite list (spec 018 AC7). Off by default, as in dev. */
+  betaInviteOnly?: boolean;
+  /** The global AI budget per UTC day (spec 018 AC14). None by default, as in dev. */
+  aiDailyBudgetUsd?: number;
+  /** Whether the Sign in with Apple key is configured (spec 018 AC11). Yes by default. */
+  apple?: boolean;
+}
+
+/** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
+export interface FakeApple {
+  /** The refresh token the next exchange returns; null: Apple refuses the code. */
+  refreshToken: string | null;
+  revokeFails: boolean;
+  exchanged: string[];
+  /** Each revoked token, with the number of deleted accounts at that moment. */
+  revoked: { token: string; deletedBefore: number }[];
+}
+
+export async function createTestApp(options: TestAppOptions = {}) {
   const store = new FakeStore();
   const deleted: string[] = [];
   const authAdmin: AuthAdmin = {
     async deleteUser(userId) {
       // Mirrors the DB: cascade on everything except ai_usage, which only loses its user id.
       deleted.push(userId);
+      store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
       store.users.delete(userId);
+      store.appleTokens.delete(userId);
       store.extraFoods = store.extraFoods.filter((f) => f.ownerId !== userId);
       store.customExercises = store.customExercises.filter((e) => e.ownerId !== userId);
     },
@@ -885,7 +1234,22 @@ export async function createTestApp() {
     if (workout.answer instanceof AiUnavailableError) throw workout.answer;
     return { reading: workout.answer(input), usage: workoutUsage() };
   };
+  /** The assistant model: what it answers next and the inputs it received (spec 015). */
+  const assistant: FakeAssistantModel = { answer: null, calls: [] };
+  const askAssistant: AskAssistant = async (input) => {
+    assistant.calls.push(input);
+    if (assistant.answer === null) throw new Error('no fake assistant answer set');
+    if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
+    return { reading: assistant.answer(input), usage: assistantUsage() };
+  };
   const clock = { now: NOW };
+  const monitor = createRecordingMonitor();
+  const apple: FakeApple = {
+    refreshToken: 'apple-refresh-token',
+    revokeFails: false,
+    exchanged: [],
+    revoked: [],
+  };
   const deps: Deps = {
     verifyToken: tokens.verifyToken,
     store,
@@ -898,9 +1262,26 @@ export async function createTestApp() {
     readMeal,
     wordFeedback,
     readWorkout,
+    askAssistant,
+    monitor,
+    betaInviteOnly: options.betaInviteOnly ?? false,
+    aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,
+    apple:
+      options.apple === false
+        ? null
+        : {
+            async exchange(code) {
+              apple.exchanged.push(code);
+              return apple.refreshToken;
+            },
+            async revoke(token) {
+              apple.revoked.push({ token, deletedBefore: deleted.length });
+              if (apple.revokeFails) throw new Error('Apple token revoke failed with HTTP 500');
+            },
+          },
     now: () => clock.now,
   };
-  const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps });
+  const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });
   const token = await tokens.sign();
 
   async function call(method: string, path: string, body?: unknown, bearer: string | null = token) {
@@ -914,7 +1295,41 @@ export async function createTestApp() {
     });
   }
 
-  return { app, store, deleted, tokens, token, call, off, label, meal, feedback, workout, clock };
+  return {
+    app,
+    store,
+    deleted,
+    tokens,
+    token,
+    call,
+    off,
+    label,
+    meal,
+    feedback,
+    workout,
+    assistant,
+    clock,
+    monitor,
+    apple,
+  };
+}
+
+/** A monitor that keeps what would go to Sentry (spec 018). */
+export function createRecordingMonitor() {
+  const exceptions: { error: unknown; context: ExceptionContext }[] = [];
+  const warnings: { message: string; fingerprint: string[] }[] = [];
+  const monitor: Monitor & { exceptions: typeof exceptions; warnings: typeof warnings } = {
+    exceptions,
+    warnings,
+    exception: (error, context) => {
+      exceptions.push({ error, context });
+    },
+    warning: (message, fingerprint) => {
+      warnings.push({ message, fingerprint });
+    },
+    flush: async () => undefined,
+  };
+  return monitor;
 }
 
 /** A valid adult profile (35-year-old woman, 165 cm, 70 kg, seated, no training, lose). */
@@ -942,8 +1357,16 @@ export function profileInput(overrides: Partial<ProfileInput> = {}): ProfileInpu
 const newestWorkoutFirst = (a: Workout, b: Workout) =>
   b.localDate.localeCompare(a.localDate) || b.startedAt.localeCompare(a.startedAt);
 
-const byDayThenTime = (a: MealItem, b: MealItem) =>
-  a.localDate.localeCompare(b.localDate) || a.recordedAt.localeCompare(b.recordedAt);
+const byDayThenTime = (
+  a: { localDate: string; recordedAt: string },
+  b: { localDate: string; recordedAt: string },
+) => a.localDate.localeCompare(b.localDate) || a.recordedAt.localeCompare(b.recordedAt);
+
+/** Planned sessions by day and start time, untimed last (as Postgres sorts nulls ascending). */
+const byDayThenStart = (a: PlannedWorkout, b: PlannedWorkout) =>
+  a.localDate.localeCompare(b.localDate) ||
+  (a.startMinute ?? 1440) - (b.startMinute ?? 1440) ||
+  a.recordedAt.localeCompare(b.recordedAt);
 
 /** Ids of the catalog fixture, so tests can refer to its foods and servings. */
 export const FOOD = {

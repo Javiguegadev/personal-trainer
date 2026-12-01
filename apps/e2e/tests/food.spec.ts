@@ -91,9 +91,10 @@ test.describe('food log (spec 005)', () => {
     let food = await openTab(page, 'food');
     await expect(food.getByTestId('food-first-hint')).toBeVisible();
 
-    // AC7: the search field is focused; a new user sees a hint instead of recents and favourites.
+    // AC7: the search field waits for a tap (no keyboard on open, human 2026-11-27); a new user sees a
+    // hint instead of recents and favourites.
     let add = await openAdd(page, 'breakfast');
-    await expect(add.getByTestId('food-search')).toBeFocused();
+    await expect(add.getByTestId('food-search')).not.toBeFocused();
     await expect(add.getByTestId('food-add-hint')).toBeVisible();
 
     // AC4, AC8: a word prefix finds the food; the first serving is preselected, steps of half a serving.
@@ -106,11 +107,13 @@ test.describe('food log (spec 005)', () => {
     // 140 kcal per 100 g × 110 g.
     await expect(sheet.getByTestId('portion-kcal')).toHaveText('154 kcal');
     add = await submitPortion(page);
-    // AC8: the add screen stays open, says what was added and keeps the focus on the search.
+    // AC8: the add screen stays open, says what was added and empties the search; the keyboard stays
+    // closed after the save (human 2026-11-27).
     await expect(add.getByTestId('food-added')).toContainText(
       'Añadido: Huevo · 2 × 1 huevo mediano (110 g)',
     );
-    await expect(add.getByTestId('food-search')).toBeFocused();
+    await expect(add.getByTestId('food-search')).toHaveValue('');
+    await expect(add.getByTestId('food-search')).not.toBeFocused();
     food = await done(page);
     await expect(food.getByTestId('meal-breakfast')).toContainText('Huevo');
     await expect(food.getByTestId('meal-breakfast-kcal')).toHaveText('154 kcal');

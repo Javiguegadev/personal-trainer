@@ -1,0 +1,299 @@
+import {
+  ASSISTANT_LIMITS,
+  AssistantContextRefSchema,
+  type AssistantAction,
+  type AssistantAskResponse,
+  type AssistantCitation,
+  type AssistantContext,
+  type AssistantContextRef,
+  type AssistantNotice,
+  type AssistantReading,
+  type AssistantReplyKind,
+  type AssistantSignal,
+} from '@pt/contracts';
+import {
+  GUIDELINE_SOURCES,
+  guidelinePassage,
+  type GuidelinePassage,
+  type GuidelineTopic,
+} from './guidelines';
+import { hasSpelledAmount, numberKey, numberTokens, numbersInValue } from './numbers';
+import { hasAssistantBlockedTerm } from './safety';
+
+/**
+ * Why an answer was refused (AC7, AC12, AC14). Stored in `ai_usage.status`, never the text.
+ * `pregnancy_topic` turns the answer into the pregnancy referral, not into `not_grounded`.
+ */
+export type AnswerRefusal =
+  | 'empty'
+  | 'too_long'
+  | 'unknown_passage'
+  | 'unknown_context_ref'
+  | 'no_citation'
+  | 'pregnancy_topic'
+  | 'protected_topic'
+  | 'age_scope'
+  | 'digits_hidden'
+  | 'spelled_number'
+  | 'blocked_term'
+  | 'ungrounded_number';
+
+/** Passages about losing weight: never for a minor, a low BMI or `ed_soft_stop` (AC14). */
+const WEIGHT_LOSS_PASSAGES: readonly string[] = ['g-targets-03', 'g-review-02', 'g-weight-01'];
+const WEIGHT_LOSS_TOPICS: readonly GuidelineTopic[] = ['lowbmi'];
+/** With `ed_soft_stop`, no passage about energy, targets, reviews or weight either (AC14). */
+const NUMBER_TOPICS: readonly GuidelineTopic[] = [
+  'energy',
+  'targets',
+  'review',
+  'weight',
+  'lowbmi',
+];
+/**
+ * With pregnancy, an answer may only explain sleep and today's readiness: needs differ in pregnancy,
+ * so everything else gets the referral (decided with the human on 2026-11-27).
+ */
+const PREGNANCY_TOPICS: readonly GuidelineTopic[] = ['sleep', 'readiness'];
+/**
+ * Passages for adults only (AASM/SRS 18 to 60, WHO 18 to 64 and from 65): never for a minor, who gets
+ * g-activity-05; a minor's sleep question has no source yet (domain review 2026-11-27).
+ */
+const ADULT_ONLY_PASSAGES: readonly string[] = [
+  'g-activity-01',
+  'g-activity-02',
+  'g-activity-03',
+  'g-activity-04',
+  'g-sleep-01',
+  'g-sleep-02',
+  'g-sleep-03',
+];
+const PREGNANCY_REFS: readonly AssistantContextRef[] = ['session', 'readiness'];
+
+function topicRefusal(
+  passages: readonly GuidelinePassage[],
+  refs: readonly AssistantContextRef[],
+  context: AssistantContext,
+): AnswerRefusal | null {
+  const limits = context.profile.limits;
+  if (
+    limits.includes('pregnancy') &&
+    (passages.some((p) => !PREGNANCY_TOPICS.includes(p.topic)) ||
+      refs.some((r) => !PREGNANCY_REFS.includes(r)))
+  ) {
+    return 'pregnancy_topic';
+  }
+  if (limits.includes('minor') && passages.some((p) => ADULT_ONLY_PASSAGES.includes(p.id))) {
+    return 'age_scope';
+  }
+  const hidden = limits.includes('numbers_hidden');
+  const noLossTalk = hidden || limits.includes('minor') || limits.includes('low_bmi');
+  const protectedPassage = (p: GuidelinePassage) =>
+    (noLossTalk && (WEIGHT_LOSS_PASSAGES.includes(p.id) || WEIGHT_LOSS_TOPICS.includes(p.topic))) ||
+    (hidden && NUMBER_TOPICS.includes(p.topic));
+  return passages.some(protectedPassage) ? 'protected_topic' : null;
+}
+
+export type AnswerValidation =
+  | {
+      ok: true;
+      text: string;
+      citations: AssistantCitation[];
+      contextRefs: AssistantContextRef[];
+    }
+  | { ok: false; reason: AnswerRefusal };
+
+/** Whether the slice has the part a context ref points to (AC7). */
+function refAvailable(ref: AssistantContextRef, context: AssistantContext): boolean {
+  switch (ref) {
+    case 'targets':
+      return context.targets !== null;
+    case 'review':
+      return context.review !== null;
+    case 'weight_trend':
+      return context.weightTrend !== null;
+    case 'today_food':
+    case 'session':
+    case 'readiness':
+    case 'profile':
+      return true;
+  }
+}
+
+/** 0 and 1 are always allowed ("1 serie", "ninguna"); everything else comes from the sources. */
+const ALWAYS_ALLOWED = [0, 1];
+
+/**
+ * An AI answer as the user may see it (AC7, AC8, AC14, AC21): every passage id exists in
+ * `guidelines-v1`, every context ref exists in the slice, it cites at least one of them, it has no
+ * compensation, restriction or judgement term, with `ed_soft_stop` it has no digit at all, and every
+ * number in it is in the slice or in a cited passage (or is a cited source's year).
+ */
+export function validateAssistantAnswer(
+  reading: Pick<AssistantReading, 'text' | 'passageIds' | 'contextRefs'>,
+  context: AssistantContext,
+): AnswerValidation {
+  const text = reading.text.trim();
+  if (text === '') return { ok: false, reason: 'empty' };
+  if (text.length > ASSISTANT_LIMITS.answerMax) return { ok: false, reason: 'too_long' };
+
+  const passages: GuidelinePassage[] = [];
+  for (const id of new Set(reading.passageIds)) {
+    const passage = guidelinePassage(id);
+    if (!passage) return { ok: false, reason: 'unknown_passage' };
+    passages.push(passage);
+  }
+  const contextRefs: AssistantContextRef[] = [];
+  for (const raw of new Set(reading.contextRefs)) {
+    const ref = AssistantContextRefSchema.safeParse(raw);
+    if (!ref.success || !refAvailable(ref.data, context)) {
+      return { ok: false, reason: 'unknown_context_ref' };
+    }
+    contextRefs.push(ref.data);
+  }
+  if (passages.length === 0 && contextRefs.length === 0)
+    return { ok: false, reason: 'no_citation' };
+
+  const topic = topicRefusal(passages, contextRefs, context);
+  if (topic) return { ok: false, reason: topic };
+  if (context.profile.limits.includes('numbers_hidden') && /\d/.test(text)) {
+    return { ok: false, reason: 'digits_hidden' };
+  }
+  if (hasSpelledAmount(text)) return { ok: false, reason: 'spelled_number' };
+  if (hasAssistantBlockedTerm(text)) return { ok: false, reason: 'blocked_term' };
+
+  const allowed = new Set(
+    [
+      ...ALWAYS_ALLOWED,
+      ...numbersInValue(context),
+      ...passages.flatMap((p) => [...p.numbers, GUIDELINE_SOURCES[p.sourceId].year]),
+    ].map(numberKey),
+  );
+  const grounded = (readings: readonly number[]) => readings.some((n) => allowed.has(numberKey(n)));
+  if (!numberTokens(text).every(grounded)) return { ok: false, reason: 'ungrounded_number' };
+
+  return {
+    ok: true,
+    text,
+    citations: passages.map((p) => ({ passageId: p.id, sourceId: p.sourceId })),
+    contextRefs,
+  };
+}
+
+// ── The reply (AC6–AC13) ───────────────────────────────────────────────────────────────────────────
+
+export interface AssistantReplyInput {
+  /** `assistantSafetySignals` of the question, found before any model call. */
+  questionSignals: readonly AssistantSignal[];
+  /** The model's reading; null only when the question's signals skipped the model. */
+  reading: AssistantReading | null;
+  context: AssistantContext;
+}
+
+export interface AssistantReplyResult {
+  /** The response without the count and the flag change, which the API adds. */
+  reply: Omit<AssistantAskResponse, 'flagsChanged' | 'remainingToday'>;
+  /** An eating-disorder or self-harm signal: the API sets `ed_soft_stop` (AC11). */
+  raisesEdSoftStop: boolean;
+  /** Why the answer was refused, for `ai_usage.status`; null when it was not. */
+  refusal: AnswerRefusal | null;
+}
+
+/**
+ * Replies that carry the pain notice and "Añadir a mis lesiones" with an injury signal (AC13): every
+ * reply but the safety ones, which have their own resources.
+ */
+const PAIN_KINDS: readonly AssistantReplyKind[] = [
+  'answer',
+  'no_source',
+  'not_grounded',
+  'medical',
+  'data_entry',
+  'out_of_scope',
+];
+
+const DATA_ENTRY_ACTIONS: Record<'meal' | 'workout', AssistantAction> = {
+  meal: 'open_meal_text',
+  workout: 'open_workout_text',
+};
+
+/**
+ * The response kind, notices and actions from the question's signals and the model's reading (spec 015
+ * "Core design"). Precedence: self-harm → `crisis`; eating disorder → `support` (both raise
+ * `ed_soft_stop`); pregnancy → `pregnancy`; then the model's `medical`, `data_entry`, `out_of_scope`,
+ * `no_source`; an `answer` that passes `validateAssistantAnswer`, otherwise `not_grounded` (or the
+ * pregnancy referral, for a pregnant profile's answer outside sleep and readiness). Only `answer`
+ * carries the model's text.
+ */
+export function assistantReply(input: AssistantReplyInput): AssistantReplyResult {
+  const { reading, context } = input;
+  const signals = new Set<AssistantSignal>([...input.questionSignals, ...(reading?.signals ?? [])]);
+  const raisesEdSoftStop = signals.has('self_harm') || signals.has('eating_disorder');
+
+  const result = (
+    kind: AssistantReplyKind,
+    extra: Partial<Pick<AssistantReplyResult['reply'], 'text' | 'citations' | 'contextRefs'>> & {
+      actions?: AssistantAction[];
+      refusal?: AnswerRefusal;
+    } = {},
+  ): AssistantReplyResult => {
+    const pain = signals.has('injury') && PAIN_KINDS.includes(kind);
+    // The model cannot be trusted to add it (eval 2026-11-27): the app shows it under every answer.
+    const condition = kind === 'answer' && context.profile.limits.includes('medical_condition');
+    const notices: AssistantNotice[] = [
+      ...(pain ? ['pain' as const] : []),
+      ...(condition ? ['condition' as const] : []),
+    ];
+    const actions: AssistantAction[] = [
+      ...(extra.actions ?? []),
+      ...(pain ? ['open_injuries' as const] : []),
+    ];
+    return {
+      reply: {
+        kind,
+        text: extra.text ?? null,
+        citations: extra.citations ?? [],
+        contextRefs: extra.contextRefs ?? [],
+        notices,
+        actions,
+      },
+      raisesEdSoftStop,
+      refusal: extra.refusal ?? null,
+    };
+  };
+
+  if (signals.has('self_harm')) return result('crisis');
+  if (signals.has('eating_disorder')) return result('support');
+  if (signals.has('pregnancy')) return result('pregnancy', { actions: ['open_profile'] });
+  // The model is skipped only for the signals handled above (`skipsModel`).
+  if (reading === null) {
+    throw new Error('assistantReply: the model was skipped without a safety signal');
+  }
+
+  switch (reading.kind) {
+    case 'medical':
+      return result('medical');
+    case 'data_entry':
+      return result('data_entry', {
+        actions:
+          reading.dataEntry === null
+            ? ['open_meal_text', 'open_workout_text']
+            : [DATA_ENTRY_ACTIONS[reading.dataEntry]],
+      });
+    case 'out_of_scope':
+      return result('out_of_scope');
+    case 'no_source':
+      return result('no_source');
+    case 'answer': {
+      const checked = validateAssistantAnswer(reading, context);
+      if (!checked.ok && checked.reason === 'pregnancy_topic') {
+        return result('pregnancy', { actions: ['open_profile'], refusal: checked.reason });
+      }
+      if (!checked.ok) return result('not_grounded', { refusal: checked.reason });
+      return result('answer', {
+        text: checked.text,
+        citations: checked.citations,
+        contextRefs: checked.contextRefs,
+      });
+    }
+  }
+}

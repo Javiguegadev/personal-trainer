@@ -6,7 +6,7 @@ import {
   type PlannedActivity,
 } from '@pt/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { USER_ID, createTestApp, profileInput } from '../../test/fakes';
+import { TODAY, USER_ID, createTestApp, profileInput } from '../../test/fakes';
 
 type TestApp = Awaited<ReturnType<typeof createTestApp>>;
 let t: TestApp;
@@ -139,7 +139,7 @@ describe('PUT /me/profile', () => {
     const me = MeResponseSchema.parse(await res.json());
     expect(me.onboardingCompleted).toBe(true);
     expect(me.profile).toMatchObject({ requestedGoal: 'lose', goal: 'lose', heightCm: 165 });
-    expect(me.targets).toMatchObject({ formulaVersion: 'targets-v3', clampedReason: null });
+    expect(me.targets).toMatchObject({ formulaVersion: 'targets-v4', clampedReason: null });
     expect(me.targets?.kcal).toBeGreaterThan(1200);
   });
 
@@ -150,7 +150,7 @@ describe('PUT /me/profile', () => {
     const me = MeResponseSchema.parse(await res.json());
     expect(me.profile?.trainingFocus).toBe('hypertrophy');
     // 70 kg, lose, muscle: 2.0 g/kg = 140 g, above 35 % of 1560 kcal → ⌊136.5⌋ = 136 g
-    expect(me.targets).toMatchObject({ kcal: 1560, proteinG: 136, formulaVersion: 'targets-v3' });
+    expect(me.targets).toMatchObject({ kcal: 1560, proteinG: 136, formulaVersion: 'targets-v4' });
     expect(t.store.rows(USER_ID).profile?.trainingFocus).toBe('hypertrophy');
   });
 
@@ -243,11 +243,24 @@ describe('PUT /me/profile', () => {
 
   it('keeps ed_soft_stop once stored, whatever later edits say (AC20)', async () => {
     await consent();
-    await t.call('PUT', '/me/profile', profileInput({ healthFlags: ['ed_soft_stop'] }));
+    await t.call('PUT', '/me/profile', profileInput());
+    // Only the assistant raises it (spec 017): an explicit eating-disorder question.
+    await t.call('POST', '/me/assistant/ask', {
+      question: 'Tomo laxantes para adelgazar',
+      today: TODAY,
+    });
     const res = await t.call('PUT', '/me/profile', profileInput({ healthFlags: [], goal: 'lose' }));
     const me = MeResponseSchema.parse(await res.json());
     expect(me.profile?.goal).toBe('maintain');
     expect(me.profile?.safetyFlags).toContain('ed_soft_stop');
+  });
+
+  it('never sets ed_soft_stop from the form (spec 017: only the assistant raises it)', async () => {
+    await consent();
+    const res = await t.call('PUT', '/me/profile', profileInput({ healthFlags: ['ed_soft_stop'] }));
+    const me = MeResponseSchema.parse(await res.json());
+    expect(me.profile?.safetyFlags).not.toContain('ed_soft_stop');
+    expect(me.softStop).toBeNull();
   });
 
   it('stores injuries as free text and flags them (AC21)', async () => {
@@ -442,10 +455,10 @@ describe('PUT /me/profile', () => {
     const after = MeResponseSchema.parse(await res.json());
     expect(after.onboardingCompleted).toBe(true);
     expect(after.profile?.jobActivity).toBe('standing');
-    expect(after.targets?.formulaVersion).toBe('targets-v3');
+    expect(after.targets?.formulaVersion).toBe('targets-v4');
   });
 
-  it('moves an account to targets-v3 on its next save, keeping the old rows (spec 004 AC10, AC13)', async () => {
+  it('moves an account to the current formula on its next save, keeping the old rows (spec 004 AC10, AC13; spec 014)', async () => {
     await consent();
     await t.call('PUT', '/me/profile', profileInput());
     // An account from before spec 004: targets-v2, and the focus the backfill gave it.
@@ -456,7 +469,7 @@ describe('PUT /me/profile', () => {
     await t.call('PUT', '/me/profile', profileInput({ weightKg: 69 }));
     expect(t.store.rows(USER_ID).targets.map((row) => row.formulaVersion)).toEqual([
       'targets-v2',
-      'targets-v3',
+      'targets-v4',
     ]);
   });
 

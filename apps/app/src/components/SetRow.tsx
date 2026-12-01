@@ -13,7 +13,7 @@ import {
 } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { useNow } from '@/hooks/useNow';
 import type { SetFormat } from '@/hooks/useSetFormat';
@@ -294,6 +294,8 @@ export function SetRow({
   }
 
   const complete = () => {
+    // Ticking a set saves what was typed, as a save button does (Button closes the keyboard too).
+    Keyboard.dismiss();
     if (done) {
       onUncomplete();
       return;

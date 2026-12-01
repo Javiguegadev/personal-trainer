@@ -14,6 +14,7 @@ pnpm dev                          # app (Expo, web on :8081) + api (:8787)
 pnpm check                        # typecheck + lint + test (run before saying "done")
 pnpm build                        # API bundle + Expo web export
 pnpm --filter @pt/app dev         # Expo only: press w (web), scan QR with Expo Go (phone)
+pnpm --filter @pt/app dev:client  # same, for the EAS development build (voice dictation, spec 016)
 pnpm --filter @pt/core test -- --watch
 pnpm --filter @pt/app exec expo install <pkg>   # ALWAYS add app deps this way (SDK-compatible versions)
 pnpm --filter @pt/app run doctor  # expo-doctor
@@ -77,8 +78,11 @@ pnpm format
 - pnpm blocks dependency build scripts by default. Allow them in `pnpm-workspace.yaml` → `allowBuilds`.
 - Expo web dev runs on :8081. The API's CORS list comes from `WEB_ORIGINS`.
 - On a physical phone, `localhost` is the phone: set `EXPO_PUBLIC_API_URL` to the computer's LAN IP.
-  For Google sign-in in Expo Go also set `REACT_NATIVE_PACKAGER_HOSTNAME=<lan-ip>.nip.io`: Supabase
-  rejects redirect URLs whose host is an IP. Under `pnpm dev` Expo shows no QR: run the app alone.
+  The IP changes with DHCP and the network card (Ethernet and Wi-Fi differ): check it when the app
+  spins on a phone. Supabase rejects redirect URLs whose host is an IP: on iOS the app turns it into
+  `<ip>.nip.io` itself (`lib/auth/redirect.ts`); on Android set
+  `REACT_NATIVE_PACKAGER_HOSTNAME=<lan-ip>.nip.io` (some phones cannot resolve nip.io, so the QR then
+  does not open). Under `pnpm dev` Expo shows no QR: run the app alone.
 - Windows dev machine: `.mcp.json` stdio servers use `cmd /c npx`.
 
 ## Status
@@ -119,6 +123,34 @@ pnpm format
   (177 of 178 sentences, 99.4 %, after a prompt fix). Left: the phone check in Expo Go (describe screen, keyboard
   dictation, draft editor), a review of a sample of the eval cases, the professional review (Open
   questions). E5 is complete.
-- Next (ADR 003, ADR 006, ADR 007): E5c weekly planner (meals and sessions planned by hand) → E5b adaptive
+- Spec 013 (E5c weekly planner: meals and sessions planned by hand, "Planificar con mi rutina", copy
+  day and week): every step implemented with E2E on 2026-11-25; migration `0013` applied on dev; consent
+  `2026-11-v10`. Left: the phone check in Expo Go (time picker, chips at 360 px, plan-mode keyboard,
+  copy confirmation and undo), the professional review (Open questions). E5c is complete.
+- Spec 014 (E5b part 1: weekly review, logging streak, "Lo que sé de ti", `canUse()` with the `beta`
+  plan): every step implemented with E2E on 2026-11-26; migrations `0014` and `0015` applied on dev.
+  Left: the phone check in Expo Go (review card, review screen, streak, "Lo que sé de ti"), a read of
+  the copy, the professional review (Open questions).
+- Spec 015 (E5b part 2: questions assistant by text, `guidelines-v1`, safety term lists, daily cap 20):
+  every step implemented with E2E on 2026-11-30; no migration; consent `2026-11-v11`. The eval passed on
+  2026-11-27 on Claude Haiku 5.5, effort `medium` (judge 92.5 %). Left: the phone check in Expo Go
+  (ask screen and keyboard, entry points), a read of 20 eval answers and the fixed replies, the support
+  resources, the professional review (Open questions).
+- Spec 016 (E5b part 3: voice dictation on the device in the assistant and the meal and workout
+  sentences, `expo-speech-recognition`): every step implemented with E2E on 2026-11-30 (a scripted
+  recognizer in the web mock build); no migration, no consent change. Needs an EAS development build
+  (`pnpm --filter @pt/app dev:client`); `dev` now pins Expo Go with `--go`. Left: the bundle
+  identifier, the iPhone development build, the phone check and the accuracy check (AC12). E5b is
+  complete once AC12 passes.
+- Spec 017 (a way out of `ed_soft_stop`: "No me refería a eso" within 24 h once per account, "Volver a
+  ver las cifras" after 7 days, maintenance kept): every step implemented with E2E on 2026-11-30;
+  migration `0016` applied on dev; no consent change. Also the backlog keyboard fixes (a `Button`
+  press closes the keyboard; "Añadir comida" opens without it). Left: the phone check in Expo Go, a
+  read of the copy, the eating-disorder helplines, the professional review (Open questions).
+- Spec 018 (beta readiness: invite list, Sign in with Apple on iOS, Sentry EU scrubbed, global AI
+  budget, Vercel + EAS + EAS Update, `pnpm smoke`): every step implemented on 2026-12-01; migration
+  `0017` applied on dev. Domain `personal-trainer-app.es` (web `app.`, API `api.`). Left: the human's
+  production setup and launch checks in `docs/runbooks/production.md`.
+- Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).

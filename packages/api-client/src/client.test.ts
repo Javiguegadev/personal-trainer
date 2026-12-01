@@ -3,14 +3,25 @@ import {
   CONSENT_VERSION,
   type CustomExerciseUpsertRequest,
   type MealItemUpsertRequest,
+  type PlanMealChangesRequest,
+  type PlanWorkoutChangesRequest,
   type ProgramUpsertRequest,
   type CheckinUpsertRequest,
   type WeekRequest,
+  type WeeklyReview,
   type WorkoutUpsertRequest,
 } from '@pt/contracts';
 import { NO_BESTS } from '@pt/core';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createApiClient, isApiError } from './client';
+import {
+  API_TIMEOUTS,
+  ApiError,
+  ApiTimeoutError,
+  betaRefusal,
+  createApiClient,
+  isApiError,
+  type BetaRefusal,
+} from './client';
 import { meBody, profileInput } from './test/fixtures';
 
 const BASE = 'http://api.test';
@@ -76,6 +87,64 @@ const programBody: ProgramUpsertRequest = {
   recordedAt: '2026-11-11T10:00:00.000Z',
   locale: 'es',
 };
+const planMealBody: PlanMealChangesRequest = {
+  locale: 'es',
+  upserts: [
+    {
+      kind: 'quick_add',
+      id: '13000000-0000-4000-8000-000000000001',
+      localDate: '2026-11-13',
+      mealType: 'dinner',
+      label: 'Cena fuera',
+      kcal: 800,
+      proteinG: null,
+      carbsG: null,
+      fatG: null,
+      recordedAt: '2026-11-11T10:00:00.000Z',
+    },
+  ],
+  deletes: [{ id: '13000000-0000-4000-8000-000000000002', recordedAt: '2026-11-11T10:00:00.000Z' }],
+};
+const planWorkoutBody: PlanWorkoutChangesRequest = {
+  locale: 'es',
+  upserts: [
+    {
+      kind: 'gym',
+      id: '13000000-0000-4000-8000-000000000003',
+      localDate: '2026-11-13',
+      startMinute: 1110,
+      name: 'Rutina A',
+      minutes: 60,
+      programSessionId: '91000000-0000-4000-8000-00000000000a',
+      repeatWorkoutId: null,
+      recordedAt: '2026-11-11T10:00:00.000Z',
+    },
+  ],
+  deletes: [],
+};
+const reviewBody: WeeklyReview = {
+  weekStart: '2026-11-16',
+  status: 'proposed',
+  summary: {
+    daysLogged: 7,
+    foodDays: 6,
+    averageKcal: 2180,
+    targetKcal: 2200,
+    weightAverageKg: 80.2,
+    weightRateKgPerWeek: -0.05,
+    weightRatePerWeek: -0.0006,
+    workouts: 3,
+    workoutMinutes: 170,
+    checkinDays: 5,
+    poorSleepDays: 0,
+    highStressDays: 1,
+  },
+  proposal: { kcalDelta: -100, fromKcal: 2200, toKcal: 2120 },
+  reasons: ['slow_loss'],
+  rulesVersion: 'review-v1',
+  createdAt: '2026-11-23T08:00:00.000Z',
+  decidedAt: null,
+};
 const healthBody = {
   status: 'ok',
   service: 'api',
@@ -85,13 +154,18 @@ const healthBody = {
 
 function setup(
   respond: () => Response,
-  opts: { token?: string; onUnauthorized?: () => void } = {},
+  opts: {
+    token?: string;
+    onUnauthorized?: () => void;
+    onAccessRefused?: (code: BetaRefusal) => void;
+  } = {},
 ) {
   const fetchImpl = vi.fn(async (_url: URL, _init?: RequestInit) => respond());
   const api = createApiClient({
     baseUrl: BASE,
     getAccessToken: async () => opts.token ?? null,
     ...(opts.onUnauthorized ? { onUnauthorized: opts.onUnauthorized } : {}),
+    ...(opts.onAccessRefused ? { onAccessRefused: opts.onAccessRefused } : {}),
     fetchImpl: fetchImpl as unknown as typeof fetch,
   });
   const call = (i = 0) => {
@@ -175,6 +249,9 @@ describe('createApiClient', () => {
             customExercises: [],
             programs: [],
             checkins: [],
+            plan: { mealItems: [], workouts: [] },
+            weeklyReviews: [],
+            safetyEvents: [],
             consents: [],
             aiUsage: [],
           }),
@@ -236,6 +313,42 @@ describe('createApiClient', () => {
         method: 'DELETE',
         path: '/me/checkins/2026-11-11?recordedAt=2026-11-11T10%3A00%3A00.000%2B01%3A00&today=2026-11-11',
         res: () => Response.json({ checkin: null }),
+      },
+      {
+        run: (a: Api) => a.deleteAllCheckins(),
+        method: 'DELETE',
+        path: '/me/checkins',
+        res: () => new Response(null, { status: 204 }),
+      },
+      // Spec 014: weekly review, decision and calibration reset.
+      {
+        run: (a: Api) => a.getReview({ today: '2026-11-25' }),
+        method: 'GET',
+        path: '/me/review?today=2026-11-25',
+        res: () =>
+          Response.json({
+            review: reviewBody,
+            history: [],
+            firstReviewOn: null,
+            streak: { weeks: 3, currentWeekDays: 2, hidden: false },
+          }),
+      },
+      {
+        run: (a: Api) => a.decideReview('2026-11-16', { decision: 'accept', today: '2026-11-25' }),
+        method: 'POST',
+        path: '/me/review/2026-11-16/decision',
+        body: { decision: 'accept', today: '2026-11-25' },
+        res: () =>
+          Response.json({
+            review: { ...reviewBody, status: 'accepted', decidedAt: '2026-11-25T08:00:00.000Z' },
+            targets: null,
+          }),
+      },
+      {
+        run: (a: Api) => a.resetCalibration({ today: '2026-11-25' }),
+        method: 'DELETE',
+        path: '/me/energy-calibration?today=2026-11-25',
+        res: () => Response.json({ targets: null }),
       },
       {
         run: (a: Api) => a.saveWeek(weekBody),
@@ -404,6 +517,26 @@ describe('createApiClient', () => {
         path: `/me/exercises/${EXERCISE_ID}/history`,
         res: () => Response.json({ exerciseId: EXERCISE_ID, sessions: [], bests: NO_BESTS }),
       },
+      {
+        run: (a: Api) => a.getPlan({ from: '2026-10-15', to: '2026-12-06' }),
+        method: 'GET',
+        path: '/me/plan?from=2026-10-15&to=2026-12-06',
+        res: () => Response.json({ mealItems: [], workouts: [] }),
+      },
+      {
+        run: (a: Api) => a.savePlanMealChanges(planMealBody),
+        method: 'POST',
+        path: '/me/plan/meal-items',
+        body: planMealBody,
+        res: () => Response.json({ mealItems: [] }),
+      },
+      {
+        run: (a: Api) => a.savePlanWorkoutChanges(planWorkoutBody),
+        method: 'POST',
+        path: '/me/plan/workouts',
+        body: planWorkoutBody,
+        res: () => Response.json({ workouts: [] }),
+      },
     ];
 
     for (const c of cases) {
@@ -481,5 +614,117 @@ describe('ApiError', () => {
     );
     await expect(api403.me()).rejects.toBeInstanceOf(ApiError);
     expect(other).not.toHaveBeenCalled();
+  });
+});
+
+describe('the closed beta (spec 018)', () => {
+  it.each(['not_invited', 'invite_removed'] as const)(
+    'calls onAccessRefused on 403 %s from any route, and still throws it (AC7, AC8)',
+    async (code) => {
+      const onAccessRefused = vi.fn();
+      const { api } = setup(() => Response.json({ code, message: 'x' }, { status: 403 }), {
+        onAccessRefused,
+      });
+      const error = await api
+        .listWeights({ from: '2026-11-01', to: '2026-11-30' })
+        .catch((e: unknown) => e);
+      expect(isApiError(error, code)).toBe(true);
+      expect(betaRefusal(error)).toBe(code);
+      expect(onAccessRefused).toHaveBeenCalledExactlyOnceWith(code);
+    },
+  );
+
+  it('does not call it for another 403 or a 401', async () => {
+    const onAccessRefused = vi.fn();
+    for (const [status, code] of [
+      [403, 'consent_required'],
+      [401, 'unauthorized'],
+    ] as const) {
+      const { api } = setup(() => Response.json({ code, message: 'x' }, { status }), {
+        onAccessRefused,
+      });
+      const error = await api.me().catch((e: unknown) => e);
+      expect(betaRefusal(error)).toBeNull();
+    }
+    expect(betaRefusal(new Error('x'))).toBeNull();
+    expect(onAccessRefused).not.toHaveBeenCalled();
+  });
+
+  it('sends the Apple authorization code (AC11)', async () => {
+    const { api, call } = setup(() => new Response(null, { status: 204 }), { token: 'tok' });
+    await expect(api.appleAuthorization({ authorizationCode: 'c0de' })).resolves.toBeUndefined();
+    expect(call().url).toBe(`${BASE}/me/apple/authorization`);
+    expect(call().init.method).toBe('POST');
+    expect(JSON.parse(String(call().init.body))).toEqual({ authorizationCode: 'c0de' });
+  });
+
+  it('throws 502 apple_unavailable when Apple refused the code', async () => {
+    const { api } = setup(() =>
+      Response.json({ code: 'apple_unavailable', message: 'x' }, { status: 502 }),
+    );
+    const error = await api.appleAuthorization({ authorizationCode: 'c0de' }).catch((e) => e);
+    expect(isApiError(error, 'apple_unavailable')).toBe(true);
+  });
+});
+
+describe('request time-out', () => {
+  /** A server that never answers, but stops when the request is aborted (as fetch does). */
+  const hanging = vi.fn(
+    (_url: URL | RequestInfo, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('aborted', 'AbortError')),
+        );
+      }),
+  );
+
+  it('gives up after the time-out with a network-like error, so the app shows retry (no endless spinner)', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApiClient({ baseUrl: BASE, fetchImpl: hanging, timeoutMs: 1000 });
+      const pending = api.me();
+      const check = expect(pending).rejects.toBeInstanceOf(ApiTimeoutError);
+      await vi.advanceTimersByTimeAsync(1000);
+      await check;
+      await expect(pending).rejects.toBeInstanceOf(TypeError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives the AI drafts the longer time-out', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = createApiClient({ baseUrl: BASE, fetchImpl: hanging });
+      let settled = false;
+      const pending = api
+        .draftWorkoutFromText({
+          text: 'press banca 4x8',
+          today: '2026-11-25',
+          localDate: '2026-11-25',
+          locale: 'es',
+        })
+        .catch((e: unknown) => {
+          settled = true;
+          return e;
+        });
+      await vi.advanceTimersByTimeAsync(API_TIMEOUTS.defaultMs);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(API_TIMEOUTS.aiMs - API_TIMEOUTS.defaultMs);
+      expect(await pending).toBeInstanceOf(ApiTimeoutError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers in time are not affected', async () => {
+    const api = createApiClient({
+      baseUrl: BASE,
+      fetchImpl: async () => new Response(JSON.stringify(meBody), { status: 200 }),
+      timeoutMs: 1000,
+    });
+    await expect(api.me()).resolves.toMatchObject({
+      onboardingCompleted: meBody.onboardingCompleted,
+    });
   });
 });

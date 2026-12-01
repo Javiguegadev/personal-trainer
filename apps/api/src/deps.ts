@@ -1,11 +1,22 @@
-import type { AiFeature, AiUsage, ReadLabel, ReadMeal, ReadWorkout, WordFeedback } from '@pt/ai';
+import type {
+  AiCallStatus,
+  AiFeature,
+  AiUsage,
+  AskAssistant,
+  ReadLabel,
+  ReadMeal,
+  ReadWorkout,
+  WordFeedback,
+} from '@pt/ai';
 import type {
   ConsentKind,
   DailyCheckin,
   DietaryPrefs,
   ExportResponse,
+  Goal,
   JobActivity,
   Profile,
+  SafetyEvent,
   SafetyFlag,
   StoredTargets,
   Targets,
@@ -20,12 +31,19 @@ import type {
   Exercise,
   Workout,
   PlannedActivity,
+  PlanDelete,
+  PlannedMealItem,
+  PlannedWorkout,
+  PlanResponse,
   Program,
   TrainingProfileUpdate,
   Week,
+  WeeklyReview,
   WorkPattern,
 } from '@pt/contracts';
-import type { ExerciseSetRow, LoggableExercise } from '@pt/core';
+import type { AnswerRefusal, ExerciseSetRow, LoggableExercise, ReviewDraft } from '@pt/core';
+import type { AppleAuth } from './apple/client';
+import type { Monitor } from './monitor';
 import type { LookupProduct } from './off/client';
 
 /** The signed-in user, taken from a verified Supabase access token. */
@@ -42,6 +60,8 @@ export interface MeRecord {
   profile: Profile | null;
   dietaryPrefs: DietaryPrefs | null;
   targets: StoredTargets | null;
+  /** The raises and lifts of `ed_soft_stop`, oldest first (spec 017 AC2). */
+  safetyEvents: SafetyEvent[];
 }
 
 export interface ProfileWrite {
@@ -53,6 +73,7 @@ export interface ProfileWrite {
     | 'week'
     | 'trainingExperience'
     | 'equipmentAccess'
+    | 'energyCalibrationKcal'
   > & {
     jobActivity: JobActivity;
     trainingFocus: TrainingFocus;
@@ -73,6 +94,8 @@ export interface SafetyContext {
   /** Null when there is no profile yet. */
   weightKg: number | null;
   weights: WeightEntry[];
+  /** The weekly reviews' calibration (spec 014): a profile save keeps it. 0 without a profile. */
+  energyCalibrationKcal: number;
 }
 
 /** A weight write: the entry to store for that day, or null to delete it. */
@@ -110,6 +133,60 @@ export interface WeightWriteResult {
 }
 
 export type ExportRecord = Omit<ExportResponse, 'exportedAt' | 'userId' | 'email'>;
+
+/**
+ * One `ai_usage` row: the call's own status, or, for an assistant answer that `@pt/core` refused,
+ * `ungrounded:<reason>` (spec 015 AC7: the reason is stored, never the text).
+ */
+export type AiUsageRecord = Omit<AiUsage, 'status'> & {
+  status: AiCallStatus | `ungrounded:${AnswerRefusal}`;
+};
+
+/** The statuses of a call that gave no answer (`AiUnavailableError`). */
+export const FAILED_AI_STATUSES: readonly AiCallStatus[] = [
+  'error',
+  'refusal',
+  'max_tokens',
+  'invalid_output',
+];
+
+export interface CountAiUsageOptions {
+  /**
+   * Only the calls that gave the user an answer: the failed ones (`error`, `refusal`, `max_tokens`,
+   * `invalid_output`) are left out (spec 015 AC15, AC16). By default every call counts.
+   */
+  answeredOnly?: boolean;
+}
+
+/** What `updateSafety` shows its `decide` callback, read inside the transaction. */
+export interface SafetyState {
+  profile: Profile;
+  /** The current targets, or null. */
+  targets: Targets | null;
+  /** The raises and lifts of `ed_soft_stop`, oldest first (spec 017): the windows read them. */
+  events: SafetyEvent[];
+}
+
+/** What `updateSafety` writes: the profile's goals, flags and targets, and the event that caused it. */
+export interface SafetyChange {
+  /**
+   * The profile's new goals and flags; null when only the event is recorded (a new signal while the
+   * flag is already set still restarts the windows, spec 017 AC1).
+   */
+  profile: {
+    /** The goal applied after the safety rules. */
+    goal: Goal;
+    /** Absent: the requested goal stays (a raise); a lift turns a requested loss into maintenance. */
+    requestedGoal?: Goal;
+    safetyFlags: SafetyFlag[];
+    /** Absent: the calibration stays; a lift resets a negative one to 0 (spec 017, domain review). */
+    energyCalibrationKcal?: number;
+  } | null;
+  /** Absent: the targets row stays. Otherwise it is closed and these are inserted (null = none). */
+  targets?: Targets | null;
+  /** Recorded in the same transaction (spec 017 AC1, AC6). */
+  event: Pick<SafetyEvent, 'action' | 'source'>;
+}
 
 /**
  * A food in both languages, as stored: of the curated catalog (spec 005), a product read from Open Food
@@ -191,7 +268,19 @@ export interface Store {
     decide: (state: WeightState) => WeightDecision | null,
     at: Date,
   ): Promise<WeightWriteResult | null>;
-  recordAiUsage(userId: string, usage: AiUsage, at: Date): Promise<void>;
+  /**
+   * In one transaction (spec 015 AC11, spec 017 AC1, AC6): locks the profile, asks `decide` what its
+   * goal, flags and targets become, applies it and records its safety event. Returns true when something
+   * was written; false when the user has no profile or `decide` returned null.
+   */
+  updateSafety(
+    userId: string,
+    decide: (state: SafetyState) => SafetyChange | null,
+    at: Date,
+  ): Promise<boolean>;
+  recordAiUsage(userId: string, usage: AiUsageRecord, at: Date): Promise<void>;
+  /** The cost in USD of every model call of every user from `since` on (spec 018 AC14). */
+  sumAiCost(since: Date): Promise<number>;
   exportUser(userId: string): Promise<ExportRecord>;
 
   // Food catalog and food log (spec 005)
@@ -245,7 +334,12 @@ export interface Store {
   /** The products the user has logged, for their own search (AC11). */
   listLoggedProducts(userId: string, limit: number): Promise<CatalogFood[]>;
   /** Calls of a feature by the user from `since` on, whatever their outcome (AC18). */
-  countAiUsage(userId: string, feature: AiFeature, since: Date): Promise<number>;
+  countAiUsage(
+    userId: string,
+    feature: AiFeature,
+    since: Date,
+    options?: CountAiUsageOptions,
+  ): Promise<number>;
 
   // Exercise catalog and workout log (spec 009)
   /** The curated catalog (about 200 rows) and its version, which changes with every import (AC1). */
@@ -325,8 +419,89 @@ export interface Store {
     recordedAt: string,
   ): Promise<DailyCheckin | null>;
   /** Who owns a routine session (AC18): the user (live or deleted routine), someone else, or nobody. */
-  programSessionOwner(userId: string, sessionId: string): Promise<'own' | 'other' | 'missing'>;
+  programSessionOwner(userId: string, sessionId: string): Promise<Ownership>;
+
+  // Weekly planner (spec 013)
+  /**
+   * Live planned items and sessions dated from `from` to `to` (inclusive): items by day and then by
+   * `recordedAt`, sessions by day and start time. A repeat link to a deleted workout reads as null; a
+   * routine link is returned as stored (a session of a deleted routine is stale for `@pt/core`).
+   */
+  listPlan(userId: string, from: string, to: string): Promise<PlanResponse>;
+  /**
+   * In one transaction (AC23): marks each delete's row deleted unless it was recorded after the delete,
+   * and stores each row unless the stored row of that id (live or deleted) was recorded later. Returns
+   * the live rows of the stored ids after the write (the newer ones where another write won).
+   * `id_taken`: an id of `rows` belongs to another user, and nothing is written.
+   */
+  writePlannedMealItems(
+    userId: string,
+    rows: readonly PlannedMealItem[],
+    deletes: readonly PlanDelete[],
+  ): Promise<PlannedMealItem[] | 'id_taken'>;
+  /** The same for planned sessions (AC23). */
+  writePlannedWorkouts(
+    userId: string,
+    rows: readonly PlannedWorkout[],
+    deletes: readonly PlanDelete[],
+  ): Promise<PlannedWorkout[] | 'id_taken'>;
+  /** Who owns a planned item or session, deleted or not (a log's link, AC23). */
+  plannedItemOwner(userId: string, id: string): Promise<Ownership>;
+  plannedWorkoutOwner(userId: string, id: string): Promise<Ownership>;
+  /** Who owns a workout, deleted or not (the "Repetir" link of a planned session). */
+  workoutOwner(userId: string, id: string): Promise<Ownership>;
+
+  // Weekly review, streak and calibration (spec 014)
+  /** The kcal targets history, oldest first (`validFrom` as an ISO time). */
+  listTargetsHistory(userId: string): Promise<{ kcal: number; validFrom: string }[]>;
+  /** The local dates from `from` to `to` with a live meal item, a live workout or a weight entry. */
+  listLoggedDays(userId: string, from: string, to: string): Promise<string[]>;
+  /** When the calibration last changed, or null (AC5b). */
+  getCalibrationChange(userId: string): Promise<Date | null>;
+  /** The user's reviews, newest week first. */
+  listWeeklyReviews(userId: string, limit: number): Promise<WeeklyReview[]>;
+  /** Stores the review of its week unless one is stored already; returns the stored one. */
+  insertWeeklyReview(userId: string, draft: ReviewDraft, at: Date): Promise<WeeklyReview>;
+  /**
+   * In one transaction (AC6): decides the review of `weekStart` once, and only when it is the latest;
+   * an acceptance also writes the calibration. Nothing is written unless the result is `ok`.
+   */
+  decideWeeklyReview(
+    userId: string,
+    weekStart: string,
+    decision: 'accepted' | 'rejected',
+    at: Date,
+    calibration: CalibrationWrite | null,
+  ): Promise<ReviewDecisionResult>;
+  /** "Volver al cálculo inicial" (AC12). Returns false when the user has no profile. */
+  setCalibration(userId: string, write: CalibrationWrite, at: Date): Promise<boolean>;
+  /** "Borrar mis check-ins" (AC12): every live check-in becomes a tombstone. */
+  deleteAllCheckins(userId: string, at: Date): Promise<void>;
+
+  // Closed beta (spec 018)
+  /** Whether this email (lower case) is on the invite list (AC7). */
+  isInvited(email: string): Promise<boolean>;
+  /** Whether the account ever used the app: a profile or a consent row (AC7). */
+  hasAccountData(userId: string): Promise<boolean>;
+  /** Removes the invite of a deleted account (AC9). */
+  deleteInvite(email: string): Promise<void>;
+  /** Stores (or replaces) the account's Apple refresh token (AC11). Never returned to the app. */
+  saveAppleToken(userId: string, refreshToken: string, at: Date): Promise<void>;
+  /** The account's Apple refresh token, read only to revoke it (AC11). */
+  getAppleToken(userId: string): Promise<string | null>;
 }
+
+/** A calibration change (spec 014): the value and the profile evaluated again with it. */
+export interface CalibrationWrite {
+  calibrationKcal: number;
+  /** The targets row is closed and `targets` inserted (null = none). */
+  evaluation: { goal: Profile['goal']; safetyFlags: SafetyFlag[]; targets: Targets | null };
+}
+
+export type ReviewDecisionResult = 'ok' | 'not_found' | 'decided' | 'stale';
+
+/** Whose row an id is: the user's, another user's, or nobody's. */
+export type Ownership = 'own' | 'other' | 'missing';
 
 export type ProgramWriteConflict = 'id_taken' | 'program_exists';
 
@@ -360,5 +535,15 @@ export interface Deps {
   wordFeedback: WordFeedback;
   /** Claude turning a sentence into exercises with sets or an activity (spec 012). */
   readWorkout: ReadWorkout;
+  /** Claude answering a question about the user's targets, session and review (spec 015). */
+  askAssistant: AskAssistant;
+  /** Error reports and warnings (spec 018: Sentry in production). */
+  monitor: Monitor;
+  /** The closed beta's invite list is on (spec 018 AC7, `BETA_INVITE_ONLY=true`). */
+  betaInviteOnly: boolean;
+  /** The global AI budget per UTC day in USD (spec 018 AC14). Null: none (dev). */
+  aiDailyBudgetUsd: number | null;
+  /** Apple's token endpoints (spec 018 AC11). Null without the Sign in with Apple key. */
+  apple: AppleAuth | null;
   now: () => Date;
 }

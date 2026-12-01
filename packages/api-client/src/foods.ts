@@ -17,6 +17,7 @@ import {
 import { addDays, customFoodAsFood, mealItemFromRequest } from '@pt/core';
 import { keepPreviousData, queryOptions, skipToken, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
+import { reviewKey } from './keys';
 import { cachedWeekMealItem, cancelWeekLogs, invalidateWeekLogs, setWeekMealItem } from './week';
 import { isRejected } from './weights';
 
@@ -298,6 +299,8 @@ export function registerFoodMutations(queryClient: QueryClient, api: ApiClient):
         queryClient.invalidateQueries({ queryKey: foodKeys.log }),
         queryClient.invalidateQueries({ queryKey: foodKeys.recentsAll }),
         invalidateWeekLogs(queryClient),
+        // A logged day can start or extend the streak (spec 014 AC9).
+        queryClient.invalidateQueries({ queryKey: reviewKey }),
       ]);
     },
   };

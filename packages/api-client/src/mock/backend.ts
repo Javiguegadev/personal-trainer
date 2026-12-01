@@ -5,6 +5,9 @@
  * Never use it in production builds: the app enables it only with `__DEV__` and an explicit flag.
  */
 import {
+  AssistantAskRequestSchema,
+  type AssistantAskRequest,
+  type AssistantReading,
   BarcodeParamSchema,
   CHECKIN_LIMITS,
   CONSENT_VERSION,
@@ -13,7 +16,9 @@ import {
   CheckinListQuerySchema,
   CheckinUpsertRequestSchema,
   CUSTOM_FOOD_LIMITS,
+  AppleAuthorizationRequestSchema,
   ConsentRequestSchema,
+  InviteEmailSchema,
   CustomFoodUpsertRequestSchema,
   EMPTY_WEEK,
   DailyFeedbackRequestSchema,
@@ -53,6 +58,17 @@ import {
   ProgramUpsertRequestSchema,
   TrainingProfileUpdateSchema,
   WeekRequestSchema,
+  PLAN_LIMITS,
+  PlanMealChangesRequestSchema,
+  PlanQuerySchema,
+  PlanWorkoutChangesRequestSchema,
+  ReviewDecisionRequestSchema,
+  ReviewQuerySchema,
+  ReviewWeekParamSchema,
+  SoftStopLiftRequestSchema,
+  type PlanDelete,
+  type PlannedMealItem,
+  type PlannedWorkout,
   type Program,
   type ApiErrorCode,
   type DietaryPrefs,
@@ -69,12 +85,29 @@ import {
   type Profile,
   type RecentFood,
   type DailyCheckin,
+  type SafetyEvent,
+  type WeeklyReview,
   type WeightEntry,
   type WeightSaveResponse,
 } from '@pt/contracts';
 import {
+  USUAL_SLEEP,
+  WEIGHT_TREND_RULES,
   addDays,
   applyLatestWeight,
+  assistantBreakdown,
+  assistantContext,
+  assistantReply,
+  assistantSafetySignals,
+  canUse,
+  latestPerDay,
+  canLiftSoftStop,
+  profileWithEdSoftStop,
+  profileWithoutEdSoftStop,
+  softStopStatus,
+  skipsModel,
+  todayTraining,
+  usualSleep,
   dailyObservations,
   feedbackAvailable,
   feedbackCandidates,
@@ -117,16 +150,27 @@ import {
   evaluateStoredProfile,
   programFromRequest,
   sameTrainingLoad,
+  checkPlanRange,
+  checkPlanWrite,
+  plannedMealItemFromUpsert,
+  plannedWorkoutFromUpsert,
+  applyCalibration,
+  blocksDecrease,
+  loggingStreak,
+  reviewWeekToShow,
+  weekStartOf,
+  weeklyReview,
   type ExerciseSetRow,
   type LoggableExercise,
 } from '@pt/core';
 import type { z } from 'zod';
-import { ApiError, type ApiClient } from '../client';
+import { ApiError, type ApiClient, type BetaRefusal } from '../client';
 import { MOCK_EXERCISE_CATALOG_VERSION, MOCK_EXERCISES } from './exercises';
 import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
 import { mockFeedbackReading } from './feedback';
+import { mockAssistantReading } from './assistant';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
 
@@ -139,6 +183,8 @@ export interface KeyValueStorage {
 export interface MockApiClientOptions {
   getAccessToken: () => Promise<string | null>;
   onUnauthorized?: () => void;
+  /** Called on every 403 `not_invited` or `invite_removed`, as the real client (spec 018). */
+  onAccessRefused?: (code: BetaRefusal) => void;
   /** Persists the mock database between reloads (e.g. localStorage). In memory when omitted. */
   storage?: KeyValueStorage;
   now?: () => Date;
@@ -169,7 +215,18 @@ interface UserRecord {
   programs: StoredProgram[];
   /** Daily check-ins, deletes kept as tombstones (spec 011 AC15). */
   checkins: StoredCheckin[];
+  /** The plan, deletes kept as tombstones (spec 013 AC23). */
+  plannedMealItems: (PlannedMealItem & { deletedAt: string | null })[];
+  plannedWorkouts: (PlannedWorkout & { deletedAt: string | null })[];
+  /** The weekly reviews, oldest week first (spec 014). */
+  weeklyReviews: WeeklyReview[];
+  /** When the energy calibration last changed (spec 014 AC5b). */
+  calibratedAt: string | null;
+  /** Each raise and lift of `ed_soft_stop`, oldest first, never with any text (spec 017 AC1, AC10). */
+  safetyEvents: SafetyEvent[];
 }
+
+type PlanTable = 'plannedMealItems' | 'plannedWorkouts';
 
 type StoredCheckin = DailyCheckin & { deletedAt: string | null };
 
@@ -185,8 +242,17 @@ interface StoredCustomExercise {
 
 type MockDb = Record<string, UserRecord>;
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v9: spec 011). */
-export const MOCK_DB_KEY = 'pt.mock-db.v9';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v12: spec 017). */
+export const MOCK_DB_KEY = 'pt.mock-db.v12';
+
+/**
+ * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
+ * holds a list the mock acts as `BETA_INVITE_ONLY=true`; without it, as dev (no list). An E2E sets it.
+ */
+export const MOCK_BETA_KEY = 'pt.mock-beta.v1';
+
+/** How a call meets the invite list, as the API's `requireAuth` (`apps/api/src/middleware/auth.ts`). */
+type InviteMode = 'required' | 'or-removed' | 'off';
 
 const exerciseById = new Map(MOCK_EXERCISES.map((e) => [e.id, e]));
 
@@ -238,6 +304,10 @@ const MOCK_LABEL_READING: LabelReading = {
 /** An image this small (a few pixels, in base64 characters) is "not a label" for the mock (AC17). */
 const MOCK_UNREADABLE_BELOW = 2000;
 
+/** Weeks of logs the streak reads back, and reviews shown before the latest one (as the API). */
+const REVIEW_STREAK_WEEKS = 52;
+const REVIEW_HISTORY = 4;
+
 /** Recently logged foods the feedback candidates come from (spec 008 AC12). */
 const FEEDBACK_RECENTS_MAX = 60;
 
@@ -284,6 +354,13 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   exercise_limit_reached: 'Too many exercises of your own',
   id_taken: 'This id is already used',
   program_exists: 'Another routine is active: delete it first',
+  review_decided: 'This weekly review was already decided',
+  review_stale: 'A newer weekly review replaces this one',
+  soft_stop_locked: 'This way out of the numbers-hidden mode is not open',
+  not_invited: 'This beta is by invitation only',
+  invite_removed: 'The invitation to this beta has ended',
+  misconfigured: 'The server is not configured',
+  apple_unavailable: 'Apple did not accept the authorization code',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -305,6 +382,13 @@ const STATUS: Record<ApiErrorCode, number> = {
   exercise_limit_reached: 400,
   id_taken: 409,
   program_exists: 409,
+  review_decided: 409,
+  review_stale: 409,
+  soft_stop_locked: 409,
+  not_invited: 403,
+  invite_removed: 403,
+  misconfigured: 503,
+  apple_unavailable: 502,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -341,11 +425,47 @@ const emptyUser = (email: string | null): UserRecord => ({
   customExercises: [],
   programs: [],
   checkins: [],
+  plannedMealItems: [],
+  plannedWorkouts: [],
+  weeklyReviews: [],
+  calibratedAt: null,
+  safetyEvents: [],
 });
+
+/** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
+const plannedItemOrder = (a: PlannedMealItem, b: PlannedMealItem) =>
+  a.localDate.localeCompare(b.localDate) || a.recordedAt.localeCompare(b.recordedAt);
+const plannedSessionOrder = (a: PlannedWorkout, b: PlannedWorkout) =>
+  a.localDate.localeCompare(b.localDate) ||
+  (a.startMinute ?? 1440) - (b.startMinute ?? 1440) ||
+  a.recordedAt.localeCompare(b.recordedAt);
+
+/**
+ * The day limits after a bulk write (150 items, 4 sessions): the live rows of the days, minus the rows
+ * the request changes, plus its rows. Returns the index of the first row over the limit, or -1.
+ */
+function overDayLimit(
+  existing: readonly { id: string; localDate: string }[],
+  rows: readonly { id: string; localDate: string }[],
+  deletes: readonly PlanDelete[],
+  max: number,
+): number {
+  const touched = new Set([...rows, ...deletes].map((c) => c.id));
+  const perDay = new Map<string, number>();
+  for (const row of existing) {
+    if (!touched.has(row.id)) perDay.set(row.localDate, (perDay.get(row.localDate) ?? 0) + 1);
+  }
+  return rows.findIndex((row) => {
+    const count = (perDay.get(row.localDate) ?? 0) + 1;
+    perDay.set(row.localDate, count);
+    return count > max;
+  });
+}
 
 export function createMockApiClient({
   getAccessToken,
   onUnauthorized,
+  onAccessRefused,
   storage,
   now = () => new Date(),
   latencyMs = 0,
@@ -364,12 +484,49 @@ export function createMockApiClient({
       ? new Promise<void>((resolve) => setTimeout(resolve, latencyMs))
       : Promise.resolve();
 
-  async function authenticate(): Promise<{ user: MockUser; record: UserRecord }> {
+  /** The invite list (lower case), or null when it is off. Read on every call, so an E2E can change it. */
+  function readInvites(): string[] | null {
+    try {
+      const raw = storage?.getItem(MOCK_BETA_KEY);
+      if (!raw) return null;
+      const { invites } = JSON.parse(raw) as { invites: string[] };
+      return invites.map((email) => email.trim().toLowerCase());
+    } catch {
+      return null;
+    }
+  }
+
+  function refuse(code: BetaRefusal): never {
+    onAccessRefused?.(code);
+    throw fail(code);
+  }
+
+  /**
+   * 401 without a mock token; then, with the invite list on, the API's rule (spec 018 AC7): an account
+   * off the list that never used the app is removed (`not_invited`); one holding data is kept
+   * (`invite_removed`, which `or-removed` lets through).
+   */
+  async function authenticate(
+    invite: InviteMode = 'required',
+  ): Promise<{ user: MockUser; record: UserRecord }> {
     await wait();
     const user = parseMockToken(await getAccessToken());
     if (!user) {
       onUnauthorized?.();
       throw fail('unauthorized');
+    }
+    const invites = invite === 'off' ? null : readInvites();
+    if (invites) {
+      const email = InviteEmailSchema.safeParse(user.email);
+      if (!email.success || !invites.includes(email.data)) {
+        const stored = db[user.userId];
+        if (!stored || (stored.profile === null && stored.consents.length === 0)) {
+          delete db[user.userId];
+          persist();
+          refuse('not_invited');
+        }
+        if (invite !== 'or-removed') refuse('invite_removed');
+      }
     }
     const record = (db[user.userId] ??= emptyUser(user.email));
     return { user, record };
@@ -483,10 +640,193 @@ export function createMockApiClient({
     return 'missing';
   };
 
+  /** Whose row an id of a plan table or of the workouts is (a log's link, a repeat link). */
+  const ownerOf = (
+    table: PlanTable | 'workouts',
+    userId: string,
+    id: string,
+  ): 'own' | 'other' | 'missing' => {
+    for (const [owner, other] of Object.entries(db)) {
+      if ((other[table] as { id: string }[]).some((row) => row.id === id)) {
+        return owner === userId ? 'own' : 'other';
+      }
+    }
+    return 'missing';
+  };
+
+  /** The date and clock checks of a bulk plan write (spec 013 AC23); deletes have no date. */
+  function checkPlanDates(
+    upserts: readonly { localDate: string; recordedAt: string }[],
+    deletes: readonly PlanDelete[],
+  ) {
+    for (const [i, upsert] of upserts.entries()) {
+      const invalid = checkPlanWrite(upsert, now());
+      if (invalid) {
+        const [field, reason] = Object.entries(invalid)[0]!;
+        throw fail('validation_error', { [`upserts.${i}.${field}`]: reason });
+      }
+    }
+    for (const [i, del] of deletes.entries()) {
+      if (inFuture(del.recordedAt)) {
+        throw fail('validation_error', { [`deletes.${i}.recordedAt`]: 'in_future' });
+      }
+    }
+  }
+
+  /** A bulk plan write, as the API's transaction: deletes, then rows; the later `recordedAt` wins. */
+  function writePlan<R extends { id: string; recordedAt: string }>(
+    userId: string,
+    record: UserRecord,
+    table: PlanTable,
+    rows: readonly R[],
+    deletes: readonly PlanDelete[],
+  ): R[] {
+    const ids = new Set(rows.map((r) => r.id));
+    for (const [owner, other] of Object.entries(db)) {
+      if (owner !== userId && other[table].some((r) => ids.has(r.id))) {
+        throw fail('id_taken', { id: 'taken' });
+      }
+    }
+    const own = record[table] as unknown as (R & { deletedAt: string | null })[];
+    for (const del of deletes) {
+      const stored = own.find((r) => r.id === del.id);
+      if (stored && writeWins(stored.recordedAt, del.recordedAt)) {
+        stored.deletedAt ??= now().toISOString();
+        stored.recordedAt = new Date(del.recordedAt).toISOString();
+      }
+    }
+    for (const row of rows) {
+      const index = own.findIndex((r) => r.id === row.id);
+      const stored = own[index];
+      if (stored && !writeWins(stored.recordedAt, row.recordedAt)) continue;
+      const next = { ...row, recordedAt: new Date(row.recordedAt).toISOString(), deletedAt: null };
+      if (index >= 0) own[index] = next;
+      else own.push(next);
+    }
+    persist();
+    return rows.flatMap((row) => {
+      const stored = own.find((r) => r.id === row.id && r.deletedAt === null);
+      return stored ? [(({ deletedAt: _, ...live }) => live as unknown as R)(stored)] : [];
+    });
+  }
+
   const activeProgram = (record: UserRecord): Program | null => {
     const live = record.programs.find((p) => p.deletedAt === null);
     return live ? (({ deletedAt: _, ...program }) => program)(live) : null;
   };
+
+  /** The profile a weekly review needs: one without a job (before spec 002) cannot be reviewed. */
+  const reviewableProfile = (record: UserRecord) => {
+    const profile = record.profile;
+    return profile && profile.jobActivity !== null
+      ? { ...profile, jobActivity: profile.jobActivity }
+      : null;
+  };
+
+  /** The reviews, newest week first, at most `limit` (as the API reads them). */
+  const newestReviews = (record: UserRecord, limit: number): WeeklyReview[] =>
+    [...record.weeklyReviews]
+      .sort((a, b) => b.weekStart.localeCompare(a.weekStart))
+      .slice(0, limit)
+      .map((review) => ({ ...review }));
+
+  /** The local dates with a live meal item, a live workout or a weight (the streak, spec 014 AC9). */
+  const loggedDays = (record: UserRecord, from: string, to: string): string[] =>
+    [
+      ...new Set([
+        ...live(record).map((i) => i.localDate),
+        ...liveWorkouts(record).map((w) => w.localDate),
+        ...record.weights.map((w) => w.localDate),
+      ]),
+    ]
+      .filter((day) => day >= from && day <= to)
+      .sort();
+
+  /** The assistant's context slice of one question (spec 015 AC5, AC20), read as the API reads it. */
+  function assistantContextOf(
+    record: UserRecord,
+    profile: Profile,
+    { today, locale }: Pick<AssistantAskRequest, 'today' | 'locale'>,
+  ) {
+    const since = (days: number) => addDays(today, -(days - 1));
+    const weights = record.weights.filter(
+      (w) => w.localDate >= since(2 * WEIGHT_TREND_RULES.windowDays) && w.localDate <= today,
+    );
+    const workouts = liveWorkouts(record).filter(
+      (w) => w.localDate >= since(WORKOUT_LIMITS.cacheDays) && w.localDate <= today,
+    );
+    const daily = latestPerDay(
+      record.checkins.filter(
+        (c) =>
+          c.deletedAt === null &&
+          c.localDate >= addDays(today, -USUAL_SLEEP.days) &&
+          c.localDate <= today,
+      ),
+    );
+    const targets = currentTargets(record);
+    return assistantContext({
+      today,
+      locale,
+      profile,
+      dietaryPrefs: record.dietaryPrefs,
+      targets,
+      breakdown: assistantBreakdown(profile, targets, today, weights),
+      mealItems: live(record).filter((i) => i.localDate === today),
+      training: todayTraining({
+        today,
+        activities: profile.plannedActivities.map((a) => ({ ...a, days: a.days ?? [] })),
+        program: activeProgram(record),
+        workouts,
+        planned: record.plannedWorkouts.filter(
+          (r) => r.deletedAt === null && r.localDate === today,
+        ),
+      }),
+      workouts: workouts.filter((w) => w.localDate === today),
+      checkin: daily.find((c) => c.localDate === today) ?? null,
+      usualSleepMinutes: usualSleep(daily, today),
+      review: newestReviews(record, 1)[0] ?? null,
+      weights,
+    });
+  }
+
+  /** The profile evaluated with another calibration (spec 014 AC6, AC12), as a weight change does. */
+  function evaluateWithCalibration(
+    record: UserRecord,
+    profile: NonNullable<ReturnType<typeof reviewableProfile>>,
+    calibrationKcal: number,
+    today: string,
+  ) {
+    const evaluation = evaluateStoredProfile(
+      { ...profile, energyCalibrationKcal: calibrationKcal },
+      profile.weightKg,
+      today,
+      record.weights,
+    );
+    if (evaluation.kind !== 'ok') throw fail('validation_error', { profile: 'required' });
+    return evaluation;
+  }
+
+  /** A calibration change, as the API's transaction: the profile, then a new targets row. */
+  function writeCalibration(
+    record: UserRecord,
+    calibrationKcal: number,
+    evaluation: ReturnType<typeof evaluateWithCalibration>,
+  ) {
+    const at = now().toISOString();
+    if (record.profile) {
+      record.profile = {
+        ...record.profile,
+        energyCalibrationKcal: calibrationKcal,
+        goal: evaluation.safety.appliedGoal,
+        safetyFlags: evaluation.flags,
+      };
+    }
+    record.calibratedAt = at;
+    for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+    if (evaluation.targets) {
+      record.targets.push({ ...evaluation.targets, validFrom: at, validTo: null });
+    }
+  }
 
   async function authenticateWithConsent() {
     const session = await authenticate();
@@ -494,28 +834,43 @@ export function createMockApiClient({
     return session;
   }
 
+  /** The current targets row as `/me` shows it, or null. */
+  function storedTargets(record: UserRecord): MeResponse['targets'] {
+    const current = record.targets.find((t) => t.validTo === null);
+    return current
+      ? {
+          kcal: current.kcal,
+          proteinG: current.proteinG,
+          carbsG: current.carbsG,
+          fatG: current.fatG,
+          fiberG: current.fiberG,
+          formulaVersion: current.formulaVersion,
+          clampedReason: current.clampedReason,
+          validFrom: current.validFrom,
+        }
+      : null;
+  }
+
   function toMe(userId: string, record: UserRecord): MeResponse {
     const consent = activeConsent(record);
-    const current = record.targets.find((t) => t.validTo === null);
     return {
       userId,
       consent: { healthData: hasConsent(record), version: consent?.version ?? null },
       onboardingCompleted: record.profile?.onboardingCompletedAt != null,
       profile: record.profile,
       dietaryPrefs: record.dietaryPrefs,
-      targets: current
-        ? {
-            kcal: current.kcal,
-            proteinG: current.proteinG,
-            carbsG: current.carbsG,
-            fatG: current.fatG,
-            fiberG: current.fiberG,
-            formulaVersion: current.formulaVersion,
-            clampedReason: current.clampedReason,
-            validFrom: current.validFrom,
-          }
-        : null,
+      targets: storedTargets(record),
+      softStop: softStopStatus(record.safetyEvents, record.profile?.safetyFlags ?? [], now()),
     };
+  }
+
+  /** A raise or a lift of `ed_soft_stop`, at the time of the change it goes with (spec 017). */
+  function recordSafetyEvent(
+    record: UserRecord,
+    event: Pick<SafetyEvent, 'action' | 'source'>,
+    at: string,
+  ) {
+    record.safetyEvents.push({ flag: 'ed_soft_stop', ...event, createdAt: at });
   }
 
   const currentTargets = (record: UserRecord) => {
@@ -564,10 +919,15 @@ export function createMockApiClient({
 
   function evaluate(body: unknown, record: UserRecord) {
     const input = parse(ProfileInputSchema, body);
-    const evaluation = evaluateProfileInput(input, record.profile?.safetyFlags ?? [], now(), {
-      storedWeightKg: record.profile?.weightKg ?? null,
-      entries: record.weights,
-    });
+    // The weekly reviews' calibration stays through a profile save and shows in its preview (spec 014
+    // AC8), as in the API.
+    const evaluation = evaluateProfileInput(
+      input,
+      record.profile?.safetyFlags ?? [],
+      now(),
+      { storedWeightKg: record.profile?.weightKg ?? null, entries: record.weights },
+      record.profile?.energyCalibrationKcal ?? 0,
+    );
     if (evaluation.kind === 'invalid') throw fail('validation_error', evaluation.fields);
     if (evaluation.kind === 'blocked') throw fail('age_blocked');
     return { input, evaluation };
@@ -623,6 +983,7 @@ export function createMockApiClient({
         week: record.profile?.week ?? EMPTY_WEEK,
         trainingExperience: record.profile?.trainingExperience ?? null,
         equipmentAccess: record.profile?.equipmentAccess ?? null,
+        energyCalibrationKcal: record.profile?.energyCalibrationKcal ?? 0,
       };
       record.dietaryPrefs = input.dietaryPrefs;
       for (const row of record.targets) if (row.validTo === null) row.validTo = at;
@@ -722,9 +1083,9 @@ export function createMockApiClient({
       if (record.programs.some((p) => p.id !== id && p.deletedAt === null)) {
         throw fail('program_exists');
       }
-      // Workouts of a session left out keep their sets and lose the link (AC22).
+      // Workouts and planned sessions of a session left out lose the link (AC22, spec 013).
       for (const removed of existing?.p.sessions.filter((s) => !ids.has(s.id)) ?? []) {
-        for (const w of record.workouts) {
+        for (const w of [...record.workouts, ...record.plannedWorkouts]) {
           if (w.programSessionId === removed.id) w.programSessionId = null;
         }
       }
@@ -875,6 +1236,19 @@ export function createMockApiClient({
         persist();
       }
       return { checkin: liveCheckin(record, localDate) };
+    },
+
+    deleteAllCheckins: async () => {
+      const { record } = await authenticateWithConsent();
+      // Tombstones, as the per-day delete: an older queued write cannot bring one back.
+      const at = now().toISOString();
+      for (const checkin of record.checkins) {
+        if (checkin.deletedAt === null) {
+          checkin.deletedAt = at;
+          checkin.recordedAt = at;
+        }
+      }
+      persist();
     },
 
     searchFoods: async (q, locale) => {
@@ -1064,6 +1438,12 @@ export function createMockApiClient({
         // A session removed before a queued workout arrived: the workout loses the link (AC22).
         if (owner === 'missing') workout.programSessionId = null;
       }
+      if (workout.plannedWorkoutId !== null) {
+        const owner = ownerOf('plannedWorkouts', user.userId, workout.plannedWorkoutId);
+        if (owner === 'other') throw fail('not_found', { plannedWorkoutId: 'not_found' });
+        // A planned session that never reached the API: stored without the link (spec 013 AC23).
+        if (owner === 'missing') workout.plannedWorkoutId = null;
+      }
       // Ids are global: an id that belongs to another user is never touched.
       for (const [owner, other] of Object.entries(db)) {
         if (owner !== user.userId && other.workouts.some((w) => w.id === id)) {
@@ -1138,6 +1518,12 @@ export function createMockApiClient({
           ? fail('not_found', { foodId: 'not_found' })
           : fail('validation_error', { 'portion.servingId': 'not_found' });
       }
+      if (item.plannedItemId !== null) {
+        const owner = ownerOf('plannedMealItems', user.userId, item.plannedItemId);
+        if (owner === 'other') throw fail('not_found', { plannedItemId: 'not_found' });
+        // A planned item that never reached the API: stored without the link (spec 013 AC23).
+        if (owner === 'missing') item.plannedItemId = null;
+      }
       // Ids are global: an id that belongs to another user is never touched.
       for (const [owner, other] of Object.entries(db)) {
         if (owner !== user.userId && other.mealItems.some((i) => i.id === id)) {
@@ -1183,6 +1569,71 @@ export function createMockApiClient({
     recentFoods: async (locale) => {
       const { record } = await authenticateWithConsent();
       return { recents: recentsOf(record, locale, FOOD_LOG_LIMITS.recentsMax) };
+    },
+
+    askAssistant: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(AssistantAskRequestSchema, body);
+      const invalid = checkClientDates({ today: request.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const { profile } = record;
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+
+      // The question's own safety terms come before the cap: a support, crisis or pregnancy reply is
+      // never held back (AC15). The mock records only answered calls, so every row counts.
+      const utcToday = now().toISOString().slice(0, 10);
+      const used = record.aiUsage.filter(
+        (u) => u.feature === 'assistant' && u.createdAt.slice(0, 10) === utcToday,
+      ).length;
+      const cap = canUse('beta', 'assistant', used);
+      const questionSignals = assistantSafetySignals(request.question);
+      const needsModel = !skipsModel(questionSignals);
+      if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
+
+      const context = assistantContextOf(record, profile, request);
+      let reading: AssistantReading | null = null;
+      if (needsModel) {
+        const read = mockAssistantReading(request.question, request.topic, context);
+        if (read === 'unavailable') throw fail('ai_unavailable');
+        reading = read;
+        record.aiUsage.push({
+          feature: 'assistant',
+          model: 'claude-haiku-5-5',
+          inputTokens: 9000,
+          outputTokens: 300,
+          createdAt: now().toISOString(),
+        });
+      }
+      const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
+
+      // The soft stop (AC11), as the API's `updateSafety`: every signal is recorded, also while the
+      // flag is set (it restarts the windows and closes the undo, spec 017 AC1); the profile changes
+      // only the first time.
+      if (raisesEdSoftStop) {
+        const at = now().toISOString();
+        const change = profileWithEdSoftStop(
+          profile,
+          currentTargets(record),
+          request.today,
+          record.weights,
+        );
+        if (change) {
+          record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
+          if (change.targets !== undefined) {
+            for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+            if (change.targets)
+              record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+          }
+        }
+        recordSafetyEvent(record, { action: 'raised', source: 'assistant' }, at);
+      }
+      persist();
+      // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
+      return {
+        ...reply,
+        flagsChanged: raisesEdSoftStop,
+        remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
+      };
     },
 
     favouriteFoods: async (locale) => {
@@ -1331,8 +1782,8 @@ export function createMockApiClient({
       const { foodId } = parse(FoodIdParamSchema, { foodId: id });
       if (!record.customFoods.some((f) => f.id === foodId)) return;
       record.customFoods = record.customFoods.filter((f) => f.id !== foodId);
-      // The logged items keep their snapshot without the food (AC12); the favourite goes.
-      for (const item of record.mealItems) {
+      // The logged and planned items keep their snapshot without the food (AC12); the favourite goes.
+      for (const item of [...record.mealItems, ...record.plannedMealItems]) {
         if (item.foodId === foodId) {
           item.foodId = null;
           item.servingId = null;
@@ -1408,8 +1859,243 @@ export function createMockApiClient({
       return mealDraft(reading, candidates, 'photo');
     },
 
+    getPlan: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { from, to } = parse(PlanQuerySchema, query);
+      const invalid = checkPlanRange(from, to);
+      if (invalid) throw fail('validation_error', invalid);
+      const inRange = (r: { localDate: string; deletedAt: string | null }) =>
+        r.deletedAt === null && r.localDate >= from && r.localDate <= to;
+      const liveWorkout = (id: string | null) =>
+        id !== null && record.workouts.some((w) => w.id === id && !w.deleted);
+      return {
+        mealItems: record.plannedMealItems
+          .filter(inRange)
+          .map(({ deletedAt: _, ...item }) => item)
+          .sort(plannedItemOrder),
+        // A deleted workout to repeat leaves a free gym session with its name (spec 013 Stale links).
+        workouts: record.plannedWorkouts
+          .filter(inRange)
+          .map(({ deletedAt: _, ...session }) => ({
+            ...session,
+            repeatWorkoutId: liveWorkout(session.repeatWorkoutId) ? session.repeatWorkoutId : null,
+          }))
+          .sort(plannedSessionOrder),
+      };
+    },
+
+    savePlanMealChanges: async (body) => {
+      const { user, record } = await authenticateWithConsent();
+      const { locale, upserts, deletes } = parse(PlanMealChangesRequestSchema, body);
+      checkPlanDates(upserts, deletes);
+      const rows: PlannedMealItem[] = [];
+      for (const [i, upsert] of upserts.entries()) {
+        const food = upsert.kind === 'food' ? findFood(record, upsert.foodId, locale) : null;
+        const row = plannedMealItemFromUpsert(upsert, food);
+        if ('error' in row) {
+          throw row.error === 'food_not_found'
+            ? fail('not_found', { [`upserts.${i}.foodId`]: 'not_found' })
+            : fail('validation_error', { [`upserts.${i}.portion.servingId`]: 'not_found' });
+        }
+        rows.push(row);
+      }
+      const live = record.plannedMealItems.filter((r) => r.deletedAt === null);
+      const over = overDayLimit(live, rows, deletes, PLAN_LIMITS.itemsPerDayMax);
+      if (over >= 0) {
+        throw fail('validation_error', { [`upserts.${over}.localDate`]: 'too_many_items' });
+      }
+      return { mealItems: writePlan(user.userId, record, 'plannedMealItems', rows, deletes) };
+    },
+
+    savePlanWorkoutChanges: async (body) => {
+      const { user, record } = await authenticateWithConsent();
+      const { upserts, deletes } = parse(PlanWorkoutChangesRequestSchema, body);
+      checkPlanDates(upserts, deletes);
+      const rows: PlannedWorkout[] = [];
+      for (const [i, upsert] of upserts.entries()) {
+        let row = plannedWorkoutFromUpsert(upsert);
+        if (row.programSessionId !== null) {
+          const owner = programSessionOwner(user.userId, row.programSessionId);
+          if (owner === 'other') {
+            throw fail('not_found', { [`upserts.${i}.programSessionId`]: 'not_found' });
+          }
+          // A session removed before a queued plan arrived: a free gym session with its name.
+          if (owner === 'missing') row = { ...row, programSessionId: null };
+        }
+        if (row.repeatWorkoutId !== null) {
+          const owner = ownerOf('workouts', user.userId, row.repeatWorkoutId);
+          if (owner === 'other') {
+            throw fail('not_found', { [`upserts.${i}.repeatWorkoutId`]: 'not_found' });
+          }
+          if (owner === 'missing') row = { ...row, repeatWorkoutId: null };
+        }
+        rows.push(row);
+      }
+      const live = record.plannedWorkouts.filter((r) => r.deletedAt === null);
+      const over = overDayLimit(live, rows, deletes, PLAN_LIMITS.sessionsPerDayMax);
+      if (over >= 0) {
+        throw fail('validation_error', { [`upserts.${over}.localDate`]: 'too_many_sessions' });
+      }
+      return { workouts: writePlan(user.userId, record, 'plannedWorkouts', rows, deletes) };
+    },
+
+    getReview: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(ReviewQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = reviewableProfile(record);
+      const flags = profile?.safetyFlags ?? [];
+      const streak = loggingStreak({
+        loggedDays: loggedDays(record, addDays(today, -7 * REVIEW_STREAK_WEEKS), today),
+        today,
+        flags,
+      });
+      const empty = { review: null, history: [], firstReviewOn: null, streak };
+      if (!profile?.onboardingCompletedAt) return empty;
+      const { weekStart, firstReviewOn } = reviewWeekToShow({
+        today,
+        onboardedOn: profile.onboardingCompletedAt.slice(0, 10),
+        flags,
+      });
+      if (!weekStart) return { ...empty, firstReviewOn };
+
+      // Only the last complete week, stored on its first read (no backfill), as the API.
+      const stored = newestReviews(record, REVIEW_HISTORY + 1);
+      let review = stored.find((r) => r.weekStart === weekStart) ?? null;
+      if (!review) {
+        const sunday = addDays(weekStart, 6);
+        const inWeek = (day: string) => day >= weekStart && day <= sunday;
+        const draft = weeklyReview({
+          weekStart,
+          today,
+          profile,
+          mealItems: live(record).filter(
+            (i) => i.localDate >= addDays(weekStart, -7) && i.localDate <= sunday,
+          ),
+          workouts: liveWorkouts(record).filter((w) => inWeek(w.localDate)),
+          weights: record.weights.filter(
+            (w) => w.localDate >= addDays(weekStart, -14) && w.localDate <= today,
+          ),
+          checkins: record.checkins.filter((c) => c.deletedAt === null && inWeek(c.localDate)),
+          targetsHistory: record.targets.map((t) => ({
+            kcal: t.kcal,
+            fromDate: t.validFrom.slice(0, 10),
+          })),
+          calibratedOn: record.calibratedAt?.slice(0, 10) ?? null,
+        });
+        if (!draft) return empty;
+        review = { ...draft, createdAt: now().toISOString(), decidedAt: null };
+        record.weeklyReviews.push({ ...review });
+        persist();
+      }
+      const history = stored.filter((r) => r.weekStart < weekStart).slice(0, REVIEW_HISTORY);
+      return { review, history, firstReviewOn: null, streak };
+    },
+
+    decideReview: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const { weekStart } = parse(ReviewWeekParamSchema, { weekStart: week });
+      const request = parse(ReviewDecisionRequestSchema, body);
+      if (weekStartOf(weekStart) !== weekStart) {
+        throw fail('validation_error', { weekStart: 'not_monday' });
+      }
+      const invalid = checkClientDates({ today: request.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = reviewableProfile(record);
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+      const review = record.weeklyReviews.find((r) => r.weekStart === weekStart);
+      if (!review) throw fail('not_found');
+      if (review.status !== 'proposed' || !review.proposal) throw fail('review_decided');
+
+      // "Aplicar" checks the bound and the protected profiles again at the tap (domain review).
+      let calibration: {
+        kcal: number;
+        evaluation: ReturnType<typeof evaluateWithCalibration>;
+      } | null = null;
+      if (request.decision === 'accept') {
+        const { kcalDelta } = review.proposal;
+        const stored = profile.energyCalibrationKcal;
+        const base = blocksDecrease(profile.safetyFlags) ? Math.max(0, stored) : stored;
+        const next = applyCalibration(base, kcalDelta);
+        if (next === null) throw fail('review_stale');
+        const evaluation = evaluateWithCalibration(record, profile, next, request.today);
+        if (kcalDelta < 0 && blocksDecrease(evaluation.flags)) throw fail('review_stale');
+        calibration = { kcal: next, evaluation };
+      }
+      // Only the latest review can be decided (AC6).
+      if (record.weeklyReviews.some((r) => r.weekStart > weekStart)) throw fail('review_stale');
+
+      const decided: WeeklyReview = {
+        ...review,
+        status: request.decision === 'accept' ? 'accepted' : 'rejected',
+        decidedAt: now().toISOString(),
+      };
+      record.weeklyReviews = record.weeklyReviews.map((r) =>
+        r.weekStart === weekStart ? decided : r,
+      );
+      if (calibration) writeCalibration(record, calibration.kcal, calibration.evaluation);
+      persist();
+      return { review: { ...decided }, targets: storedTargets(record) };
+    },
+
+    resetCalibration: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(ReviewQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = reviewableProfile(record);
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+      writeCalibration(record, 0, evaluateWithCalibration(record, profile, 0, today));
+      persist();
+      return { targets: storedTargets(record) };
+    },
+
+    liftSoftStop: async (body) => {
+      const { user, record } = await authenticateWithConsent();
+      const request = parse(SoftStopLiftRequestSchema, body);
+      const invalid = checkClientDates({ today: request.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const { profile } = record;
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+      // As the API's `liftSoftStop` (spec 017 AC6, AC7): the path open now, with the server's clock.
+      const status = softStopStatus(record.safetyEvents, profile.safetyFlags, now());
+      const change = canLiftSoftStop(status, request.kind)
+        ? profileWithoutEdSoftStop(profile, currentTargets(record), request.today, record.weights)
+        : null;
+      if (!change) throw fail('soft_stop_locked');
+      const at = now().toISOString();
+      record.profile = {
+        ...profile,
+        goal: change.goal,
+        requestedGoal: change.requestedGoal,
+        safetyFlags: change.safetyFlags,
+        energyCalibrationKcal: change.energyCalibrationKcal ?? profile.energyCalibrationKcal,
+      };
+      if (change.energyCalibrationKcal !== undefined) record.calibratedAt = at;
+      if ('targets' in change) {
+        for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+        if (change.targets)
+          record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+      }
+      recordSafetyEvent(
+        record,
+        { action: 'lifted', source: request.kind === 'undo' ? 'undo' : 'user' },
+        at,
+      );
+      persist();
+      return toMe(user.userId, record);
+    },
+
+    appleAuthorization: async (body) => {
+      // The mock has no Apple: the code is checked, never stored (spec 018 AC11).
+      await authenticate();
+      parse(AppleAuthorizationRequestSchema, body);
+    },
+
+    // Works after the invite is removed: the person can always take their data (spec 018 AC7).
     exportData: async () => {
-      const { user, record } = await authenticate();
+      const { user, record } = await authenticate('or-removed');
       return {
         exportedAt: now().toISOString(),
         userId: user.userId,
@@ -1435,15 +2121,33 @@ export function createMockApiClient({
           key: catalogById.get(f.foodId)?.key ?? '',
           createdAt: f.createdAt,
         })),
+        // Deleted ones too, with `deletedAt` (spec 013 AC25).
+        plan: {
+          mealItems: [...record.plannedMealItems].sort(plannedItemOrder),
+          workouts: [...record.plannedWorkouts].sort(plannedSessionOrder),
+        },
+        // With their numbers and decisions (spec 014 AC16).
+        weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
+        // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
+        safetyEvents: record.safetyEvents,
         consents: record.consents,
         aiUsage: record.aiUsage,
       };
     },
 
+    // Works without an invite, and takes the invite with it (spec 018 AC7, AC9).
     deleteAccount: async () => {
-      const { user } = await authenticate();
+      const { user } = await authenticate('off');
       delete db[user.userId];
       persist();
+      const invites = readInvites();
+      if (invites) {
+        const email = user.email.trim().toLowerCase();
+        storage?.setItem(
+          MOCK_BETA_KEY,
+          JSON.stringify({ invites: invites.filter((invited) => invited !== email) }),
+        );
+      }
     },
   };
 }

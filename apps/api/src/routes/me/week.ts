@@ -26,7 +26,7 @@ const me = (description: string) => ({
  * data in the consent text (AC23), so both routes need the current consent.
  */
 export function weekRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
 
   const putWeek = createRoute({
@@ -76,6 +76,6 @@ export function weekRoutes(deps: Deps) {
       const { userId } = c.var.user;
       const saved = await deps.store.saveTrainingProfile(userId, c.req.valid('json'), deps.now());
       if (!saved) return apiError(c, 400, 'validation_error', { profile: 'required' });
-      return c.json(toMeResponse(userId, await deps.store.getMe(userId)), 200);
+      return c.json(toMeResponse(userId, await deps.store.getMe(userId), deps.now()), 200);
     });
 }

@@ -51,6 +51,7 @@ function toMealItem(row: MealItemRow): MealItem {
       fiberG: row.fiberG,
     },
     inputMethod: row.inputMethod,
+    plannedItemId: row.plannedItemId,
     recordedAt: row.recordedAt.toISOString(),
   };
 }
@@ -183,6 +184,7 @@ export function createFoodStore(db: Db): FoodStore {
         fatG: item.nutrients.fatG,
         fiberG: item.nutrients.fiberG,
         inputMethod: item.inputMethod,
+        plannedItemId: item.plannedItemId,
         recordedAt: new Date(item.recordedAt),
         deletedAt: null,
       };

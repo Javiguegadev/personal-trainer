@@ -17,6 +17,7 @@ export function createUnconfiguredAuth(): AuthAdapter {
     sendEmailCode: fail,
     verifyEmailCode: fail,
     signInWithGoogle: fail,
+    signInWithApple: fail,
     signOut: async () => {},
     getAccessToken: async () => null,
   };

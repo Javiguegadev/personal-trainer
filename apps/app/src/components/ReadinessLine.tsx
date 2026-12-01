@@ -1,5 +1,5 @@
 import type { DailyCheckin, Readiness } from '@pt/contracts';
-import { readinessLine, sleepStressNotice, type ReadinessPlan } from '@pt/core';
+import { readinessHeadline, readinessLine, sleepStressNotice, type ReadinessPlan } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -65,6 +65,12 @@ export function ReadinessLine({
         </AppText>
       </Pressable>
       {pending ? <SyncBadge /> : null}
+      {/* Spec 015 AC1: a day with a readiness reason can ask why; nothing is sent until a tap. */}
+      {readinessHeadline(readiness) ? (
+        <View style={styles.start}>
+          <AskWhySession />
+        </View>
+      ) : null}
       {pattern && prefs.noticeDismissedOn !== today ? (
         <Notice tone="info" message={r.pattern[pattern]} testID={`readiness-pattern-${pattern}`}>
           <View style={styles.start}>
@@ -78,6 +84,21 @@ export function ReadinessLine({
         </Notice>
       ) : null}
     </View>
+  );
+}
+
+/** "¿Por qué?" on the readiness line and the session banner (spec 015 AC1): the assistant, topic session. */
+export function AskWhySession() {
+  const { t } = useI18n();
+  const router = useRouter();
+  return (
+    <Button
+      variant="ghost"
+      label={t.assistant.entry.session}
+      accessibilityLabel={t.assistant.entry.sessionA11y}
+      onPress={() => router.push({ pathname: '/ask', params: { topic: 'session' } })}
+      testID="ask-session-link"
+    />
   );
 }
 

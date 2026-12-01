@@ -1,7 +1,14 @@
 import { mockUserFromEmail, parseMockToken } from '@pt/api-client/mock';
 import { describe, expect, it, vi } from 'vitest';
 import type { KeyValueStorage } from '../storage';
-import { createMockAuth, MOCK_CODE, MOCK_EXPIRED_CODE, MOCK_SESSION_KEY } from './mock';
+import {
+  createMockAuth,
+  MOCK_APPLE_CODE,
+  MOCK_APPLE_EMAIL,
+  MOCK_CODE,
+  MOCK_EXPIRED_CODE,
+  MOCK_SESSION_KEY,
+} from './mock';
 import { AuthError } from './types';
 
 function memoryStorage(): KeyValueStorage & { data: Map<string, string> } {
@@ -59,6 +66,13 @@ describe('mock auth', () => {
     await auth.init();
     await auth.signInWithGoogle();
     expect(auth.getState().status).toBe('signedIn');
+  });
+
+  it('signs in with Apple as a relay address and gives a code (spec 018 AC10, AC11)', async () => {
+    const auth = createMockAuth({ storage: memoryStorage() });
+    await auth.init();
+    await expect(auth.signInWithApple()).resolves.toEqual({ authorizationCode: MOCK_APPLE_CODE });
+    expect(auth.getState().session?.email).toBe(MOCK_APPLE_EMAIL);
   });
 
   it('restores the session after a restart and removes it on sign out (AC4)', async () => {

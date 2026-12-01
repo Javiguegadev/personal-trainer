@@ -1,10 +1,17 @@
 /**
- * Supabase auth adapter (spec 001): email one-time code (AC1, AC2), Google (AC3) and the stored session
- * (AC4). It depends only on the small slice of `supabase.auth` below, so tests drive it with a fake; the
- * real client and the platform's Google flow come from `supabaseClient.ts` / `supabaseClient.web.ts`.
+ * Supabase auth adapter (spec 001): email one-time code (AC1, AC2), Google (AC3), Apple on iOS (spec 018
+ * AC10) and the stored session (AC4). It depends only on the small slice of `supabase.auth` below, so
+ * tests drive it with a fake; the real client and the platform's Google and Apple flows come from
+ * `supabaseClient.ts` / `supabaseClient.web.ts`.
  */
 import { createAuthStore } from './store';
-import { AuthError, type AuthAdapter, type AuthErrorCode, type AuthState } from './types';
+import {
+  AuthError,
+  type AppleSignInResult,
+  type AuthAdapter,
+  type AuthErrorCode,
+  type AuthState,
+} from './types';
 
 export interface SupabaseSessionLike {
   access_token: string;
@@ -71,11 +78,14 @@ function toState(session: SupabaseSessionLike | null): AuthState {
 export function createSupabaseAuth({
   auth,
   signInWithGoogle,
+  signInWithApple,
   onError,
 }: {
   auth: SupabaseAuthLike;
   /** The platform's Google flow; it resolves once the session is stored (or the page leaves on web). */
   signInWithGoogle: () => Promise<void>;
+  /** The native Apple flow (iOS); it resolves once the session is stored. Absent on the web. */
+  signInWithApple?: () => Promise<AppleSignInResult>;
   /** Sees the original error behind every mapped one (the app logs it in development). */
   onError?: (error: unknown) => void;
 }): AuthAdapter {
@@ -149,6 +159,21 @@ export function createSupabaseAuth({
         const session = await readSession();
         if (session) store.set(toState(session));
       }
+    },
+
+    async signInWithApple() {
+      let result: AppleSignInResult;
+      try {
+        if (!signInWithApple) throw new Error('Sign in with Apple is not available here');
+        result = await signInWithApple();
+      } catch (e) {
+        throw fail(e);
+      }
+      if (store.get().status !== 'signedIn') {
+        const session = await readSession();
+        if (session) store.set(toState(session));
+      }
+      return result;
     },
 
     async signOut() {

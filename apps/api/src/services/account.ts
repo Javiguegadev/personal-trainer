@@ -1,0 +1,33 @@
+import type { AuthUser, Deps } from '../deps';
+import { inviteEmail } from './invites';
+
+/**
+ * "Borrar mi cuenta" (spec 001 AC24). An Apple account's refresh token is revoked first (spec 018
+ * AC11); a failed revoke is reported and never blocks the deletion. Deleting the auth user cascades
+ * to every user row, the token included; then the person's invite goes too, so nothing of them stays
+ * (spec 018 AC9). Works without an invite.
+ */
+export async function deleteAccount(
+  deps: Pick<Deps, 'store' | 'authAdmin' | 'apple' | 'monitor'>,
+  user: AuthUser,
+  requestId: string,
+): Promise<void> {
+  const appleToken = await deps.store.getAppleToken(user.userId);
+  if (appleToken) {
+    try {
+      if (!deps.apple)
+        throw new Error('Apple token revoke skipped: the Apple key is not configured');
+      await deps.apple.revoke(appleToken);
+    } catch (error) {
+      deps.monitor.exception(error, {
+        route: '/me',
+        method: 'DELETE',
+        requestId,
+        userId: user.userId,
+      });
+    }
+  }
+  await deps.authAdmin.deleteUser(user.userId);
+  const email = inviteEmail(user.email);
+  if (email) await deps.store.deleteInvite(email);
+}

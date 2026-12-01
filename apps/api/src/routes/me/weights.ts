@@ -22,7 +22,7 @@ const error = (description: string) => ({
 
 /** The weight log (spec 003). Every route needs the current consent: weight is health data. */
 export function weightRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const saved = {
     description:

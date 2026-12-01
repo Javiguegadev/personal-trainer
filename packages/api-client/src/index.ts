@@ -3,11 +3,15 @@
  * Every response is validated against @pt/contracts at runtime; errors carry the API's
  * `{ code, fields }` body. TanStack Query hooks live in `./hooks`.
  */
+export * from './assistant';
 export * from './checkins';
 export * from './client';
 export * from './feedback';
 export * from './foods';
 export * from './hooks';
+export * from './plan';
+export * from './review';
+export * from './safety';
 export * from './training';
 export * from './week';
 export * from './weights';

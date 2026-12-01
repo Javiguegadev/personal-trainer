@@ -8,9 +8,11 @@
  * are set. Never point it at production.
  */
 import { CONSENT_VERSION } from '@pt/contracts';
-import { addDays } from '@pt/core';
+import { addDays, targetsOnly } from '@pt/core';
 import { createDb, eq, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
+import { silentMonitor } from '../monitor';
+import { deleteAccount } from '../services/account';
 import { profileInput } from '../test/fakes';
 import { createDrizzleStore } from './drizzle-store';
 import { createSupabaseAuthAdmin } from './supabase-admin';
@@ -46,11 +48,21 @@ const COVERED_USER_TABLES = [
   'program_exercises',
   // Spec 011: the daily check-in.
   'daily_checkins',
+  // Spec 013: the plan.
+  'planned_meal_items',
+  'planned_workouts',
+  // Spec 014: the weekly reviews.
+  'weekly_reviews',
+  // Spec 017: the raises and lifts of the numbers-hidden mode.
+  'safety_events',
+  // Spec 018: the Apple refresh token (revoked by the API before the deletion).
+  'apple_tokens',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
   const db = enabled ? createDb(DATABASE_URL as string) : (null as never);
   let userId: string | null = null;
+  const email = `ac24-${crypto.randomUUID()}@example.test`;
 
   afterAll(async () => {
     if (userId) {
@@ -59,6 +71,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY as string,
       }).deleteUser(userId);
     }
+    await db?.delete(schema.betaInvites).where(eq(schema.betaInvites.email, email));
     await db?.$client.end();
   });
 
@@ -68,10 +81,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     const created = await fetch(`${base}/auth/v1/admin/users`, {
       method: 'POST',
       headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: `ac24-${crypto.randomUUID()}@example.test`,
-        email_confirm: true,
-      }),
+      body: JSON.stringify({ email, email_confirm: true }),
     });
     expect(created.status).toBe(200);
     userId = ((await created.json()) as { id: string }).id;
@@ -81,7 +91,13 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     const now = new Date();
     const TODAY = now.toISOString().slice(0, 10);
     const input = profileInput();
+    // Spec 018 AC7: the invite list and "the account never used the app".
+    expect(await store.isInvited(email)).toBe(false);
+    await db.insert(schema.betaInvites).values({ email, note: 'integration test' });
+    expect(await store.isInvited(email)).toBe(true);
+    expect(await store.hasAccountData(id)).toBe(false);
     await store.grantConsent(id, 'health_data', CONSENT_VERSION, now);
+    expect(await store.hasAccountData(id)).toBe(true);
     await store.saveProfile(
       id,
       {
@@ -131,7 +147,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         model: 'claude-haiku-5-5',
         inputTokens: 1,
         outputTokens: 1,
-        costUsd: 0,
+        costUsd: 0.000123,
         latencyMs: 1,
         status: 'ok',
       },
@@ -142,6 +158,13 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .from(schema.aiUsage)
       .where(eq(schema.aiUsage.userId, id));
     expect(usageRow).toBeDefined();
+    // Spec 018 AC14: the day's spend of every user, as a number.
+    expect(await store.sumAiCost(new Date(now.getTime() - 1))).toBeGreaterThanOrEqual(0.000123);
+    // Spec 018 AC11: a Sign in with Apple token goes with the auth user.
+    expect(await store.getAppleToken(id)).toBeNull();
+    await store.saveAppleToken(id, 'first-refresh-token', now);
+    await store.saveAppleToken(id, 'test-refresh-token', now);
+    expect(await store.getAppleToken(id)).toBe('test-refresh-token');
     const me = await store.getMe(id);
     expect(me.targets?.kcal).toBe(1800);
     expect(me.profile).toMatchObject({
@@ -253,6 +276,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       label: egg.nameEs,
       nutrients: { kcal: 150.25, proteinG: 12.5, carbsG: 1, fatG: 10, fiberG: null },
       inputMethod: 'search' as const,
+      plannedItemId: null,
       recordedAt: now.toISOString(),
     };
     expect(await store.upsertMealItem(id, item)).toEqual(item);
@@ -406,6 +430,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       sessionRpe: 7,
       inputMethod: 'live' as const,
       programSessionId: null,
+      plannedWorkoutId: null,
       exercises: [
         {
           exerciseId,
@@ -607,6 +632,249 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       [TODAY, false],
     ]);
 
+    // Spec 013: the plan on the real SQL, its bulk writes with the rules of AC23, and the links.
+    const plannedEgg = {
+      id: crypto.randomUUID(),
+      localDate: TODAY,
+      mealType: 'dinner' as const,
+      foodId: egg.id,
+      servingId: egg.servings[0]!.id,
+      servings: 1,
+      servingLabel: egg.servings[0]!.labelEs,
+      grams: egg.servings[0]!.grams,
+      unit: 'g' as const,
+      label: egg.nameEs,
+      nutrients: { kcal: 80.5, proteinG: 6.5, carbsG: 0.5, fatG: 5.5, fiberG: null },
+      recordedAt: iso(9000),
+    };
+    const plannedQuick = {
+      ...plannedEgg,
+      id: crypto.randomUUID(),
+      mealType: 'lunch' as const,
+      foodId: null,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      grams: null,
+      label: 'Menú AC25',
+    };
+    expect(await store.writePlannedMealItems(id, [plannedEgg, plannedQuick], [])).toEqual([
+      plannedEgg,
+      plannedQuick,
+    ]);
+    // Sent again older: it loses. A delete is a tombstone an older write cannot undo.
+    expect(
+      await store.writePlannedMealItems(
+        id,
+        [{ ...plannedEgg, mealType: 'breakfast', recordedAt: iso(8900) }],
+        [],
+      ),
+    ).toEqual([plannedEgg]);
+    expect(
+      await store.writePlannedMealItems(id, [], [{ id: plannedQuick.id, recordedAt: iso(9100) }]),
+    ).toEqual([]);
+    expect(
+      await store.writePlannedMealItems(id, [{ ...plannedQuick, recordedAt: iso(9050) }], []),
+    ).toEqual([]);
+    expect((await store.listPlan(id, TODAY, TODAY)).mealItems).toEqual([plannedEgg]);
+    expect(await store.writePlannedMealItems(crypto.randomUUID(), [plannedEgg], [])).toBe(
+      'id_taken',
+    );
+
+    const liveSession = second.sessions[0]!;
+    const plannedGym = {
+      id: crypto.randomUUID(),
+      localDate: TODAY,
+      startMinute: 1110,
+      kind: 'gym' as const,
+      activity: null,
+      name: liveSession.name,
+      minutes: 60,
+      isMatch: false,
+      programSessionId: liveSession.id as string | null,
+      repeatWorkoutId: null as string | null,
+      recordedAt: iso(9200),
+    };
+    // A session of the deleted routine keeps its link (its row is kept); core reads it as stale.
+    const staleGym = { ...plannedGym, id: crypto.randomUUID(), startMinute: null };
+    staleGym.programSessionId = sessionA;
+    const repeat = { ...plannedGym, id: crypto.randomUUID(), startMinute: 600, name: 'Pecho' };
+    repeat.programSessionId = null;
+    repeat.repeatWorkoutId = fromB.id;
+    const match = {
+      ...plannedGym,
+      id: crypto.randomUUID(),
+      startMinute: 660,
+      kind: 'sport' as const,
+      activity: 'football' as const,
+      name: null,
+      minutes: 90,
+      isMatch: true,
+      programSessionId: null,
+    };
+    expect(await store.writePlannedWorkouts(id, [plannedGym, staleGym, repeat, match], [])).toEqual(
+      [plannedGym, staleGym, repeat, match],
+    );
+    expect((await store.listPlan(id, TODAY, TODAY)).workouts.map((w) => w.id)).toEqual([
+      repeat.id,
+      match.id,
+      plannedGym.id,
+      staleGym.id,
+    ]);
+    // A deleted workout to repeat reads as a free gym session.
+    await store.deleteWorkout(id, fromB.id, iso(9300));
+    const afterDelete = (await store.listPlan(id, TODAY, TODAY)).workouts;
+    expect(afterDelete.find((w) => w.id === repeat.id)?.repeatWorkoutId).toBeNull();
+    expect(afterDelete.find((w) => w.id === staleGym.id)?.programSessionId).toBe(sessionA);
+    expect(await store.workoutOwner(id, fromB.id)).toBe('own');
+
+    // The logs link back to the plan; the plan row never changes when it is logged.
+    const fromPlan = {
+      ...item,
+      id: crypto.randomUUID(),
+      inputMethod: 'plan' as const,
+      plannedItemId: plannedEgg.id,
+      recordedAt: iso(9400),
+    };
+    expect((await store.upsertMealItem(id, fromPlan))?.plannedItemId).toBe(plannedEgg.id);
+    const doneWorkout = {
+      ...edited,
+      id: crypto.randomUUID(),
+      plannedWorkoutId: plannedGym.id,
+      recordedAt: iso(9400),
+    };
+    expect((await store.upsertWorkout(id, doneWorkout))?.plannedWorkoutId).toBe(plannedGym.id);
+    expect(await store.plannedItemOwner(id, plannedEgg.id)).toBe('own');
+    expect(await store.plannedItemOwner(crypto.randomUUID(), plannedEgg.id)).toBe('other');
+    expect(await store.plannedItemOwner(id, crypto.randomUUID())).toBe('missing');
+    expect(await store.plannedWorkoutOwner(id, plannedGym.id)).toBe('own');
+    const exportedPlan = await store.exportUser(id);
+    expect(exportedPlan.plan.mealItems.map((i) => [i.id, i.deletedAt !== null])).toEqual([
+      [plannedEgg.id, false],
+      [plannedQuick.id, true],
+    ]);
+    expect(exportedPlan.plan.workouts).toHaveLength(4);
+    expect(exportedPlan.mealItems.find((i) => i.id === fromPlan.id)?.plannedItemId).toBe(
+      plannedEgg.id,
+    );
+
+    // Spec 014: a review stored once, decided once with its calibration, then the reset.
+    const review = {
+      weekStart: '2026-11-16',
+      status: 'proposed' as const,
+      summary: {
+        daysLogged: 7,
+        foodDays: 7,
+        averageKcal: 2000,
+        targetKcal: 2000,
+        weightAverageKg: 70,
+        weightRateKgPerWeek: 0,
+        weightRatePerWeek: 0,
+        workouts: 0,
+        workoutMinutes: 0,
+        checkinDays: 0,
+        poorSleepDays: 0,
+        highStressDays: 0,
+      },
+      proposal: { kcalDelta: -100, fromKcal: 2000, toKcal: 1920 },
+      reasons: ['slow_loss' as const],
+      rulesVersion: 'review-v1',
+    };
+    expect((await store.insertWeeklyReview(id, review, new Date())).proposal).toEqual(
+      review.proposal,
+    );
+    const storedAgain = await store.insertWeeklyReview(
+      id,
+      { ...review, reasons: ['on_track'] },
+      new Date(),
+    );
+    expect(storedAgain.reasons).toEqual(['slow_loss']);
+    const beforeReview = await store.getMe(id);
+    const currentTargets = targetsOnly(beforeReview.targets!);
+    const calibration = {
+      calibrationKcal: -100,
+      evaluation: {
+        goal: beforeReview.profile!.goal,
+        safetyFlags: beforeReview.profile!.safetyFlags,
+        targets: { ...currentTargets, kcal: 1920 },
+      },
+    };
+    expect(
+      await store.decideWeeklyReview(id, '2026-11-16', 'accepted', new Date(), calibration),
+    ).toBe('ok');
+    expect(await store.decideWeeklyReview(id, '2026-11-16', 'rejected', new Date(), null)).toBe(
+      'decided',
+    );
+    expect(await store.decideWeeklyReview(id, '2026-11-09', 'rejected', new Date(), null)).toBe(
+      'not_found',
+    );
+    const afterReview = await store.getMe(id);
+    expect(afterReview.profile?.energyCalibrationKcal).toBe(-100);
+    expect(afterReview.targets?.kcal).toBe(1920);
+    expect(await store.getCalibrationChange(id)).not.toBeNull();
+    expect((await store.listWeeklyReviews(id, 5)).map((r) => r.status)).toEqual(['accepted']);
+    expect(await store.setCalibration(id, { ...calibration, calibrationKcal: 0 }, new Date())).toBe(
+      true,
+    );
+    expect((await store.getMe(id)).profile?.energyCalibrationKcal).toBe(0);
+    expect((await store.listTargetsHistory(id)).length).toBeGreaterThanOrEqual(3);
+    await store.deleteAllCheckins(id, new Date());
+    expect(await store.listCheckins(id, '2026-01-01', '2026-12-31')).toEqual([]);
+    expect((await store.exportUser(id)).weeklyReviews.map((r) => r.weekStart)).toEqual([
+      '2026-11-16',
+    ]);
+
+    // Spec 015: the assistant's usage (an answer refused by core stores its reason; failed calls are
+    // left out of the cap) and the sticky `ed_soft_stop` with its targets.
+    const assistantCall = {
+      feature: 'assistant' as const,
+      model: 'claude-haiku-5-5' as const,
+      inputTokens: 11_000,
+      outputTokens: 400,
+      costUsd: 0.0016,
+      latencyMs: 4700,
+    };
+    await store.recordAiUsage(id, { ...assistantCall, status: 'ok' }, new Date());
+    await store.recordAiUsage(
+      id,
+      { ...assistantCall, status: 'ungrounded:ungrounded_number' },
+      new Date(),
+    );
+    await store.recordAiUsage(id, { ...assistantCall, status: 'error' }, new Date());
+    expect(await store.countAiUsage(id, 'assistant', new Date(0))).toBe(3);
+    expect(await store.countAiUsage(id, 'assistant', new Date(0), { answeredOnly: true })).toBe(2);
+    const beforeStop = await store.getMe(id);
+    const seen: unknown[] = [];
+    expect(
+      await store.updateSafety(
+        id,
+        (state) => {
+          seen.push(state.targets?.kcal);
+          return {
+            profile: {
+              goal: 'maintain',
+              safetyFlags: [...state.profile.safetyFlags, 'ed_soft_stop'],
+            },
+            targets: { ...state.targets!, kcal: 2010 },
+            event: { action: 'raised', source: 'assistant' },
+          };
+        },
+        new Date(),
+      ),
+    ).toBe(true);
+    expect(seen).toEqual([beforeStop.targets?.kcal]);
+    const afterStop = await store.getMe(id);
+    expect(afterStop.profile?.safetyFlags).toContain('ed_soft_stop');
+    expect(afterStop.profile?.goal).toBe('maintain');
+    expect(afterStop.targets?.kcal).toBe(2010);
+    // Spec 017 AC1, AC10: the raise is recorded in the same transaction, and exported.
+    expect(afterStop.safetyEvents.map((e) => [e.action, e.source])).toEqual([
+      ['raised', 'assistant'],
+    ]);
+    expect((await store.exportUser(id)).safetyEvents).toHaveLength(1);
+    expect(await store.updateSafety(id, () => null, new Date())).toBe(false);
+    expect(await store.updateSafety(crypto.randomUUID(), () => null, new Date())).toBe(false);
+
     // Spec 002 AC16: the list of user tables comes from the database, so a new table with a user
     // column that is not covered below fails this test.
     const userTables = await db.execute<{ table_name: string; column_name: string }>(sql`
@@ -620,8 +888,27 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       order by c.table_name`);
     expect(userTables.map((t) => t.table_name)).toEqual([...COVERED_USER_TABLES].sort());
 
-    await createSupabaseAuthAdmin({ supabaseUrl: base, serviceRoleKey: key }).deleteUser(id);
+    // "Borrar mi cuenta" as the API runs it: the Apple token revoked first (Apple itself is not
+    // called here), then the auth user, then the invite (spec 018 AC9, AC11).
+    const revoked: string[] = [];
+    await deleteAccount(
+      {
+        store,
+        authAdmin: createSupabaseAuthAdmin({ supabaseUrl: base, serviceRoleKey: key }),
+        apple: {
+          exchange: async () => null,
+          revoke: async (token) => {
+            revoked.push(token);
+          },
+        },
+        monitor: silentMonitor,
+      },
+      { userId: id, email },
+      'integration-test',
+    );
     userId = null;
+    expect(revoked).toEqual(['test-refresh-token']);
+    expect(await store.isInvited(email)).toBe(false);
 
     const [authUser] = await db.execute<{ n: number }>(
       sql`select count(*)::int as n from auth.users where id = ${id}`,

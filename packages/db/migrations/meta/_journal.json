@@ -92,6 +92,41 @@
       "when": 1795527443990,
       "tag": "0012_workout_text_input_method",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795545718063,
+      "tag": "0013_weekly_planner",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795624613169,
+      "tag": "0014_weekly_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795633059064,
+      "tag": "0015_calibration_change",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796056809299,
+      "tag": "0016_safety_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796085716377,
+      "tag": "0017_beta_readiness",
+      "breakpoints": true
     }
   ]
 }

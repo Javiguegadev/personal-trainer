@@ -7,10 +7,13 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsup",
     "start": "node --env-file-if-exists=../../.env dist/index.js",
+    "smoke": "tsx src/smoke-cli.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "test:integration": "node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run integration",
+    "eval:assistant": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/assistant.ts",
+    "eval:assistant:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/assistant.ts --check",
     "eval:daily-feedback": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/daily-feedback.ts",
     "eval:food-search": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/food-search.ts",
     "eval:label-scan": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/label-scan.ts",
@@ -21,6 +24,7 @@
   },
   "devDependencies": {
     "@pt/config": "workspace:*",
+    "@sentry/cli": "3.8.0",
     "@types/node": "^26.6.6",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15"
@@ -32,6 +36,7 @@
     "@pt/contracts": "workspace:*",
     "@pt/core": "workspace:*",
     "@pt/db": "workspace:*",
+    "@sentry/node": "^11.21.0",
     "hono": "^4.13.17",
     "jose": "^6.2.17",
     "zod": "^4.6.7"

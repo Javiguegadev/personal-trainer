@@ -1,19 +1,22 @@
-import type { DailyCheckin, Profile, Readiness, Weekday } from '@pt/contracts';
+import type { DailyCheckin, Profile, Readiness } from '@pt/contracts';
 import {
   checkinToRequest,
   dayReadiness,
-  isoWeekday,
   latestPerDay,
-  nextProgramSession,
-  readinessPlanSession,
-  routineDueOn,
-  typicalDay,
+  todayTraining,
   usualSleep,
   type CheckinAnswers,
   type ReadinessPlan,
 } from '@pt/core';
 import { useMemo } from 'react';
-import { useCheckins, useDeleteCheckin, useProgram, useSaveCheckin, useWorkouts } from '@/lib/api';
+import {
+  useCheckins,
+  useDeleteCheckin,
+  usePlan,
+  useProgram,
+  useSaveCheckin,
+  useWorkouts,
+} from '@/lib/api';
 import { rememberShiftHours } from '@/lib/checkinPrefs';
 import { profileActivities } from '@/lib/week';
 import { useToday } from './useToday';
@@ -49,28 +52,22 @@ export function useTodayReadiness(): {
 
 /**
  * Today's plan as the readiness line reads it (AC9): the routine session due today (the one "Empezar"
- * would start, spec 010 AC17) and the activities of today's weekday.
+ * would start, spec 010 AC17) and the activities of today's weekday; on a day with planned sessions,
+ * the pending planned ones instead (spec 013 AC15).
  */
 export function useTodayPlan(profile: Profile): ReadinessPlan {
   const today = useToday();
   const program = useProgram();
   const log = useWorkouts(today);
-  const activities = profileActivities(profile);
-  const weekday = isoWeekday(today) as Weekday;
-  const routine = program.data;
-  const next =
-    routine && routineDueOn(activities, weekday)
-      ? nextProgramSession(routine, log.data ?? [])
-      : null;
-  const slots = typicalDay({ workBlocks: [], plannedActivities: activities }, weekday).training;
-  const planned = slots.map((slot) => ({ isMatch: slot.isMatch }));
-  // A gym activity without days may fall on any day (spec 010 AC17): without a routine it still counts
-  // as today's training, as it does for the card (AC1).
-  const undatedGym = activities.some((a) => a.kind === 'strength' && a.days.length === 0);
-  if (!next && undatedGym && !slots.some((slot) => slot.kind === 'strength')) {
-    planned.push({ isMatch: false });
-  }
-  return { session: next ? readinessPlanSession(next) : null, activities: planned };
+  const plan = usePlan(today);
+  // The same plan the assistant's context reads on the server (spec 015).
+  return todayTraining({
+    today,
+    activities: profileActivities(profile),
+    program: program.data ?? null,
+    workouts: log.data ?? [],
+    planned: plan.data?.workouts ?? [],
+  }).readinessPlan;
 }
 
 /** Saving and deleting a check-in: optimistic, queued offline in its own scope (AC14). */

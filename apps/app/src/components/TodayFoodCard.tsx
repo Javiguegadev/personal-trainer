@@ -1,7 +1,8 @@
 import type { Profile, Targets } from '@pt/contracts';
 import { dailyTotals, showsFoodNumbers } from '@pt/core';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator } from 'react-native';
+import { tokens } from '@pt/ui';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
@@ -70,13 +71,26 @@ export function TodayFoodCard({ profile, targets }: { profile: Profile; targets:
         />
       ) : null}
       {targets ? (
-        <Button
-          variant="ghost"
-          label={t.today.howCalculated}
-          onPress={() => router.push('/settings/profile')}
-          testID="how-calculated-link"
-        />
+        <View style={styles.links}>
+          <Button
+            variant="ghost"
+            label={t.today.howCalculated}
+            onPress={() => router.push('/settings/profile')}
+            testID="how-calculated-link"
+          />
+          {/* Spec 015 AC1: opens the assistant with this question first; nothing is sent. */}
+          <Button
+            variant="ghost"
+            label={t.assistant.entry.targets}
+            onPress={() => router.push({ pathname: '/ask', params: { topic: 'targets' } })}
+            testID="ask-targets-link"
+          />
+        </View>
       ) : null}
     </NutritionSummaryCard>
   );
 }
+
+const styles = StyleSheet.create({
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.space.xs },
+});

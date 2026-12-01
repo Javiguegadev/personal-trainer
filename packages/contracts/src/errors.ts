@@ -24,6 +24,17 @@ export const ApiErrorCodeSchema = z.enum([
   'id_taken',
   // Routine (spec 010)
   'program_exists',
+  // Weekly review (spec 014)
+  'review_decided',
+  'review_stale',
+  // The way out of the numbers-hidden mode (spec 017)
+  'soft_stop_locked',
+  // Beta readiness (spec 018): the invite list, a server without its production configuration and a
+  // refused Apple authorization code
+  'not_invited',
+  'invite_removed',
+  'misconfigured',
+  'apple_unavailable',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
@@ -32,5 +43,7 @@ export const ApiErrorSchema = z.object({
   message: z.string(),
   /** Field path → error code, for form validation (e.g. `{ heightCm: 'too_small' }`). */
   fields: z.record(z.string(), z.string()).optional(),
+  /** The id of a 500, also on its Sentry report, so a tester's screenshot finds it (spec 018 AC13). */
+  requestId: z.string().optional(),
 });
 export type ApiErrorBody = z.infer<typeof ApiErrorSchema>;
