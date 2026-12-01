@@ -261,7 +261,7 @@ deletion test's table list follows.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] infra (Vercel,
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e · [ ] infra (Vercel,
       EAS, Sentry, runbook, smoke) · [ ] human (prerequisites, production setup, checks)
 - Decisions taken during implementation:
   - Plan approved by the human (2026-12-01, "si"): contracts → db (migration `0017`) → core → api →
@@ -339,4 +339,12 @@ deletion test's table list follows.
     sign-in, refusal gone); links open `…/es/privacy` and `…/es/terms` in a new tab. A reload on `/`
     of a refused account mounted the tabs for a moment (dev error `ROUTE_NAMES_CHANGED`): the
     refusal is now read from the device in the first render (`useBetaRefusal(userId)`).
-  - Next: the E2E step.
+  - E2E (2026-12-01, `apps/e2e/tests/beta.spec.ts`, mock with the invite list in `pt.mock-beta.v1`):
+    no Apple button on the web (AC10); an email off the list (any case) sees the not-invited screen
+    with its email and the Apple line, no export, no tabs, the legal links in a new tab, keeps no
+    account, survives a reload, and "Salir" leads back to sign-in; invited later, consent opens with
+    the legal links (AC7, AC8, AC17); a removed invite after consent keeps the data, downloads the
+    export and deletes the account, then the same sign-in is simply not invited (AC7, AC8); an invited
+    account onboards as today and deleting it from "Privacidad y datos" deletes its invite, the others
+    untouched (AC7, AC9, AC17). The Playwright MCP check of the same screens was done in the UI step.
+  - Next: the infra step (Vercel, EAS, Sentry in the app, runbook, smoke); needs the domain.
