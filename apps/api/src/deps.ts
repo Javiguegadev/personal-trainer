@@ -42,6 +42,7 @@ import type {
   WorkPattern,
 } from '@pt/contracts';
 import type { AnswerRefusal, ExerciseSetRow, LoggableExercise, ReviewDraft } from '@pt/core';
+import type { Monitor } from './monitor';
 import type { LookupProduct } from './off/client';
 
 /** The signed-in user, taken from a verified Supabase access token. */
@@ -521,5 +522,7 @@ export interface Deps {
   readWorkout: ReadWorkout;
   /** Claude answering a question about the user's targets, session and review (spec 015). */
   askAssistant: AskAssistant;
+  /** Error reports and warnings (spec 018: Sentry in production). */
+  monitor: Monitor;
   now: () => Date;
 }

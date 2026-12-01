@@ -34,6 +34,7 @@
     "@pt/contracts": "workspace:*",
     "@pt/core": "workspace:*",
     "@pt/db": "workspace:*",
+    "@sentry/node": "^11.21.0",
     "hono": "^4.13.17",
     "jose": "^6.2.17",
     "zod": "^4.6.7"

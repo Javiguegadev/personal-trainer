@@ -1,0 +1,148 @@
+import {
+  AiUnavailableError,
+  FEATURES,
+  createAssistantAsker,
+  createFeedbackWriter,
+  createLabelReader,
+  createMealReader,
+  createWorkoutReader,
+  createMessageFn,
+  type AiFeature,
+  type AskAssistant,
+  type ReadLabel,
+  type ReadMeal,
+  type WordFeedback,
+  type ReadWorkout,
+} from '@pt/ai';
+import { createDb } from '@pt/db';
+import { createApp } from './app';
+import type { Deps } from './deps';
+import { readEnv, type ApiConfig } from './env';
+import { supabaseJwtVerifier } from './middleware/auth';
+import { createSentryMonitor, silentMonitor, type Monitor } from './monitor';
+import { createOffClient } from './off/client';
+import { createDrizzleStore } from './store/drizzle-store';
+import { createSupabaseAuthAdmin } from './store/supabase-admin';
+
+/** The failure of every AI call when there is no API key: the app falls back to its forms. */
+function noApiKey(feature: AiFeature): AiUnavailableError {
+  return new AiUnavailableError(
+    'error',
+    {
+      feature,
+      model: FEATURES[feature].model,
+      inputTokens: 0,
+      outputTokens: 0,
+      costUsd: 0,
+      latencyMs: 0,
+      status: 'error',
+    },
+    'ANTHROPIC_API_KEY is not set',
+  );
+}
+
+/** Without an API key every label read fails as "AI unavailable", and the form is filled by hand. */
+function createReadLabel(apiKey: string | null): ReadLabel {
+  if (apiKey) return createLabelReader(createMessageFn(apiKey));
+  console.warn('ANTHROPIC_API_KEY missing: label photos answer 503 (ai_unavailable)');
+  return async () => {
+    throw noApiKey('label_scan');
+  };
+}
+
+/** Without an API key the plate photo and the sentence answer 503; the search keeps working. */
+function createReadMeal(apiKey: string | null): ReadMeal {
+  if (apiKey) return createMealReader(createMessageFn(apiKey));
+  return async (input) => {
+    throw noApiKey(input.kind === 'photo' ? 'meal_photo' : 'meal_text');
+  };
+}
+
+/** Without an API key the daily feedback uses the fixed wording (spec 008 AC15). */
+function createWordFeedback(apiKey: string | null): WordFeedback {
+  if (apiKey) return createFeedbackWriter(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('daily_feedback');
+  };
+}
+
+/** Without an API key the workout sentence answers 503; logging by taps keeps working. */
+function createReadWorkout(apiKey: string | null): ReadWorkout {
+  if (apiKey) return createWorkoutReader(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('workout_text');
+  };
+}
+
+/** Without an API key every question that needs the model answers 503; the safety replies still work. */
+function createAskAssistant(apiKey: string | null): AskAssistant {
+  if (apiKey) return createAssistantAsker(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('assistant');
+  };
+}
+
+/** Open Food Facts asks every app for `AppName/Version (ContactEmail)`. */
+function offUserAgent(config: ApiConfig): string {
+  const app = `PersonalTrainer/${config.version}`;
+  if (!config.offContactEmail) {
+    console.warn('OFF_CONTACT_EMAIL missing: Open Food Facts asks for a contact in the User-Agent');
+    return app;
+  }
+  return `${app} (${config.offContactEmail})`;
+}
+
+function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
+  const { supabase, anthropicApiKey } = config;
+  if (!supabase) {
+    console.warn(
+      'Supabase env missing (SUPABASE_URL, DATABASE_URL, SUPABASE_SERVICE_ROLE_KEY): serving /health only',
+    );
+    return undefined;
+  }
+
+  return {
+    verifyToken: supabaseJwtVerifier(supabase.url),
+    store: createDrizzleStore(createDb(supabase.databaseUrl)),
+    authAdmin: createSupabaseAuthAdmin({
+      supabaseUrl: supabase.url,
+      serviceRoleKey: supabase.serviceRoleKey,
+    }),
+    lookupProduct: createOffClient({ fetch, userAgent: offUserAgent(config) }),
+    readLabel: createReadLabel(anthropicApiKey),
+    readMeal: createReadMeal(anthropicApiKey),
+    wordFeedback: createWordFeedback(anthropicApiKey),
+    readWorkout: createReadWorkout(anthropicApiKey),
+    askAssistant: createAskAssistant(anthropicApiKey),
+    monitor,
+    now: () => new Date(),
+  };
+}
+
+/**
+ * The API as configured by the environment: the same app for the local server (`index.ts`) and for
+ * Vercel (`vercel.ts`, spec 018 AC2).
+ */
+export function appFromEnv(env: Record<string, string | undefined>) {
+  const { config, problems } = readEnv(env);
+  const monitor = config.sentryDsn
+    ? createSentryMonitor({
+        dsn: config.sentryDsn,
+        release: `api@${config.version}`,
+        environment: config.environment,
+      })
+    : silentMonitor;
+
+  const missing = Object.keys(problems);
+  if (missing.length > 0) {
+    // Names only: a value may be a secret.
+    console.error(`API misconfigured, every route answers 503: ${missing.join(', ')}`);
+  }
+  const app = createApp({
+    webOrigins: config.webOrigins,
+    version: config.version,
+    monitor,
+    ...(missing.length > 0 ? { misconfigured: problems } : { deps: createDeps(config, monitor) }),
+  });
+  return { app, config };
+}

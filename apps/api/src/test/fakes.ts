@@ -58,6 +58,7 @@ import {
   type WeekWrite,
 } from '../deps';
 import { createJwtVerifier } from '../middleware/auth';
+import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
 
@@ -1183,6 +1184,7 @@ export async function createTestApp() {
     return { reading: assistant.answer(input), usage: assistantUsage() };
   };
   const clock = { now: NOW };
+  const monitor = createRecordingMonitor();
   const deps: Deps = {
     verifyToken: tokens.verifyToken,
     store,
@@ -1196,9 +1198,10 @@ export async function createTestApp() {
     wordFeedback,
     readWorkout,
     askAssistant,
+    monitor,
     now: () => clock.now,
   };
-  const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps });
+  const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });
   const token = await tokens.sign();
 
   async function call(method: string, path: string, body?: unknown, bearer: string | null = token) {
@@ -1226,7 +1229,26 @@ export async function createTestApp() {
     workout,
     assistant,
     clock,
+    monitor,
   };
+}
+
+/** A monitor that keeps what would go to Sentry (spec 018). */
+export function createRecordingMonitor() {
+  const exceptions: { error: unknown; context: ExceptionContext }[] = [];
+  const warnings: { message: string; fingerprint: string[] }[] = [];
+  const monitor: Monitor & { exceptions: typeof exceptions; warnings: typeof warnings } = {
+    exceptions,
+    warnings,
+    exception: (error, context) => {
+      exceptions.push({ error, context });
+    },
+    warning: (message, fingerprint) => {
+      warnings.push({ message, fingerprint });
+    },
+    flush: async () => undefined,
+  };
+  return monitor;
 }
 
 /** A valid adult profile (35-year-old woman, 165 cm, 70 kg, seated, no training, lose). */

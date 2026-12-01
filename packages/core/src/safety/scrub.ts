@@ -128,8 +128,11 @@ function scrubTags(tags: Record<string, unknown>): Record<string, unknown> {
   return kept;
 }
 
-/** The report without personal or health data. The event given is not changed. */
-export function scrubEvent<T extends ErrorReport>(event: T): T {
+/**
+ * The report without personal or health data. The event given is not changed. Any object is accepted:
+ * an SDK's event type is an interface without an index signature, read here as an `ErrorReport`.
+ */
+export function scrubEvent<T extends object>(event: T): T {
   const {
     user,
     request,
@@ -141,7 +144,7 @@ export function scrubEvent<T extends ErrorReport>(event: T): T {
     logentry,
     transaction,
     ...rest
-  } = event;
+  } = event as ErrorReport;
   const scrubbed: ErrorReport = { ...rest };
   // Extra data is whatever the code attached: never kept.
   delete scrubbed.extra;
