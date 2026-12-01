@@ -274,3 +274,9 @@ deletion test's table list follows.
     an invited email for the script and the API. `pnpm --filter @pt/db beta:invite add|remove|list`
     (checked on dev). The account deletion integration test covers `apple_tokens` (passed on dev);
     the invite's deletion comes with the API step.
+  - Core: `entitlements/budget.ts` (`aiBudget`, `budgetAlerts` with the 80 % and 100 % lines, each
+    crossed by one call) and `safety/scrub.ts` (`scrubEvent`, `redactUrl`, `redactText`): the user
+    keeps only its id; request bodies, query strings, cookies, headers, `extra`, unknown contexts,
+    breadcrumb messages and stack-frame variables go; URLs keep their path with ids, dates, codes and
+    encoded text as `:id`; messages lose quoted values and emails (an error may quote what the user
+    typed, as `JSON.parse` does).
