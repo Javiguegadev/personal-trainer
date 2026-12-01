@@ -22,6 +22,7 @@ import {
 } from '@pt/db';
 import { FAILED_AI_STATUSES, type Store } from '../deps';
 import { SafetyEventActionSchema, SafetyEventSourceSchema, type SafetyEvent } from '@pt/contracts';
+import { createBetaStore } from './beta-store';
 import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createFoodStore, exportFoodLog } from './food-store';
@@ -235,6 +236,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createCheckinStore(db),
     ...createPlanStore(db),
     ...createReviewStore(db),
+    ...createBetaStore(db),
 
     async getMe(userId) {
       const [[consent], [profile], profileRows, [prefs], [targets], events] = await Promise.all([

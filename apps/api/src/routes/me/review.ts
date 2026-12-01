@@ -25,7 +25,7 @@ const error = (description: string) => ({
  * (AC15): they recompute the targets here.
  */
 export function reviewRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
 
   const getReviewRoute = createRoute({

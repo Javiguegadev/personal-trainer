@@ -23,7 +23,7 @@ const error = (description: string) => ({
  * fails, the notes use the fixed wording (AC15).
  */
 export function feedbackRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const dailyFeedback = createFeedbackService(deps, createCatalogCache(deps.store, deps.now));
 

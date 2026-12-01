@@ -16,7 +16,7 @@ const error = (description: string) => ({
  * consent; the app never queues it (AC5).
  */
 export function safetyRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
 
   const postLift = createRoute({

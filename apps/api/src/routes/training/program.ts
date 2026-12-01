@@ -28,7 +28,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * device time, deleted as a tombstone. What a user trains is health data: every route needs consent.
  */
 export function programRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   /** A device clock more than a day ahead of the server is rejected (same rule as the workout log). */
   const inFuture = (recordedAt: string) => Date.parse(recordedAt) > deps.now().getTime() + DAY_MS;

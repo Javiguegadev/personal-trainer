@@ -118,6 +118,8 @@ export class FakeStore implements Store {
   exerciseCatalogVersion = 'test-1';
   /** Custom exercises of every user, most recent last. */
   customExercises: StoredCustomExercise[] = [];
+  /** The closed beta's invite list (spec 018), emails in lower case. */
+  invites = new Set<string>();
 
   rows(userId: string): UserRows {
     let rows = this.users.get(userId);
@@ -986,6 +988,21 @@ export class FakeStore implements Store {
       })),
     };
   }
+
+  // Closed beta (spec 018), same semantics as `store/beta-store.ts`.
+
+  async isInvited(email: string) {
+    return this.invites.has(email);
+  }
+
+  async hasAccountData(userId: string) {
+    const rows = this.users.get(userId);
+    return rows !== undefined && (rows.profile !== null || rows.consents.length > 0);
+  }
+
+  async deleteInvite(email: string) {
+    this.invites.delete(email);
+  }
 }
 
 export async function createTestTokens() {
@@ -1122,7 +1139,12 @@ export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
-export async function createTestApp() {
+export interface TestAppOptions {
+  /** The closed beta's invite list (spec 018 AC7). Off by default, as in dev. */
+  betaInviteOnly?: boolean;
+}
+
+export async function createTestApp(options: TestAppOptions = {}) {
   const store = new FakeStore();
   const deleted: string[] = [];
   const authAdmin: AuthAdmin = {
@@ -1199,6 +1221,7 @@ export async function createTestApp() {
     readWorkout,
     askAssistant,
     monitor,
+    betaInviteOnly: options.betaInviteOnly ?? false,
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });

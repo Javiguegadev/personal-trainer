@@ -47,7 +47,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * current consent: what a user trains is health data, and so is the list of their own exercises.
  */
 export function trainingRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const getCatalog = createExerciseCatalogCache(deps.store, deps.now);
   /** A device clock more than a day ahead of the server is rejected (same rule as the food log). */

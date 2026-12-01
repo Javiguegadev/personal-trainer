@@ -26,7 +26,7 @@ const me = (description: string) => ({
  * data in the consent text (AC23), so both routes need the current consent.
  */
 export function weekRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
 
   const putWeek = createRoute({

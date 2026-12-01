@@ -52,7 +52,7 @@ const json = <T>(description: string, schema: T) => ({
  * product or one of the user's own foods (spec 006): those are read per request, never cached.
  */
 export function foodRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const getCatalog = createCatalogCache(deps.store, deps.now);
   /** A food the user may read: of the catalog, a scanned product or one of their own. */

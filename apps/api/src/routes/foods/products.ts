@@ -36,7 +36,7 @@ const json = <T>(description: string, schema: T) => ({
  * consent: a barcode, a custom food and a label say what the user eats.
  */
 export function productRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const lookupBarcode = createBarcodeLookup(deps);
 

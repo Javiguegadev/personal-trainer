@@ -115,6 +115,7 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     readWorkout: createReadWorkout(anthropicApiKey),
     askAssistant: createAskAssistant(anthropicApiKey),
     monitor,
+    betaInviteOnly: config.betaInviteOnly,
     now: () => new Date(),
   };
 }

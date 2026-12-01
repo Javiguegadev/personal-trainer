@@ -11,7 +11,7 @@ const error = (description: string) => ({
 });
 
 export function onboardingRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
 
   const targetsPreview = createRoute({

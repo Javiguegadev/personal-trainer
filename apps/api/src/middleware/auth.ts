@@ -2,8 +2,9 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { createMiddleware } from 'hono/factory';
 import { CONSENT_VERSION } from '@pt/contracts';
 import { z } from 'zod';
-import type { Store, VerifyToken } from '../deps';
+import type { Deps, Store, VerifyToken } from '../deps';
 import { apiError, type AuthEnv } from '../http';
+import { betaAccess } from '../services/invites';
 
 const Uuid = z.uuid();
 
@@ -38,13 +39,32 @@ export function supabaseJwtVerifier(supabaseUrl: string): VerifyToken {
   });
 }
 
-export function requireAuth(verifyToken: VerifyToken) {
+export interface AuthOptions {
+  /**
+   * Whether the closed beta's invite list applies (spec 018 AC7). Only `DELETE /me` turns it off:
+   * the person can always delete their data.
+   */
+  invite?: boolean;
+}
+
+/**
+ * 401 without a valid token; then, with the invite list on, 403 `not_invited` or `invite_removed`
+ * (spec 018 AC7), before any consent check or write.
+ */
+export function requireAuth(
+  deps: Pick<Deps, 'verifyToken' | 'store' | 'authAdmin' | 'betaInviteOnly'>,
+  options: AuthOptions = {},
+) {
   return createMiddleware<AuthEnv>(async (c, next) => {
     const header = c.req.header('authorization') ?? '';
     const match = /^Bearer\s+(\S+)$/i.exec(header);
-    const user = match ? await verifyToken(match[1] as string) : null;
+    const user = match ? await deps.verifyToken(match[1] as string) : null;
     if (!user) return apiError(c, 401, 'unauthorized');
     c.set('user', user);
+    if (deps.betaInviteOnly && options.invite !== false) {
+      const access = await betaAccess(deps, user);
+      if (access !== 'invited') return apiError(c, 403, access);
+    }
     await next();
   });
 }

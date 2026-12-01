@@ -24,7 +24,7 @@ const error = (description: string) => ({
  * data. The API stores the answers only; the readiness is computed on the device.
  */
 export function checkinRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const saved = {
     description:

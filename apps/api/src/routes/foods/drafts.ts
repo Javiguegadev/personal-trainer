@@ -40,7 +40,7 @@ const draftResponses = {
  * (AC16).
  */
 export function draftRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const draftMeal = createMealDrafter(deps, createCatalogCache(deps.store, deps.now));
 

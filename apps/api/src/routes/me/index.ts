@@ -16,6 +16,7 @@ import { weekRoutes } from './week';
 import { weightRoutes } from './weights';
 import { apiError, createRouter } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
+import { deleteAccount } from '../../services/account';
 import { saveProfile, toMeResponse } from '../../services/profile';
 
 const error = (description: string) => ({
@@ -23,8 +24,11 @@ const error = (description: string) => ({
   content: { 'application/json': { schema: ApiErrorSchema } },
 });
 
+/** Every authenticated route but `DELETE /me` answers it with the invite list on. */
+const NOT_INVITED = '`not_invited` or `invite_removed`: the closed beta (spec 018 AC7)';
+
 export function meRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
 
   const getMe = createRoute({
@@ -38,6 +42,7 @@ export function meRoutes(deps: Deps) {
         content: { 'application/json': { schema: MeResponseSchema } },
       },
       401: error('Unauthenticated'),
+      403: error(NOT_INVITED),
     },
   });
 
@@ -51,6 +56,7 @@ export function meRoutes(deps: Deps) {
       204: { description: 'Consent recorded' },
       400: error('Invalid body, or a version of the consent text that is not the current one'),
       401: error('Unauthenticated'),
+      403: error(NOT_INVITED),
     },
   });
 
@@ -83,6 +89,7 @@ export function meRoutes(deps: Deps) {
         content: { 'application/json': { schema: ExportResponseSchema } },
       },
       401: error('Unauthenticated'),
+      403: error(NOT_INVITED),
     },
   });
 
@@ -90,7 +97,8 @@ export function meRoutes(deps: Deps) {
     method: 'delete',
     path: '/me',
     tags: ['me'],
-    middleware: [auth] as const,
+    // Works without an invite: the person can always delete their data (spec 018 AC7).
+    middleware: [requireAuth(deps, { invite: false })] as const,
     responses: {
       204: { description: 'Account and every user row deleted' },
       401: error('Unauthenticated'),
@@ -137,7 +145,7 @@ export function meRoutes(deps: Deps) {
       return c.json({ exportedAt, userId, email, ...record }, 200);
     })
     .openapi(deleteMe, async (c) => {
-      await deps.authAdmin.deleteUser(c.var.user.userId);
+      await deleteAccount(deps, c.var.user);
       return c.body(null, 204);
     })
     .route('/', weightRoutes(deps))

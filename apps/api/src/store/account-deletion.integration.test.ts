@@ -11,6 +11,7 @@ import { CONSENT_VERSION } from '@pt/contracts';
 import { addDays, targetsOnly } from '@pt/core';
 import { createDb, eq, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
+import { deleteAccount } from '../services/account';
 import { profileInput } from '../test/fakes';
 import { createDrizzleStore } from './drizzle-store';
 import { createSupabaseAuthAdmin } from './supabase-admin';
@@ -60,6 +61,7 @@ const COVERED_USER_TABLES = [
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
   const db = enabled ? createDb(DATABASE_URL as string) : (null as never);
   let userId: string | null = null;
+  const email = `ac24-${crypto.randomUUID()}@example.test`;
 
   afterAll(async () => {
     if (userId) {
@@ -68,6 +70,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY as string,
       }).deleteUser(userId);
     }
+    await db?.delete(schema.betaInvites).where(eq(schema.betaInvites.email, email));
     await db?.$client.end();
   });
 
@@ -77,10 +80,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     const created = await fetch(`${base}/auth/v1/admin/users`, {
       method: 'POST',
       headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: `ac24-${crypto.randomUUID()}@example.test`,
-        email_confirm: true,
-      }),
+      body: JSON.stringify({ email, email_confirm: true }),
     });
     expect(created.status).toBe(200);
     userId = ((await created.json()) as { id: string }).id;
@@ -90,7 +90,13 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     const now = new Date();
     const TODAY = now.toISOString().slice(0, 10);
     const input = profileInput();
+    // Spec 018 AC7: the invite list and "the account never used the app".
+    expect(await store.isInvited(email)).toBe(false);
+    await db.insert(schema.betaInvites).values({ email, note: 'integration test' });
+    expect(await store.isInvited(email)).toBe(true);
+    expect(await store.hasAccountData(id)).toBe(false);
     await store.grantConsent(id, 'health_data', CONSENT_VERSION, now);
+    expect(await store.hasAccountData(id)).toBe(true);
     await store.saveProfile(
       id,
       {
@@ -876,8 +882,13 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       order by c.table_name`);
     expect(userTables.map((t) => t.table_name)).toEqual([...COVERED_USER_TABLES].sort());
 
-    await createSupabaseAuthAdmin({ supabaseUrl: base, serviceRoleKey: key }).deleteUser(id);
+    // "Borrar mi cuenta" as the API runs it: the auth user, then the invite (spec 018 AC9).
+    await deleteAccount(
+      { store, authAdmin: createSupabaseAuthAdmin({ supabaseUrl: base, serviceRoleKey: key }) },
+      { userId: id, email },
+    );
     userId = null;
+    expect(await store.isInvited(email)).toBe(false);
 
     const [authUser] = await db.execute<{ n: number }>(
       sql`select count(*)::int as n from auth.users where id = ${id}`,

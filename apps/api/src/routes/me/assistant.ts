@@ -21,7 +21,7 @@ const error = (description: string) => ({
  * (AC11) and stores nothing besides the `ai_usage` row; the conversation lives on the device (AC4, AC20).
  */
 export function assistantRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
 
   const ask = createRoute({

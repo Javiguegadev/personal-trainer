@@ -30,7 +30,7 @@ const json = <T>(description: string, schema: T) => ({
  * planned meals with the food log, planned sessions with the workouts (AC22).
  */
 export function planRoutes(deps: Deps) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const getCatalog = createCatalogCache(deps.store, deps.now);
 

@@ -474,6 +474,14 @@ export interface Store {
   setCalibration(userId: string, write: CalibrationWrite, at: Date): Promise<boolean>;
   /** "Borrar mis check-ins" (AC12): every live check-in becomes a tombstone. */
   deleteAllCheckins(userId: string, at: Date): Promise<void>;
+
+  // Closed beta (spec 018)
+  /** Whether this email (lower case) is on the invite list (AC7). */
+  isInvited(email: string): Promise<boolean>;
+  /** Whether the account ever used the app: a profile or a consent row (AC7). */
+  hasAccountData(userId: string): Promise<boolean>;
+  /** Removes the invite of a deleted account (AC9). */
+  deleteInvite(email: string): Promise<void>;
 }
 
 /** A calibration change (spec 014): the value and the profile evaluated again with it. */
@@ -524,5 +532,7 @@ export interface Deps {
   askAssistant: AskAssistant;
   /** Error reports and warnings (spec 018: Sentry in production). */
   monitor: Monitor;
+  /** The closed beta's invite list is on (spec 018 AC7, `BETA_INVITE_ONLY=true`). */
+  betaInviteOnly: boolean;
   now: () => Date;
 }

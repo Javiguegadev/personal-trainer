@@ -25,7 +25,7 @@ const error = (description: string) => ({
  * the model and nowhere else: it is not stored or logged, nor in `ai_usage` (AC20).
  */
 export function workoutDraftRoutes(deps: Deps, getCatalog: () => Promise<ExerciseCatalog>) {
-  const auth = requireAuth(deps.verifyToken);
+  const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
   const draftWorkout = createWorkoutDrafter(deps, getCatalog);
 
