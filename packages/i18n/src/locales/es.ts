@@ -25,9 +25,11 @@ export const es = {
       emailLabel: 'Email',
       emailPlaceholder: 'tu@email.com',
       sendCode: 'Enviar código',
-      continueWith: 'Continuar con',
-      google: 'Google',
-      googleA11y: 'Continuar con Google',
+      orEmail: 'o con tu email',
+      google: 'Continuar con Google',
+    },
+    apple: {
+      signingIn: 'Entrando con Apple…',
     },
     verify: {
       title: 'Introduce el código',

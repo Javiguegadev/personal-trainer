@@ -29,6 +29,7 @@
     "@tanstack/react-query": "^5.107.1",
     "@tanstack/react-query-persist-client": "^5.107.1",
     "expo": "~58.1.0",
+    "expo-apple-authentication": "~58.0.3",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
     "expo-camera": "~58.0.14",

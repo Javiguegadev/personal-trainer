@@ -9,9 +9,12 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.javiguegadev.personaltrainer",
+      "usesAppleSignIn": true
     },
     "android": {
+      "package": "com.javiguegadev.personaltrainer",
       "adaptiveIcon": {
         "backgroundColor": "#E8F5EC",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -61,6 +64,7 @@
       ],
       "expo-asset",
       "expo-image",
+      "expo-apple-authentication",
       [
         "expo-speech-recognition",
         {

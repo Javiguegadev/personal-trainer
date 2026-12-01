@@ -194,6 +194,53 @@ describe('supabase auth', () => {
     expect(quiet).not.toHaveBeenCalled();
   });
 
+  it('signs in with Apple and hands back the authorization code (spec 018 AC10, AC11)', async () => {
+    const fake = fakeSupabase();
+    const signInWithApple = vi.fn(async () => {
+      fake.setSession(SESSION);
+      return { authorizationCode: 'c0de' };
+    });
+    const adapter = createSupabaseAuth({
+      auth: fake.auth,
+      signInWithGoogle: vi.fn(),
+      signInWithApple,
+    });
+    await adapter.init();
+    await expect(adapter.signInWithApple()).resolves.toEqual({ authorizationCode: 'c0de' });
+    expect(adapter.getState().status).toBe('signedIn');
+  });
+
+  it('keeps a closed Apple sheet as cancelled, quietly, and signed out (AC10)', async () => {
+    const onError = vi.fn();
+    const adapter = createSupabaseAuth({
+      auth: fakeSupabase().auth,
+      signInWithGoogle: vi.fn(),
+      signInWithApple: vi.fn(async () => {
+        throw new AuthError('cancelled');
+      }),
+      onError,
+    });
+    await adapter.init();
+    expect(await codeOf(adapter.signInWithApple())).toBe('cancelled');
+    expect(adapter.getState().status).toBe('signedOut');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('maps a failed Apple sign-in, and fails where Apple is not offered (web)', async () => {
+    const refused = { name: 'AuthApiError', status: 400, code: 'bad_jwt' };
+    const failing = createSupabaseAuth({
+      auth: fakeSupabase().auth,
+      signInWithGoogle: vi.fn(),
+      signInWithApple: vi.fn(async () => {
+        throw refused;
+      }),
+    });
+    expect(await codeOf(failing.signInWithApple())).toBe('unknown');
+
+    const web = createSupabaseAuth({ auth: fakeSupabase().auth, signInWithGoogle: vi.fn() });
+    expect(await codeOf(web.signInWithApple())).toBe('unknown');
+  });
+
   it('follows token refreshes and sign-outs from Supabase events', async () => {
     const fake = fakeSupabase(SESSION);
     const adapter = createSupabaseAuth({ auth: fake.auth, signInWithGoogle: vi.fn() });

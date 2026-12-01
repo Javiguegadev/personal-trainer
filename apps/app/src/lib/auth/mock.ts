@@ -1,7 +1,7 @@
 /**
  * Mock auth for development and E2E (no Supabase). Any valid email works with the code 123456;
- * 000000 simulates an expired code. "Continue with Google" signs in a fixed demo account.
- * Tokens are understood only by the mock backend in `@pt/api-client/mock`.
+ * 000000 simulates an expired code. "Continue with Google" and "Continue with Apple" (no native sheet)
+ * sign in fixed demo accounts. Tokens are understood only by the mock backend in `@pt/api-client/mock`.
  */
 import { mockAccessToken, mockUserFromEmail } from '@pt/api-client/mock';
 import type { KeyValueStorage } from '../storage';
@@ -11,6 +11,9 @@ import { AuthError, type AuthAdapter, type AuthSession } from './types';
 export const MOCK_CODE = '123456';
 export const MOCK_EXPIRED_CODE = '000000';
 export const MOCK_GOOGLE_EMAIL = 'google.demo@example.com';
+/** As Apple's "Hide my email" gives it (spec 018). */
+export const MOCK_APPLE_EMAIL = 'apple.demo@privaterelay.appleid.com';
+export const MOCK_APPLE_CODE = 'mock-apple-authorization-code';
 export const MOCK_SESSION_KEY = 'pt.mock.session.v1';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -87,6 +90,12 @@ export function createMockAuth({
     async signInWithGoogle() {
       await wait();
       signIn(MOCK_GOOGLE_EMAIL);
+    },
+
+    async signInWithApple() {
+      await wait();
+      signIn(MOCK_APPLE_EMAIL);
+      return { authorizationCode: MOCK_APPLE_CODE };
     },
 
     async signOut() {

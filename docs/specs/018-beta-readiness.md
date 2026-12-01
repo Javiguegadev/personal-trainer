@@ -320,5 +320,19 @@ deletion test's table list follows.
     export reads the server's data. Mock backend: the invite list lives under `pt.mock-beta.v1`
     (`{ "invites": [...] }`, read on each call; without the key, no list), with the API's rule,
     `exportData` with a removed invite, `deleteAccount` without one (and its invite removed).
-  - Next: the UI step (the not-invited screen, the gate on `onAccessRefused`, the Apple button, the
-    legal links).
+  - UI (2026-12-01), in two commits. The refusal (`lib/betaAccess.ts`) is kept per user on the device
+    (`pt.beta-refusal.v1.<userId>`) until "Salir" or the deletion, so the app reopens on the
+    not-invited screen offline and never calls `/me` again by itself (the root guard disables it);
+    the route `/not-invited` comes before consent. After `invite_removed` the screen reuses the
+    export and deletion cards of "Privacidad y datos" (`AccountDataCards`). Legal links:
+    `EXPO_PUBLIC_LEGAL_URL` + `/<locale>/privacy` and `/<locale>/terms` (no links without it; the
+    mock start sets a placeholder), in-app browser on native and a real link (new tab) on web.
+    Apple: `expo-apple-authentication` (plugin, `usesAppleSignIn`, and the bundle identifier and
+    package in `app.json`); the native sheet asks only the email, with the SHA-256 of a random nonce,
+    and Supabase gets the raw nonce (`signInWithIdToken`). The sign-in screen puts Apple, then
+    Google ("Continuar con Google"), then "o con tu email" and the email field, on every platform.
+    The code goes to `POST /me/apple/authorization` without waiting; a failure is ignored. The mock
+    signs in `apple.demo@privaterelay.appleid.com` with no sheet.
+  - Next: the web check of the UI with the Playwright MCP (blocked on 2026-12-01: the VS Code
+    extension Console Ninja rewrites `@expo/cli/build/src/start/index.js` and breaks `expo start`),
+    then the E2E step.

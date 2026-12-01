@@ -5,6 +5,9 @@
  * URL (`exp://…/--/` in Expo Go, `personaltrainer://` in a build) with a PKCE code, which becomes a
  * session here. Both URLs are in the Supabase redirect allow list; on iOS an IP host of Expo Go
  * becomes a nip.io name (`authRedirectUrl`), since Supabase refuses IP hosts.
+ * Apple (spec 018 AC10, iOS only) needs no browser: the native sheet gives an identity token that
+ * Supabase verifies with the nonce. The Supabase Apple provider lists the bundle identifier (and
+ * `host.exp.Exponent` for Expo Go) among its client IDs.
  */
 import { createClient } from '@supabase/supabase-js';
 import { CryptoDigestAlgorithm, digest, getRandomValues } from 'expo-crypto';
@@ -12,8 +15,9 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { AppState, Platform } from 'react-native';
 import '../storage';
+import { appleCredential } from './apple';
 import { authRedirectUrl } from './redirect';
-import { AuthError } from './types';
+import { AuthError, type AppleSignInResult } from './types';
 
 /**
  * Expo Go has no Web Crypto global, so supabase-js would build the PKCE verifier with `Math.random` and
@@ -96,5 +100,16 @@ export function createSupabaseClient(url: string, key: string) {
     if (exchanged.error) throw exchanged.error;
   }
 
-  return { auth: client.auth, signInWithGoogle };
+  async function signInWithApple(): Promise<AppleSignInResult> {
+    const credential = await appleCredential();
+    const { error } = await client.auth.signInWithIdToken({
+      provider: 'apple',
+      token: credential.identityToken,
+      nonce: credential.nonce,
+    });
+    if (error) throw error;
+    return { authorizationCode: credential.authorizationCode };
+  }
+
+  return { auth: client.auth, signInWithGoogle, signInWithApple };
 }

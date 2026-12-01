@@ -28,9 +28,11 @@ export const en: DeepStringRecord<typeof es> = {
       emailLabel: 'Email',
       emailPlaceholder: 'you@email.com',
       sendCode: 'Send code',
-      continueWith: 'Continue with',
-      google: 'Google',
-      googleA11y: 'Continue with Google',
+      orEmail: 'or with your email',
+      google: 'Continue with Google',
+    },
+    apple: {
+      signingIn: 'Signing in with Apple…',
     },
     verify: {
       title: 'Enter the code',
