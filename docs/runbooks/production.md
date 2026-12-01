@@ -50,7 +50,6 @@ Where each value lives. `EXPO_PUBLIC_*` values are inlined into the app bundles:
 | `SENTRY_ORG`                    |     ✓      |     ✓      |   ✓ plain text   | your Sentry organization slug                                |
 | `SENTRY_PROJECT`                |  `…-api`   |  `…-app`   |    ✓ `…-app`     | the Sentry project slug                                      |
 | `SENTRY_AUTH_TOKEN`             | ✓ (secret) | ✓ (secret) |     ✓ secret     | Sentry organization token (uploads source maps)              |
-| `ENABLE_EXPERIMENTAL_COREPACK`  |     ✓      |     ✓      |                  | `1` (Vercel uses pnpm 12 from `packageManager`)              |
 
 A release bundle (web on Vercel, EAS builds of `production`/`preview`, `APP_ENV=production`) refuses
 to build without the five `EXPO_PUBLIC_*` values above, with a dev URL, or with
@@ -154,7 +153,9 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
 2. Settings → Security & Privacy (organization): **Data Scrubber** and **Use Default Scrubbers** on,
    **Prevent Storing of IP Addresses** on. The code already sends only the account id (AC12).
 3. Settings → Developer Settings → **Organization Tokens**: create one; it is `SENTRY_AUTH_TOKEN`
-   (source map uploads). Keep it secret.
+   (source map uploads). Keep it secret. The token carries the Sentry URL and region, so no URL is
+   configured anywhere (one in `app.json` made sentry-cli warn "Using https://sentry.io (embedded
+   in token)").
 4. Alerts: keep the default "a new issue" alert by email on the API project (the AI budget warnings,
    AC15, open one new issue per threshold and day).
 

@@ -368,7 +368,7 @@ deletion test's table list follows.
       replay, logs, screenshots or view hierarchy; `scrubEvent` as `beforeSend`, console breadcrumbs
       dropped (`monitorOptions.ts`, tested); the account id set from the root layout, which is
       wrapped by `Sentry.wrap`. Source maps (AC13): Sentry's Metro serializer adds Debug IDs; native
-      builds upload through the config plugin (EU URL), the web build and `update:production` through
+      builds upload through the config plugin (the URL comes from the token), the web build and `update:production` through
       `scripts/sentry-sourcemaps.mjs` (deletes the maps so the web never serves them), the API through
       `sentry-cli inject` + `upload` after tsup. Without `SENTRY_AUTH_TOKEN` nothing is uploaded.
       `@sentry/cli` is allowed to run its install script (`pnpm-workspace.yaml`).
