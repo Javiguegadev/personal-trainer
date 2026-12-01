@@ -333,6 +333,10 @@ deletion test's table list follows.
     Google ("Continuar con Google"), then "o con tu email" and the email field, on every platform.
     The code goes to `POST /me/apple/authorization` without waiting; a failure is ignored. The mock
     signs in `apple.demo@privaterelay.appleid.com` with no sheet.
-  - Next: the web check of the UI with the Playwright MCP (blocked on 2026-12-01: the VS Code
-    extension Console Ninja rewrites `@expo/cli/build/src/start/index.js` and breaks `expo start`),
-    then the E2E step.
+  - Web check with the Playwright MCP (2026-12-01, mock, 390 px light and dark, 1280 px): sign-in
+    without Apple on web; `not_invited` leaves no account and survives a reload; "Salir" clears it;
+    `invite_removed` after consent offers the export (file downloaded) and the deletion (back to
+    sign-in, refusal gone); links open `…/es/privacy` and `…/es/terms` in a new tab. A reload on `/`
+    of a refused account mounted the tabs for a moment (dev error `ROUTE_NAMES_CHANGED`): the
+    refusal is now read from the device in the first render (`useBetaRefusal(userId)`).
+  - Next: the E2E step.

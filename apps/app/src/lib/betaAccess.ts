@@ -22,12 +22,17 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
-/** Loads the signed-in user's refusal (or forgets it on sign-out). */
-export function setBetaAccessUser(next: string | null): void {
-  if (next === userId) return;
+/** Reads the user's saved refusal when the user changes. Idempotent, so a snapshot may call it. */
+function load(next: string | null): boolean {
+  if (next === userId) return false;
   userId = next;
   refusal = next ? parse(storage.getItem(KEY_PREFIX + next)) : null;
-  emit();
+  return true;
+}
+
+/** Loads the signed-in user's refusal (or forgets it on sign-out). */
+export function setBetaAccessUser(next: string | null): void {
+  if (load(next)) emit();
 }
 
 /** The API refused the account: the root guard sends the app to the not-invited screen. */
@@ -52,8 +57,14 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-const getSnapshot = () => refusal;
-
-export function useBetaRefusal(): BetaRefusal | null {
+/**
+ * The refusal of `user`, read from the device in the very first render of a signed-in user: the root
+ * guard then never mounts the tabs of an account that was refused before (a reload, a restart).
+ */
+export function useBetaRefusal(user: string | null): BetaRefusal | null {
+  const getSnapshot = () => {
+    load(user);
+    return refusal;
+  };
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

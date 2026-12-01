@@ -65,7 +65,7 @@ function RootNavigator() {
   const authState = useAuth();
   const signedIn = authState.status === 'signedIn';
   // A refused account stays on the not-invited screen: nothing asks the API again by itself.
-  const stored = useBetaRefusal();
+  const stored = useBetaRefusal(authState.session?.userId ?? null);
   const me = useMe({ enabled: signedIn && stored === null });
   const refused = signedIn && (stored ?? betaRefusal(me.error)) !== null;
   const onboarded = me.data?.onboardingCompleted === true;

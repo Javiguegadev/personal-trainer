@@ -17,8 +17,8 @@ import { signOut } from '@/lib/session';
  */
 export default function NotInvitedScreen() {
   const { t, format } = useI18n();
-  const refusal = useBetaRefusal();
   const authState = useAuth();
+  const refusal = useBetaRefusal(authState.session?.userId ?? null);
   const email = authState.session?.email ?? null;
   const n = t.notInvited;
   const removed = refusal === 'invite_removed';
