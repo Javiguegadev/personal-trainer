@@ -280,3 +280,7 @@ deletion test's table list follows.
     breadcrumb messages and stack-frame variables go; URLs keep their path with ids, dates, codes and
     encoded text as `:id`; messages lose quoted values and emails (an error may quote what the user
     typed, as `JSON.parse` does).
+  - Next: the API step (env check with `APP_ENV=production`, the invite check in `requireAuth` with
+    `DELETE /me` exempt and the empty-account removal, the invite deleted with the account, the budget
+    guard before every model call with its Sentry alerts, `@sentry/node` with `scrubEvent` and the
+    request id on 500s, `POST /me/apple/authorization` and the revoke on deletion, the Vercel entry).
