@@ -147,7 +147,10 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
 ## 3. Sentry
 
 1. Create two projects: `personal-trainer-api` (Node.js) and `personal-trainer-app` (React Native).
-   Copy both DSNs.
+   Copy both DSNs. Projects created earlier (a Hono one and a React Native one) serve as they are:
+   the names do not matter, `SENTRY_PROJECT` is each one's slug. Check the region in a DSN: an EU
+   organization's DSN host has `ingest.de.sentry.io`; `ingest.us.sentry.io` (or no region) is the US,
+   and then a new organization must be created in the EU (the region of an organization never changes).
 2. Settings → Security & Privacy (organization): **Data Scrubber** and **Use Default Scrubbers** on,
    **Prevent Storing of IP Addresses** on. The code already sends only the account id (AC12).
 3. Settings → Developer Settings → **Organization Tokens**: create one; it is `SENTRY_AUTH_TOKEN`
@@ -175,11 +178,17 @@ Create two projects from the same GitHub repository (Add New → Project → imp
 - The API runs in `fra1` (`regions` in its `vercel.json`). Only `main` deploys; branches are skipped
   by `ignoreCommand`.
 - Without the Sentry variables the deploy still works (source maps are just not uploaded).
+- The deploy that the import starts **fails until `main` holds the two `vercel.json` files**: without
+  them Vercel guesses a backend preset ("No entrypoint found which imports express", "No entrypoint
+  found. Searched for app.{js,…}"). Nothing to fix in the project: `vercel.json` sets the preset to
+  "Other" and its own build and output. Add the variables and the domains, then merge (step 5).
 
 ## 5. Merge, deploy and smoke
 
-1. Push the branches and merge their pull requests into `main` in order (specs 016, 017, 018). Run
-   the production migrations (step 1) **before** merging code that needs a new one.
+1. Run the production migrations (step 1) from the branch **before** merging code that needs a new
+   one. Then push the branch and merge it into `main`. On 2026-12-01 `main` held specs up to 011 and
+   the branches are stacked, so the pull request of `feat/spec-018-beta-readiness` brings specs 012 to
+   018 at once (or merge 012 → 018 in order).
 2. Vercel deploys both projects from `main`. Then (AC6):
 
    ```powershell
@@ -287,3 +296,6 @@ before the first invite and before the store reviews.
 
 - 2026-12-01: runbook written; domain `personal-trainer-app.es` (DonDominio); plans Free/Hobby; Brevo;
   Play closed testing.
+- 2026-12-01: Sentry, Brevo and Vercel accounts open; Supabase production project created with Google
+  sign-in; Apple Developer enrollment in review. The Vercel projects' first deploys failed as expected
+  (`main` at spec 011, without `vercel.json`).
