@@ -35,6 +35,8 @@ export const aiUsage = pgTable(
   },
   (t) => [
     index('ai_usage_user_feature_created_idx').on(t.userId, t.feature, t.createdAt.desc()),
+    // The day's spend over all users, before every model call (spec 018 AC14).
+    index('ai_usage_created_idx').on(t.createdAt),
     pgPolicy('ai_usage_select_own', {
       for: 'select',
       to: authenticatedRole,

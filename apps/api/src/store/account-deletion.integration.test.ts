@@ -53,6 +53,8 @@ const COVERED_USER_TABLES = [
   'weekly_reviews',
   // Spec 017: the raises and lifts of the numbers-hidden mode.
   'safety_events',
+  // Spec 018: the Apple refresh token (revoked by the API before the deletion).
+  'apple_tokens',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
@@ -149,6 +151,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .from(schema.aiUsage)
       .where(eq(schema.aiUsage.userId, id));
     expect(usageRow).toBeDefined();
+    // Spec 018 AC11: a Sign in with Apple token goes with the auth user.
+    await db.insert(schema.appleTokens).values({ userId: id, refreshToken: 'test-refresh-token' });
     const me = await store.getMe(id);
     expect(me.targets?.kcal).toBe(1800);
     expect(me.profile).toMatchObject({

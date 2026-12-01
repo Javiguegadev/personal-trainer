@@ -14,3 +14,4 @@ export * from './food';
 export * from './training';
 export * from './privacy';
 export * from './ai';
+export * from './beta';

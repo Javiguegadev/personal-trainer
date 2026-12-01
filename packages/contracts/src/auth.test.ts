@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AppleAuthorizationRequestSchema } from './auth';
+import { AppleAuthorizationRequestSchema, InviteEmailSchema } from './auth';
 import { ApiErrorCodeSchema, ApiErrorSchema } from './errors';
 
 describe('beta readiness contracts (spec 018)', () => {
@@ -13,6 +13,12 @@ describe('beta readiness contracts (spec 018)', () => {
     expect(
       AppleAuthorizationRequestSchema.safeParse({ authorizationCode: 'x'.repeat(2001) }).success,
     ).toBe(false);
+  });
+
+  it('stores and compares an invited email trimmed and in lower case', () => {
+    expect(InviteEmailSchema.parse(' Ana@Example.COM ')).toBe('ana@example.com');
+    expect(InviteEmailSchema.safeParse('not an email').success).toBe(false);
+    expect(InviteEmailSchema.safeParse('').success).toBe(false);
   });
 
   it('names the invite and configuration failures', () => {

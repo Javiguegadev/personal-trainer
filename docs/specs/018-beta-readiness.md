@@ -265,6 +265,12 @@ deletion test's table list follows.
     before the infra step.
   - Contracts: `auth.ts` (`AppleAuthorizationRequestSchema`, `BETA_INVITE_LIMITS`); error codes
     `not_invited`, `invite_removed` (403), `misconfigured` (503) and `apple_unavailable` (502), with
-    es/en copy and the mock
-    backend's maps; `ApiErrorSchema.requestId`. The 503 carries the missing names in `fields`
-    instead of a new `missing` field on `HealthResponseSchema` (one error shape for every route).
+    es/en copy and the mock backend's maps; `ApiErrorSchema.requestId`. The 503 carries the missing
+    names in `fields` instead of a new `missing` field on `HealthResponseSchema` (one error shape for
+    every route).
+  - DB: migration `0017_beta_readiness` (create only: `beta_invites`, `apple_tokens`, both RLS on with
+    no policy; the `ai_usage_created_idx` index), applied to dev. `apple_tokens` points at `auth.users`
+    (the Apple sign-in comes before the profile). `InviteEmailSchema` (contracts) trims and lower-cases
+    an invited email for the script and the API. `pnpm --filter @pt/db beta:invite add|remove|list`
+    (checked on dev). The account deletion integration test covers `apple_tokens` (passed on dev);
+    the invite's deletion comes with the API step.
