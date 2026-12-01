@@ -35,6 +35,7 @@ import {
   WorkoutSaveResponseSchema,
   WorkoutDraftResponseSchema,
   type ApiErrorCode,
+  type AppleAuthorizationRequest,
   type AssistantAskRequest,
   type AssistantAskResponse,
   type CalibrationResetResponse,
@@ -135,6 +136,16 @@ export function isApiError(error: unknown, code?: ApiErrorCode): error is ApiErr
   return error instanceof ApiError && (code === undefined || error.code === code);
 }
 
+/** Why the closed beta refuses the account (spec 018 AC7): never invited, or the invite ended. */
+export type BetaRefusal = 'not_invited' | 'invite_removed';
+
+/** The closed beta's refusal carried by this error, or null for any other error. */
+export function betaRefusal(error: unknown): BetaRefusal | null {
+  return isApiError(error, 'not_invited') || isApiError(error, 'invite_removed')
+    ? (error.code as BetaRefusal)
+    : null;
+}
+
 /**
  * How long a request waits for the response. Without a limit, a request to an address that does not
  * answer (a stale LAN IP in Expo Go) hangs and the app spins forever. The AI calls get more: the API
@@ -158,6 +169,11 @@ export interface ApiClientOptions {
   getAccessToken?: () => Promise<string | null>;
   /** Called on every 401 (expired or revoked session), e.g. to sign out locally. */
   onUnauthorized?: () => void;
+  /**
+   * Called on every 403 `not_invited` or `invite_removed`, from any route (spec 018 AC8), so the app
+   * leaves its screens for the not-invited one even when the refusal comes from a write.
+   */
+  onAccessRefused?: (code: BetaRefusal) => void;
   fetchImpl?: typeof fetch;
   /** The time-out of every request but the AI ones (`API_TIMEOUTS.defaultMs` by default). */
   timeoutMs?: number;
@@ -182,6 +198,7 @@ export function createApiClient({
   baseUrl,
   getAccessToken,
   onUnauthorized,
+  onAccessRefused,
   fetchImpl = fetch,
   timeoutMs: defaultTimeoutMs = API_TIMEOUTS.defaultMs,
 }: ApiClientOptions) {
@@ -211,7 +228,13 @@ export function createApiClient({
       });
       if (!res.ok) {
         if (res.status === 401) onUnauthorized?.();
-        throw await toApiError(res, `${rest.method ?? 'GET'} ${path} failed (${res.status})`);
+        const error = await toApiError(
+          res,
+          `${rest.method ?? 'GET'} ${path} failed (${res.status})`,
+        );
+        const refusal = betaRefusal(error);
+        if (refusal) onAccessRefused?.(refusal);
+        throw error;
       }
       return res;
     } catch (error) {
@@ -567,7 +590,19 @@ export function createApiClient({
         json: body,
       }),
 
-    /** `GET /me/export` (AC23). The caller turns it into a file (platform-specific). */
+    /**
+     * `POST /me/apple/authorization`: Apple's one-time code after an Apple sign-in, so the API can
+     * revoke the account's token when it is deleted (spec 018 AC11). 502 `apple_unavailable` when
+     * Apple refused it: the sign-in already succeeded, the caller ignores it.
+     */
+    appleAuthorization: async (body: AppleAuthorizationRequest): Promise<void> => {
+      await send('/me/apple/authorization', { method: 'POST', json: body });
+    },
+
+    /**
+     * `GET /me/export` (AC23). The caller turns it into a file (platform-specific). Works after the
+     * invite is removed (spec 018 AC7).
+     */
     exportData: (): Promise<ExportResponse> => request('/me/export', ExportResponseSchema),
 
     /** `DELETE /me` (AC24). The caller then signs out locally. */

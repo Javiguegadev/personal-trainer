@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isApiError } from '../client';
 import { profileInput } from '../test/fixtures';
 import { FIRST_REVIEW, ONBOARDED, REVIEWED_WEEK, reviewHistory } from '../test/review-history';
-import { createMockApiClient, MOCK_DB_KEY, type KeyValueStorage } from './backend';
+import { createMockApiClient, MOCK_BETA_KEY, MOCK_DB_KEY, type KeyValueStorage } from './backend';
 import { MOCK_EXERCISES } from './exercises';
 import { MOCK_CATALOG } from './foods';
 import { mockAccessToken, mockUserFromEmail } from './identity';
@@ -290,6 +290,80 @@ describe('mock backend: profile and targets', () => {
     await api.updateProfile(input());
     const reloaded = setup({ storage }).api;
     await expect(reloaded.me()).resolves.toMatchObject({ onboardingCompleted: true });
+  });
+});
+
+describe('mock backend: the closed beta (spec 018)', () => {
+  /** The invite list is on while its key holds a list (an E2E sets it), as `BETA_INVITE_ONLY`. */
+  function beta(invites: string[] | null, storage = memoryStorage()) {
+    if (invites) storage.setItem(MOCK_BETA_KEY, JSON.stringify({ invites }));
+    const onAccessRefused = vi.fn();
+    const api = createMockApiClient({
+      getAccessToken: async () => mockAccessToken(user),
+      onAccessRefused,
+      now: () => NOW,
+      storage,
+    });
+    const setInvites = (list: string[]) =>
+      storage.setItem(MOCK_BETA_KEY, JSON.stringify({ invites: list }));
+    return { api, storage, onAccessRefused, setInvites };
+  }
+  const codeOf = (error: unknown) => (isApiError(error) ? error.code : error);
+
+  it('lets any account in without the key, as today', async () => {
+    const { api, onAccessRefused } = beta(null);
+    await expect(api.me()).resolves.toMatchObject({ userId: user.userId });
+    expect(onAccessRefused).not.toHaveBeenCalled();
+  });
+
+  it('refuses an email off the list, keeps no account and stores nothing (AC7)', async () => {
+    const { api, storage, onAccessRefused } = beta(['luis@example.com']);
+    expect(codeOf(await api.me().catch((e: unknown) => e))).toBe('not_invited');
+    const consent = api.grantConsent({ kind: 'health_data', version: CONSENT_VERSION });
+    expect(codeOf(await consent.catch((e: unknown) => e))).toBe('not_invited');
+    expect(storage.data.get(MOCK_DB_KEY) ?? '').not.toContain(user.userId);
+    expect(onAccessRefused).toHaveBeenCalledWith('not_invited');
+    expect(codeOf(await api.exportData().catch((e: unknown) => e))).toBe('not_invited');
+  });
+
+  it('lets an invited email in, compared in lower case', async () => {
+    const { api, onAccessRefused } = beta(['Ana@Example.com']);
+    await expect(api.me()).resolves.toMatchObject({ userId: user.userId });
+    expect(onAccessRefused).not.toHaveBeenCalled();
+  });
+
+  it('answers invite_removed to an account that holds data, but exports it (AC7, AC8)', async () => {
+    const { api, setInvites, onAccessRefused } = beta(['ana@example.com']);
+    await api.grantConsent({ kind: 'health_data', version: CONSENT_VERSION });
+    await api.updateProfile(input());
+    setInvites([]);
+    for (const call of [() => api.me(), () => api.updateProfile(input())]) {
+      expect(codeOf(await call().catch((e: unknown) => e))).toBe('invite_removed');
+    }
+    expect(onAccessRefused).toHaveBeenCalledWith('invite_removed');
+    onAccessRefused.mockClear();
+    await expect(api.exportData()).resolves.toMatchObject({ userId: user.userId });
+    expect(onAccessRefused).not.toHaveBeenCalled();
+  });
+
+  it('deletes the account without an invite, and its invite with it (AC9)', async () => {
+    const { api, storage, setInvites } = beta(['ana@example.com', 'luis@example.com']);
+    await api.grantConsent({ kind: 'health_data', version: CONSENT_VERSION });
+    await api.deleteAccount();
+    expect(JSON.parse(storage.getItem(MOCK_BETA_KEY) ?? '')).toEqual({
+      invites: ['luis@example.com'],
+    });
+
+    setInvites([]);
+    const again = beta(null, storage).api;
+    await expect(again.deleteAccount()).resolves.toBeUndefined();
+  });
+
+  it('accepts the Apple authorization code and stores nothing (AC11)', async () => {
+    const { api } = beta(['ana@example.com']);
+    await expect(api.appleAuthorization({ authorizationCode: 'c0de' })).resolves.toBeUndefined();
+    const error = await api.appleAuthorization({ authorizationCode: '' }).catch((e: unknown) => e);
+    expect(codeOf(error)).toBe('validation_error');
   });
 });
 

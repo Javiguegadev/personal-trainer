@@ -13,7 +13,15 @@ import {
 } from '@pt/contracts';
 import { NO_BESTS } from '@pt/core';
 import { describe, expect, it, vi } from 'vitest';
-import { API_TIMEOUTS, ApiError, ApiTimeoutError, createApiClient, isApiError } from './client';
+import {
+  API_TIMEOUTS,
+  ApiError,
+  ApiTimeoutError,
+  betaRefusal,
+  createApiClient,
+  isApiError,
+  type BetaRefusal,
+} from './client';
 import { meBody, profileInput } from './test/fixtures';
 
 const BASE = 'http://api.test';
@@ -146,13 +154,18 @@ const healthBody = {
 
 function setup(
   respond: () => Response,
-  opts: { token?: string; onUnauthorized?: () => void } = {},
+  opts: {
+    token?: string;
+    onUnauthorized?: () => void;
+    onAccessRefused?: (code: BetaRefusal) => void;
+  } = {},
 ) {
   const fetchImpl = vi.fn(async (_url: URL, _init?: RequestInit) => respond());
   const api = createApiClient({
     baseUrl: BASE,
     getAccessToken: async () => opts.token ?? null,
     ...(opts.onUnauthorized ? { onUnauthorized: opts.onUnauthorized } : {}),
+    ...(opts.onAccessRefused ? { onAccessRefused: opts.onAccessRefused } : {}),
     fetchImpl: fetchImpl as unknown as typeof fetch,
   });
   const call = (i = 0) => {
@@ -601,6 +614,56 @@ describe('ApiError', () => {
     );
     await expect(api403.me()).rejects.toBeInstanceOf(ApiError);
     expect(other).not.toHaveBeenCalled();
+  });
+});
+
+describe('the closed beta (spec 018)', () => {
+  it.each(['not_invited', 'invite_removed'] as const)(
+    'calls onAccessRefused on 403 %s from any route, and still throws it (AC7, AC8)',
+    async (code) => {
+      const onAccessRefused = vi.fn();
+      const { api } = setup(() => Response.json({ code, message: 'x' }, { status: 403 }), {
+        onAccessRefused,
+      });
+      const error = await api
+        .listWeights({ from: '2026-11-01', to: '2026-11-30' })
+        .catch((e: unknown) => e);
+      expect(isApiError(error, code)).toBe(true);
+      expect(betaRefusal(error)).toBe(code);
+      expect(onAccessRefused).toHaveBeenCalledExactlyOnceWith(code);
+    },
+  );
+
+  it('does not call it for another 403 or a 401', async () => {
+    const onAccessRefused = vi.fn();
+    for (const [status, code] of [
+      [403, 'consent_required'],
+      [401, 'unauthorized'],
+    ] as const) {
+      const { api } = setup(() => Response.json({ code, message: 'x' }, { status }), {
+        onAccessRefused,
+      });
+      const error = await api.me().catch((e: unknown) => e);
+      expect(betaRefusal(error)).toBeNull();
+    }
+    expect(betaRefusal(new Error('x'))).toBeNull();
+    expect(onAccessRefused).not.toHaveBeenCalled();
+  });
+
+  it('sends the Apple authorization code (AC11)', async () => {
+    const { api, call } = setup(() => new Response(null, { status: 204 }), { token: 'tok' });
+    await expect(api.appleAuthorization({ authorizationCode: 'c0de' })).resolves.toBeUndefined();
+    expect(call().url).toBe(`${BASE}/me/apple/authorization`);
+    expect(call().init.method).toBe('POST');
+    expect(JSON.parse(String(call().init.body))).toEqual({ authorizationCode: 'c0de' });
+  });
+
+  it('throws 502 apple_unavailable when Apple refused the code', async () => {
+    const { api } = setup(() =>
+      Response.json({ code: 'apple_unavailable', message: 'x' }, { status: 502 }),
+    );
+    const error = await api.appleAuthorization({ authorizationCode: 'c0de' }).catch((e) => e);
+    expect(isApiError(error, 'apple_unavailable')).toBe(true);
   });
 });
 

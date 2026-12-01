@@ -16,7 +16,9 @@ import {
   CheckinListQuerySchema,
   CheckinUpsertRequestSchema,
   CUSTOM_FOOD_LIMITS,
+  AppleAuthorizationRequestSchema,
   ConsentRequestSchema,
+  InviteEmailSchema,
   CustomFoodUpsertRequestSchema,
   EMPTY_WEEK,
   DailyFeedbackRequestSchema,
@@ -162,7 +164,7 @@ import {
   type LoggableExercise,
 } from '@pt/core';
 import type { z } from 'zod';
-import { ApiError, type ApiClient } from '../client';
+import { ApiError, type ApiClient, type BetaRefusal } from '../client';
 import { MOCK_EXERCISE_CATALOG_VERSION, MOCK_EXERCISES } from './exercises';
 import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
@@ -181,6 +183,8 @@ export interface KeyValueStorage {
 export interface MockApiClientOptions {
   getAccessToken: () => Promise<string | null>;
   onUnauthorized?: () => void;
+  /** Called on every 403 `not_invited` or `invite_removed`, as the real client (spec 018). */
+  onAccessRefused?: (code: BetaRefusal) => void;
   /** Persists the mock database between reloads (e.g. localStorage). In memory when omitted. */
   storage?: KeyValueStorage;
   now?: () => Date;
@@ -240,6 +244,15 @@ type MockDb = Record<string, UserRecord>;
 
 /** Storage key of the mock database. The suffix changes with the shape of the stored rows (v12: spec 017). */
 export const MOCK_DB_KEY = 'pt.mock-db.v12';
+
+/**
+ * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
+ * holds a list the mock acts as `BETA_INVITE_ONLY=true`; without it, as dev (no list). An E2E sets it.
+ */
+export const MOCK_BETA_KEY = 'pt.mock-beta.v1';
+
+/** How a call meets the invite list, as the API's `requireAuth` (`apps/api/src/middleware/auth.ts`). */
+type InviteMode = 'required' | 'or-removed' | 'off';
 
 const exerciseById = new Map(MOCK_EXERCISES.map((e) => [e.id, e]));
 
@@ -452,6 +465,7 @@ function overDayLimit(
 export function createMockApiClient({
   getAccessToken,
   onUnauthorized,
+  onAccessRefused,
   storage,
   now = () => new Date(),
   latencyMs = 0,
@@ -470,12 +484,49 @@ export function createMockApiClient({
       ? new Promise<void>((resolve) => setTimeout(resolve, latencyMs))
       : Promise.resolve();
 
-  async function authenticate(): Promise<{ user: MockUser; record: UserRecord }> {
+  /** The invite list (lower case), or null when it is off. Read on every call, so an E2E can change it. */
+  function readInvites(): string[] | null {
+    try {
+      const raw = storage?.getItem(MOCK_BETA_KEY);
+      if (!raw) return null;
+      const { invites } = JSON.parse(raw) as { invites: string[] };
+      return invites.map((email) => email.trim().toLowerCase());
+    } catch {
+      return null;
+    }
+  }
+
+  function refuse(code: BetaRefusal): never {
+    onAccessRefused?.(code);
+    throw fail(code);
+  }
+
+  /**
+   * 401 without a mock token; then, with the invite list on, the API's rule (spec 018 AC7): an account
+   * off the list that never used the app is removed (`not_invited`); one holding data is kept
+   * (`invite_removed`, which `or-removed` lets through).
+   */
+  async function authenticate(
+    invite: InviteMode = 'required',
+  ): Promise<{ user: MockUser; record: UserRecord }> {
     await wait();
     const user = parseMockToken(await getAccessToken());
     if (!user) {
       onUnauthorized?.();
       throw fail('unauthorized');
+    }
+    const invites = invite === 'off' ? null : readInvites();
+    if (invites) {
+      const email = InviteEmailSchema.safeParse(user.email);
+      if (!email.success || !invites.includes(email.data)) {
+        const stored = db[user.userId];
+        if (!stored || (stored.profile === null && stored.consents.length === 0)) {
+          delete db[user.userId];
+          persist();
+          refuse('not_invited');
+        }
+        if (invite !== 'or-removed') refuse('invite_removed');
+      }
     }
     const record = (db[user.userId] ??= emptyUser(user.email));
     return { user, record };
@@ -2036,8 +2087,15 @@ export function createMockApiClient({
       return toMe(user.userId, record);
     },
 
+    appleAuthorization: async (body) => {
+      // The mock has no Apple: the code is checked, never stored (spec 018 AC11).
+      await authenticate();
+      parse(AppleAuthorizationRequestSchema, body);
+    },
+
+    // Works after the invite is removed: the person can always take their data (spec 018 AC7).
     exportData: async () => {
-      const { user, record } = await authenticate();
+      const { user, record } = await authenticate('or-removed');
       return {
         exportedAt: now().toISOString(),
         userId: user.userId,
@@ -2077,10 +2135,19 @@ export function createMockApiClient({
       };
     },
 
+    // Works without an invite, and takes the invite with it (spec 018 AC7, AC9).
     deleteAccount: async () => {
-      const { user } = await authenticate();
+      const { user } = await authenticate('off');
       delete db[user.userId];
       persist();
+      const invites = readInvites();
+      if (invites) {
+        const email = user.email.trim().toLowerCase();
+        storage?.setItem(
+          MOCK_BETA_KEY,
+          JSON.stringify({ invites: invites.filter((invited) => invited !== email) }),
+        );
+      }
     },
   };
 }

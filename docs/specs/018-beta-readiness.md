@@ -261,7 +261,7 @@ deletion test's table list follows.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e · [ ] infra (Vercel,
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] infra (Vercel,
       EAS, Sentry, runbook, smoke) · [ ] human (prerequisites, production setup, checks)
 - Decisions taken during implementation:
   - Plan approved by the human (2026-12-01, "si"): contracts → db (migration `0017`) → core → api →
@@ -313,5 +313,12 @@ deletion test's table list follows.
     key, `POST /me/apple/authorization` answers 502 and a deletion reports the skipped revoke.
   - Human: add to `.env.example` (hook-protected) the new variables: `APP_ENV`, `SUPABASE_URL`,
     `SENTRY_DSN`, `AI_DAILY_BUDGET_USD`, `BETA_INVITE_ONLY`, `APP_VERSION` and the four `APPLE_*`.
-  - Next: the client step (`@pt/api-client`: the Apple authorization call; `not_invited` and
-    `invite_removed` reach the auth gate without retries).
+  - Client (2026-12-01): `api.appleAuthorization`; `betaRefusal(error)` and the option
+    `onAccessRefused(code)`, called on every 403 `not_invited` or `invite_removed` from any route (a
+    refused write sends the app to the not-invited screen too). `/me` already never retries a 4xx;
+    queued writes count a refusal as rejected (dropped, not retried): the invitation is over, and the
+    export reads the server's data. Mock backend: the invite list lives under `pt.mock-beta.v1`
+    (`{ "invites": [...] }`, read on each call; without the key, no list), with the API's rule,
+    `exportData` with a removed invite, `deleteAccount` without one (and its invite removed).
+  - Next: the UI step (the not-invited screen, the gate on `onAccessRefused`, the Apple button, the
+    legal links).
