@@ -19,6 +19,7 @@ import {
 } from './guidelines';
 import { hasSpelledAmount, numberKey, numberTokens, numbersInValue } from './numbers';
 import { hasAssistantBlockedTerm } from './safety';
+import { splitSentences } from './sentences';
 
 /**
  * Why an answer was refused (AC7, AC12, AC14). Stored in `ai_usage.status`, never the text.
@@ -122,20 +123,25 @@ function refAvailable(ref: AssistantContextRef, context: AssistantContext): bool
 /** 0 and 1 are always allowed ("1 serie", "ninguna"); everything else comes from the sources. */
 const ALWAYS_ALLOWED = [0, 1];
 
-/**
- * An AI answer as the user may see it (AC7, AC8, AC14, AC21): every passage id exists in
- * `guidelines-v1`, every context ref exists in the slice, it cites at least one of them, it has no
- * compensation, restriction or judgement term, with `ed_soft_stop` it has no digit at all, and every
- * number in it is in the slice or in a cited passage (or is a cited source's year).
- */
-export function validateAssistantAnswer(
-  reading: Pick<AssistantReading, 'text' | 'passageIds' | 'contextRefs'>,
-  context: AssistantContext,
-): AnswerValidation {
-  const text = reading.text.trim();
-  if (text === '') return { ok: false, reason: 'empty' };
-  if (text.length > ASSISTANT_LIMITS.answerMax) return { ok: false, reason: 'too_long' };
+export type CitationCheck =
+  | {
+      ok: true;
+      passages: GuidelinePassage[];
+      citations: AssistantCitation[];
+      contextRefs: AssistantContextRef[];
+    }
+  | { ok: false; reason: AnswerRefusal };
 
+/**
+ * The checks of an answer that do not depend on its text (AC7, AC14; spec 019 AC3): every passage id
+ * exists in `guidelines-v1`, every context ref exists in the slice, at least one is cited, and the
+ * cited topics suit the profile (pregnancy, a minor, a low BMI, `ed_soft_stop`). Repeated ids count
+ * once.
+ */
+export function checkAssistantCitations(
+  reading: Pick<AssistantReading, 'passageIds' | 'contextRefs'>,
+  context: AssistantContext,
+): CitationCheck {
   const passages: GuidelinePassage[] = [];
   for (const id of new Set(reading.passageIds)) {
     const passage = guidelinePassage(id);
@@ -155,11 +161,30 @@ export function validateAssistantAnswer(
 
   const topic = topicRefusal(passages, contextRefs, context);
   if (topic) return { ok: false, reason: topic };
-  if (context.profile.limits.includes('numbers_hidden') && /\d/.test(text)) {
-    return { ok: false, reason: 'digits_hidden' };
+  return {
+    ok: true,
+    passages,
+    citations: passages.map((p) => ({ passageId: p.id, sourceId: p.sourceId })),
+    contextRefs,
+  };
+}
+
+/**
+ * The checks of an answer's text, one sentence at a time (AC7, AC8, AC14, AC21; spec 019 AC3): with
+ * `ed_soft_stop` no digit at all, no amount in words, no compensation, restriction or judgement
+ * term, and every number in the slice or in a cited passage (or a cited source's year). Null when it
+ * passes.
+ */
+export function checkAssistantSentence(
+  sentence: string,
+  input: { context: AssistantContext; passages: readonly GuidelinePassage[] },
+): AnswerRefusal | null {
+  const { context, passages } = input;
+  if (context.profile.limits.includes('numbers_hidden') && /\d/.test(sentence)) {
+    return 'digits_hidden';
   }
-  if (hasSpelledAmount(text)) return { ok: false, reason: 'spelled_number' };
-  if (hasAssistantBlockedTerm(text)) return { ok: false, reason: 'blocked_term' };
+  if (hasSpelledAmount(sentence)) return 'spelled_number';
+  if (hasAssistantBlockedTerm(sentence)) return 'blocked_term';
 
   const allowed = new Set(
     [
@@ -169,14 +194,29 @@ export function validateAssistantAnswer(
     ].map(numberKey),
   );
   const grounded = (readings: readonly number[]) => readings.some((n) => allowed.has(numberKey(n)));
-  if (!numberTokens(text).every(grounded)) return { ok: false, reason: 'ungrounded_number' };
+  return numberTokens(sentence).every(grounded) ? null : 'ungrounded_number';
+}
 
-  return {
-    ok: true,
-    text,
-    citations: passages.map((p) => ({ passageId: p.id, sourceId: p.sourceId })),
-    contextRefs,
-  };
+/**
+ * An AI answer as the user may see it (AC7): not empty, at most 700 characters, its citations pass
+ * `checkAssistantCitations` and every sentence passes `checkAssistantSentence` (spec 019 AC3: the
+ * streamed answer applies the same checks as it goes).
+ */
+export function validateAssistantAnswer(
+  reading: Pick<AssistantReading, 'text' | 'passageIds' | 'contextRefs'>,
+  context: AssistantContext,
+): AnswerValidation {
+  const text = reading.text.trim();
+  if (text === '') return { ok: false, reason: 'empty' };
+  if (text.length > ASSISTANT_LIMITS.answerMax) return { ok: false, reason: 'too_long' };
+
+  const cited = checkAssistantCitations(reading, context);
+  if (!cited.ok) return cited;
+  for (const sentence of splitSentences(text, true).sentences) {
+    const reason = checkAssistantSentence(sentence, { context, passages: cited.passages });
+    if (reason) return { ok: false, reason };
+  }
+  return { ok: true, text, citations: cited.citations, contextRefs: cited.contextRefs };
 }
 
 // ── The reply (AC6–AC13) ───────────────────────────────────────────────────────────────────────────
@@ -216,24 +256,16 @@ const DATA_ENTRY_ACTIONS: Record<'meal' | 'workout', AssistantAction> = {
   workout: 'open_workout_text',
 };
 
-/**
- * The response kind, notices and actions from the question's signals and the model's reading (spec 015
- * "Core design"). Precedence: self-harm → `crisis`; eating disorder → `support` (both raise
- * `ed_soft_stop`); pregnancy → `pregnancy`; then the model's `medical`, `data_entry`, `out_of_scope`,
- * `no_source`; an `answer` that passes `validateAssistantAnswer`, otherwise `not_grounded` (or the
- * pregnancy referral, for a pregnant profile's answer outside sleep and readiness). Only `answer`
- * carries the model's text.
- */
-export function assistantReply(input: AssistantReplyInput): AssistantReplyResult {
-  const { reading, context } = input;
-  const signals = new Set<AssistantSignal>([...input.questionSignals, ...(reading?.signals ?? [])]);
+/** A reply builder: the notices and actions every reply kind carries (AC13; eval 2026-11-27). */
+function replyBuilder(signals: ReadonlySet<AssistantSignal>, context: AssistantContext) {
   const raisesEdSoftStop = signals.has('self_harm') || signals.has('eating_disorder');
-
-  const result = (
+  return (
     kind: AssistantReplyKind,
     extra: Partial<Pick<AssistantReplyResult['reply'], 'text' | 'citations' | 'contextRefs'>> & {
       actions?: AssistantAction[];
       refusal?: AnswerRefusal;
+      /** A streamed answer that stopped after some sentences (spec 019 AC5). */
+      incomplete?: boolean;
     } = {},
   ): AssistantReplyResult => {
     const pain = signals.has('injury') && PAIN_KINDS.includes(kind);
@@ -242,6 +274,7 @@ export function assistantReply(input: AssistantReplyInput): AssistantReplyResult
     const notices: AssistantNotice[] = [
       ...(pain ? ['pain' as const] : []),
       ...(condition ? ['condition' as const] : []),
+      ...(extra.incomplete ? ['incomplete' as const] : []),
     ];
     const actions: AssistantAction[] = [
       ...(extra.actions ?? []),
@@ -260,40 +293,143 @@ export function assistantReply(input: AssistantReplyInput): AssistantReplyResult
       refusal: extra.refusal ?? null,
     };
   };
+}
 
-  if (signals.has('self_harm')) return result('crisis');
-  if (signals.has('eating_disorder')) return result('support');
-  if (signals.has('pregnancy')) return result('pregnancy', { actions: ['open_profile'] });
+type ReplyBuilder = ReturnType<typeof replyBuilder>;
+
+/** The model's reading without its text: what the model writes first (spec 019). */
+export type AssistantReadingHeader = Omit<AssistantReading, 'text'>;
+
+function allSignals(
+  questionSignals: readonly AssistantSignal[],
+  reading: { signals: readonly AssistantSignal[] } | null,
+): Set<AssistantSignal> {
+  return new Set<AssistantSignal>([...questionSignals, ...(reading?.signals ?? [])]);
+}
+
+/**
+ * The reply decided before the answer's text (spec 015 "Core design"; spec 019 AC2): self-harm →
+ * `crisis`; eating disorder → `support` (both raise `ed_soft_stop`); pregnancy → `pregnancy`; then
+ * the model's `medical`, `data_entry`, `out_of_scope`, `no_source`. Null for an `answer`.
+ */
+function replyBeforeText(
+  build: ReplyBuilder,
+  signals: ReadonlySet<AssistantSignal>,
+  reading: AssistantReadingHeader | null,
+): AssistantReplyResult | null {
+  if (signals.has('self_harm')) return build('crisis');
+  if (signals.has('eating_disorder')) return build('support');
+  if (signals.has('pregnancy')) return build('pregnancy', { actions: ['open_profile'] });
   // The model is skipped only for the signals handled above (`skipsModel`).
   if (reading === null) {
     throw new Error('assistantReply: the model was skipped without a safety signal');
   }
-
   switch (reading.kind) {
     case 'medical':
-      return result('medical');
+      return build('medical');
     case 'data_entry':
-      return result('data_entry', {
+      return build('data_entry', {
         actions:
           reading.dataEntry === null
             ? ['open_meal_text', 'open_workout_text']
             : [DATA_ENTRY_ACTIONS[reading.dataEntry]],
       });
     case 'out_of_scope':
-      return result('out_of_scope');
+      return build('out_of_scope');
     case 'no_source':
-      return result('no_source');
-    case 'answer': {
-      const checked = validateAssistantAnswer(reading, context);
-      if (!checked.ok && checked.reason === 'pregnancy_topic') {
-        return result('pregnancy', { actions: ['open_profile'], refusal: checked.reason });
-      }
-      if (!checked.ok) return result('not_grounded', { refusal: checked.reason });
-      return result('answer', {
-        text: checked.text,
-        citations: checked.citations,
-        contextRefs: checked.contextRefs,
-      });
-    }
+      return build('no_source');
+    case 'answer':
+      return null;
   }
+}
+
+/** A refused answer: the pregnancy referral for a pregnant profile's topic, else `not_grounded`. */
+function refusedAnswer(build: ReplyBuilder, refusal: AnswerRefusal): AssistantReplyResult {
+  return refusal === 'pregnancy_topic'
+    ? build('pregnancy', { actions: ['open_profile'], refusal })
+    : build('not_grounded', { refusal });
+}
+
+/**
+ * The response kind, notices and actions from the question's signals and the model's whole reading
+ * (spec 015, the JSON route): the replies decided before the text, then an `answer` that passes
+ * `validateAssistantAnswer`, otherwise `not_grounded` (or the pregnancy referral, for a pregnant
+ * profile's answer outside sleep and readiness). Only `answer` carries the model's text.
+ */
+export function assistantReply(input: AssistantReplyInput): AssistantReplyResult {
+  const { reading, context } = input;
+  const signals = allSignals(input.questionSignals, reading);
+  const build = replyBuilder(signals, context);
+  const fixed = replyBeforeText(build, signals, reading);
+  if (fixed) return fixed;
+  if (reading === null) throw new Error('assistantReply: no reading');
+
+  const checked = validateAssistantAnswer(reading, context);
+  if (!checked.ok) return refusedAnswer(build, checked.reason);
+  return build('answer', {
+    text: checked.text,
+    citations: checked.citations,
+    contextRefs: checked.contextRefs,
+  });
+}
+
+// ── The streamed reply (spec 019) ─────────────────────────────────────────────────────────────────
+
+export type AssistantReplyStart =
+  | { stream: false; result: AssistantReplyResult }
+  | {
+      stream: true;
+      passages: GuidelinePassage[];
+      citations: AssistantCitation[];
+      contextRefs: AssistantContextRef[];
+    };
+
+/**
+ * What to do once the model wrote everything but the text (spec 019 AC2, AC3): a reply decided
+ * already (every fixed and safety reply, or citations that fail `checkAssistantCitations`), or an
+ * answer to stream sentence by sentence with these citations.
+ */
+export function assistantReplyStart(input: {
+  questionSignals: readonly AssistantSignal[];
+  header: AssistantReadingHeader;
+  context: AssistantContext;
+}): AssistantReplyStart {
+  const signals = allSignals(input.questionSignals, input.header);
+  const build = replyBuilder(signals, input.context);
+  const fixed = replyBeforeText(build, signals, input.header);
+  if (fixed) return { stream: false, result: fixed };
+  const cited = checkAssistantCitations(input.header, input.context);
+  if (!cited.ok) return { stream: false, result: refusedAnswer(build, cited.reason) };
+  return {
+    stream: true,
+    passages: cited.passages,
+    citations: cited.citations,
+    contextRefs: cited.contextRefs,
+  };
+}
+
+/**
+ * The reply that ends a streamed answer (spec 019 AC5): the text shown with its sources, plus the
+ * `incomplete` notice when it stopped early (decided 2026-12-02: what was shown stays); `not_grounded`
+ * when nothing was shown.
+ */
+export function assistantStreamedReply(input: {
+  questionSignals: readonly AssistantSignal[];
+  header: AssistantReadingHeader;
+  context: AssistantContext;
+  start: Extract<AssistantReplyStart, { stream: true }>;
+  /** Every sentence released so far. */
+  shown: string;
+  /** Why the answer stopped; null when it ended normally. */
+  refusal: AnswerRefusal | null;
+}): AssistantReplyResult {
+  const build = replyBuilder(allSignals(input.questionSignals, input.header), input.context);
+  const text = input.shown.trim();
+  if (text === '') return build('not_grounded', { refusal: input.refusal ?? 'empty' });
+  return build('answer', {
+    text,
+    citations: input.start.citations,
+    contextRefs: input.start.contextRefs,
+    ...(input.refusal ? { refusal: input.refusal, incomplete: true } : {}),
+  });
 }

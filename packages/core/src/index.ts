@@ -64,6 +64,7 @@ export * from './week/day';
 export * from './week/typical';
 export * from './week/view';
 export * from './assistant/answer';
+export * from './assistant/stream';
 export * from './assistant/context';
 export * from './assistant/display';
 export * from './assistant/guidelines';
