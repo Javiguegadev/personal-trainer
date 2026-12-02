@@ -2,6 +2,8 @@ import {
   AiUnavailableError,
   FEATURES,
   createAssistantAsker,
+  createAssistantStreamer,
+  createStreamFn,
   createFeedbackWriter,
   createLabelReader,
   createMealReader,
@@ -9,6 +11,7 @@ import {
   createMessageFn,
   type AiFeature,
   type AskAssistant,
+  type StreamAssistant,
   type ReadLabel,
   type ReadMeal,
   type WordFeedback,
@@ -83,6 +86,14 @@ function createAskAssistant(apiKey: string | null): AskAssistant {
   };
 }
 
+/** The same, streamed (spec 019): without an API key it fails before any sentence (503). */
+function createStreamAssistant(apiKey: string | null): StreamAssistant {
+  if (apiKey) return createAssistantStreamer(createStreamFn(apiKey));
+  return async () => {
+    throw noApiKey('assistant');
+  };
+}
+
 /** Open Food Facts asks every app for `AppName/Version (ContactEmail)`. */
 function offUserAgent(config: ApiConfig): string {
   const app = `PersonalTrainer/${config.version}`;
@@ -120,6 +131,7 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     wordFeedback: createWordFeedback(anthropicApiKey),
     readWorkout: createReadWorkout(anthropicApiKey),
     askAssistant: createAskAssistant(anthropicApiKey),
+    streamAssistant: createStreamAssistant(anthropicApiKey),
     monitor,
     betaInviteOnly: config.betaInviteOnly,
     aiDailyBudgetUsd: config.aiDailyBudgetUsd,

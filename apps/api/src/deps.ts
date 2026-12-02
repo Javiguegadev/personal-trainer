@@ -6,6 +6,7 @@ import type {
   ReadLabel,
   ReadMeal,
   ReadWorkout,
+  StreamAssistant,
   WordFeedback,
 } from '@pt/ai';
 import type {
@@ -136,10 +137,11 @@ export type ExportRecord = Omit<ExportResponse, 'exportedAt' | 'userId' | 'email
 
 /**
  * One `ai_usage` row: the call's own status, or, for an assistant answer that `@pt/core` refused,
- * `ungrounded:<reason>` (spec 015 AC7: the reason is stored, never the text).
+ * `ungrounded:<reason>` (spec 015 AC7: the reason is stored, never the text), or, for a streamed answer
+ * that stopped after some sentences, `incomplete:<reason>` (spec 019 AC5).
  */
 export type AiUsageRecord = Omit<AiUsage, 'status'> & {
-  status: AiCallStatus | `ungrounded:${AnswerRefusal}`;
+  status: AiCallStatus | `ungrounded:${AnswerRefusal}` | `incomplete:${AnswerRefusal}`;
 };
 
 /** The statuses of a call that gave no answer (`AiUnavailableError`). */
@@ -537,6 +539,8 @@ export interface Deps {
   readWorkout: ReadWorkout;
   /** Claude answering a question about the user's targets, session and review (spec 015). */
   askAssistant: AskAssistant;
+  /** The same call streamed, read as the model writes it (spec 019). */
+  streamAssistant: StreamAssistant;
   /** Error reports and warnings (spec 018: Sentry in production). */
   monitor: Monitor;
   /** The closed beta's invite list is on (spec 018 AC7, `BETA_INVITE_ONLY=true`). */

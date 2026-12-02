@@ -3,6 +3,8 @@ import {
   type AiFeature,
   type AiUsage,
   type AskAssistant,
+  partialAssistantReading,
+  type StreamAssistant,
   type AssistantAskInput,
   type FeedbackPromptInput,
   type MealInput,
@@ -1146,6 +1148,13 @@ export function workoutUsage(status: AiUsage['status'] = 'ok'): AiUsage {
 export interface FakeAssistantModel {
   answer: ((input: AssistantAskInput) => AssistantReading) | AiUnavailableError | null;
   calls: AssistantAskInput[];
+  /**
+   * The streamed call (spec 019) fails as AI unavailable after this many characters of the answer's
+   * text; null: it does not fail.
+   */
+  failAfterText: number | null;
+  /** The streamed call was stopped by the API (a reply decided from the facts, a refused sentence). */
+  stopped: boolean;
 }
 
 export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
@@ -1235,12 +1244,48 @@ export async function createTestApp(options: TestAppOptions = {}) {
     return { reading: workout.answer(input), usage: workoutUsage() };
   };
   /** The assistant model: what it answers next and the inputs it received (spec 015). */
-  const assistant: FakeAssistantModel = { answer: null, calls: [] };
+  const assistant: FakeAssistantModel = {
+    answer: null,
+    calls: [],
+    failAfterText: null,
+    stopped: false,
+  };
   const askAssistant: AskAssistant = async (input) => {
     assistant.calls.push(input);
     if (assistant.answer === null) throw new Error('no fake assistant answer set');
     if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
     return { reading: assistant.answer(input), usage: assistantUsage() };
+  };
+  /**
+   * The same model, streamed (spec 019): its reading as JSON in the schema's order (the facts first),
+   * reported in chunks of 8 characters.
+   */
+  const streamAssistant: StreamAssistant = async (input, { onPartial, signal }) => {
+    assistant.calls.push(input);
+    if (assistant.answer === null) throw new Error('no fake assistant answer set');
+    if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
+    const reading = assistant.answer(input);
+    const { text, ...facts } = reading;
+    const json = JSON.stringify({
+      kind: facts.kind,
+      signals: facts.signals,
+      dataEntry: facts.dataEntry,
+      passageIds: facts.passageIds,
+      contextRefs: facts.contextRefs,
+      text,
+    });
+    const textStart = json.indexOf('"text":"') + '"text":"'.length;
+    for (let end = 8; end < json.length + 8; end += 8) {
+      if (signal?.aborted) {
+        assistant.stopped = true;
+        return { reading: null, usage: assistantUsage() };
+      }
+      if (assistant.failAfterText !== null && end > textStart + assistant.failAfterText) {
+        throw new AiUnavailableError('error', assistantUsage('error'), 'assistant: time-out');
+      }
+      onPartial(partialAssistantReading(json.slice(0, Math.min(end, json.length))));
+    }
+    return { reading, usage: assistantUsage() };
   };
   const clock = { now: NOW };
   const monitor = createRecordingMonitor();
@@ -1263,6 +1308,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     wordFeedback,
     readWorkout,
     askAssistant,
+    streamAssistant,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
     aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,

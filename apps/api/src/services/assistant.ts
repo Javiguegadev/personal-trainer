@@ -243,22 +243,35 @@ async function buildContext(
 export type AskAssistantResult =
   AssistantAskResponse | 'no_profile' | 'cap_reached' | 'ai_unavailable';
 
-/** The `ai_usage` row of an answered call: a refused answer stores its reason, never its text (AC7). */
-const usageRecord = (usage: AiUsage, refusal: AnswerRefusal | null): AiUsageRecord =>
-  refusal ? { ...usage, status: `ungrounded:${refusal}` } : usage;
+/**
+ * The `ai_usage` row of an answered call: a refused answer stores its reason, never its text (AC7); an
+ * answer stopped after some sentences stores `incomplete:<reason>` (spec 019 AC5). Both count.
+ */
+function usageRecord(answer: AssistantAnswer & { usage: AiUsage }): AiUsageRecord {
+  const { refusal, usage } = answer;
+  if (!refusal) return usage;
+  return {
+    ...usage,
+    status: answer.reply.kind === 'answer' ? `incomplete:${refusal}` : `ungrounded:${refusal}`,
+  };
+}
+
+/** A question ready for the model: the cap read and the slice built (AC5, AC15). */
+interface PreparedQuestion {
+  cap: Awaited<ReturnType<typeof dailyCap>>;
+  context: AssistantContext;
+  weights: Awaited<ReturnType<typeof buildContext>>['weights'];
+}
 
 /**
- * `POST /me/assistant/ask` (spec 015 AC5–AC16). The question's own safety terms come first, so a
- * support or crisis reply is never stopped by the cap; only a question the model answered counts
- * (failed calls are recorded, not counted: AC15, AC16). An eating-disorder or self-harm signal sets
- * the sticky `ed_soft_stop` and recomputes the targets (AC11). Nothing but the `ai_usage` row is
- * stored, and the question, the history and the answer are never logged (AC20).
+ * Before the model (spec 015; spec 019 AC1): a profile is needed, and the cap stops a question only
+ * when it needs the model, so a support or crisis reply is never stopped by it.
  */
-export async function askAssistant(
+async function prepareQuestion(
   deps: Deps,
   userId: string,
   request: AssistantAskRequest,
-): Promise<AskAssistantResult> {
+): Promise<PreparedQuestion | 'no_profile' | 'cap_reached'> {
   const me = await deps.store.getMe(userId);
   const profile = me.profile;
   if (!profile) return 'no_profile';
@@ -268,16 +281,23 @@ export async function askAssistant(
   if (needsModel && !cap.allowed) return 'cap_reached';
 
   const { context, weights } = await buildContext(deps, userId, profile, me, request);
-  let answer: AssistantAnswer;
-  try {
-    answer = await answerAssistantQuestion(deps.askAssistant, context, request);
-  } catch (failure) {
-    if (!(failure instanceof AiUnavailableError)) throw failure;
-    await recordAiFailure(deps, userId, failure);
-    return 'ai_unavailable';
-  }
+  return { cap, context, weights };
+}
+
+/**
+ * After the model: the call is recorded (only an answered one counts, AC15), an eating-disorder or
+ * self-harm signal sets the sticky `ed_soft_stop` and recomputes the targets (AC11), and the response
+ * carries the flag change and the questions left.
+ */
+async function finishQuestion(
+  deps: Deps,
+  userId: string,
+  request: AssistantAskRequest,
+  prepared: PreparedQuestion,
+  answer: AssistantAnswer,
+): Promise<AssistantAskResponse> {
   if (answer.usage) {
-    await recordAiCall(deps, userId, usageRecord(answer.usage, answer.refusal));
+    await recordAiCall(deps, userId, usageRecord({ ...answer, usage: answer.usage }));
   }
 
   const flagsChanged = answer.raisesEdSoftStop
@@ -288,7 +308,7 @@ export async function askAssistant(
             state.profile,
             state.targets,
             request.today,
-            weights,
+            prepared.weights,
           );
           // Spec 017 AC1: every signal is recorded, also while the flag is set (it restarts the
           // windows and closes the undo); the profile changes only the first time.
@@ -305,6 +325,61 @@ export async function askAssistant(
   return {
     ...answer.reply,
     flagsChanged,
-    remainingToday: Math.max(0, cap.remaining - (answer.usage ? 1 : 0)),
+    remainingToday: Math.max(0, prepared.cap.remaining - (answer.usage ? 1 : 0)),
   };
+}
+
+/**
+ * `POST /me/assistant/ask` (spec 015 AC5–AC16). The question's own safety terms come first, so a
+ * support or crisis reply is never stopped by the cap; only a question the model answered counts
+ * (failed calls are recorded, not counted: AC15, AC16). An eating-disorder or self-harm signal sets
+ * the sticky `ed_soft_stop` and recomputes the targets (AC11). Nothing but the `ai_usage` row is
+ * stored, and the question, the history and the answer are never logged (AC20).
+ */
+export async function askAssistant(
+  deps: Deps,
+  userId: string,
+  request: AssistantAskRequest,
+): Promise<AskAssistantResult> {
+  const prepared = await prepareQuestion(deps, userId, request);
+  if (typeof prepared === 'string') return prepared;
+  let answer: AssistantAnswer;
+  try {
+    answer = await answerAssistantQuestion(deps.askAssistant, prepared.context, request);
+  } catch (failure) {
+    if (!(failure instanceof AiUnavailableError)) throw failure;
+    await recordAiFailure(deps, userId, failure);
+    return 'ai_unavailable';
+  }
+  return finishQuestion(deps, userId, request, prepared, answer);
+}
+
+/**
+ * `POST /me/assistant/ask/stream` (spec 019): the same question as `askAssistant`, with the answer
+ * sent sentence by sentence through `onSentence` as each one is checked. The model failing before any
+ * sentence is `ai_unavailable` (503, not counted), exactly as the JSON route.
+ */
+export async function askAssistantStream(
+  deps: Deps,
+  userId: string,
+  request: AssistantAskRequest,
+  onSentence: (sentence: string) => void,
+): Promise<AskAssistantResult> {
+  const prepared = await prepareQuestion(deps, userId, request);
+  if (typeof prepared === 'string') return prepared;
+  let answer: AssistantAnswer;
+  try {
+    answer = await streamAssistantQuestion(
+      deps.streamAssistant,
+      prepared.context,
+      request,
+      onSentence,
+      () => deps.now().getTime(),
+    );
+  } catch (failure) {
+    if (!(failure instanceof AiUnavailableError)) throw failure;
+    await recordAiFailure(deps, userId, failure);
+    return 'ai_unavailable';
+  }
+  return finishQuestion(deps, userId, request, prepared, answer);
 }

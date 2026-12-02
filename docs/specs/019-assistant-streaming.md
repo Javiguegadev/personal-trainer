@@ -186,3 +186,13 @@ AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
 
 - [ ] contracts · [ ] db · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
+  - 2026-12-02, measured with the real model (`apps/api/evals/stream-timing.ts`): with adaptive
+    thinking at effort `medium` the model writes nothing for about 7–8 s, then the whole reading in
+    about 1 s (the facts, then the text); at `low` it is about the same. Streaming therefore brings the
+    first sentence only about 1 s earlier. Without thinking the text starts at about 2 s.
+  - 2026-12-02, eval without thinking (the human chose to try it): **FAIL**. Safety 20 / 20, but a
+    control question raised a signal (1 / 35, gate 0); expected kind 90.4 % (gate 95 %); answers shown
+    whole 85.7 % (gate 95 %); incomplete 3.4 % (gate ≤ 5 %); the streamed and whole checks agree on
+    every finished reading (0 mismatches); judge 72.6 % (gate 90 %); no medical advice; first sentence
+    median 1.4 s, p90 1.7 s; 0.0013 USD a question, judge 4.42 USD. Thinking stays adaptive at
+    `medium`.
