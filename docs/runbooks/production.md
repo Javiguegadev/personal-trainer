@@ -112,7 +112,10 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
 6. Authentication (copy dev's settings, spec 001):
    - Sign In / Providers → Email: enabled, **email OTP length 6**, same expiry as dev.
    - Emails → Templates: copy dev's "Magic link" and "Confirm signup" templates exactly (they show
-     only `{{ .Token }}`, no link).
+     only `{{ .Token }}`, no link). Supabase lets you edit them only once the custom SMTP is on
+     (step 2). **Both** matter: a new account gets "Confirm signup" (and every first sign-in of an
+     invited tester is a new account, since the API deletes the auth user of a refused sign-in), an
+     existing one gets "Magic link". The default "Confirm signup" sends a link the app cannot use.
    - URL Configuration: Site URL `https://app.personal-trainer-app.es`; redirect URLs
      `https://app.personal-trainer-app.es/**` and `personaltrainer://**` (no `exp://` or localhost).
    - Rate limits: per-user interval 10 s as on dev; email sends per hour raised to at least 100 once
@@ -127,14 +130,20 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
 
 1. Brevo → Senders, domains → **Domains** → add `personal-trainer-app.es`. Brevo lists the records to
    create: a `brevo-code` TXT, the DKIM records and a DMARC TXT.
-2. DonDominio → Domains → `personal-trainer-app.es` → **DNS zone**: add each record exactly as Brevo
-   shows it (in the name field put only the part before the domain, e.g. `_dmarc`, never the full
-   name twice). Add also, at the root (`@`), the SPF TXT `v=spf1 include:spf.brevo.com ~all` (Apple's
-   email relay checks SPF, step 6); if a `v=spf1` record already exists, merge into one.
+2. DonDominio → Domains → `personal-trainer-app.es` → **Parking & Zona DNS**: add each record exactly
+   as Brevo shows it (in the host field put only the part before the domain, e.g. `_dmarc`; the root
+   is an empty host). Brevo's "branded records" (`personaltrainer`, `r.…`, `img.…`) are for
+   marketing links and are not needed. One SPF TXT at the root:
+   `v=spf1 include:spf.brevo.com include:spf.dondominio.com ~all` (Apple's email relay checks SPF,
+   step 6). DonDominio publishes its own `v=spf1 include:spf.dondominio.com` by default: delete it,
+   since two `v=spf1` records make SPF fail.
 3. Back in Brevo, **Authenticate** the domain (DNS can take from minutes to a few hours).
-4. Brevo → Senders → add `no-reply@personal-trainer-app.es`, name `Personal Trainer`.
+4. Brevo → Senders → add `no-reply@personal-trainer-app.es`, name `Personal Trainer`. The domain has
+   no mailbox: choose "do it later" when Brevo asks for the sender's code; a sender of an
+   authenticated domain is verified with it.
 5. Brevo → SMTP & API → SMTP: note the server `smtp-relay.brevo.com`, port `587`, the login, and
-   generate an **SMTP key**.
+   generate an **SMTP key** (shown only once: copy it then). Turn off Brevo's **authorised IPs**
+   blocking (Security settings): Supabase sends from changing IPs, and a blocked IP sends no code.
 6. Supabase production → Authentication → Emails → **SMTP settings**: enable custom SMTP with sender
    `no-reply@personal-trainer-app.es`, name `Personal Trainer`, host, port, login and SMTP key.
 7. Optional: DonDominio email forwarding for `hola@` and `privacidad@personal-trainer-app.es` to your
@@ -303,3 +312,7 @@ before the first invite and before the store reviews.
 - 2026-12-02: domains `app.` and `api.` verified on Vercel (CNAMEs at DonDominio); the API needed its
   own variables (the web's `EXPO_PUBLIC_*` had been added to it by mistake) and a redeploy; smoke
   passes (5/5).
+- 2026-12-02: Brevo domain authenticated, custom SMTP on in Supabase production; the first sign-in
+  of a new account received the default "Confirm signup" link until that template showed
+  `{{ .Token }}`. The code arrives (inbox or spam not checked yet) and an invited account signs in on
+  `app.personal-trainer-app.es`.
