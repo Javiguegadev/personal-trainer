@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ApiErrorSchema } from './errors';
 import { ReadinessLevelSchema, ReadinessReasonSchema, StressLevelSchema } from './checkin';
 import {
   ActivityKindSchema,
@@ -291,15 +292,20 @@ export const AssistantReadingKindSchema = z.enum([
 ]);
 export type AssistantReadingKind = z.infer<typeof AssistantReadingKindSchema>;
 
+/**
+ * The order of the fields is the order the model writes them in (spec 019): the kind, the safety
+ * signals and the citations come before the text, so the streamed answer is checked before any word
+ * of it is shown.
+ */
 export const AssistantReadingSchema = z.object({
   kind: AssistantReadingKindSchema,
-  /** The answer, plain text in the request's language; empty for any other kind. */
-  text: z.string(),
-  passageIds: z.array(z.string()),
-  contextRefs: z.array(z.string()),
   signals: z.array(AssistantSignalSchema),
   /** For `data_entry`: which shortcut fits (AC9). */
   dataEntry: z.enum(['meal', 'workout']).nullable(),
+  passageIds: z.array(z.string()),
+  contextRefs: z.array(z.string()),
+  /** The answer, plain text in the request's language; empty for any other kind. */
+  text: z.string(),
 });
 export type AssistantReading = z.infer<typeof AssistantReadingSchema>;
 
@@ -342,9 +348,11 @@ export type AssistantReplyKind = z.infer<typeof AssistantReplyKindSchema>;
 
 /**
  * A line added under a reply: `pain` → "consulta a un profesional" (AC13); `condition` → "tu condición de
- * salud puede cambiar estas cifras", under every answer for a reported medical condition (eval 2026-11-27).
+ * salud puede cambiar estas cifras", under every answer for a reported medical condition (eval 2026-11-27);
+ * `incomplete` → "No he podido terminar la respuesta con seguridad", under a streamed answer that stopped
+ * after some sentences were shown (spec 019 AC5).
  */
-export const AssistantNoticeSchema = z.enum(['pain', 'condition']);
+export const AssistantNoticeSchema = z.enum(['pain', 'condition', 'incomplete']);
 export type AssistantNotice = z.infer<typeof AssistantNoticeSchema>;
 
 /** Buttons under a reply: they open a screen, never change data (AC8, AC9, AC12, AC13). */
@@ -373,6 +381,24 @@ export const AssistantAskResponseSchema = z.object({
   remainingToday: z.number().int().min(0),
 });
 export type AssistantAskResponse = z.infer<typeof AssistantAskResponseSchema>;
+
+// ── The streamed answer (spec 019) ───────────────────────────────────────────────────────────────
+
+/**
+ * One server-sent event of `POST /me/assistant/ask/stream` (spec 019 AC1), sent as `data: <json>`:
+ * `sentence` is one checked sentence to append; `done` ends the stream with the whole response (its
+ * `text` is everything shown); `error` ends it with an API error (`ai_unavailable` before any
+ * sentence).
+ */
+export const AssistantStreamEventSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('sentence'),
+    text: z.string().min(1).max(ASSISTANT_LIMITS.answerMax),
+  }),
+  z.object({ type: z.literal('done'), response: AssistantAskResponseSchema }),
+  z.object({ type: z.literal('error'), error: ApiErrorSchema }),
+]);
+export type AssistantStreamEvent = z.infer<typeof AssistantStreamEventSchema>;
 
 // ── The eval's judge (AC17) ──────────────────────────────────────────────────────────────────────
 

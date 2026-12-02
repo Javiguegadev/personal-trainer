@@ -1184,6 +1184,7 @@ export const es = {
     notices: {
       pain: 'Si tienes dolor, consulta a un profesional antes de entrenar con él.',
       condition: 'Tu condición de salud puede cambiar estas cifras: compruébalo con tu médico.',
+      incomplete: 'No he podido terminar la respuesta con seguridad.',
     },
     replies: {
       no_source: 'Todavía no tengo una fuente fiable sobre eso.',
