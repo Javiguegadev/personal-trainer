@@ -1,0 +1,188 @@
+# 019 — The assistant's answer appears sentence by sentence
+
+- Status: approved (2026-12-02)
+- Phase: the beta without paywall (after spec 018; refines spec 015)
+- Tier: free
+
+## Problem / user story
+
+As a beta tester, I want the questions assistant's answer to appear progressively as it arrives,
+sentence by sentence, so that it feels faster than waiting 4–8 s for the whole text (spec 015 eval:
+median 4.7 s, p90 7.6 s on Claude Haiku 5.5).
+
+Today the API waits for the model's complete reading, checks the whole answer (`validateAssistantAnswer`,
+spec 015 AC7) and only then the app shows it at once.
+
+## Decisions taken with the human
+
+- 2026-12-02: **sentence by sentence, each sentence checked before it is shown** (real streaming), not
+  a typewriter effect after the whole answer, and never unchecked words.
+- 2026-12-02: **when a later sentence fails a check, the sentences already shown stay** and the answer
+  ends with "No he podido terminar la respuesta con seguridad." (instead of replacing it all).
+
+## Assumptions (to confirm in the review)
+
+- **"Todos los chats" is the assistant.** It is the only chat in the app (the onboarding chat was
+  retired in spec 002). The mechanism (a server-sent event stream and the sentence release in
+  `@pt/core`) is written so that the E7 coach can reuse it. The daily feedback note (spec 008) and the
+  meal and workout drafts (specs 007, 012) are not chats and do not change.
+- **The checks are the same, applied in two steps.** The parts of spec 015 AC7 about the whole answer
+  (every passage id and context ref exists, at least one is cited) are checked once, before the first
+  sentence; the parts about the text (numbers in the slice or a cited passage, the blocked terms, no
+  digits with `ed_soft_stop`, at most 700 characters) are checked on each sentence. An answer that
+  passes every sentence is exactly an answer the whole check accepts.
+- **The model writes the facts before the text.** The reading's fields change order to `kind`,
+  `signals`, `dataEntry`, `passageIds`, `contextRefs`, `text`, so the kind, the safety signals and the
+  citations are known before any word of the answer. If the model ever writes `text` first, the API
+  holds it until the reading is complete: the answer then shows at once, never unchecked.
+- **The prompt asks for the main point and any caveat first** ("si tienes dolor…", "consulta…"), so an
+  answer that stops early still carries them. The eval checks the shown text.
+- **One JSON route stays** (`POST /me/assistant/ask`, spec 015) as the fallback for a client that
+  cannot read a stream, and for the API tests; the app uses the stream.
+- **Same model, cost and cap.** Haiku 5.5, effort `medium`, one call per question; a question counts
+  as in spec 015 AC15. The change of the output order and the streaming call re-run the eval (spec 015
+  AC18).
+- **No consent change**: the same data goes to the same provider.
+
+## Acceptance criteria
+
+### The stream (API, `@pt/core`, `@pt/ai`)
+
+- **AC1** — Given `POST /me/assistant/ask/stream` with the request of spec 015, then the same checks
+  run before the model (auth, invite, consent, cap, budget, the safety term lists of spec 015 AC10),
+  and a refusal answers as JSON with its status (400, 401, 403, 429, 503) before any stream starts.
+  Otherwise the answer is `text/event-stream` with three event types: `sentence` (one checked
+  sentence), `done` (the spec 015 response: kind, citations, context refs, notices, actions,
+  `flagsChanged`, `remainingToday`, and `text` = everything shown) and `error` (an API error).
+  _(free)_
+- **AC2** — Given the model's streamed reading, then the API sends no sentence until `kind`,
+  `signals`, `passageIds` and `contextRefs` are complete. Given a kind other than `answer`, or an
+  eating-disorder, self-harm or pregnancy signal, then the API stops the model and sends only `done`
+  with the reply of spec 015 (AC9, AC11, AC12; the flag is set and the targets recomputed as there):
+  no AI text is ever shown for those. _(free)_
+- **AC3** — Given an `answer`, then before the first sentence `checkAssistantCitations` in `@pt/core`
+  checks that every passage id exists in `guidelines-v1`, every context ref exists in the slice and at
+  least one is cited; a failure ends with `not_grounded` and nothing shown. Then each sentence that
+  `splitSentences` releases passes `checkAssistantSentence` (its numbers appear in the slice or a cited
+  passage, with the normalisation of spec 015 AC7; none of `ASSISTANT_BLOCKED_TERMS`; no digits with
+  `ed_soft_stop`; the shown text stays within 700 characters) before it is sent. A test runs the eval
+  fixtures' answers through both paths: `validateAssistantAnswer` accepts a whole answer exactly when
+  every one of its sentences passes. _(free)_
+- **AC4** — Given `splitSentences(buffer, final)` in `@pt/core`, then it returns the complete sentences
+  and the rest. A sentence ends at `.`, `!`, `?`, `…` or a line break followed by a space or the end;
+  not inside a number (`1.6`, `1,6`, `2.000`), after a common abbreviation (es/en: `p. ej.`, `aprox.`,
+  `cols.`, `Dr.`, `e.g.`, `i.e.`, `vs.`) or after a list number at the start of a line (`1.`). With
+  `final`, the rest is the last sentence. Opening `¿` and `¡` stay with their sentence. _(free)_
+- **AC5** — Given a sentence that fails its check after at least one sentence was shown, or the model
+  failing or timing out (20 s, spec 015 AC16) after that, then the API stops the model, sends `done`
+  with kind `answer`, the text shown so far and the notice `incomplete` ("No he podido terminar la
+  respuesta con seguridad."), and records the reason in `ai_usage.status` (`incomplete:<reason>`, never
+  the text). The question counts. Given the first sentence failing, then it ends with `not_grounded`
+  as today. Given the model failing before any sentence, then `error` with `ai_unavailable`, and the
+  question does not count (spec 015 AC16). _(free)_
+- **AC6** — Given the end of the stream, then the API records one `ai_usage` row (tokens, cost,
+  total latency, status) as spec 015 does, and nothing of the question or
+  the answer is stored or logged (spec 015 AC20). The global AI budget (spec 018 AC14) applies before
+  the model, as today. _(free)_
+
+### The screen
+
+- **AC7** — Given a sent question, then "Pensando…" shows until the first sentence; each sentence then
+  appends to the reply bubble as it arrives (a short fade, none with reduced motion); the sources, the
+  chips, the notices and the actions appear at `done`. The field and the suggestions stay disabled
+  until `done`. The list follows the growing answer unless the person has scrolled up. _(free)_
+- **AC8** — Given `incomplete`, then the shown sentences stay and the notice shows under them with the
+  answer's sources. Given `not_grounded` or a fixed reply, then it shows as in spec 015. _(free)_
+- **AC9** — Given the connection lost during the stream (no `done`), then the sentences received stay
+  with "Se ha perdido la conexión." and "Reintentar", which asks the question again and replaces that
+  reply. An unfinished reply is never sent as history (spec 015 AC4 sends answered exchanges only).
+  _(free)_
+- **AC10** — Given iOS and Android, then the stream is read with `expo/fetch`; given the web, with the
+  browser's `fetch`. Given a platform where the body cannot be read as a stream, then the app uses the
+  JSON route and the answer shows at once. _(free)_
+- **AC11** — Given a screen reader, then the live region announces the answer once, at `done` (not
+  each sentence). Same on iOS, Android and web; es and en. _(free)_
+
+### Quality
+
+- **AC12** — Given the eval of spec 015 run through the streaming path (`apps/api/evals/assistant`,
+  same cases and fixtures), then the thresholds of spec 015 AC17 hold, with the judge grading the text
+  actually shown; at most 5 % of the answers end `incomplete`; and the report adds the median and 90th
+  percentile time to the first sentence next to the total. Haiku 5.5 stays the model if it passes.
+  _(free)_
+- **AC13** — Given the mock backend (E2E), then the mock streams scripted sentences with a delay, so
+  the tests see the first sentence before the last, the sources at the end, an `incomplete` answer, a
+  stream cut mid-way and the JSON fallback. _(free)_
+
+## Data changes
+
+None. No table and no migration.
+
+- `ai_usage.status` gains `incomplete:<reason>` values (an existing text column). The time to the first
+  sentence is measured by the eval only (no new column).
+- RLS: unchanged.
+
+## API contracts
+
+- Schemas to change in `@pt/contracts` (`assistant.ts`):
+  - `AssistantReadingSchema`: field order `kind`, `signals`, `dataEntry`, `passageIds`,
+    `contextRefs`, `text` (the order the model writes them in).
+  - `AssistantNoticeSchema` gains `incomplete`.
+- Schemas to add: `AssistantStreamEventSchema`, a discriminated union on `type`:
+  `{ type: 'sentence', text }` (1–700 characters), `{ type: 'done', response:
+AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
+- `POST /me/assistant/ask/stream` → 200 `text/event-stream` / 400 / 401 / 403 (`consent_required`,
+  `not_invited`, `invite_removed`) / 429 `ai_cap_reached` / 503 `ai_unavailable` (before the stream).
+  `POST /me/assistant/ask` stays as the JSON fallback.
+- `@pt/core` (test-first): `assistant/stream.ts` with `splitSentences`, `checkAssistantCitations`,
+  `checkAssistantSentence`; `validateAssistantAnswer` composed from them (its tests unchanged).
+- `@pt/ai`: `createAssistantStreamer` (the streaming call with the same system prompt, cache and
+  output format) and `partialAssistantReading(json)`, which reads the complete fields and the text so
+  far out of the partial JSON (tests with cut-off inputs).
+- `@pt/api-client`: `askAssistantStream(body, { onSentence, signal })` resolving to the `done`
+  response, an SSE parser with tests (events split across chunks), `useAskAssistantStream` (never
+  paused, queued or retried, as `useAskAssistant`); the mock streams its scripted replies.
+
+## UI
+
+- Screen `ask` (spec 015): the reply bubble grows sentence by sentence; "Pensando…" until the first
+  one; sources, chips, notices and actions at `done`; the `incomplete` notice; "Se ha perdido la
+  conexión." with "Reintentar" for a cut stream.
+- States: sending (no sentence yet); streaming (sentences, input disabled); done; incomplete; cut
+  stream; and every state of spec 015 unchanged.
+- i18n (es reference + en): `assistant.notices.incomplete`, `assistant.errors.streamLost`.
+- Mobile-first (360–430 px), light and dark, the field above the keyboard, touch targets ≥ 48 px.
+
+## Safety & edge cases
+
+- **No unchecked text, ever**: the kind, the safety signals and the citations come before the text;
+  every sentence is checked before it leaves the server; text written before the facts is held until
+  the reading is complete.
+- **Eating disorders, self-harm, pregnancy, medical, data entry, out of scope**: decided from the
+  reading's first fields; the model is stopped and only the fixed or support reply shows (spec 015).
+- **`ed_soft_stop`**: any digit in a sentence fails it; the first sentence failing gives
+  `not_grounded`.
+- **Partial answers**: the prompt puts the main point and any caveat first; the `incomplete` notice
+  says the answer stopped; the eval judge grades what was shown.
+- **Pain and injuries**: the pain notice and "Añadir a mis lesiones" come with `done`, also after an
+  `incomplete` answer.
+- **Prompt injection**: unchanged (spec 015 AC21); the text stays plain.
+- **Time-outs**: 20 s for the whole answer; a serverless function streams until `done` (Vercel Node
+  streaming).
+
+## Out of scope
+
+- A "Detener" button, editing or regenerating an answer.
+- Word-by-word streaming, or showing any text before its check.
+- Streaming the daily feedback note, the meal and workout drafts or any other AI output.
+- Server-stored conversations, history across devices (spec 015 out of scope).
+- The E7 coach (it will reuse the mechanism).
+
+## Open questions
+
+- Whether to remove the JSON route once the stream has run in the beta for a few weeks.
+
+## Progress
+
+- [ ] contracts · [ ] db · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Decisions taken during implementation:
