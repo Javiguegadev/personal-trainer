@@ -1,4 +1,10 @@
-import { AiUnavailableError, type AiUsage, type AskAssistant } from '@pt/ai';
+import {
+  AiUnavailableError,
+  type AiUsage,
+  type AskAssistant,
+  type AssistantStreamResult,
+  type StreamAssistant,
+} from '@pt/ai';
 import {
   WORKOUT_LIMITS,
   type AssistantAskRequest,
@@ -13,6 +19,9 @@ import {
   assistantBreakdown,
   assistantContext,
   assistantReply,
+  assistantReplyStart,
+  assistantStreamedReply,
+  createAnswerReleaser,
   assistantSafetySignals,
   latestPerDay,
   profileWithEdSoftStop,
@@ -21,6 +30,9 @@ import {
   todayTraining,
   usualSleep,
   type AnswerRefusal,
+  type AnswerReleaser,
+  type AssistantReadingHeader,
+  type AssistantReplyStart,
   type AssistantReplyResult,
 } from '@pt/core';
 import type { AiUsageRecord, Deps, MeRecord } from '../deps';
@@ -64,6 +76,118 @@ export async function answerAssistantQuestion(
     question: request.question,
   });
   return { ...assistantReply({ questionSignals, reading, context }), usage };
+}
+
+/** A streamed question (spec 019): the answer plus when its first sentence left. */
+export interface AssistantStreamedAnswer extends AssistantAnswer {
+  /** Milliseconds from the call to the first sentence; null when no sentence was sent. */
+  firstSentenceMs: number | null;
+}
+
+/** What a streamed question knows so far. */
+interface StreamState {
+  header: AssistantReadingHeader | null;
+  start: AssistantReplyStart | null;
+  releaser: AnswerReleaser | null;
+  refusal: AnswerRefusal | null;
+  firstSentenceMs: number | null;
+}
+
+/**
+ * The questions pipeline, streamed (spec 019 AC2–AC5): the question's own safety terms first, as
+ * `answerAssistantQuestion`; then the model's reading as it is written. Once its facts are complete
+ * (kind, signals, citations), `assistantReplyStart` decides every fixed and safety reply and the model
+ * is stopped; an answer is released sentence by sentence through `onSentence`, each one checked. A
+ * sentence that fails, or the model failing after some sentences, ends the answer with what was shown
+ * and the `incomplete` notice; the model failing before any sentence throws `AiUnavailableError` (503,
+ * not counted). The eval runs this same function.
+ */
+export async function streamAssistantQuestion(
+  stream: StreamAssistant,
+  context: AssistantContext,
+  request: Pick<AssistantAskRequest, 'question' | 'history' | 'topic'>,
+  onSentence: (sentence: string) => void,
+  now: () => number = Date.now,
+): Promise<AssistantStreamedAnswer> {
+  const questionSignals = assistantSafetySignals(request.question);
+  if (skipsModel(questionSignals)) {
+    const result = assistantReply({ questionSignals, reading: null, context });
+    return { ...result, usage: null, firstSentenceMs: null };
+  }
+
+  const startedAt = now();
+  const controller = new AbortController();
+  const state: StreamState = {
+    header: null,
+    start: null,
+    releaser: null,
+    refusal: null,
+    firstSentenceMs: null,
+  };
+
+  const release = (text: string, final: boolean) => {
+    if (!state.releaser || state.refusal) return;
+    const out = state.releaser.push(text, final);
+    for (const sentence of out.sentences) {
+      state.firstSentenceMs ??= now() - startedAt;
+      onSentence(sentence);
+    }
+    if (out.refusal) {
+      state.refusal = out.refusal;
+      controller.abort();
+    }
+  };
+  const begin = (facts: AssistantReadingHeader) => {
+    state.header = facts;
+    state.start = assistantReplyStart({ questionSignals, header: facts, context });
+    if (state.start.stream) {
+      state.releaser = createAnswerReleaser({ context, passages: state.start.passages });
+    } else {
+      controller.abort();
+    }
+  };
+  const finish = (usage: AiUsage, refusal: AnswerRefusal | null): AssistantStreamedAnswer => {
+    const { header, start, releaser, firstSentenceMs } = state;
+    if (!header || !start) throw new Error('streamAssistantQuestion: no reading');
+    if (!start.stream) return { ...start.result, usage, firstSentenceMs };
+    const reply = assistantStreamedReply({
+      questionSignals,
+      header,
+      context,
+      start,
+      shown: releaser?.shown ?? '',
+      refusal,
+    });
+    return { ...reply, usage, firstSentenceMs };
+  };
+
+  let result: AssistantStreamResult;
+  try {
+    result = await stream(
+      { context, history: request.history, topic: request.topic, question: request.question },
+      {
+        signal: controller.signal,
+        onPartial: (partial) => {
+          if (!state.start && partial.header) begin(partial.header);
+          if (state.start?.stream) release(partial.text, partial.textDone);
+        },
+      },
+    );
+  } catch (failure) {
+    // Some sentences are on the screen: they stay, and the answer ends as incomplete (AC5).
+    if (failure instanceof AiUnavailableError && state.releaser?.shown) {
+      return finish(failure.usage, 'model_failed');
+    }
+    throw failure;
+  }
+
+  if (result.reading) {
+    // The facts came after the text, or all at once: the whole reading decides now, never unchecked.
+    const { text, ...facts } = result.reading;
+    if (!state.start) begin(facts);
+    if (state.start?.stream) release(text, true);
+  }
+  return finish(result.usage, state.refusal);
 }
 
 /**

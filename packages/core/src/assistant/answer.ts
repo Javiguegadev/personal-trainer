@@ -37,7 +37,9 @@ export type AnswerRefusal =
   | 'digits_hidden'
   | 'spelled_number'
   | 'blocked_term'
-  | 'ungrounded_number';
+  | 'ungrounded_number'
+  /** A streamed answer whose model call failed after some sentences were shown (spec 019 AC5). */
+  | 'model_failed';
 
 /** Passages about losing weight: never for a minor, a low BMI or `ed_soft_stop` (AC14). */
 const WEIGHT_LOSS_PASSAGES: readonly string[] = ['g-targets-03', 'g-review-02', 'g-weight-01'];

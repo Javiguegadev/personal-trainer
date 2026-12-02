@@ -18,6 +18,8 @@ export * from './client';
 export * from './config';
 export * from './loop';
 export * from './prompts/assistant';
+export * from './prompts/assistant/partial';
+export * from './prompts/assistant/stream';
 export * from './prompts/assistant/judge';
 export * from './prompts/feedback';
 export * from './prompts/label';
