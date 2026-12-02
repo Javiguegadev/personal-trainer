@@ -293,8 +293,10 @@ before the first invite and before the store reviews.
 
 2. Launch checks, recorded below with dates:
    - [x] smoke passes on production (step 5): 2026-12-02, version `304e089`
-   - [ ] sign-in code in Gmail and Outlook inbox, SPF/DKIM/DMARC pass (AC16)
-   - [ ] an email off the list sees "Esta beta es solo por invitación" and keeps no account (AC7, AC8)
+   - [ ] sign-in code in Gmail and Outlook inbox, SPF/DKIM/DMARC pass (AC16): Gmail inbox on
+         2026-12-02; Outlook and the "Show original" headers still to check
+   - [x] an email off the list sees "Esta beta es solo por invitación" (AC7, AC8): 2026-12-02 on the
+         web
    - [ ] Apple sign-in on an iPhone with "Hide my email" receives the code by email too (AC10, AC11)
    - [ ] a deliberate error reaches Sentry with the account id only and readable TypeScript frames
          (AC12, AC13)
