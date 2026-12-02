@@ -65,7 +65,6 @@ export function sentryOptions(options: {
       stackFrameVariables: false,
     },
     beforeSend: (event) => scrubEvent(event),
-    beforeSendTransaction: () => null,
   };
 }
 

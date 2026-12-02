@@ -21,7 +21,6 @@ describe('Sentry options of the API (spec 018 AC12)', () => {
       stackFrameVariables: false,
     });
     expect(options.tracesSampleRate).toBeUndefined();
-    expect(options.beforeSendTransaction?.({} as never, {} as EventHint)).toBeNull();
     const names = (Array.isArray(options.integrations) ? options.integrations : []).map(
       (i) => i.name,
     );

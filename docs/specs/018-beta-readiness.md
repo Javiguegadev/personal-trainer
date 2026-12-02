@@ -381,4 +381,15 @@ deletion test's table list follows.
     - Checked: release guard refuses a dev environment; `pnpm build` (web) passes and removes 46
       maps; the built `api/index.js` answers `/health` 200 and `/me` 401 with dev env, and 503
       `misconfigured` with the eight names under `APP_ENV=production`; expo-doctor 20/20.
+  - Production incident (2026-12-02): requests hung until the 300 s function timeout (the app showed
+    "No hay conexión"), and a later query failed with `statement timeout`. `pg_stat_activity` showed a
+    server connection `active` in `ClientRead` for minutes: through the transaction pooler (6543),
+    the pipelined queries of postgres.js arrived incomplete, the server waited 2 min and its error
+    reached the next query on that connection. Fix: the **session** pooler (5432) for `DATABASE_URL`,
+    at most 3 connections per API instance, idle connections closed after 5 s and the instance kept
+    awake that long after each request (`waitUntil` in `vercel.ts`), the function moved to `dub1`
+    (the project is in eu-west-1, not Frankfurt). Sentry's `beforeSendTransaction` dropped (v11 warns
+    it is ignored; no tracing anyway). The Sentry report itself showed the scrubbing works
+    (identifiers and parameters redacted, account id only); its frames are bundle lines until the API
+    project gets the Sentry upload variables (AC13).
   - Next: the human's steps in `docs/runbooks/production.md`, then the launch checks there.

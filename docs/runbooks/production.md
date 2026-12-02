@@ -31,7 +31,7 @@ Where each value lives. `EXPO_PUBLIC_*` values are inlined into the app bundles:
 | `APP_ENV`                       |     ✓      |     ✓      |   ✓ plain text   | `production`                                                 |
 | `SUPABASE_URL`                  |     ✓      |            |                  | `https://<prod-ref>.supabase.co`                             |
 | `SUPABASE_SERVICE_ROLE_KEY`     | ✓ (secret) |            |                  | Supabase → Project Settings → API keys → secret/service_role |
-| `DATABASE_URL`                  | ✓ (secret) |            |                  | Supabase → Connect → Transaction pooler (port 6543)          |
+| `DATABASE_URL`                  | ✓ (secret) |            |                  | Supabase → Connect → **Session** pooler (port 5432)          |
 | `ANTHROPIC_API_KEY`             | ✓ (secret) |            |                  | a production key (not the dev one)                           |
 | `WEB_ORIGINS`                   |     ✓      |            |                  | `https://app.personal-trainer-app.es`                        |
 | `SENTRY_DSN`                    |     ✓      |            |                  | DSN of Sentry project `personal-trainer-api`                 |
@@ -80,13 +80,15 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
    password manager).
 2. Project Settings → **JWT Keys**: the current signing key must be **ECC (P-256)** (the API verifies
    tokens against the JWKS). If it shows a legacy HS256 secret, create an ECC standby key and rotate.
-3. Copy the project URL, the anon/publishable key, the service_role/secret key and the **Transaction
-   pooler** connection string (Connect → port 6543; put the password in it).
+3. Copy the project URL, the anon/publishable key, the service_role/secret key and the **Session
+   pooler** connection string (Connect → port 5432; put the password in it). Not the transaction pooler
+   (6543): it lost the pipelined queries of postgres.js, and requests hung until the 300 s function
+   timeout (2026-12-02). Not the direct connection either (IPv6 only on the Free plan).
 4. Migrations and knowledge base, from your computer, against production (the environment variable
    wins over `.env`):
 
    ```powershell
-   $env:DATABASE_URL = "postgresql://postgres.<prod-ref>:<password>@<pooler-host>:6543/postgres"
+   $env:DATABASE_URL = "postgresql://postgres.<prod-ref>:<password>@<pooler-host>:5432/postgres"
    pnpm db:migrate
    pnpm --filter @pt/db import:foods
    pnpm --filter @pt/db import:exercises
@@ -185,7 +187,7 @@ Create two projects from the same GitHub repository (Add New → Project → imp
   Vercel issues the certificates itself once the DNS resolves.
 - Optional: add the root `personal-trainer-app.es` to the web project as a redirect to
   `app.personal-trainer-app.es` (Vercel shows the A record for DonDominio).
-- The API runs in `fra1` (`regions` in its `vercel.json`). Only `main` deploys; branches are skipped
+- The API runs in `dub1`, next to the database (eu-west-1) (`regions` in its `vercel.json`). Only `main` deploys; branches are skipped
   by `ignoreCommand`.
 - Without the Sentry variables the deploy still works (source maps are just not uploaded).
 - The deploy that the import starts **fails until `main` holds the two `vercel.json` files**: without

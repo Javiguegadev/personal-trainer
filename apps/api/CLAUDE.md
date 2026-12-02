@@ -1,6 +1,9 @@
 # apps/api: Hono + @hono/zod-openapi
 
-The only place with DB access, AI calls, secrets and webhooks. Deployed on Vercel (Node, region `fra1`).
+The only place with DB access, AI calls, secrets and webhooks. Deployed on Vercel (Node, region `dub1`,
+next to the Supabase database in eu-west-1). The database is reached through the Supabase **session**
+pooler (port 5432): the transaction pooler lost pipelined queries in production (see
+`packages/db/src/client.ts`).
 
 ## Route recipe (one folder per domain under `src/routes/<domain>/`)
 
