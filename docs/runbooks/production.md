@@ -283,7 +283,7 @@ before the first invite and before the store reviews.
    ```
 
 2. Launch checks, recorded below with dates:
-   - [ ] smoke passes on production (step 5)
+   - [x] smoke passes on production (step 5): 2026-12-02, version `304e089`
    - [ ] sign-in code in Gmail and Outlook inbox, SPF/DKIM/DMARC pass (AC16)
    - [ ] an email off the list sees "Esta beta es solo por invitación" and keeps no account (AC7, AC8)
    - [ ] Apple sign-in on an iPhone with "Hide my email" receives the code by email too (AC10, AC11)
@@ -300,3 +300,6 @@ before the first invite and before the store reviews.
 - 2026-12-01: Sentry, Brevo and Vercel accounts open; Supabase production project created with Google
   sign-in; Apple Developer enrollment in review. The Vercel projects' first deploys failed as expected
   (`main` at spec 011, without `vercel.json`).
+- 2026-12-02: domains `app.` and `api.` verified on Vercel (CNAMEs at DonDominio); the API needed its
+  own variables (the web's `EXPO_PUBLIC_*` had been added to it by mistake) and a redeploy; smoke
+  passes (5/5).
