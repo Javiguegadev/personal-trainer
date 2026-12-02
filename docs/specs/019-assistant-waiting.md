@@ -1,6 +1,6 @@
 # 019 — A clearer wait for the assistant, and the answer revealed sentence by sentence
 
-- Status: approved (2026-12-02)
+- Status: done (2026-12-02; phone check pending)
 - Phase: the beta without paywall (after spec 018; refines spec 015)
 - Tier: free
 
@@ -99,5 +99,20 @@ streaming parts) with tests.
 
 ## Progress
 
-- [ ] core · [ ] ui · [ ] e2e
+- [x] core · [x] ui · [x] e2e (2026-12-02: core 74dffe6, UI 140f0a0, E2E e9ab3ec)
 - Decisions taken during implementation:
+  - The fade is on the answer as a whole (150 ms), not on each sentence: React Native cannot animate
+    a span inside a paragraph, so the paragraph grows by a sentence (every 250 ms, the whole within
+    1.5 s). An answer of one sentence shows at once.
+  - The accessibility preferences are read once when the app starts (`hooks/useAccessibilityPrefs`),
+    so the first render already knows them. react-native-web always reports a screen reader, so the
+    web reads it as off (`lib/screenReader.web.ts`); the answer stays in a polite live region there.
+  - The waiting line sits in a view labelled "Pensando…" whose text is hidden from screen readers, so
+    the live region never repeats the steps.
+  - The mock answers a question marked "[lento]" or "[slow]" in 6 s (AC6).
+  - Checked: E2E of the assistant and the soft stop 8 / 8 (two new: the steps, the growing answer with
+    its sources after it, the restored conversation whole; reduced motion whole, a support reply at
+    once); Playwright MCP at 390 px, light and dark: the steps, the reveal, and a tap during the reveal
+    showing the whole answer and its sources at once (the tap is timing-bound, so it is not an E2E).
+  - Left for the human: the phone check in Expo Go (the steps, the reveal and the tap, VoiceOver and
+    TalkBack announcing the answer once, "Reducir movimiento" showing it whole).
