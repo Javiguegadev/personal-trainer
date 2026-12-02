@@ -107,7 +107,9 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
 
   return {
     verifyToken: supabaseJwtVerifier(supabase.url),
-    store: createDrizzleStore(createDb(supabase.databaseUrl)),
+    // The session pooler gives each connection a server connection of a small pool (15 on the Free
+    // plan): few per instance, queued above that.
+    store: createDrizzleStore(createDb(supabase.databaseUrl, { max: 3 })),
     authAdmin: createSupabaseAuthAdmin({
       supabaseUrl: supabase.url,
       serviceRoleKey: supabase.serviceRoleKey,

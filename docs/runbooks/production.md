@@ -31,7 +31,7 @@ Where each value lives. `EXPO_PUBLIC_*` values are inlined into the app bundles:
 | `APP_ENV`                       |     ✓      |     ✓      |   ✓ plain text   | `production`                                                 |
 | `SUPABASE_URL`                  |     ✓      |            |                  | `https://<prod-ref>.supabase.co`                             |
 | `SUPABASE_SERVICE_ROLE_KEY`     | ✓ (secret) |            |                  | Supabase → Project Settings → API keys → secret/service_role |
-| `DATABASE_URL`                  | ✓ (secret) |            |                  | Supabase → Connect → Transaction pooler (port 6543)          |
+| `DATABASE_URL`                  | ✓ (secret) |            |                  | Supabase → Connect → **Session** pooler (port 5432)          |
 | `ANTHROPIC_API_KEY`             | ✓ (secret) |            |                  | a production key (not the dev one)                           |
 | `WEB_ORIGINS`                   |     ✓      |            |                  | `https://app.personal-trainer-app.es`                        |
 | `SENTRY_DSN`                    |     ✓      |            |                  | DSN of Sentry project `personal-trainer-api`                 |
@@ -50,7 +50,6 @@ Where each value lives. `EXPO_PUBLIC_*` values are inlined into the app bundles:
 | `SENTRY_ORG`                    |     ✓      |     ✓      |   ✓ plain text   | your Sentry organization slug                                |
 | `SENTRY_PROJECT`                |  `…-api`   |  `…-app`   |    ✓ `…-app`     | the Sentry project slug                                      |
 | `SENTRY_AUTH_TOKEN`             | ✓ (secret) | ✓ (secret) |     ✓ secret     | Sentry organization token (uploads source maps)              |
-| `ENABLE_EXPERIMENTAL_COREPACK`  |     ✓      |     ✓      |                  | `1` (Vercel uses pnpm 12 from `packageManager`)              |
 
 A release bundle (web on Vercel, EAS builds of `production`/`preview`, `APP_ENV=production`) refuses
 to build without the five `EXPO_PUBLIC_*` values above, with a dev URL, or with
@@ -81,13 +80,15 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
    password manager).
 2. Project Settings → **JWT Keys**: the current signing key must be **ECC (P-256)** (the API verifies
    tokens against the JWKS). If it shows a legacy HS256 secret, create an ECC standby key and rotate.
-3. Copy the project URL, the anon/publishable key, the service_role/secret key and the **Transaction
-   pooler** connection string (Connect → port 6543; put the password in it).
+3. Copy the project URL, the anon/publishable key, the service_role/secret key and the **Session
+   pooler** connection string (Connect → port 5432; put the password in it). Not the transaction pooler
+   (6543): it lost the pipelined queries of postgres.js, and requests hung until the 300 s function
+   timeout (2026-12-02). Not the direct connection either (IPv6 only on the Free plan).
 4. Migrations and knowledge base, from your computer, against production (the environment variable
    wins over `.env`):
 
    ```powershell
-   $env:DATABASE_URL = "postgresql://postgres.<prod-ref>:<password>@<pooler-host>:6543/postgres"
+   $env:DATABASE_URL = "postgresql://postgres.<prod-ref>:<password>@<pooler-host>:5432/postgres"
    pnpm db:migrate
    pnpm --filter @pt/db import:foods
    pnpm --filter @pt/db import:exercises
@@ -113,7 +114,10 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
 6. Authentication (copy dev's settings, spec 001):
    - Sign In / Providers → Email: enabled, **email OTP length 6**, same expiry as dev.
    - Emails → Templates: copy dev's "Magic link" and "Confirm signup" templates exactly (they show
-     only `{{ .Token }}`, no link).
+     only `{{ .Token }}`, no link). Supabase lets you edit them only once the custom SMTP is on
+     (step 2). **Both** matter: a new account gets "Confirm signup" (and every first sign-in of an
+     invited tester is a new account, since the API deletes the auth user of a refused sign-in), an
+     existing one gets "Magic link". The default "Confirm signup" sends a link the app cannot use.
    - URL Configuration: Site URL `https://app.personal-trainer-app.es`; redirect URLs
      `https://app.personal-trainer-app.es/**` and `personaltrainer://**` (no `exp://` or localhost).
    - Rate limits: per-user interval 10 s as on dev; email sends per hour raised to at least 100 once
@@ -128,14 +132,20 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
 
 1. Brevo → Senders, domains → **Domains** → add `personal-trainer-app.es`. Brevo lists the records to
    create: a `brevo-code` TXT, the DKIM records and a DMARC TXT.
-2. DonDominio → Domains → `personal-trainer-app.es` → **DNS zone**: add each record exactly as Brevo
-   shows it (in the name field put only the part before the domain, e.g. `_dmarc`, never the full
-   name twice). Add also, at the root (`@`), the SPF TXT `v=spf1 include:spf.brevo.com ~all` (Apple's
-   email relay checks SPF, step 6); if a `v=spf1` record already exists, merge into one.
+2. DonDominio → Domains → `personal-trainer-app.es` → **Parking & Zona DNS**: add each record exactly
+   as Brevo shows it (in the host field put only the part before the domain, e.g. `_dmarc`; the root
+   is an empty host). Brevo's "branded records" (`personaltrainer`, `r.…`, `img.…`) are for
+   marketing links and are not needed. One SPF TXT at the root:
+   `v=spf1 include:spf.brevo.com include:spf.dondominio.com ~all` (Apple's email relay checks SPF,
+   step 6). DonDominio publishes its own `v=spf1 include:spf.dondominio.com` by default: delete it,
+   since two `v=spf1` records make SPF fail.
 3. Back in Brevo, **Authenticate** the domain (DNS can take from minutes to a few hours).
-4. Brevo → Senders → add `no-reply@personal-trainer-app.es`, name `Personal Trainer`.
+4. Brevo → Senders → add `no-reply@personal-trainer-app.es`, name `Personal Trainer`. The domain has
+   no mailbox: choose "do it later" when Brevo asks for the sender's code; a sender of an
+   authenticated domain is verified with it.
 5. Brevo → SMTP & API → SMTP: note the server `smtp-relay.brevo.com`, port `587`, the login, and
-   generate an **SMTP key**.
+   generate an **SMTP key** (shown only once: copy it then). Turn off Brevo's **authorised IPs**
+   blocking (Security settings): Supabase sends from changing IPs, and a blocked IP sends no code.
 6. Supabase production → Authentication → Emails → **SMTP settings**: enable custom SMTP with sender
    `no-reply@personal-trainer-app.es`, name `Personal Trainer`, host, port, login and SMTP key.
 7. Optional: DonDominio email forwarding for `hola@` and `privacidad@personal-trainer-app.es` to your
@@ -154,7 +164,9 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
 2. Settings → Security & Privacy (organization): **Data Scrubber** and **Use Default Scrubbers** on,
    **Prevent Storing of IP Addresses** on. The code already sends only the account id (AC12).
 3. Settings → Developer Settings → **Organization Tokens**: create one; it is `SENTRY_AUTH_TOKEN`
-   (source map uploads). Keep it secret.
+   (source map uploads). Keep it secret. The token carries the Sentry URL and region, so no URL is
+   configured anywhere (one in `app.json` made sentry-cli warn "Using https://sentry.io (embedded
+   in token)").
 4. Alerts: keep the default "a new issue" alert by email on the API project (the AI budget warnings,
    AC15, open one new issue per threshold and day).
 
@@ -175,7 +187,7 @@ Create two projects from the same GitHub repository (Add New → Project → imp
   Vercel issues the certificates itself once the DNS resolves.
 - Optional: add the root `personal-trainer-app.es` to the web project as a redirect to
   `app.personal-trainer-app.es` (Vercel shows the A record for DonDominio).
-- The API runs in `fra1` (`regions` in its `vercel.json`). Only `main` deploys; branches are skipped
+- The API runs in `dub1`, next to the database (eu-west-1) (`regions` in its `vercel.json`). Only `main` deploys; branches are skipped
   by `ignoreCommand`.
 - Without the Sentry variables the deploy still works (source maps are just not uploaded).
 - The deploy that the import starts **fails until `main` holds the two `vercel.json` files**: without
@@ -282,9 +294,11 @@ before the first invite and before the store reviews.
    ```
 
 2. Launch checks, recorded below with dates:
-   - [ ] smoke passes on production (step 5)
-   - [ ] sign-in code in Gmail and Outlook inbox, SPF/DKIM/DMARC pass (AC16)
-   - [ ] an email off the list sees "Esta beta es solo por invitación" and keeps no account (AC7, AC8)
+   - [x] smoke passes on production (step 5): 2026-12-02, version `304e089`
+   - [ ] sign-in code in Gmail and Outlook inbox, SPF/DKIM/DMARC pass (AC16): Gmail inbox on
+         2026-12-02; Outlook and the "Show original" headers still to check
+   - [x] an email off the list sees "Esta beta es solo por invitación" (AC7, AC8): 2026-12-02 on the
+         web
    - [ ] Apple sign-in on an iPhone with "Hide my email" receives the code by email too (AC10, AC11)
    - [ ] a deliberate error reaches Sentry with the account id only and readable TypeScript frames
          (AC12, AC13)
@@ -299,3 +313,10 @@ before the first invite and before the store reviews.
 - 2026-12-01: Sentry, Brevo and Vercel accounts open; Supabase production project created with Google
   sign-in; Apple Developer enrollment in review. The Vercel projects' first deploys failed as expected
   (`main` at spec 011, without `vercel.json`).
+- 2026-12-02: domains `app.` and `api.` verified on Vercel (CNAMEs at DonDominio); the API needed its
+  own variables (the web's `EXPO_PUBLIC_*` had been added to it by mistake) and a redeploy; smoke
+  passes (5/5).
+- 2026-12-02: Brevo domain authenticated, custom SMTP on in Supabase production; the first sign-in
+  of a new account received the default "Confirm signup" link until that template showed
+  `{{ .Token }}`. The code arrives (inbox or spam not checked yet) and an invited account signs in on
+  `app.personal-trainer-app.es`.

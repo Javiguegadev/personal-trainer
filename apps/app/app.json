@@ -86,7 +86,6 @@
       [
         "@sentry/react-native/expo",
         {
-          "url": "https://de.sentry.io/",
           "note": "SENTRY_ORG, SENTRY_PROJECT and SENTRY_AUTH_TOKEN come from the EAS environment (docs/runbooks/production.md)."
         }
       ]

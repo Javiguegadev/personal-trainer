@@ -3,7 +3,7 @@
   "framework": null,
   "buildCommand": "pnpm build && node scripts/sentry-sourcemaps.mjs",
   "outputDirectory": "public",
-  "regions": ["fra1"],
+  "regions": ["dub1"],
   "ignoreCommand": "node -e \"process.exit(process.env.VERCEL_ENV === 'production' ? 1 : 0)\"",
   "functions": {
     "api/index.js": {

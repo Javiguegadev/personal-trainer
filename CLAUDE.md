@@ -151,6 +151,10 @@ pnpm format
   budget, Vercel + EAS + EAS Update, `pnpm smoke`): every step implemented on 2026-12-01; migration
   `0017` applied on dev. Domain `personal-trainer-app.es` (web `app.`, API `api.`). Left: the human's
   production setup and launch checks in `docs/runbooks/production.md`.
+- Spec 019 (the assistant's wait in steps and the answer revealed sentence by sentence): every step
+  implemented with E2E on 2026-12-02; no API, model or consent change. Streaming the answer was measured
+  and parked on `park/spec-019-streaming` (the model thinks 7–8 s before writing; without thinking the
+  eval failed). Left: the phone check in Expo Go.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).

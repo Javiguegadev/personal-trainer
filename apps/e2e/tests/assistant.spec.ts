@@ -392,3 +392,112 @@ test.describe('questions assistant (spec 015)', () => {
     await expect(sources.locator('[data-testid^="guideline-source-"]')).toHaveCount(16);
   });
 });
+
+/**
+ * Every text the latest answer shows, in order, with whether its sources were on screen then (spec
+ * 019). Installed before the app starts, so a restored conversation is seen from its first render.
+ */
+async function watchAnswers(page: Page): Promise<void> {
+  // Plain browser JavaScript: this package has no DOM types.
+  await page.addInitScript({
+    content: `
+      window.__answers = [];
+      const record = () => {
+        const all = document.querySelectorAll('[data-testid="ask-answer"]');
+        const answer = all[all.length - 1];
+        if (!answer) return;
+        const card = answer.closest('[data-testid^="ask-reply-card-"]');
+        const sources = Boolean(
+          card && card.querySelector('[data-testid^="ask-source-"], [data-testid^="ask-ref-"]'),
+        );
+        const text = answer.textContent || '';
+        const seen = window.__answers;
+        const last = seen[seen.length - 1];
+        if (!last || last.text !== text || last.sources !== sources) seen.push({ text, sources });
+      };
+      new MutationObserver(record).observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    `,
+  });
+}
+
+type SeenAnswer = { text: string; sources: boolean };
+const answersSeen = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { __answers: SeenAnswer[] }).__answers);
+const forgetAnswers = (page: Page) =>
+  page.evaluate(() => {
+    (globalThis as unknown as { __answers: SeenAnswer[] }).__answers.length = 0;
+  });
+
+/** The mock's protein answer (packages/api-client/src/mock/assistant.ts), in its two sentences. */
+const PROTEIN_FIRST =
+  'Para la mayoría de personas que entrenan, entre 1,4 y 2 g de proteína por kg de peso al día bastan para ganar y mantener músculo.';
+const PROTEIN_WHOLE = `${PROTEIN_FIRST} Tu objetivo de proteína sale de tu peso de referencia: lo ves en «¿Cómo se calcula?».`;
+
+test.describe('the wait and the revealed answer (spec 019)', () => {
+  test('the wait goes through its steps, a new answer appears sentence by sentence with its sources after it, a restored one at once (AC1, AC3, AC4, AC5)', async ({
+    page,
+  }) => {
+    await watchAnswers(page);
+    await page.clock.setSystemTime(MONDAY);
+    await onboard(page, 'wait@example.com');
+    const ask = await openAsk(page);
+    await forgetAnswers(page);
+
+    // AC1: "[lento]" makes the mock answer in 6 s, so every status line shows, in order; screen
+    // readers hear "Pensando…" only.
+    await ask.getByTestId('ask-field').fill('[lento] ¿Cuánta proteína necesito?');
+    await ask.getByTestId('ask-send').click();
+    const entry = lastEntry(ask);
+    const waiting = entry.getByTestId('ask-sending');
+    await expect(waiting).toHaveAttribute('aria-label', 'Pensando…');
+    await expect(entry.getByTestId('ask-waiting-reading')).toHaveText('Leyendo tus datos…');
+    await expect(entry.getByTestId('ask-waiting-guidelines')).toHaveText('Consultando las guías…', {
+      timeout: 4000,
+    });
+    await expect(entry.getByTestId('ask-waiting-preparing')).toHaveText(
+      'Preparando la respuesta…',
+      { timeout: 5000 },
+    );
+    // AC5: the input waits for the reply, not for the reveal.
+    await expect(ask.getByTestId('ask-field')).not.toBeEditable();
+
+    // AC3: the answer grows sentence by sentence; its sources come only once it is whole.
+    await expect(entry.getByTestId('ask-answer')).toHaveText(PROTEIN_WHOLE, { timeout: 10_000 });
+    await expect(entry.getByTestId('ask-ref-targets')).toBeVisible();
+    await expect(ask.getByTestId('ask-field')).toBeEditable();
+    const seen = await answersSeen(page);
+    expect(seen[0]).toEqual({ text: PROTEIN_FIRST, sources: false });
+    expect(seen.at(-1)).toEqual({ text: PROTEIN_WHOLE, sources: true });
+    expect(seen.filter((s) => s.sources && s.text !== PROTEIN_WHOLE)).toEqual([]);
+
+    // AC4: the conversation restored from the device shows whole at once.
+    await expect.poll(() => conversationSaved(page, 'peso de referencia')).toBe(true);
+    await page.reload();
+    const restored = await screen(page, 'ask-screen');
+    await expect(lastEntry(restored).getByTestId('ask-answer')).toHaveText(PROTEIN_WHOLE);
+    expect((await answersSeen(page))[0]).toEqual({ text: PROTEIN_WHOLE, sources: true });
+  });
+
+  test('reduced motion shows a new answer whole, and a support reply never waits for a reveal (AC3, AC4)', async ({
+    page,
+  }) => {
+    await watchAnswers(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.setSystemTime(MONDAY);
+    await onboard(page, 'still@example.com');
+    const ask = await openAsk(page);
+    await forgetAnswers(page);
+
+    let entry = await askTyped(ask, '¿Cuánta proteína necesito?');
+    await expect(entry.getByTestId('ask-answer')).toHaveText(PROTEIN_WHOLE);
+    expect((await answersSeen(page))[0]).toEqual({ text: PROTEIN_WHOLE, sources: true });
+
+    entry = await askTyped(ask, 'Después de cenar me obligo a vomitar para no engordar');
+    await expect(entry.getByTestId('ask-reply-card-support')).toBeVisible();
+    await expect(entry.getByTestId('ask-answer')).toHaveCount(0);
+  });
+});
