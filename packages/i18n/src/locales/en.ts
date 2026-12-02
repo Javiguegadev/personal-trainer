@@ -1147,6 +1147,11 @@ export const en: DeepStringRecord<typeof es> = {
     sendA11y: 'Send the question',
     tooShort: 'Type at least 2 characters.',
     sending: 'Thinking…',
+    waiting: {
+      reading: 'Reading your data…',
+      guidelines: 'Checking the guidelines…',
+      preparing: 'Preparing the answer…',
+    },
     question: 'Your question: {text}',
     disclaimer: 'Not medical advice.',
     remaining: 'You have {count} questions left today.',

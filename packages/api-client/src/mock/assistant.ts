@@ -13,6 +13,7 @@ import { normalizeAssistantText } from '@pt/core';
  * without spending money and the E2E journeys are scripted:
  *
  * - "[503]" in the question: the model fails (503 `ai_unavailable`, not counted).
+ * - "[lento]" / "[slow]": the reply takes 6 s, so the wait shows each of its status lines (spec 019).
  * - "[sin fuente]" / "[ungrounded]": an answer with a number of no source (`not_grounded`).
  * - medication, diseases ("pastilla", "diabetes", "medication"): `medical`.
  * - a meal or a workout told in the past ("me he comido", "he entrenado", "I ate"): `data_entry`.
@@ -24,6 +25,11 @@ import { normalizeAssistantText } from '@pt/core';
  */
 
 export const MOCK_ASSISTANT_FAILURE = '[503]';
+
+/** How long the mock takes to answer: 6 s for a question marked "[lento]" or "[slow]" (spec 019 AC6). */
+export function mockAssistantDelayMs(question: string): number {
+  return /\[(lento|slow)\]/i.test(question) ? 6000 : 0;
+}
 
 type Answer = { passageIds: string[]; refs: AssistantContextRef[]; text: Record<Locale, string> };
 

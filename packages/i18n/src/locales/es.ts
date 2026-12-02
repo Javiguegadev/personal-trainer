@@ -1156,6 +1156,11 @@ export const es = {
     sendA11y: 'Enviar la pregunta',
     tooShort: 'Escribe al menos 2 caracteres.',
     sending: 'Pensando…',
+    waiting: {
+      reading: 'Leyendo tus datos…',
+      guidelines: 'Consultando las guías…',
+      preparing: 'Preparando la respuesta…',
+    },
     question: 'Tu pregunta: {text}',
     disclaimer: 'No es consejo médico.',
     remaining: 'Te quedan {count} preguntas hoy.',

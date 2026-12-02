@@ -170,7 +170,7 @@ import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
 import { mockFeedbackReading } from './feedback';
-import { mockAssistantReading } from './assistant';
+import { mockAssistantDelayMs, mockAssistantReading } from './assistant';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
 
@@ -1591,6 +1591,8 @@ export function createMockApiClient({
       if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
 
       const context = assistantContextOf(record, profile, request);
+      const delay = mockAssistantDelayMs(request.question);
+      if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
       let reading: AssistantReading | null = null;
       if (needsModel) {
         const read = mockAssistantReading(request.question, request.topic, context);
