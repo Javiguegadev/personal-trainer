@@ -7,13 +7,8 @@ fix when its turn comes; move it out of this list then, with the spec or commit 
 
 ### Food logging
 
-- **Drinks in millilitres.** Drinks (milk, juice, a shake, a soft drink) should show and take their
-  amount in ml, not g. Needs a density or "1 ml = 1 g" rule per food, the unit on the catalog food and
-  the serving, and conversion only at the UI edge (`core/units`); nutrition stays per 100 g or 100 ml.
-- **Foods made of ingredients (recipes).** Create a food such as a shake from a list of ingredients
-  and their amounts, instead of typing its kcal, protein and so on: `core` computes the nutrition from
-  the ingredients (snapshotted, as every log entry). Today the user's own foods (spec 006) take
-  nutrition per 100 g by hand.
+- Drinks in millilitres and foods made of ingredients (recipes): specified in
+  `docs/specs/020-drinks-recipes.md` (2026-12-03).
 - **Photos on meals.** A meal can carry a photo; when a plate photo is used to estimate a meal (spec 007)
   and the meal is added, its (resized) photo stays with the meal. Today plate photos are not stored
   (spec 007: never longer than the feature needs), so this changes the privacy terms, the consent text
