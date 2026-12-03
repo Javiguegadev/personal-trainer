@@ -18,6 +18,7 @@ import type {
   ConsentKind,
   DailyCheckin,
   CustomFoodUpsertRequest,
+  RecipeIngredient,
   FeedbackReading,
   LabelReading,
   MealReading,
@@ -50,6 +51,7 @@ import {
   type CountAiUsageOptions,
   type Deps,
   type ProductWrite,
+  type RecipeWrite,
   type ExportRecord,
   type KnowledgeSourceRecord,
   type MeRecord,
@@ -112,6 +114,8 @@ export class FakeStore implements Store {
   sources: KnowledgeSourceRecord[] = [];
   /** Products read from Open Food Facts and the users' own foods (spec 006), most recent last. */
   extraFoods: CatalogFood[] = [];
+  /** The ingredients of every recipe, by recipe id (spec 020). */
+  recipeIngredients = new Map<string, RecipeIngredient[]>();
   misses = new Map<string, { reason: BarcodeMissReason; checkedAt: Date }>();
   /** The exercise catalog (spec 009); tests fill it with `exerciseCatalogFixture()`. */
   exerciseCatalog: Exercise[] = [];
@@ -380,6 +384,8 @@ export class FakeStore implements Store {
       allergens: product.allergens,
       traces: product.traces,
       fetchedAt: at.toISOString(),
+      density: null,
+      recipe: null,
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.key !== key), food];
     this.misses.delete(product.barcode);
@@ -401,7 +407,9 @@ export class FakeStore implements Store {
 
   async upsertCustomFood(userId: string, id: string, food: CustomFoodUpsertRequest, _at: Date) {
     const existing = [...this.catalog, ...this.extraFoods].find((f) => f.id === id);
-    if (existing && existing.ownerId !== userId) return 'not_owner' as const;
+    if (existing && (existing.ownerId !== userId || existing.origin === 'recipe')) {
+      return 'not_owner' as const;
+    }
     const taken = this.extraFoods.some(
       (f) => f.ownerId === userId && f.id !== id && food.barcode && f.barcode === food.barcode,
     );
@@ -433,8 +441,52 @@ export class FakeStore implements Store {
       allergens: [],
       traces: [],
       fetchedAt: null,
+      density: null,
+      recipe: null,
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.id !== id), saved];
+    return saved;
+  }
+
+  async getRecipe(userId: string, id: string) {
+    const food = this.extraFoods.find(
+      (f) => f.id === id && f.ownerId === userId && f.origin === 'recipe',
+    );
+    return food ? { food, ingredients: [...(this.recipeIngredients.get(id) ?? [])] } : null;
+  }
+
+  async upsertRecipe(userId: string, id: string, recipe: RecipeWrite, _at: Date) {
+    const existing = [...this.catalog, ...this.extraFoods].find((f) => f.id === id);
+    if (existing && (existing.ownerId !== userId || existing.origin !== 'recipe')) {
+      return 'not_owner' as const;
+    }
+    const saved: CatalogFood = {
+      id,
+      key: `user-${id}`,
+      source: USER_FOOD_SOURCE,
+      nameEs: recipe.name,
+      nameEn: recipe.name,
+      synonymsEs: [],
+      popularity: 0,
+      per100g: recipe.per100g,
+      servings: recipe.servings,
+      origin: 'recipe',
+      unit: recipe.unit,
+      brand: null,
+      barcode: null,
+      ownerId: userId,
+      allergens: [],
+      traces: [],
+      fetchedAt: null,
+      density: null,
+      recipe: {
+        servings: recipe.recipeServings,
+        total: recipe.recipeTotal,
+        ingredients: recipe.ingredients.length,
+      },
+    };
+    this.extraFoods = [...this.extraFoods.filter((f) => f.id !== id), saved];
+    this.recipeIngredients.set(id, recipe.ingredients);
     return saved;
   }
 
@@ -442,6 +494,14 @@ export class FakeStore implements Store {
     const owned = this.extraFoods.some((f) => f.id === id && f.ownerId === userId);
     if (!owned) return;
     this.extraFoods = this.extraFoods.filter((f) => f.id !== id);
+    // A recipe loses its ingredients; an ingredient of this food keeps its snapshot (spec 020 AC16).
+    this.recipeIngredients.delete(id);
+    for (const [recipeId, ingredients] of this.recipeIngredients) {
+      this.recipeIngredients.set(
+        recipeId,
+        ingredients.map((i) => (i.foodId === id ? { ...i, foodId: null, servingId: null } : i)),
+      );
+    }
     // The database sets `food_id` to null on the logged items and drops the favourite.
     for (const rows of this.users.values()) {
       for (const item of rows.mealItems) {
@@ -973,7 +1033,11 @@ export class FakeStore implements Store {
       weights: rows.weights,
       mealItems: this.live(rows).sort(byDayThenTime),
       customFoods: this.extraFoods.filter((f) => f.ownerId === userId).map((f) => toFood(f, 'es')),
-      recipeIngredients: [],
+      recipeIngredients: this.extraFoods
+        .filter((f) => f.ownerId === userId && f.origin === 'recipe')
+        .flatMap((f) =>
+          (this.recipeIngredients.get(f.id) ?? []).map((i) => ({ recipeId: f.id, ...i })),
+        ),
       workouts: this.liveWorkouts(rows).sort(newestWorkoutFirst).reverse(),
       customExercises: this.customExercises
         .filter((e) => e.ownerId === userId)
@@ -1190,6 +1254,9 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
       store.users.delete(userId);
       store.appleTokens.delete(userId);
+      for (const f of store.extraFoods) {
+        if (f.ownerId === userId) store.recipeIngredients.delete(f.id);
+      }
       store.extraFoods = store.extraFoods.filter((f) => f.ownerId !== userId);
       store.customExercises = store.customExercises.filter((e) => e.ownerId !== userId);
     },
@@ -1378,9 +1445,12 @@ export const FOOD = {
   milkGlass: 'f1000000-0000-4000-8000-0000000000b1',
   goatMilk: 'f1000000-0000-4000-8000-000000000003',
   bread: 'f1000000-0000-4000-8000-000000000004',
+  /** A drink in ml (spec 020): values per 100 ml, its can in ml, density 1.04. */
+  cola: 'f1000000-0000-4000-8000-000000000005',
+  colaCan: 'f1000000-0000-4000-8000-0000000000c1',
 } as const;
 
-/** A small catalog: egg, two milks and bread, with real-looking values per 100 g. */
+/** A small catalog: egg, two milks, bread and a cola in ml, with real-looking values per 100 g or ml. */
 export function catalogFixture(): CatalogFood[] {
   const food = (
     id: string,
@@ -1409,6 +1479,8 @@ export function catalogFixture(): CatalogFood[] {
     allergens: [],
     traces: [],
     fetchedAt: null,
+    density: null,
+    recipe: null,
   });
   return [
     food(
@@ -1447,6 +1519,19 @@ export function catalogFixture(): CatalogFood[] {
       fatG: 1.4,
       fiberG: 3.2,
     }),
+    {
+      ...food(
+        FOOD.cola,
+        'e-refresco-cola',
+        'Refresco de cola',
+        'Cola',
+        8,
+        { kcal: 41.7, proteinG: 0, carbsG: 10.92, fatG: 0, fiberG: 0 },
+        [{ id: FOOD.colaCan, labelEs: '1 lata', labelEn: '1 can', grams: 330 }],
+      ),
+      unit: 'ml',
+      density: 1.04,
+    },
   ];
 }
 

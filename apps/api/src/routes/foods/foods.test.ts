@@ -298,6 +298,51 @@ describe('PUT /me/food-log/items/:id (AC8–AC10)', () => {
   });
 });
 
+describe('drinks in ml (spec 020 AC3, AC5)', () => {
+  beforeEach(consent);
+  const cola = (portion: Extract<MealItemUpsertRequest, { kind: 'food' }>['portion']) =>
+    eggs({ foodId: FOOD.cola, portion, mealType: 'lunch' });
+
+  it('logs a drink in ml, by its serving or by millilitres', async () => {
+    const can = await saved(
+      await put(ITEM, cola({ kind: 'serving', servingId: FOOD.colaCan, servings: 1 })),
+    );
+    expect(can).toMatchObject({ grams: 330, unit: 'ml', servingLabel: '1 lata' });
+    expect(can!.nutrients.kcal).toBe(137.61);
+    const glass = await saved(await put(ITEM_2, cola({ kind: 'grams', grams: 200 })));
+    expect(glass).toMatchObject({ grams: 200, unit: 'ml' });
+  });
+
+  it('converts grams written before the drink moved to ml (a repeat, a move, a plan)', async () => {
+    const old = await saved(await put(ITEM, cola({ kind: 'grams', grams: 330, unit: 'g' })));
+    // 330 g ÷ 1.04 g/ml = 317 ml, and its energy from the values per 100 ml.
+    expect(old).toMatchObject({ grams: 317, unit: 'ml' });
+    expect(old!.nutrients.kcal).toBe(132.19);
+    const same = await saved(await put(ITEM_2, cola({ kind: 'grams', grams: 330, unit: 'ml' })));
+    expect(same).toMatchObject({ grams: 330, unit: 'ml' });
+  });
+
+  it('refuses servings beyond 2000 ml with a 400, not a database error', async () => {
+    const res = await t.call(
+      'PUT',
+      `/me/food-log/items/${ITEM}`,
+      cola({ kind: 'serving', servingId: FOOD.colaCan, servings: 6.5 }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      code: 'validation_error',
+      fields: { 'portion.servings': 'too_big' },
+    });
+  });
+
+  it('returns the density of a drink and none for other foods', async () => {
+    const res = await t.call('GET', `/foods/${FOOD.cola}`);
+    expect(await res.json()).toMatchObject({ unit: 'ml', density: 1.04, recipe: null });
+    const egg = await t.call('GET', `/foods/${FOOD.egg}`);
+    expect(await egg.json()).toMatchObject({ unit: 'g', density: null });
+  });
+});
+
 describe('DELETE /me/food-log/items/:id (AC11, AC20)', () => {
   beforeEach(consent);
   const remove = (id: string, recordedAt: string) =>
@@ -353,7 +398,7 @@ describe('recents and favourites (AC7, AC14)', () => {
     const { recents } = RecentFoodsResponseSchema.parse(await res.json());
     expect(recents.map((r) => [r.food.key, r.lastPortion])).toEqual([
       ['d-huevo', { kind: 'serving', servingId: FOOD.eggLarge, servings: 1 }],
-      ['c-leche-semidesnatada', { kind: 'grams', grams: 250 }],
+      ['c-leche-semidesnatada', { kind: 'grams', grams: 250, unit: 'g' }],
     ]);
   });
 

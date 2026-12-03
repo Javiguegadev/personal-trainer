@@ -56,7 +56,7 @@ only the catalog and the conversion between grams and millilitres are missing. A
   density, or a serving whose unit is not the food's, is rejected and listed in the report. _(free)_
 - **AC2** — Given the import, then every drink's value per 100 ml is its source value per 100 g × its
   density, spot-checked on semi-skimmed milk (47.7 kcal per 100 g × 1.03 ≈ 49 kcal per 100 ml), a cola
-  (density ≈ 1.04) and a 40 % spirit (density ≈ 0.94). The report lists every drink whose density is
+  (density ≈ 1.04) and a 40 % spirit (density 0.95: 0.948 at 20 °C). The report lists every drink whose density is
   1.00 by default. _(free)_
 - **AC3** — Given a drink in the add screen, then the search result shows its default serving in ml
   ("1 vaso (250 ml) · 123 kcal"), and the portion sheet offers its servings and "Mililitros" (1–2000 ml)
@@ -82,7 +82,8 @@ only the catalog and the conversion between grams and millilitres are missing. A
 - **AC8** — Given "Crear receta", then the recipe screen asks for a name (1–80), "Es una bebida" (the
   recipe is in ml, off by default), the ingredients, the number of servings (stepper 1–20, default 1)
   and an optional final weight ("Peso final" or "Volumen final", 1–20000). With no ingredient it shows a
-  one-line hint ("Añade lo que lleva, con sus cantidades. Incluye el aceite"). _(free)_
+  one-line hint ("Añade lo que lleva, con sus cantidades: el aceite que se come, no el que sobra al
+  freír"). _(free)_
 - **AC9** — Given "Añadir ingrediente", then the add screen opens in picking mode: search, recents,
   favourites, "Mis alimentos", "Escanear" and "Crear alimento", without quick add, recipes or the meal
   chips. A tapped food opens the portion sheet of spec 005 (servings, grams or ml) with "Añadir a la
@@ -95,17 +96,21 @@ only the catalog and the conversion between grams and millilitres are missing. A
   `itemNutrition`), the total quantity (the final weight, or else the sum of the ingredients converted to
   the recipe's unit: g = ml × density, 1 when the food has none), the values per 100 of the recipe
   (total nutrients ÷ total quantity × 100) and one serving = total quantity ÷ servings. Fiber is the sum
-  of the known values, null when no ingredient has one. _(free)_
+  of the known values, null when no ingredient has one or when ingredients of unknown fiber bring more
+  than a quarter of the carbohydrates (a missing value is not a zero). _(free)_
 - **AC11** — Given values per 100 outside the ranges of spec 006 AC4 (more than 900 kcal, 100 g of a
   macro or 105 g of macros), or a serving above 2000 g or ml (the log limit), then saving is blocked
   with the reason ("El peso final es demasiado bajo para estos ingredientes", "Cada ración pesaría más de
   2 kg: añade raciones"). _(free)_
 - **AC12** — Given a final weight below half or above three times the sum of the ingredients, then
-  saving asks for confirmation ("¿Pesa 900 g después de cocinarla? Los ingredientes suman 400 g"), as
-  rice or pasta cooked without their water can triple. _(free)_
+  saving asks for confirmation ("¿Pesa 1300 g después de cocinarla? Los ingredientes suman 400 g"), as
+  rice or pasta cooked without their water can triple. Given oils (90 g of fat per 100 or more) above
+  15 % of the ingredients, saving asks "¿Se come todo el aceite?": the whole frying oil is a common
+  overestimate. An ingredient portion above 2000 g or ml is refused, as a log item is. _(free)_
 - **AC13** — Given "Guardar", then `PUT /me/recipes/{id}` (client id, idempotent) stores the recipe; the
   API computes every ingredient snapshot and the recipe's values again from the foods and ignores
-  client values (rule of spec 005 AC9). The recipe gets the serving "1 ración (N g)" and, with more than
+  client values (rule of spec 005 AC9); a `kept` ingredient whose food the user can still read is
+  computed again too, so only one whose food is gone keeps its snapshot. The recipe gets the serving "1 ración (N g)" and, with more than
   one serving, "Receta entera (N g)", in es and en. Then the portion sheet opens for the recipe on "1
   ración" and the first item is logged with `inputMethod: 'custom'`. _(free)_
 - **AC14** — Given an ingredient whose food is another user's, unknown, or itself a recipe, then the API
@@ -113,7 +118,10 @@ only the catalog and the conversion between grams and millilitres are missing. A
   food that is not one of the user's recipes, then 404. _(free)_
 - **AC15** — Given a saved recipe, then it shows in the search (by name), the recents, the favourites, the
   planner and the meal sentence like any own food; its portion sheet shows "Receta · 4 ingredientes"
-  with "Editar" and "Borrar". _(free)_
+  with "Editar" and "Borrar". A recipe without a final weight has values per 100 g of its raw
+  ingredients, so the sheet says under "Gramos" that weighing the cooked dish needs the final weight
+  ("Para registrar por peso, añade el peso final de la receta"), with a link to the recipe screen.
+  _(free)_
 - **AC16** — Given "Editar", then the recipe screen opens with its ingredients; saving changes later logs
   only. Given "Borrar", then the recipe and its ingredients are deleted after the 5-second undo, and the
   logged and planned items keep their snapshots (spec 006 AC12). Given an ingredient whose food the user
@@ -122,8 +130,9 @@ only the catalog and the conversion between grams and millilitres are missing. A
 - **AC17** — Given a recipe whose ingredient snapshots no longer match their foods (an own food edited
   after the recipe was saved, a catalog value refreshed), then `GET /me/recipes/{id}` returns
   `stale: true` and the recipe screen says "Algún ingrediente ha cambiado desde que guardaste la receta"
-  with the new values in the preview; saving updates it. A difference under 0.5 kcal per ingredient does
-  not count. _(free)_
+  with the new values in the preview; saving updates it. A difference under 0.5 kcal and under 0.5 g of
+  protein, carbohydrates and fat per ingredient does not count (a correction between macros may keep
+  the energy). _(free)_
 - **AC18** — Given no connection, then a recipe can be created or edited from the recents, favourites
   and own foods of the offline cache (search shows the offline notice of spec 005 AC6), and the recipe
   and its first item wait in the queue of the food log in order, as a custom food does (spec 006 AC11).
@@ -136,7 +145,9 @@ only the catalog and the conversion between grams and millilitres are missing. A
   test covers the new table). _(free)_
 - **AC20** — Given a profile with `ed_soft_stop`, then the recipe screen shows the ingredients and their
   portions without kcal, and no preview of values; recipes are logged as any food without numbers (spec
-  005 AC18). Drinks in ml show no kcal either. _(free)_
+  005 AC18). The hints about the oil and the final weight are hidden, "Peso final" stays optional, and
+  the oil confirmation of AC12 is not asked: they push calorie accuracy. Drinks in ml show no kcal
+  either. _(free)_
 
 ## Data changes
 
@@ -231,7 +242,9 @@ only the catalog and the conversion between grams and millilitres are missing. A
   allergens its scanned products declare would read as "these are all" (spec 006 domain review). The
   user's ingredients are visible on the recipe screen.
 - **Limits** catch typing mistakes: the ranges of AC11, 40 ingredients, a serving up to 2000 g or ml,
-  200 own foods.
+  200 own foods. Any portion (a log item, a planned item, an ingredient) above 2000 g or ml is a 400
+  `too_big`, never a database error: servings of a large serving (a 1.5 l bottle, a whole recipe) can
+  pass it.
 - **Densities** of AC1 are rounded to three decimals; an error of 1–3 % in a drink's values per 100 ml
   is below the precision of the source values.
 - **Units:** g and ml internally and in both unit systems (no fluid ounces or cups). The only conversion
@@ -259,10 +272,29 @@ only the catalog and the conversion between grams and millilitres are missing. A
   (simpler for the user, more work offline). Say if you prefer it.
 - **For the human:** the go-ahead to run the sentence eval again (AC6; it spends API money, well under
   1 USD).
-- For the professional reviewer: the densities, the fiber rule of AC10 (sum of the known values), the
-  confirmation thresholds of AC12 (below 0.5× or above 3× the sum), and the hint about the oil.
+- For the professional reviewer: the densities (the liqueur at 1.04 is a compromise between pacharán,
+  about 1.00, and cream or coffee liqueurs, about 1.07), the fiber rule of AC10, the confirmation
+  thresholds of AC12 (below 0.5× or above 3× the sum; oils above 15 %), the hints about the oil and the
+  final weight and their absence under `ed_soft_stop` (AC20), and the oil serving "1 cucharada (10 g)"
+  (a 15 ml spoon holds about 13.5 g), now the largest single error of a recipe.
+- **For the human:** drinkable yogurts: "Yogur líquido" moved to ml, the Actimel-type rows stayed in g
+  (their labels are by weight). Say if you want one rule for both.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
+  - 58 catalog drinks moved to ml, not about 75; densities by type in `docs/knowledge/catalog-review.md`
+    (USDA FoodData Central refused automated requests, so they are physical densities, for review).
+  - `per100InMl` lives in `@pt/db` (the importer), not in `@pt/core`: `db` cannot import `core`.
+  - Migration 0018 checks `origin::text = 'recipe'`: Postgres refuses a new enum value used in the
+    transaction that adds it.
+  - AC6 needed no prompt change: the `search_foods` tool results already carry the unit.
+  - `PUT /me/foods/{id}` answers 404 for a recipe (its values come from its ingredients), and
+    `PUT /me/recipes/{id}` answers 404 for an own food, a product or a catalog food.
+  - Domain review (2026-12-03): portions above 2000 g or ml are a 400 everywhere (log, plan,
+    ingredients); a recipe's fiber is null when foods of unknown fiber bring over a quarter of its
+    carbohydrates; a `kept` ingredient with a readable food is computed again; the stale check also
+    compares macros; the oil confirmation and hint (AC8, AC12); the final-weight hint for logging a
+    recipe by grams (AC15, `Food.recipe.totalQuantity`); no hints under `ed_soft_stop` (AC20); a
+    replaced food converts g to ml with the drink's density.

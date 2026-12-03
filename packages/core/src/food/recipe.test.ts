@@ -54,10 +54,24 @@ const OIL = food(4, {
 const OTHER_RECIPE = food(5, {
   origin: 'recipe',
   source: 'user',
-  recipe: { servings: 2, ingredients: 3 },
+  recipe: { servings: 2, totalQuantity: null, ingredients: 3 },
 });
 
-const FOODS = new Map([MILK, BANANA, POWDER, OIL, OTHER_RECIPE].map((f) => [f.id, f]));
+const WATER = food(6, {
+  name: 'Agua',
+  unit: 'ml',
+  density: 1,
+  per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0 },
+  servings: [{ id: id(61), label: '1 botella grande', grams: 1500 }],
+});
+const OATS = food(7, {
+  name: 'Mis copos de avena',
+  origin: 'manual',
+  source: 'user',
+  per100g: { kcal: 370, proteinG: 13, carbsG: 60, fatG: 7, fiberG: null },
+});
+
+const FOODS = new Map([MILK, BANANA, POWDER, OIL, OTHER_RECIPE, WATER, OATS].map((f) => [f.id, f]));
 
 const shake = (overrides: Partial<RecipeUpsertRequest> = {}): RecipeUpsertRequest => ({
   name: 'Batido de proteínas',
@@ -140,11 +154,29 @@ describe('recipeNutrition (spec 020 AC10)', () => {
     const { computation } = built(shake({ ingredients: [shake().ingredients[2]!], unit: 'g' }));
     expect(computation.per100.fiberG).toBeNull();
   });
+
+  it('leaves fiber null when foods of unknown fiber bring over a quarter of the carbohydrates', () => {
+    // The powder's unknown fiber is 1.8 of 41.25 g of carbohydrates: the known fiber stands (above).
+    const withOats = shake({
+      ingredients: [
+        ...shake().ingredients,
+        { kind: 'food', id: id(106), foodId: OATS.id, portion: { kind: 'grams', grams: 40 } },
+      ],
+    });
+    const { computation } = built(withOats);
+    // 24 g of carbohydrates of unknown fiber out of 65.25 g.
+    expect(computation.totals.fiberG).toBeNull();
+    expect(computation.per100.fiberG).toBeNull();
+  });
 });
 
 describe('checkRecipe (spec 020 AC11, AC12)', () => {
   it('passes a plausible recipe without confirmation', () => {
-    expect(checkRecipe(built(shake()).computation)).toEqual({ problems: [], confirmTotal: false });
+    expect(checkRecipe(built(shake()).computation)).toEqual({
+      problems: [],
+      confirmTotal: false,
+      confirmOil: false,
+    });
   });
 
   it('blocks values per 100 beyond those of a food', () => {
@@ -178,6 +210,25 @@ describe('checkRecipe (spec 020 AC11, AC12)', () => {
     expect(checkRecipe(built(shake({ totalQuantity: 1400 })).computation).confirmTotal).toBe(true);
     expect(checkRecipe(built(shake({ totalQuantity: 300 })).computation).confirmTotal).toBe(false);
     expect(checkRecipe(built(shake({ totalQuantity: 450 })).computation).confirmTotal).toBe(false);
+  });
+
+  it('asks whether all the oil is eaten when oils are over 15 % of the ingredients', () => {
+    const fried = (oilGrams: number) =>
+      shake({
+        unit: 'g',
+        ingredients: [
+          { kind: 'food', id: id(101), foodId: BANANA.id, portion: { kind: 'grams', grams: 400 } },
+          {
+            kind: 'food',
+            id: id(104),
+            foodId: OIL.id,
+            portion: { kind: 'grams', grams: oilGrams },
+          },
+        ],
+      });
+    expect(checkRecipe(built(fried(20)).computation).confirmOil).toBe(false);
+    expect(built(fried(100)).computation.oilShare).toBeCloseTo(0.2, 3);
+    expect(checkRecipe(built(fried(100)).computation).confirmOil).toBe(true);
   });
 });
 
@@ -229,6 +280,48 @@ describe('buildRecipe (spec 020 AC13, AC14, AC16)', () => {
     const { ingredients, computation } = built(request, new Map([[gone.id, gone]]));
     expect(ingredients[1]).toEqual(gone);
     expect(computation.ingredientSum).toBe(330);
+  });
+
+  it('computes a kept ingredient again while the user can still read its food', () => {
+    const old: RecipeIngredient = {
+      ...built(shake()).ingredients[2]!,
+      nutrients: { kcal: 100, proteinG: 20, carbsG: 1, fatG: 1, fiberG: null },
+    };
+    const request = shake({ ingredients: [{ kind: 'kept', id: old.id }] });
+    const { ingredients } = built(request, new Map([[old.id, old]]));
+    expect(ingredients[0]).toMatchObject({ id: old.id, foodId: POWDER.id, quantity: 30 });
+    expect(ingredients[0]!.nutrients.kcal).toBe(114);
+    // Its serving gone, the quantity stays.
+    const banana = built(shake()).ingredients[1]!;
+    const noServing = new Map(FOODS).set(BANANA.id, { ...BANANA, servings: [] });
+    const again = buildRecipe(
+      id(900),
+      shake({ ingredients: [{ kind: 'kept', id: banana.id }] }),
+      noServing,
+      new Map([[banana.id, banana]]),
+    );
+    expect(again).toMatchObject({
+      ok: true,
+      ingredients: [{ servingId: null, quantity: 120, nutrients: { kcal: 108 } }],
+    });
+  });
+
+  it('refuses a portion beyond the log limit, as a log item does', () => {
+    const bottles = shake({
+      ingredients: [
+        {
+          kind: 'food',
+          id: id(107),
+          foodId: WATER.id,
+          portion: { kind: 'serving', servingId: id(61), servings: 2 },
+        },
+      ],
+    });
+    expect(buildRecipe(id(900), bottles, FOODS, new Map())).toMatchObject({
+      ok: false,
+      error: 'portion_too_large',
+      index: 0,
+    });
   });
 
   it('refuses unknown foods, servings, kept ids and recipes as ingredients', () => {
@@ -285,7 +378,7 @@ describe('recipeAsFood (spec 020 AC13, AC18)', () => {
       source: 'user',
       unit: 'ml',
       density: null,
-      recipe: { servings: 2, ingredients: 3 },
+      recipe: { servings: 2, totalQuantity: null, ingredients: 3 },
       per100g: result.computation.per100,
     });
     expect(asFood.servings).toEqual([
@@ -306,6 +399,14 @@ describe('recipeIsStale (spec 020 AC17)', () => {
     const edited = { ...POWDER, per100g: { ...POWDER.per100g, kcal: 400 } };
     expect(recipeIsStale(stored(), new Map(FOODS).set(POWDER.id, edited))).toBe(true);
     const slightly = { ...POWDER, per100g: { ...POWDER.per100g, kcal: 380.5 } };
+    expect(recipeIsStale(stored(), new Map(FOODS).set(POWDER.id, slightly))).toBe(false);
+  });
+
+  it('is true when a correction moved 0.5 g or more between macros, with the same energy', () => {
+    // 30 g of powder: 1 g of protein becomes 1 g of carbohydrates per 30 g (4 kcal each).
+    const moved = { ...POWDER, per100g: { ...POWDER.per100g, proteinG: 76.67, carbsG: 9.33 } };
+    expect(recipeIsStale(stored(), new Map(FOODS).set(POWDER.id, moved))).toBe(true);
+    const slightly = { ...POWDER, per100g: { ...POWDER.per100g, proteinG: 79, carbsG: 7 } };
     expect(recipeIsStale(stored(), new Map(FOODS).set(POWDER.id, slightly))).toBe(false);
   });
 

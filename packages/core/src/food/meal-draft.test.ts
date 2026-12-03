@@ -412,9 +412,10 @@ describe('portionForReplacement (AC7)', () => {
       kind: 'grams',
       grams: 257.5,
     });
+    // From grams to a drink: the drink's density, 250 g ÷ 1.03.
     expect(portionForReplacement({ kind: 'grams', grams: 250 }, rice, milk)).toEqual({
       kind: 'grams',
-      grams: 250,
+      grams: 242.7,
     });
   });
 });

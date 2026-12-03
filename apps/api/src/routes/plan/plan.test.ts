@@ -247,6 +247,18 @@ describe('POST /me/plan/meal-items (AC5, AC6, AC23)', () => {
     });
   });
 
+  it('converts grams written in another unit with the food’s density (spec 020 AC5)', async () => {
+    const res = await postMeals([
+      eggs({ foodId: FOOD.cola, portion: { kind: 'grams', grams: 330, unit: 'g' } }),
+    ]);
+    expect(PlanMealChangesResponseSchema.parse(await res.json()).mealItems[0]).toMatchObject({
+      foodId: FOOD.cola,
+      grams: 317,
+      unit: 'ml',
+      nutrients: { kcal: 132.19 },
+    });
+  });
+
   it('keeps one row per id when a write is sent twice', async () => {
     await postMeals([eggs(), quick()]);
     await postMeals([eggs(), quick()]);

@@ -110,6 +110,20 @@ describe('mealItemFromRequest (AC9, AC10)', () => {
     expect(mealItemFromRequest(ID, request, EGG)).toEqual({ error: 'serving_not_found' });
   });
 
+  it('refuses servings beyond the log limit of 2000 g or ml (spec 020)', () => {
+    const bottle = { id: ID, label: '1 botella grande', grams: 1500 };
+    const water: Food = { ...EGG, unit: 'ml', density: 1, servings: [bottle] };
+    const request = (servings: number): MealItemUpsertRequest => ({
+      kind: 'food',
+      foodId: EGG.id,
+      portion: { kind: 'serving', servingId: ID, servings },
+      inputMethod: 'search',
+      ...placement,
+    });
+    expect(mealItemFromRequest(ID, request(1.5), water)).toEqual({ error: 'portion_too_large' });
+    expect(mealItemFromRequest(ID, request(1), water)).toMatchObject({ grams: 1500 });
+  });
+
   it('keeps a quick add as typed, with no food and no grams', () => {
     const item = mealItemFromRequest(
       ID,

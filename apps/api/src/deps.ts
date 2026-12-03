@@ -27,6 +27,7 @@ import type {
   CustomFoodUpsertRequest,
   FoodOrigin,
   QuantityUnit,
+  RecipeIngredient,
   CustomExerciseUpsertRequest,
   Exercise,
   Workout,
@@ -213,6 +214,30 @@ export interface CatalogFood {
   traces: string[];
   /** When Open Food Facts was read (products only). */
   fetchedAt: string | null;
+  /** Grams per millilitre of a catalog drink (spec 020 AC1); null elsewhere. */
+  density: number | null;
+  /** A recipe's servings, its final quantity as typed and its number of ingredients (spec 020). */
+  recipe: { servings: number; total: number | null; ingredients: number } | null;
+}
+
+/** A recipe as written by `PUT /me/recipes/:id` (spec 020 AC13): values computed by `@pt/core`. */
+export interface RecipeWrite {
+  name: string;
+  unit: QuantityUnit;
+  per100g: Nutrients;
+  /** "1 ración" and, when it applies, "Receta entera", with the ids the device chose. */
+  servings: { id: string; labelEs: string; labelEn: string; grams: number }[];
+  recipeServings: number;
+  /** The final quantity as typed; null means the sum of the ingredients. */
+  recipeTotal: number | null;
+  /** In order, with their snapshots. */
+  ingredients: RecipeIngredient[];
+}
+
+/** A stored recipe: the food and its ingredients in order. */
+export interface StoredRecipe {
+  food: CatalogFood;
+  ingredients: RecipeIngredient[];
 }
 
 /** A product read from Open Food Facts, to store under its barcode (spec 006 AC3, AC4). */
@@ -321,7 +346,8 @@ export interface Store {
   listCustomFoods(userId: string): Promise<CatalogFood[]>;
   /**
    * Stores a food of the user's own under a client id (idempotent). `not_owner`: the id is another
-   * user's food, or not a custom food (AC13). `barcode_taken`: another of their foods has that barcode.
+   * user's food, or not a custom food, or a recipe (AC13). `barcode_taken`: another of their foods
+   * has that barcode.
    */
   upsertCustomFood(
     userId: string,
@@ -329,8 +355,22 @@ export interface Store {
     food: CustomFoodUpsertRequest,
     at: Date,
   ): Promise<CatalogFood | 'not_owner' | 'barcode_taken'>;
-  /** Deletes the user's own food; logged items keep their snapshot (AC12). */
+  /** Deletes the user's own food (a recipe with its ingredients); logged items keep their snapshot (AC12). */
   deleteCustomFood(userId: string, id: string): Promise<void>;
+
+  // Recipes (spec 020)
+  /** The user's recipe with its ingredients, or null when the id is not one of their recipes. */
+  getRecipe(userId: string, id: string): Promise<StoredRecipe | null>;
+  /**
+   * Stores a recipe under a client id (idempotent), replacing its servings and ingredients. `not_owner`:
+   * the id is a food that is not one of the user's recipes (AC14).
+   */
+  upsertRecipe(
+    userId: string,
+    id: string,
+    recipe: RecipeWrite,
+    at: Date,
+  ): Promise<CatalogFood | 'not_owner'>;
   /** The products the user has logged, for their own search (AC11). */
   listLoggedProducts(userId: string, limit: number): Promise<CatalogFood[]>;
   /** Calls of a feature by the user from `since` on, whatever their outcome (AC18). */

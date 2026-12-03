@@ -53,8 +53,8 @@ describe('buildCatalogRows for drinks in ml (spec 020 AC1, AC2)', () => {
     ]);
     const text = formatReport(report, []);
     expect(text).toContain('- Drinks in ml: 3 (density 1.00: 1)');
-    expect(text).toContain('- c-leche: 1.03 g/ml');
-    expect(text).toContain('- e-agua: 1.00 g/ml (check)');
+    expect(text).toContain('- c-leche: 1.030 g/ml');
+    expect(text).toContain('- e-agua: 1.000 g/ml (check)');
   });
 });
 

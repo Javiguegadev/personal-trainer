@@ -104,7 +104,7 @@ export function formatReport(
       '## Drinks in ml (density g/ml, for review)',
       '',
       ...report.drinks.map(
-        (d) => `- ${d.key}: ${d.density.toFixed(2)} g/ml${d.density === 1 ? ' (check)' : ''}`,
+        (d) => `- ${d.key}: ${d.density.toFixed(3)} g/ml${d.density === 1 ? ' (check)' : ''}`,
       ),
       '',
     );

@@ -12,6 +12,7 @@ import { foodRoutes } from './routes/foods';
 import { draftRoutes } from './routes/foods/drafts';
 import { feedbackRoutes } from './routes/me/feedback';
 import { productRoutes } from './routes/foods/products';
+import { recipeRoutes } from './routes/foods/recipes';
 import { meRoutes } from './routes/me';
 import { onboardingRoutes } from './routes/onboarding';
 import { planRoutes } from './routes/plan';
@@ -64,6 +65,7 @@ export function createApp(config: AppConfig) {
     app.route('/', meRoutes(deps));
     app.route('/', onboardingRoutes(deps));
     app.route('/', productRoutes(deps));
+    app.route('/', recipeRoutes(deps));
     app.route('/', draftRoutes(deps));
     app.route('/', feedbackRoutes(deps));
     app.route('/', foodRoutes(deps));

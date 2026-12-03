@@ -49,7 +49,10 @@ export interface RecipeComputation {
   totalQuantity: number | null;
   /** The whole recipe: the final quantity typed, else the sum. */
   total: number;
-  /** The whole recipe's energy and macros. Fiber sums the known values; null when none is known. */
+  /**
+   * The whole recipe's energy and macros. Fiber sums the known values; null when none is known or when
+   * ingredients of unknown fiber bring more than a quarter of the carbohydrates.
+   */
   totals: Nutrients;
   /** Per 100 g or ml of the recipe, to two decimals: what the recipe stores as a food. */
   per100: Nutrients;
@@ -57,6 +60,8 @@ export interface RecipeComputation {
   servingQuantity: number;
   /** One serving as the log computes it from `per100` (AC13). */
   perServing: Nutrients;
+  /** Share of the ingredients' sum made of oils and other near-pure fats (AC12). */
+  oilShare: number;
 }
 
 /**
@@ -70,17 +75,26 @@ export function recipeNutrition(input: {
   totalQuantity: number | null;
   parts: readonly RecipePart[];
 }): RecipeComputation {
-  const ingredientSum = round(
-    input.parts.reduce(
-      (sum, part) => sum + convertQuantity(part.quantity, part.unit, input.unit, part.density),
-      0,
-    ),
-    1,
+  const quantities = input.parts.map((part) =>
+    convertQuantity(part.quantity, part.unit, input.unit, part.density),
   );
+  const exactSum = quantities.reduce((sum, q) => sum + q, 0);
+  const ingredientSum = round(exactSum, 1);
   const total = input.totalQuantity ?? ingredientSum;
-  const totals = roundNutrients(
-    dailyTotals(input.parts.map((part) => ({ nutrients: part.nutrients }))),
-    2,
+  const summed = dailyTotals(input.parts.map((part) => ({ nutrients: part.nutrients })));
+  // Fiber summed over the known values only holds when they cover most of the carbohydrates (AC10).
+  const unknownFiberCarbs = input.parts
+    .filter((part) => part.nutrients.fiberG === null)
+    .reduce((sum, part) => sum + part.nutrients.carbsG, 0);
+  const fiberKnown =
+    summed.carbsG <= 0 || unknownFiberCarbs / summed.carbsG <= RECIPE_LIMITS.fiberUnknownCarbsShare;
+  const totals = roundNutrients({ ...summed, fiberG: fiberKnown ? summed.fiberG : null }, 2);
+  const oil = input.parts.reduce(
+    (sum, part, i) =>
+      part.quantity > 0 && (part.nutrients.fatG * 100) / part.quantity >= RECIPE_LIMITS.oilFatPer100
+        ? sum + quantities[i]!
+        : sum,
+    0,
   );
   const per100 =
     total > 0
@@ -104,6 +118,7 @@ export function recipeNutrition(input: {
     per100,
     servingQuantity,
     perServing: itemNutrition(per100, servingQuantity),
+    oilShare: exactSum > 0 ? oil / exactSum : 0,
   };
 }
 
@@ -112,11 +127,13 @@ export type RecipeProblem = 'too_concentrated' | 'serving_too_large' | 'serving_
 /**
  * What blocks saving a recipe (AC11): values per 100 beyond any food's (a final weight typed too low),
  * a serving that cannot be logged at once; and whether the final quantity, far from the ingredients'
- * sum, asks for confirmation (AC12).
+ * sum, asks for confirmation (AC12), as do oils above 15 % of the ingredients: users add the whole
+ * frying oil, of which a fried food takes up a small part.
  */
 export function checkRecipe(c: RecipeComputation): {
   problems: RecipeProblem[];
   confirmTotal: boolean;
+  confirmOil: boolean;
 } {
   const problems: RecipeProblem[] = [];
   const p = c.per100;
@@ -133,7 +150,7 @@ export function checkRecipe(c: RecipeComputation): {
   const confirmTotal =
     c.totalQuantity !== null &&
     (ratio < RECIPE_LIMITS.totalConfirmBelow || ratio > RECIPE_LIMITS.totalConfirmAbove);
-  return { problems, confirmTotal };
+  return { problems, confirmTotal, confirmOil: c.oilShare > RECIPE_LIMITS.oilConfirmShare };
 }
 
 /** A serving of a recipe in both languages, as the API stores it. */
@@ -208,15 +225,22 @@ export type BuiltRecipe =
   | { ok: true; ingredients: RecipeIngredient[]; computation: RecipeComputation }
   | {
       ok: false;
-      error: 'food_not_found' | 'serving_not_found' | 'recipe_in_recipe' | 'kept_not_found';
+      error:
+        | 'food_not_found'
+        | 'serving_not_found'
+        | 'portion_too_large'
+        | 'recipe_in_recipe'
+        | 'kept_not_found';
       /** Position of the ingredient at fault. */
       index: number;
     };
 
 /**
  * The ingredients and values of a recipe write (AC13, AC14, AC16). `foods` holds the foods the user may
- * read, in the request's locale; `stored` the recipe's stored ingredients, which a `kept` ingredient
- * reuses with its snapshot. The values are always computed here, never taken from the client.
+ * read, in the request's locale; `stored` the recipe's stored ingredients. A `kept` ingredient whose food
+ * is gone keeps its snapshot; one whose food the user can still read is computed again from it, so a
+ * client never saves an old snapshot (AC13, AC17). The values are always computed here, never taken
+ * from the client. A portion beyond the log limit (2000 g or ml) is refused, as on a log item.
  */
 export function buildRecipe(
   recipeId: string,
@@ -230,8 +254,22 @@ export function buildRecipe(
     if (input.kind === 'kept') {
       const kept = stored.get(input.id);
       if (!kept) return { ok: false, error: 'kept_not_found', index };
-      ingredients.push(kept);
-      densities.push(kept.foodId ? (foods.get(kept.foodId)?.density ?? null) : null);
+      const food = kept.foodId ? foods.get(kept.foodId) : undefined;
+      if (!food) {
+        ingredients.push(kept);
+        densities.push(null);
+        continue;
+      }
+      // Its serving may be gone: the quantity, in the unit it was entered in, stays.
+      const again =
+        ingredientFromFood(kept.id, food, recipeIngredientPortion(kept)) ??
+        ingredientFromFood(kept.id, food, { kind: 'grams', grams: kept.quantity, unit: kept.unit });
+      if (!again) return { ok: false, error: 'serving_not_found', index };
+      if (again.quantity > FOOD_LOG_LIMITS.gramsMax) {
+        return { ok: false, error: 'portion_too_large', index };
+      }
+      ingredients.push(again);
+      densities.push(food.density);
       continue;
     }
     const food = foods.get(input.foodId);
@@ -241,6 +279,9 @@ export function buildRecipe(
     }
     const ingredient = ingredientFromFood(input.id, food, input.portion);
     if (!ingredient) return { ok: false, error: 'serving_not_found', index };
+    if (ingredient.quantity > FOOD_LOG_LIMITS.gramsMax) {
+      return { ok: false, error: 'portion_too_large', index };
+    }
     ingredients.push(ingredient);
     densities.push(food.density);
   }
@@ -261,7 +302,10 @@ export function buildRecipe(
 /** A recipe as the app and the API return it: one of the user's own foods (AC13, AC18). */
 export function recipeAsFood(
   id: string,
-  request: Pick<RecipeUpsertRequest, 'name' | 'unit' | 'servings' | 'servingIds' | 'ingredients'>,
+  request: Pick<
+    RecipeUpsertRequest,
+    'name' | 'unit' | 'servings' | 'totalQuantity' | 'servingIds' | 'ingredients'
+  >,
   computation: RecipeComputation,
   locale: Locale,
 ): Food {
@@ -279,14 +323,19 @@ export function recipeAsFood(
     source: USER_FOOD_SOURCE,
     origin: 'recipe',
     unit: request.unit,
-    recipe: { servings: request.servings, ingredients: request.ingredients.length },
+    recipe: {
+      servings: request.servings,
+      totalQuantity: request.totalQuantity,
+      ingredients: request.ingredients.length,
+    },
   };
 }
 
 /**
  * An ingredient's food changed since the recipe was saved (AC17): its portion, computed again from the
- * food, differs by 0.5 kcal or more, or its serving is gone. Ingredients whose food is gone or unknown do
- * not count.
+ * food, differs by 0.5 kcal or more, or by 0.5 g or more of protein, carbohydrates or fat (a correction
+ * between macros may keep the energy), or its serving is gone. Ingredients whose food is gone or unknown
+ * do not count.
  */
 export function recipeIsStale(
   ingredients: readonly RecipeIngredient[],
@@ -297,7 +346,14 @@ export function recipeIsStale(
     if (!food) return false;
     const preview = portionPreview(food, recipeIngredientPortion(ingredient));
     if (!preview) return true;
-    return Math.abs(preview.nutrients.kcal - ingredient.nutrients.kcal) >= RECIPE_LIMITS.staleKcal;
+    const now = preview.nutrients;
+    const then = ingredient.nutrients;
+    return (
+      Math.abs(now.kcal - then.kcal) >= RECIPE_LIMITS.staleKcal ||
+      Math.abs(now.proteinG - then.proteinG) >= RECIPE_LIMITS.staleMacroG ||
+      Math.abs(now.carbsG - then.carbsG) >= RECIPE_LIMITS.staleMacroG ||
+      Math.abs(now.fatG - then.fatG) >= RECIPE_LIMITS.staleMacroG
+    );
   });
 }
 

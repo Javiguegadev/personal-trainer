@@ -1,4 +1,4 @@
-import type { MealItem } from '@pt/contracts';
+import type { MealItem, RecipeIngredient } from '@pt/contracts';
 import { USER_FOOD_SOURCE } from '@pt/core';
 import {
   and,
@@ -13,20 +13,30 @@ import {
   isNotNull,
   lte,
   ne,
+  notInArray,
   or,
   schema,
   sql,
   type Db,
   type SQL,
 } from '@pt/db';
-import type { BarcodeMissReason, CatalogFood, Store } from '../deps';
+import type { BarcodeMissReason, CatalogFood, RecipeWrite, Store } from '../deps';
 import { toFood } from '../services/foods';
 
-const { barcodeMisses, favouriteFoods, foodServings, foods, knowledgeSources, mealItems } = schema;
+const {
+  barcodeMisses,
+  favouriteFoods,
+  foodServings,
+  foods,
+  knowledgeSources,
+  mealItems,
+  recipeIngredients,
+} = schema;
 
 type MealItemRow = typeof mealItems.$inferSelect;
 type FoodRow = typeof foods.$inferSelect;
 type ServingRow = typeof foodServings.$inferSelect;
+type IngredientRow = typeof recipeIngredients.$inferSelect;
 
 /** `knowledge_sources.id` of the products read from Open Food Facts. */
 const OFF_SOURCE = 'open-food-facts';
@@ -56,7 +66,27 @@ function toMealItem(row: MealItemRow): MealItem {
   };
 }
 
-function toCatalogFood(row: FoodRow, servings: ServingRow[]): CatalogFood {
+function toRecipeIngredient(row: IngredientRow): RecipeIngredient {
+  return {
+    id: row.id,
+    foodId: row.foodId,
+    servingId: row.servingId,
+    servings: row.servings,
+    servingLabel: row.servingLabel,
+    quantity: row.quantity,
+    unit: row.quantityUnit,
+    label: row.label,
+    nutrients: {
+      kcal: row.kcal,
+      proteinG: row.proteinG,
+      carbsG: row.carbsG,
+      fatG: row.fatG,
+      fiberG: row.fiberG,
+    },
+  };
+}
+
+function toCatalogFood(row: FoodRow, servings: ServingRow[], ingredients: number): CatalogFood {
   return {
     id: row.id,
     key: row.key,
@@ -86,6 +116,52 @@ function toCatalogFood(row: FoodRow, servings: ServingRow[]): CatalogFood {
     allergens: row.allergens,
     traces: row.traces,
     fetchedAt: row.fetchedAt?.toISOString() ?? null,
+    density: row.densityGMl,
+    recipe:
+      row.origin === 'recipe' && row.recipeServings !== null
+        ? { servings: row.recipeServings, total: row.recipeTotal, ingredients }
+        : null,
+  };
+}
+
+/** The `foods` row of a recipe (spec 020): an own food whose values come from its ingredients. */
+function recipeRow(userId: string, id: string, recipe: RecipeWrite) {
+  return {
+    key: `user-${id}`,
+    source: USER_FOOD_SOURCE,
+    sourceId: id,
+    nameEs: recipe.name,
+    nameEn: recipe.name,
+    kcal100g: recipe.per100g.kcal,
+    proteinG100g: recipe.per100g.proteinG,
+    carbsG100g: recipe.per100g.carbsG,
+    fatG100g: recipe.per100g.fatG,
+    fiberG100g: recipe.per100g.fiberG,
+    origin: 'recipe' as const,
+    quantityUnit: recipe.unit,
+    brand: null,
+    barcode: null,
+    ownerId: userId,
+    recipeServings: recipe.recipeServings,
+    recipeTotal: recipe.recipeTotal,
+  };
+}
+
+function ingredientRow(ingredient: RecipeIngredient, sort: number) {
+  return {
+    foodId: ingredient.foodId,
+    servingId: ingredient.servingId,
+    servings: ingredient.servings,
+    servingLabel: ingredient.servingLabel,
+    quantity: ingredient.quantity,
+    quantityUnit: ingredient.unit,
+    label: ingredient.label,
+    kcal: ingredient.nutrients.kcal,
+    proteinG: ingredient.nutrients.proteinG,
+    carbsG: ingredient.nutrients.carbsG,
+    fatG: ingredient.nutrients.fatG,
+    fiberG: ingredient.nutrients.fiberG,
+    sort,
   };
 }
 
@@ -114,6 +190,8 @@ type FoodStore = Pick<
   | 'upsertCustomFood'
   | 'deleteCustomFood'
   | 'listLoggedProducts'
+  | 'getRecipe'
+  | 'upsertRecipe'
 >;
 
 type Reader = Pick<Db, 'select'>;
@@ -135,7 +213,20 @@ async function loadFoods(db: Reader, where: SQL | undefined): Promise<CatalogFoo
     list.push(serving);
     servingsByFood.set(serving.foodId, list);
   }
-  return foodRows.map((f) => toCatalogFood(f, servingsByFood.get(f.id) ?? []));
+  // Recipes say how many ingredients they have (spec 020 AC15); the catalog has none.
+  const recipeIds = foodRows.filter((f) => f.origin === 'recipe').map((f) => f.id);
+  const counts = new Map<string, number>();
+  if (recipeIds.length > 0) {
+    const rows = await db
+      .select({ recipeId: recipeIngredients.recipeId, n: count() })
+      .from(recipeIngredients)
+      .where(inArray(recipeIngredients.recipeId, recipeIds))
+      .groupBy(recipeIngredients.recipeId);
+    for (const row of rows) counts.set(row.recipeId, row.n);
+  }
+  return foodRows.map((f) =>
+    toCatalogFood(f, servingsByFood.get(f.id) ?? [], counts.get(f.id) ?? 0),
+  );
 }
 
 /** The food catalog, the food log (spec 005), scanned products and custom foods (spec 006), on Drizzle. */
@@ -342,10 +433,13 @@ export function createFoodStore(db: Db): FoodStore {
     async upsertCustomFood(userId, id, food, at) {
       const outcome = await db.transaction(async (tx) => {
         const [existing] = await tx
-          .select({ ownerId: foods.ownerId })
+          .select({ ownerId: foods.ownerId, origin: foods.origin })
           .from(foods)
           .where(eq(foods.id, id));
-        if (existing && existing.ownerId !== userId) return 'not_owner' as const;
+        // A recipe is written by `upsertRecipe` only (spec 020): its values come from its ingredients.
+        if (existing && (existing.ownerId !== userId || existing.origin === 'recipe')) {
+          return 'not_owner' as const;
+        }
         if (food.barcode !== null) {
           const [other] = await tx
             .select({ id: foods.id })
@@ -413,6 +507,85 @@ export function createFoodStore(db: Db): FoodStore {
       await db.delete(foods).where(and(eq(foods.id, id), eq(foods.ownerId, userId)));
     },
 
+    async getRecipe(userId, id) {
+      const [food] = await loadFoods(
+        db,
+        and(eq(foods.id, id), eq(foods.ownerId, userId), eq(foods.origin, 'recipe')),
+      );
+      if (!food) return null;
+      const rows = await db
+        .select()
+        .from(recipeIngredients)
+        .where(eq(recipeIngredients.recipeId, id))
+        .orderBy(asc(recipeIngredients.sort));
+      return { food, ingredients: rows.map(toRecipeIngredient) };
+    },
+
+    async upsertRecipe(userId, id, recipe, at) {
+      const outcome = await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select({ ownerId: foods.ownerId, origin: foods.origin })
+          .from(foods)
+          .where(eq(foods.id, id));
+        if (existing && (existing.ownerId !== userId || existing.origin !== 'recipe')) {
+          return 'not_owner' as const;
+        }
+        const row = recipeRow(userId, id, recipe);
+        await tx
+          .insert(foods)
+          .values({ id, ...row, createdAt: at, updatedAt: at })
+          .onConflictDoUpdate({ target: foods.id, set: { ...row, updatedAt: at } });
+
+        const servingIds = recipe.servings.map((s) => s.id);
+        await tx
+          .delete(foodServings)
+          .where(and(eq(foodServings.foodId, id), notInArray(foodServings.id, servingIds)));
+        for (const [sort, serving] of recipe.servings.entries()) {
+          const values = {
+            labelEs: serving.labelEs,
+            labelEn: serving.labelEn,
+            grams: serving.grams,
+            sort,
+          };
+          await tx
+            .insert(foodServings)
+            .values({ id: serving.id, foodId: id, ...values })
+            .onConflictDoUpdate({
+              target: foodServings.id,
+              set: values,
+              // An id that is already a serving of another food is left alone (as for own foods).
+              setWhere: eq(foodServings.foodId, id),
+            });
+        }
+
+        const ingredientIds = recipe.ingredients.map((i) => i.id);
+        await tx
+          .delete(recipeIngredients)
+          .where(
+            and(
+              eq(recipeIngredients.recipeId, id),
+              notInArray(recipeIngredients.id, ingredientIds),
+            ),
+          );
+        for (const [sort, ingredient] of recipe.ingredients.entries()) {
+          const values = ingredientRow(ingredient, sort);
+          await tx
+            .insert(recipeIngredients)
+            .values({ id: ingredient.id, recipeId: id, ...values })
+            .onConflictDoUpdate({
+              target: recipeIngredients.id,
+              set: values,
+              // An id that is already an ingredient of another recipe is left alone.
+              setWhere: eq(recipeIngredients.recipeId, id),
+            });
+        }
+        return 'saved' as const;
+      });
+      if (outcome !== 'saved') return outcome;
+      const [saved] = await loadFoods(db, eq(foods.id, id));
+      return saved!;
+    },
+
     async listLoggedProducts(userId, limit) {
       const rows = await db
         .selectDistinct({ id: foods.id })
@@ -432,9 +605,12 @@ export function createFoodStore(db: Db): FoodStore {
   };
 }
 
-/** The food log, the favourites and the user's own foods for "Download my data" (AC23, spec 006 AC22). */
+/**
+ * The food log, the favourites, the user's own foods and their recipes' ingredients for "Download my
+ * data" (AC23, spec 006 AC22, spec 020 AC19).
+ */
 export async function exportFoodLog(db: Db, userId: string) {
-  const [items, favourites, customFoods] = await Promise.all([
+  const [items, favourites, customFoods, ingredients] = await Promise.all([
     db
       .select()
       .from(mealItems)
@@ -451,11 +627,20 @@ export async function exportFoodLog(db: Db, userId: string) {
       .where(eq(favouriteFoods.userId, userId))
       .orderBy(desc(favouriteFoods.createdAt)),
     loadFoods(db, eq(foods.ownerId, userId)),
+    db
+      .select({ ingredient: recipeIngredients })
+      .from(recipeIngredients)
+      .innerJoin(foods, eq(foods.id, recipeIngredients.recipeId))
+      .where(eq(foods.ownerId, userId))
+      .orderBy(asc(recipeIngredients.recipeId), asc(recipeIngredients.sort)),
   ]);
   return {
     mealItems: items.map(toMealItem),
     favouriteFoods: favourites.map((f) => ({ ...f, createdAt: f.createdAt.toISOString() })),
     customFoods: customFoods.map((f) => toFood(f, 'es')),
-    recipeIngredients: [],
+    recipeIngredients: ingredients.map(({ ingredient }) => ({
+      recipeId: ingredient.recipeId,
+      ...toRecipeIngredient(ingredient),
+    })),
   };
 }

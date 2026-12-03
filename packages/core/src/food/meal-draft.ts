@@ -188,17 +188,25 @@ export function draftTotals(items: readonly Pick<DraftItem, 'food' | 'portion'>[
 export function portionForReplacement(
   portion: Portion,
   from: Pick<Food, 'servings' | 'unit' | 'density'>,
-  to: Pick<Food, 'servings' | 'unit'>,
+  to: Pick<Food, 'servings' | 'unit' | 'density'>,
 ): Portion {
   if (portion.kind === 'serving') {
     const label = from.servings.find((s) => s.id === portion.servingId)?.label;
     const same = label === undefined ? undefined : to.servings.find((s) => s.label === label);
     if (same) return { kind: 'serving', servingId: same.id, servings: portion.servings };
   }
-  // The same quantity in the new food's unit: 250 ml of milk become 257.5 g of a food in grams.
+  // The same quantity in the new food's unit, with the density of the side in ml: 250 ml of milk
+  // become 257.5 g of a food in grams, and 250 g of milk become 242.7 ml of a drink.
   const quantity = portionGrams(portion, from);
   const grams =
-    quantity === null ? DEFAULT_GRAMS : convertQuantity(quantity, from.unit, to.unit, from.density);
+    quantity === null
+      ? DEFAULT_GRAMS
+      : convertQuantity(
+          quantity,
+          from.unit,
+          to.unit,
+          from.unit === 'ml' ? from.density : to.density,
+        );
   return {
     kind: 'grams',
     grams: clamp(Math.round(grams * 10) / 10, FOOD_LOG_LIMITS.gramsMin, FOOD_LOG_LIMITS.gramsMax),

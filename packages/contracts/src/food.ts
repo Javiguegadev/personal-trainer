@@ -127,9 +127,17 @@ export const FoodSchema = z.object({
    * for every other food, where 1 ml counts as 1 g.
    */
   density: z.number().positive().nullable(),
-  /** A recipe of the user's (spec 020): its number of servings and of ingredients. Null otherwise. */
+  /**
+   * A recipe of the user's (spec 020): its number of servings, its final weight or volume (null: the
+   * sum of its raw ingredients, so grams of the cooked dish do not match, AC15) and its number of
+   * ingredients. Null otherwise.
+   */
   recipe: z
-    .object({ servings: z.number().int().positive(), ingredients: z.number().int().positive() })
+    .object({
+      servings: z.number().int().positive(),
+      totalQuantity: z.number().positive().nullable(),
+      ingredients: z.number().int().positive(),
+    })
     .nullable(),
 });
 export type Food = z.infer<typeof FoodSchema>;
@@ -479,6 +487,16 @@ export const RECIPE_LIMITS = {
   totalConfirmAbove: 3,
   /** An ingredient whose energy moved less than this since the save has not changed (AC17). */
   staleKcal: 0.5,
+  /** Nor one whose protein, carbohydrates or fat moved less than this, in g (AC17). */
+  staleMacroG: 0.5,
+  /**
+   * A recipe's fiber is unknown when ingredients of unknown fiber bring more than this share of its
+   * carbohydrates (AC10): a missing value is not a zero (EuroFIR recipe calculation).
+   */
+  fiberUnknownCarbsShare: 0.25,
+  /** Oils (this many g of fat per 100 or more) above `oilConfirmShare` of the ingredients ask first (AC12). */
+  oilFatPer100: 90,
+  oilConfirmShare: 0.15,
 } as const;
 
 /** The two servings of a recipe (AC13), stored in both languages as the catalog's are. */

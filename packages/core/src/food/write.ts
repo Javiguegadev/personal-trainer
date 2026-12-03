@@ -37,6 +37,12 @@ export function checkFoodLogRange(from: string, to: string): Record<string, stri
 }
 
 /**
+ * Why a food write cannot be stored: the food is unknown, the serving is not one of its own, or the
+ * portion is beyond the log limit of 2000 g or ml.
+ */
+export type MealItemWriteError = 'food_not_found' | 'serving_not_found' | 'portion_too_large';
+
+/**
  * The stored item for a write (AC9, AC10). A catalog item's snapshot is computed from the catalog food,
  * never from client values; `food` is the catalog food in the user's locale, or null when unknown.
  */
@@ -44,7 +50,7 @@ export function mealItemFromRequest(
   id: string,
   request: MealItemUpsertRequest,
   food: Food | null,
-): MealItem | { error: 'food_not_found' | 'serving_not_found' } {
+): MealItem | { error: MealItemWriteError } {
   const base = {
     id,
     localDate: request.localDate,
@@ -75,6 +81,8 @@ export function mealItemFromRequest(
   if (!food || food.id !== request.foodId) return { error: 'food_not_found' };
   const grams = portionGrams(request.portion, food);
   if (grams === null) return { error: 'serving_not_found' };
+  // Servings of a large serving (a 1.5 l bottle, a whole recipe) can pass the log limit (spec 020).
+  if (grams > FOOD_LOG_LIMITS.gramsMax) return { error: 'portion_too_large' };
   const serving =
     request.portion.kind === 'serving'
       ? (food.servings.find((s) => s.id === (request.portion as { servingId: string }).servingId) ??

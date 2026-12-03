@@ -338,6 +338,90 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect((await store.exportUser(id)).customFoods.map((f) => f.id)).toEqual([foodId]);
     expect(await store.countAiUsage(id, 'label_scan', new Date(0))).toBe(1);
 
+    // Spec 020: drinks in ml carry their density, and a recipe of own and catalog foods on the real
+    // SQL. Its ingredients go with the recipe (cascade, checked after the deletion below) and keep their
+    // snapshot when their food is deleted (AC16).
+    const drink = catalog.find((f) => f.unit === 'ml')!;
+    expect(drink.density).toBeGreaterThanOrEqual(0.5);
+    const extraId = crypto.randomUUID();
+    expect(
+      await store.upsertCustomFood(
+        id,
+        extraId,
+        { ...custom, name: 'Aceite AC16', barcode: null, serving: null },
+        now,
+      ),
+    ).toMatchObject({ id: extraId });
+    const recipeId = crypto.randomUUID();
+    const recipeServing = crypto.randomUUID();
+    const values = { kcal: 61, proteinG: 3.5, carbsG: 4.7, fatG: 3.1, fiberG: null };
+    const ingredient = (foodId: string, label: string) => ({
+      id: crypto.randomUUID(),
+      foodId,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      quantity: 100,
+      unit: 'g' as const,
+      label,
+      nutrients: values,
+    });
+    const ingredients = [
+      ingredient(foodId, 'Yogur AC22'),
+      {
+        ...ingredient(egg.id, egg.nameEs),
+        servingId: egg.servings[0]!.id,
+        servings: 1,
+        servingLabel: egg.servings[0]!.labelEs,
+      },
+      ingredient(extraId, 'Aceite AC16'),
+    ];
+    const recipeWrite = {
+      name: 'Receta AC19',
+      unit: 'g' as const,
+      per100g: values,
+      servings: [{ id: recipeServing, labelEs: '1 ración', labelEn: '1 serving', grams: 300 }],
+      recipeServings: 1,
+      recipeTotal: null,
+      ingredients,
+    };
+    expect(await store.upsertRecipe(id, recipeId, recipeWrite, now)).toMatchObject({
+      id: recipeId,
+      origin: 'recipe',
+      ownerId: id,
+      recipe: { servings: 1, total: null, ingredients: 3 },
+      servings: [{ id: recipeServing, grams: 300 }],
+    });
+    // Idempotent, and a second write replaces the values and keeps the ingredient rows.
+    expect(
+      await store.upsertRecipe(id, recipeId, { ...recipeWrite, recipeTotal: 280 }, later),
+    ).toMatchObject({ recipe: { total: 280, ingredients: 3 } });
+    expect((await store.getRecipe(id, recipeId))?.ingredients.map((i) => i.id)).toEqual(
+      ingredients.map((i) => i.id),
+    );
+    // A recipe is not a plain own food, an own food is not a recipe, and another user sees neither.
+    expect(await store.upsertCustomFood(id, recipeId, custom, now)).toBe('not_owner');
+    expect(await store.upsertRecipe(id, foodId, recipeWrite, now)).toBe('not_owner');
+    const stranger = crypto.randomUUID();
+    expect(await store.upsertRecipe(stranger, recipeId, recipeWrite, now)).toBe('not_owner');
+    expect(await store.getRecipe(stranger, recipeId)).toBeNull();
+    expect((await store.listCustomFoods(id)).map((f) => f.id).sort()).toEqual(
+      [foodId, extraId, recipeId].sort(),
+    );
+    await store.deleteCustomFood(id, extraId);
+    expect((await store.getRecipe(id, recipeId))?.ingredients[2]).toMatchObject({
+      foodId: null,
+      label: 'Aceite AC16',
+      nutrients: { kcal: 61 },
+    });
+    expect(
+      (await store.exportUser(id)).recipeIngredients.map((i) => [i.recipeId, i.label]),
+    ).toEqual([
+      [recipeId, 'Yogur AC22'],
+      [recipeId, egg.nameEs],
+      [recipeId, 'Aceite AC16'],
+    ]);
+
     const productBarcode = '73513537';
     await store.recordBarcodeMiss(productBarcode, 'not_found', now);
     expect(await store.getBarcodeMiss(productBarcode, new Date(now.getTime() - 1000))).toBe(
@@ -920,6 +1004,11 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       );
       expect(left?.n, `rows left in ${table_name}`).toBe(0);
     }
+    // Spec 020 AC19: recipe ingredients have no user column; they go with the recipe.
+    const [ingredientsLeft] = await db.execute<{ n: number }>(
+      sql`select count(*)::int as n from recipe_ingredients where recipe_id = ${recipeId}`,
+    );
+    expect(ingredientsLeft?.n).toBe(0);
 
     const [kept] = await db
       .select({ userId: schema.aiUsage.userId })
@@ -927,5 +1016,5 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
     expect(kept).toEqual({ userId: null });
     await db.delete(schema.aiUsage).where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
-  }, 60_000); // About 30 s on the dev pooler since spec 011.
+  }, 120_000); // About 55 s on the dev pooler since spec 020.
 });

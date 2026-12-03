@@ -263,8 +263,11 @@ export function foodRoutes(deps: Deps) {
         const catalogFood = body.kind === 'food' ? await findFood(userId, body.foodId) : null;
         const item = mealItemFromRequest(id, body, catalogFood && toFood(catalogFood, body.locale));
         if ('error' in item) {
-          return item.error === 'food_not_found'
-            ? apiError(c, 404, 'not_found', { foodId: 'not_found' })
+          if (item.error === 'food_not_found') {
+            return apiError(c, 404, 'not_found', { foodId: 'not_found' });
+          }
+          return item.error === 'portion_too_large'
+            ? apiError(c, 400, 'validation_error', { 'portion.servings': 'too_big' })
             : apiError(c, 400, 'validation_error', { 'portion.servingId': 'not_found' });
         }
         if (item.plannedItemId !== null) {

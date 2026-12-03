@@ -115,8 +115,11 @@ export async function savePlanMealChanges(
     const food = upsert.kind === 'food' ? foods.get(upsert.foodId) : undefined;
     const row = plannedMealItemFromUpsert(upsert, food ? toFood(food, changes.locale) : null);
     if ('error' in row) {
-      return row.error === 'food_not_found'
-        ? fail(404, 'not_found', { [`upserts.${i}.foodId`]: 'not_found' })
+      if (row.error === 'food_not_found') {
+        return fail(404, 'not_found', { [`upserts.${i}.foodId`]: 'not_found' });
+      }
+      return row.error === 'portion_too_large'
+        ? fail(400, 'validation_error', { [`upserts.${i}.portion.servings`]: 'too_big' })
         : fail(400, 'validation_error', { [`upserts.${i}.portion.servingId`]: 'not_found' });
     }
     rows.push(row);
