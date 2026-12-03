@@ -31,6 +31,8 @@ export function toFood(food: CatalogFood, locale: Locale): Food {
     // Only Open Food Facts values are unchecked by us and by the user (spec 006 AC5).
     sourceUrl: isProduct && food.barcode ? offProductUrl(food.barcode) : null,
     energyMismatch: isProduct && productEnergyMismatch(food.per100g),
+    density: null,
+    recipe: null,
   };
 }
 

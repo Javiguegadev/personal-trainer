@@ -1941,6 +1941,7 @@ export const es = {
     invite_removed: 'Tu invitación a la beta ha terminado.',
     misconfigured: 'El servidor no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
     apple_unavailable: 'No hemos podido completar el acceso con Apple.',
+    recipe_in_recipe: 'Una receta no puede ser ingrediente de otra receta.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',
     unknown: 'Algo ha fallado. Vuelve a intentarlo.',

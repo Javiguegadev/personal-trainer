@@ -1,6 +1,6 @@
 # 020 — Drinks in millilitres and recipes made of ingredients
 
-- Status: draft
+- Status: approved (2026-12-03, with the defaults of the open questions on the ml list and the stale notice)
 - Phase: E4 follow-up, before the beta (two requests from the phone test of 2026-11-27, `docs/backlog.md`)
 - Tier: free (no AI in this spec, so there is no cap)
 
@@ -264,5 +264,5 @@ only the catalog and the conversion between grams and millilitres are missing. A
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:

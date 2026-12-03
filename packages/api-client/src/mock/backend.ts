@@ -361,6 +361,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   invite_removed: 'The invitation to this beta has ended',
   misconfigured: 'The server is not configured',
   apple_unavailable: 'Apple did not accept the authorization code',
+  recipe_in_recipe: 'A recipe cannot be an ingredient of another recipe',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -389,6 +390,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   invite_removed: 403,
   misconfigured: 503,
   apple_unavailable: 502,
+  recipe_in_recipe: 400,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -2108,6 +2110,7 @@ export function createMockApiClient({
         weights: record.weights,
         mealItems: live(record),
         customFoods: record.customFoods,
+        recipeIngredients: [],
         workouts: liveWorkouts(record).sort(newestWorkoutFirst).reverse(),
         // Deleted ones too, with `deletedAt`: the tombstone is still data we hold (spec 009 AC25).
         customExercises: record.customExercises.map((e) => ({

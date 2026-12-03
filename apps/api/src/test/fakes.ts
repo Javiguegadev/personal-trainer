@@ -973,6 +973,7 @@ export class FakeStore implements Store {
       weights: rows.weights,
       mealItems: this.live(rows).sort(byDayThenTime),
       customFoods: this.extraFoods.filter((f) => f.ownerId === userId).map((f) => toFood(f, 'es')),
+      recipeIngredients: [],
       workouts: this.liveWorkouts(rows).sort(newestWorkoutFirst).reverse(),
       customExercises: this.customExercises
         .filter((e) => e.ownerId === userId)

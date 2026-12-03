@@ -1932,6 +1932,7 @@ export const en: DeepStringRecord<typeof es> = {
     invite_removed: 'Your invitation to the beta has ended.',
     misconfigured: 'The server is not available right now. Try again later.',
     apple_unavailable: 'We could not complete the sign-in with Apple.',
+    recipe_in_recipe: 'A recipe cannot be an ingredient of another recipe.',
     internal_error: 'Something went wrong on the server. Please try again.',
     network: 'No connection to the server. Check your network.',
     unknown: 'Something went wrong. Please try again.',

@@ -456,5 +456,6 @@ export async function exportFoodLog(db: Db, userId: string) {
     mealItems: items.map(toMealItem),
     favouriteFoods: favourites.map((f) => ({ ...f, createdAt: f.createdAt.toISOString() })),
     customFoods: customFoods.map((f) => toFood(f, 'es')),
+    recipeIngredients: [],
   };
 }
