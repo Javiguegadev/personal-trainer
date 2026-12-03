@@ -34,6 +34,7 @@ export * from './food/nutrition';
 export * from './food/portion';
 export * from './food/product';
 export * from './food/quick-add';
+export * from './food/recipe';
 export * from './food/repeat';
 export * from './food/search';
 export * from './food/write';

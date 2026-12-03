@@ -169,6 +169,8 @@ describe('customFoodAsFood', () => {
       traces: [],
       sourceUrl: null,
       energyMismatch: false,
+      density: null,
+      recipe: null,
     });
     expect(customFoodAsFood(ID, { ...request, serving: null }).servings).toEqual([]);
   });

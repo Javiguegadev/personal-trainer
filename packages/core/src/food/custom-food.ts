@@ -65,7 +65,7 @@ export function customFoodRequest(food: Food): CustomFoodUpsertRequest {
 
 /** A food the user created (private to them), as opposed to the catalog or a scanned product. */
 export function isOwnFood(food: Pick<Food, 'origin'>): boolean {
-  return food.origin === 'manual' || food.origin === 'label';
+  return food.origin === 'manual' || food.origin === 'label' || food.origin === 'recipe';
 }
 
 /** Above every curated popularity (0–9): at the same match, the user's own foods come first. */

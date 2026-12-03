@@ -52,6 +52,22 @@ describe('initialPortion (AC8)', () => {
   it('opens with 100 g for a food without servings', () => {
     expect(initialPortion(noServings, null)).toEqual({ kind: 'grams', grams: 100 });
   });
+
+  it('keeps grams written in the food unit (spec 020 AC5)', () => {
+    expect(initialPortion(egg, { kind: 'grams', grams: 85, unit: 'g' })).toEqual({
+      kind: 'grams',
+      grams: 85,
+    });
+  });
+
+  it('opens on the first serving when the last grams were in another unit (spec 020 AC5)', () => {
+    const milk: Food = { ...egg, unit: 'ml', density: 1.03 };
+    expect(initialPortion(milk, { kind: 'grams', grams: 250, unit: 'g' })).toEqual({
+      kind: 'serving',
+      servingId: EGG,
+      servings: 1,
+    });
+  });
 });
 
 describe('portionPreview (AC8)', () => {

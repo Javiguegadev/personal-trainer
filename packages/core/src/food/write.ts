@@ -73,7 +73,7 @@ export function mealItemFromRequest(
     };
   }
   if (!food || food.id !== request.foodId) return { error: 'food_not_found' };
-  const grams = portionGrams(request.portion, food.servings);
+  const grams = portionGrams(request.portion, food);
   if (grams === null) return { error: 'serving_not_found' };
   const serving =
     request.portion.kind === 'serving'

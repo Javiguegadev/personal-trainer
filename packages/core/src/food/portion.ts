@@ -16,11 +16,17 @@ const DEFAULT_GRAMS = 100;
 
 /**
  * The portion the sheet opens with (spec 005 AC8): the serving and quantity (or the grams) used the last
- * time for that food, else one of its first serving.
+ * time for that food, else one of its first serving. Grams written in another unit than the food's (a
+ * drink logged in g before it changed to ml, spec 020 AC5) are not reused.
  */
-export function initialPortion(food: Pick<Food, 'servings'>, last: Portion | null): Portion {
-  if (last?.kind === 'grams') return last;
-  if (last && food.servings.some((s) => s.id === last.servingId)) return last;
+export function initialPortion(
+  food: Pick<Food, 'servings' | 'unit'>,
+  last: Portion | null,
+): Portion {
+  if (last?.kind === 'grams' && (last.unit === undefined || last.unit === food.unit)) {
+    return { kind: 'grams', grams: last.grams };
+  }
+  if (last?.kind === 'serving' && food.servings.some((s) => s.id === last.servingId)) return last;
   const first = food.servings[0];
   return first
     ? { kind: 'serving', servingId: first.id, servings: 1 }
@@ -39,10 +45,10 @@ export interface PortionPreview {
 
 /** What a portion of a food adds (AC8), computed like the stored snapshot (AC9). Null for an unknown serving. */
 export function portionPreview(
-  food: Pick<Food, 'per100g' | 'servings' | 'unit'>,
+  food: Pick<Food, 'per100g' | 'servings' | 'unit' | 'density'>,
   portion: Portion,
 ): PortionPreview | null {
-  const grams = portionGrams(portion, food.servings);
+  const grams = portionGrams(portion, food);
   if (grams === null) return null;
   const serving =
     portion.kind === 'serving' ? food.servings.find((s) => s.id === portion.servingId) : undefined;
@@ -88,11 +94,11 @@ export function parseGramsField(text: string): ParsedGramsField {
 
 /** The grams field when the user switches to "Gramos": the grams of the portion chosen so far. */
 export function gramsFieldFromPortion(
-  food: Pick<Food, 'servings'>,
+  food: Pick<Food, 'servings' | 'unit' | 'density'>,
   portion: Portion,
   locale: Locale,
 ): string {
-  const grams = portionGrams(portion, food.servings) ?? DEFAULT_GRAMS;
+  const grams = portionGrams(portion, food) ?? DEFAULT_GRAMS;
   return formatDecimal(Math.min(grams, FOOD_LOG_LIMITS.gramsMax), locale, 1);
 }
 
