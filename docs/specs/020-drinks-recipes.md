@@ -282,7 +282,7 @@ only the catalog and the conversion between grams and millilitres are missing. A
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e
 - Decisions taken during implementation:
   - 58 catalog drinks moved to ml, not about 75; densities by type in `docs/knowledge/catalog-review.md`
     (USDA FoodData Central refused automated requests, so they are physical densities, for review).
@@ -305,3 +305,10 @@ only the catalog and the conversion between grams and millilitres are missing. A
   - AC15: the grams hint names «Editar» on the same sheet instead of a link to the recipe screen.
   - The portion stepper of any food stops at 2000 g or ml (`servingsMaxFor`), so a large serving
     cannot reach the 400 `too_big`.
+- Verification (2026-12-03): `pnpm check` green; E2E 85/85 (`drinks.spec.ts`, `recipes.spec.ts`; one
+  flaky voice test passed on rerun); the search eval of spec 005 AC5 passed again (95.8 % first, 98.6 %
+  top 3); web check at 390 px (light and dark) and 1280 px without console errors.
+- Left for the human: the review of the 58 drink densities and the Actimel and liqueur questions
+  (`docs/knowledge/catalog-review.md`); the go-ahead to run the sentence eval of spec 007 again (AC6,
+  it spends API money); the phone check in Expo Go (recipe screen, picker, keyboard over the final
+  weight and "Guardar receta", stepper); the professional review (Open questions).

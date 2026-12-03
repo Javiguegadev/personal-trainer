@@ -155,6 +155,12 @@ pnpm format
   implemented with E2E on 2026-12-02; no API, model or consent change. Streaming the answer was measured
   and parked on `park/spec-019-streaming` (the model thinks 7–8 s before writing; without thinking the
   eval failed). Left: the phone check in Expo Go.
+- Spec 020 (drinks in ml with a density, recipes made of ingredients, a 2000 g or ml limit on every
+  portion): every step implemented with E2E on 2026-12-03; migration `0018` applied and the catalog
+  imported on dev; no consent change. The search eval passed again on 2026-12-03 (95.8 % first,
+  98.6 % top 3). Left: the review of the 58 drink densities (`docs/knowledge/catalog-review.md`), the
+  sentence eval of spec 007 run again (AC6, it spends API money), the phone check in Expo Go (recipe
+  screen, picker, keyboard), the professional review (Open questions).
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).

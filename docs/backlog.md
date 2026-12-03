@@ -7,8 +7,6 @@ fix when its turn comes; move it out of this list then, with the spec or commit 
 
 ### Food logging
 
-- Drinks in millilitres and foods made of ingredients (recipes): specified in
-  `docs/specs/020-drinks-recipes.md` (2026-12-03).
 - **Photos on meals.** A meal can carry a photo; when a plate photo is used to estimate a meal (spec 007)
   and the meal is added, its (resized) photo stays with the meal. Today plate photos are not stored
   (spec 007: never longer than the feature needs), so this changes the privacy terms, the consent text

@@ -95,6 +95,7 @@ Dependency rules are unchanged and enforced by ESLint: `core` is pure, `contract
 | Typical week            | A week grid edited with taps; a one-sentence shortcut is optional                                   | Haiku           | ✅           | ✅        |
 | **Food logging**        | Search, recents, favourites and barcode first; a **photo of the plate** or a sentence as a shortcut | Haiku (vision)  | ✅ daily cap | Unlimited |
 | Nutrition label reading | Photo of the label when a barcode isn't in the database                                             | Haiku (vision)  | ✅           | ✅        |
+| Recipes                 | Foods made of ingredients picked with taps; the code computes their values (spec 020)               | none            | ✅           | ✅        |
 | **Week view**           | Seven days at a glance (work, training, meals); a tap opens the day (ADR 006)                       | none            | ✅           | ✅        |
 | **Manual planning**     | Meals and sessions planned for the days ahead with taps; a planned item is logged in one tap        | none            | ✅           | ✅        |
 | **Workout logging**     | Steppers for sets, reps and weight; a typed or spoken sentence as a shortcut                        | Haiku           | ✅           | ✅        |
