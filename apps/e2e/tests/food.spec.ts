@@ -204,10 +204,10 @@ test.describe('food log (spec 005)', () => {
     await expect(add.getByTestId('food-added')).toContainText('Añadido: menu del bar');
     let food = await done(page);
 
-    // 47.7 kcal per 100 g × 250 g = 119.25, plus 100.
+    // A glass of milk: 49.13 kcal per 100 ml (spec 020 AC2) × 250 ml = 122.8, plus 100.
     const dinner = food.getByTestId('meal-dinner');
     await expect(dinner.getByTestId('meal-item')).toHaveCount(2);
-    await expect(food.getByTestId('meal-dinner-kcal')).toHaveText('219 kcal');
+    await expect(food.getByTestId('meal-dinner-kcal')).toHaveText('223 kcal');
     await expect.poll(async () => (await storedItems(page)).length).toBe(2);
 
     // AC11: delete with an undo instead of a confirmation.
@@ -215,7 +215,7 @@ test.describe('food log (spec 005)', () => {
     await (await screen(page, 'food-item-sheet')).getByTestId('delete-item').click();
     food = await screen(page, 'food-screen');
     await expect(dinner.getByTestId('meal-item')).toHaveCount(1);
-    await expect(food.getByTestId('summary-kcal')).toHaveText('119 kcal');
+    await expect(food.getByTestId('summary-kcal')).toHaveText('123 kcal');
     await expect(food.getByTestId('undo-toast')).toContainText('Borrado: menu del bar');
     await food.getByTestId('undo').click();
     await expect(dinner.getByTestId('meal-item')).toHaveCount(2);
@@ -241,7 +241,7 @@ test.describe('food log (spec 005)', () => {
     await sheet.getByTestId('portion-submit').click();
     food = await screen(page, 'food-screen');
     await expect(dinner.getByTestId('meal-item')).toHaveCount(0);
-    await expect(food.getByTestId('meal-breakfast')).toContainText('1,5 × 1 vaso (375 g)');
+    await expect(food.getByTestId('meal-breakfast')).toContainText('1,5 × 1 vaso (375 ml)');
     await expect
       .poll(async () => (await storedItems(page)).map((i) => [i.mealType, i.servings, i.grams]))
       .toEqual([['breakfast', 1.5, 375]]);
