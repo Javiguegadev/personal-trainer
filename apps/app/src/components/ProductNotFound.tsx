@@ -20,7 +20,8 @@ interface ProductNotFoundProps {
   onRetry: () => void;
   onLabelPhoto: () => void;
   onByHand: () => void;
-  onQuickAdd: () => void;
+  /** Null where a quick add has no place (picking an ingredient, spec 020 AC9). */
+  onQuickAdd: (() => void) | null;
   onScanAnother: () => void;
   onCancel: () => void;
 }
@@ -92,13 +93,15 @@ export function ProductNotFound({
         disabled={busy}
         testID="product-by-hand"
       />
-      <Button
-        variant="secondary"
-        label={p.quickAdd}
-        onPress={onQuickAdd}
-        disabled={busy}
-        testID="product-quick-add"
-      />
+      {onQuickAdd ? (
+        <Button
+          variant="secondary"
+          label={p.quickAdd}
+          onPress={onQuickAdd}
+          disabled={busy}
+          testID="product-quick-add"
+        />
+      ) : null}
       <Button
         variant="ghost"
         label={p.scanAnother}

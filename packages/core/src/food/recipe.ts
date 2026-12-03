@@ -299,6 +299,50 @@ export function buildRecipe(
   return { ok: true, ingredients, computation };
 }
 
+/**
+ * An ingredient on the recipe screen (AC9, AC16): a food the user picked with its portion, or one as
+ * the recipe stored it (its food may be gone, or not on the device yet).
+ */
+export type RecipeDraftIngredient =
+  | { kind: 'food'; id: string; food: Food; portion: Portion }
+  | { kind: 'stored'; id: string; stored: RecipeIngredient };
+
+/** The ingredients of the request: a stored one is sent as `kept` and the API computes it again. */
+export function recipeDraftInputs(
+  draft: readonly RecipeDraftIngredient[],
+): RecipeUpsertRequest['ingredients'] {
+  return draft.map((ingredient) =>
+    ingredient.kind === 'food'
+      ? {
+          kind: 'food',
+          id: ingredient.id,
+          foodId: ingredient.food.id,
+          portion: ingredient.portion,
+        }
+      : { kind: 'kept', id: ingredient.id },
+  );
+}
+
+/**
+ * The preview of the recipe screen (AC10, AC17, AC18), computed as the API will compute the save:
+ * `foods` are the foods of the stored ingredients the device holds (the cache works offline); a stored
+ * ingredient whose food is not there counts with its snapshot.
+ */
+export function recipeFromDraft(
+  recipeId: string,
+  request: RecipeUpsertRequest,
+  draft: readonly RecipeDraftIngredient[],
+  foods: ReadonlyMap<string, Food>,
+): BuiltRecipe {
+  const known = new Map(foods);
+  const stored = new Map<string, RecipeIngredient>();
+  for (const ingredient of draft) {
+    if (ingredient.kind === 'food') known.set(ingredient.food.id, ingredient.food);
+    else stored.set(ingredient.id, ingredient.stored);
+  }
+  return buildRecipe(recipeId, request, known, stored);
+}
+
 /** A recipe as the app and the API return it: one of the user's own foods (AC13, AC18). */
 export function recipeAsFood(
   id: string,

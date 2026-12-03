@@ -10,6 +10,8 @@ import {
   checkRecipe,
   parseRecipeTotalField,
   recipeAsFood,
+  recipeDraftInputs,
+  recipeFromDraft,
   recipeInLocale,
   recipeIngredientPortion,
   recipeIsStale,
@@ -363,6 +365,33 @@ describe('buildRecipe (spec 020 AC13, AC14, AC16)', () => {
       new Map(),
     );
     expect(result).toMatchObject({ ok: false, error: 'recipe_in_recipe' });
+  });
+});
+
+describe('recipeFromDraft (spec 020 AC10, AC17, AC18)', () => {
+  it('previews picked foods and stored ingredients as the save will compute them', () => {
+    const saved = built(shake()).ingredients;
+    const draft = [
+      {
+        kind: 'food' as const,
+        id: id(101),
+        food: MILK,
+        portion: { kind: 'grams' as const, grams: 300 },
+      },
+      { kind: 'stored' as const, id: saved[2]!.id, stored: saved[2]! },
+    ];
+    const request = shake({ ingredients: recipeDraftInputs(draft) });
+    expect(request.ingredients).toEqual([
+      { kind: 'food', id: id(101), foodId: MILK.id, portion: { kind: 'grams', grams: 300 } },
+      { kind: 'kept', id: saved[2]!.id },
+    ]);
+    // The powder is not on the device: its snapshot counts.
+    const offline = recipeFromDraft(id(900), request, draft, new Map());
+    expect(offline).toMatchObject({ ok: true, computation: { ingredientSum: 330 } });
+    // On the device and edited since: the new values (AC17).
+    const edited = { ...POWDER, per100g: { ...POWDER.per100g, kcal: 400 } };
+    const online = recipeFromDraft(id(900), request, draft, new Map([[POWDER.id, edited]]));
+    expect(online.ok && online.ingredients[1]!.nutrients.kcal).toBe(120);
   });
 });
 

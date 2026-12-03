@@ -77,6 +77,7 @@ import { useFoodUndo } from '@/lib/foodUndo';
 import { newId } from '@/lib/id';
 import { pickPhoto } from '@/lib/photo';
 import { usePlanUndo } from '@/lib/planUndo';
+import { addRecipeIngredient, useSavedRecipe } from '@/lib/recipeDraft';
 
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -136,7 +137,9 @@ function missReason(error: unknown): ProductMiss {
  * changed with chips. Scanning a barcode and creating a food (spec 006) are steps of this screen, like
  * the portion sheet, so the search, the meal and the day stay as they were. `?plan=1` is the plan mode
  * of spec 013 AC5: the foods go to the plan of a day in the horizon, and the shortcuts that read food
- * in front of the user (barcode, label, plate photo, sentence) are hidden.
+ * in front of the user (barcode, label, plate photo, sentence) are hidden. `?pick=recipe` is the picking
+ * mode of spec 020 AC9: a food and its portion go to the recipe being made, the screen above which this
+ * one opened; there are no meals, quick adds, shortcuts or recipes.
  */
 export default function FoodAddRoute() {
   const me = useMe();
@@ -148,6 +151,7 @@ export default function FoodAddRoute() {
     portion?: string;
     plan?: string;
     describe?: string;
+    pick?: string;
   }>();
   // The meal is chosen once, when the screen opens: it must not change while the user adds foods.
   const [timeMeal] = useState(() => {
@@ -156,7 +160,8 @@ export default function FoodAddRoute() {
   });
   if (!me.data?.profile) return <BlockingState />;
 
-  const planMode = params.plan === '1';
+  const pickMode = params.pick === 'recipe';
+  const planMode = params.plan === '1' && !pickMode;
   const requestedDate = IsoDateSchema.safeParse(params.date);
   const date = !requestedDate.success
     ? today
@@ -178,9 +183,10 @@ export default function FoodAddRoute() {
       initialMeal={requestedMeal.success ? requestedMeal.data : timeMeal}
       mealFixed={requestedMeal.success}
       showNumbers={showsFoodNumbers(me.data.profile.safetyFlags)}
-      suggested={planMode ? null : suggestedFood(params.foodId, params.portion)}
+      suggested={planMode || pickMode ? null : suggestedFood(params.foodId, params.portion)}
       planMode={planMode}
-      startDescribing={params.describe === '1' && !planMode}
+      pickMode={pickMode}
+      startDescribing={params.describe === '1' && !planMode && !pickMode}
     />
   );
 }
@@ -207,6 +213,7 @@ function FoodAdd({
   showNumbers,
   suggested,
   planMode,
+  pickMode,
   startDescribing,
 }: {
   date: string;
@@ -217,6 +224,8 @@ function FoodAdd({
   suggested: { foodId: string; portion: Portion } | null;
   /** Spec 013 AC5: the foods go to the plan of `date`, not to the log. */
   planMode: boolean;
+  /** Spec 020 AC9: a food and its portion go to the recipe being made, then the screen closes. */
+  pickMode: boolean;
   /** `?describe=1`: opens on "Describe lo que has comido" (the assistant's data-entry reply, spec 015 AC9). */
   startDescribing: boolean;
 }) {
@@ -269,6 +278,16 @@ function FoodAdd({
   const a = t.food.add;
   const c = t.food.custom;
   const s = t.food.scan;
+  const r = t.food.recipe;
+
+  // The recipe screen above this one closed after "Guardar": a new recipe is logged now (spec 020
+  // AC13), an edited one only says it was saved (AC16). A picker never logs.
+  useSavedRecipe(({ food, created }) => {
+    if (pickMode) return;
+    if (created) return setStep({ kind: 'portion', food, inputMethod: 'custom' });
+    setDone(format(c.saved, { food: food.name }));
+    setStep({ kind: 'search' });
+  });
 
   // Results follow the typing after a short pause; an emptied field shows the recents at once.
   const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_MS).trim();
@@ -278,8 +297,10 @@ function FoodAdd({
     query.trim().length >= FOOD_LOG_LIMITS.searchMinLength;
   const search = useFoodSearch(searching ? debounced : '', locale);
 
-  // A food whose delete can still be undone is already gone from every list.
-  const shown = (food: Food) => food.id !== deferredDelete.pending?.id;
+  // A food whose delete can still be undone is already gone from every list. A recipe is not an
+  // ingredient of another (spec 020 AC9, AC14).
+  const shown = (food: Food) =>
+    food.id !== deferredDelete.pending?.id && !(pickMode && food.origin === 'recipe');
   const favouriteIds = new Set((favourites.data ?? []).map((food) => food.id));
   const lastPortion = (food: Food): Portion | null =>
     recents.data?.find((recent) => recent.food.id === food.id)?.lastPortion ?? null;
@@ -503,8 +524,12 @@ function FoodAdd({
         favourite={favouriteIds.has(food.id)}
         onToggleFavourite={() => toggleFavourite(food)}
         showNumbers={showNumbers}
-        submitLabel={planMode ? t.plan.addToPlan : t.food.portion.add}
+        submitLabel={pickMode ? r.addToRecipe : planMode ? t.plan.addToPlan : t.food.portion.add}
         onSubmit={(portion) => {
+          if (pickMode) {
+            addRecipeIngredient(food, portion);
+            return close();
+          }
           const item = planMode
             ? addPlanned(
                 { kind: 'food', foodId: food.id, portion, localDate: date, mealType },
@@ -516,14 +541,16 @@ function FoodAdd({
         }}
         onCancel={toSearch}
       >
-        {isOwnFood(food) ? (
+        {isOwnFood(food) && !pickMode ? (
           <View style={styles.gap}>
             <Button
               variant="secondary"
               label={c.edit}
               accessibilityLabel={format(c.editFood, { food: food.name })}
               onPress={() =>
-                setStep({ kind: 'custom', food, barcode: food.barcode, name: food.name })
+                food.origin === 'recipe'
+                  ? router.push({ pathname: '/food/recipe', params: { id: food.id } })
+                  : setStep({ kind: 'custom', food, barcode: food.barcode, name: food.name })
               }
               testID="custom-food-edit"
             />
@@ -586,7 +613,7 @@ function FoodAdd({
         onRetry={() => void findBarcode(barcode)}
         onLabelPhoto={() => void photographLabel(barcode)}
         onByHand={() => setStep({ kind: 'custom', barcode, name: '' })}
-        onQuickAdd={() => setStep({ kind: 'quick', name: '' })}
+        onQuickAdd={pickMode ? null : () => setStep({ kind: 'quick', name: '' })}
         onScanAnother={() => setStep({ kind: 'scan' })}
         onCancel={toSearch}
       />
@@ -665,12 +692,14 @@ function FoodAdd({
               onPress={() => setStep({ kind: 'custom', barcode: null, name: debounced })}
               testID="custom-food-query"
             />
-            <Button
-              variant="secondary"
-              label={format(a.quickAddQuery, { query: debounced })}
-              onPress={() => setStep({ kind: 'quick', name: debounced })}
-              testID="quick-add-query"
-            />
+            {pickMode ? null : (
+              <Button
+                variant="secondary"
+                label={format(a.quickAddQuery, { query: debounced })}
+                onPress={() => setStep({ kind: 'quick', name: debounced })}
+                testID="quick-add-query"
+              />
+            )}
           </View>
         ) : (
           <View style={search.isPlaceholderData ? styles.stale : undefined}>
@@ -725,10 +754,11 @@ function FoodAdd({
   const deleted = deferredDelete.pending;
   return (
     <Screen
-      testID="food-add-screen"
+      // The picker opens over the recipe screen, itself over an add screen: each has its own id.
+      testID={pickMode ? 'food-pick-screen' : 'food-add-screen'}
       footer={
         <>
-          {deleted ? (
+          {pickMode ? null : deleted ? (
             <UndoToast
               message={format(c.deleted, { food: deleted.name })}
               onUndo={deferredDelete.undo}
@@ -757,11 +787,24 @@ function FoodAdd({
               }}
             />
           ) : null}
-          <Button label={a.done} onPress={close} testID="food-add-done" />
+          {pickMode ? (
+            <Button
+              variant="ghost"
+              label={t.food.portion.cancel}
+              onPress={close}
+              testID="food-add-cancel"
+            />
+          ) : (
+            <Button label={a.done} onPress={close} testID="food-add-done" />
+          )}
         </>
       }
     >
-      {planMode ? (
+      {pickMode ? (
+        <AppText variant="title" accessibilityRole="header" testID="food-add-pick-title">
+          {r.pickTitle}
+        </AppText>
+      ) : planMode ? (
         <AppText variant="title" testID="food-add-plan-title">
           {/* "Planificar · Cena del jueves 27" (spec 013 AC5). */}
           {mealFixed
@@ -779,7 +822,7 @@ function FoodAdd({
           {date === today ? null : <AppText tone="muted">{formatWeekdayDay(date, locale)}</AppText>}
         </View>
       )}
-      {mealFixed ? null : (
+      {mealFixed || pickMode ? null : (
         <ChoiceGroup
           label={a.meal}
           options={MEAL_TYPES.map((value) => ({ value, label: t.food.meals[value] }))}
@@ -789,7 +832,7 @@ function FoodAdd({
         />
       )}
       {done ? <Notice tone="success" message={`✓ ${done}`} testID="food-added" /> : null}
-      {planMode ? <PlanRejectedNotice /> : <FoodRejectedNotice />}
+      {pickMode ? null : planMode ? <PlanRejectedNotice /> : <FoodRejectedNotice />}
       {dayFull ? <Notice tone="info" message={t.plan.dayFull} testID="plan-day-full" /> : null}
       <View style={styles.searchRow}>
         <View style={styles.searchField}>
@@ -819,7 +862,7 @@ function FoodAdd({
           />
         )}
       </View>
-      {planMode ? null : (
+      {planMode || pickMode ? null : (
         <View style={styles.shortcuts}>
           <View style={styles.shortcut}>
             <Button
@@ -846,7 +889,7 @@ function FoodAdd({
       {online ? null : (
         <>
           <Notice tone="info" message={a.offline} testID="food-search-offline" />
-          {planMode ? null : (
+          {planMode || pickMode ? null : (
             <Notice
               tone="info"
               message={t.food.shortcuts.offline}
@@ -862,12 +905,22 @@ function FoodAdd({
         onPress={() => setStep({ kind: 'custom', barcode: null, name: '' })}
         testID="custom-food-open"
       />
-      <Button
-        variant="secondary"
-        label={a.quickAdd}
-        onPress={() => setStep({ kind: 'quick', name: '' })}
-        testID="quick-add-open"
-      />
+      {pickMode ? null : (
+        <>
+          <Button
+            variant="secondary"
+            label={r.create}
+            onPress={() => router.push('/food/recipe')}
+            testID="recipe-open"
+          />
+          <Button
+            variant="secondary"
+            label={a.quickAdd}
+            onPress={() => setStep({ kind: 'quick', name: '' })}
+            testID="quick-add-open"
+          />
+        </>
+      )}
     </Screen>
   );
 }

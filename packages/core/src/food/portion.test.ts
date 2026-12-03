@@ -6,6 +6,7 @@ import {
   initialPortion,
   parseGramsField,
   portionPreview,
+  servingsMaxFor,
   targetProgress,
 } from './portion';
 
@@ -92,6 +93,16 @@ describe('portionPreview (AC8)', () => {
 
   it('is null for a serving the food does not have', () => {
     expect(portionPreview(egg, { kind: 'serving', servingId: OTHER, servings: 1 })).toBeNull();
+  });
+});
+
+describe('servingsMaxFor (spec 020)', () => {
+  it('offers 20 servings, or as many as fit in 2000 g or ml, never less than one', () => {
+    expect(servingsMaxFor(55)).toBe(20);
+    expect(servingsMaxFor(330)).toBe(6);
+    expect(servingsMaxFor(1500)).toBe(1);
+    expect(servingsMaxFor(800)).toBe(2.5);
+    expect(servingsMaxFor(2000)).toBe(1);
   });
 });
 

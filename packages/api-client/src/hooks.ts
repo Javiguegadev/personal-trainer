@@ -32,6 +32,7 @@ import {
   queryOptions,
   useMutation,
   useMutationState,
+  useQueries,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -301,6 +302,17 @@ export function createApiHooks(api: ApiClient) {
     /** Pass `null` while no food is selected. */
     useFood: (foodId: string | null, locale: Locale) =>
       useQuery(foodQueryOptions(api, foodId, locale)),
+
+    /**
+     * Several foods by id, from the cache or the API (the foods of a recipe's ingredients, spec 020
+     * AC16, AC17): the ones found so far, by id. A food that is gone or unreadable is just missing.
+     */
+    useFoods: (foodIds: readonly string[], locale: Locale): ReadonlyMap<string, Food> =>
+      useQueries({
+        queries: [...new Set(foodIds)].map((id) => foodQueryOptions(api, id, locale)),
+        combine: (results) =>
+          new Map(results.flatMap((r) => (r.data ? [[r.data.id, r.data] as const] : []))),
+      }),
 
     useFoodSources: (locale: Locale) => useQuery(foodSourcesQueryOptions(api, locale)),
 

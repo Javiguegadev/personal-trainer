@@ -282,7 +282,7 @@ only the catalog and the conversion between grams and millilitres are missing. A
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e
 - Decisions taken during implementation:
   - 58 catalog drinks moved to ml, not about 75; densities by type in `docs/knowledge/catalog-review.md`
     (USDA FoodData Central refused automated requests, so they are physical densities, for review).
@@ -298,3 +298,10 @@ only the catalog and the conversion between grams and millilitres are missing. A
     compares macros; the oil confirmation and hint (AC8, AC12); the final-weight hint for logging a
     recipe by grams (AC15, `Food.recipe.totalQuantity`); no hints under `ed_soft_stop` (AC20); a
     replaced food converts g to ml with the drink's density.
+  - UI: the ingredient picker is the add screen with `?pick=recipe` (id `food-pick-screen`), opened
+    over the recipe screen; the picked ingredients live in an in-memory store (`lib/recipeDraft.ts`),
+    as the training picker does. Picking hides the meal chips, quick add, the plate photo and sentence
+    shortcuts, "Crear receta", recipes, and "Editar" / "Borrar" on own foods.
+  - AC15: the grams hint names «Editar» on the same sheet instead of a link to the recipe screen.
+  - The portion stepper of any food stops at 2000 g or ml (`servingsMaxFor`), so a large serving
+    cannot reach the 400 `too_big`.

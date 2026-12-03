@@ -15,6 +15,17 @@ import { itemNutrition, portionGrams } from './nutrition';
 const DEFAULT_GRAMS = 100;
 
 /**
+ * The most servings of one serving the stepper offers (spec 020): 20, or fewer when they would pass the
+ * log limit of 2000 g or ml (a 1.5 l bottle, a whole recipe); at least one serving.
+ */
+export function servingsMaxFor(servingGrams: number): number {
+  const { gramsMax, servingsMax, servingsMin, servingsStep } = FOOD_LOG_LIMITS;
+  if (servingGrams <= 0) return servingsMax;
+  const fitting = Math.floor(gramsMax / servingGrams / servingsStep) * servingsStep;
+  return Math.min(servingsMax, Math.max(servingsMin, fitting));
+}
+
+/**
  * The portion the sheet opens with (spec 005 AC8): the serving and quantity (or the grams) used the last
  * time for that food, else one of its first serving. Grams written in another unit than the food's (a
  * drink logged in g before it changed to ml, spec 020 AC5) are not reused.
