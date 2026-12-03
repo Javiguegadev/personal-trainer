@@ -332,6 +332,19 @@ export function recipeAsFood(
 }
 
 /**
+ * A recipe's servings named in a locale (AC13): the first is "1 ración", the second the whole recipe.
+ * Other foods are returned as they are. For a recipe kept in one language (the app's cache, the mock).
+ */
+export function recipeInLocale(food: Food, locale: Locale): Food {
+  if (food.origin !== 'recipe') return food;
+  const labels = [RECIPE_SERVING_LABELS.one, RECIPE_SERVING_LABELS.whole];
+  return {
+    ...food,
+    servings: food.servings.map((s, i) => ({ ...s, label: labels[i]?.[locale] ?? s.label })),
+  };
+}
+
+/**
  * An ingredient's food changed since the recipe was saved (AC17): its portion, computed again from the
  * food, differs by 0.5 kcal or more, or by 0.5 g or more of protein, carbohydrates or fat (a correction
  * between macros may keep the energy), or its serving is gone. Ingredients whose food is gone or unknown

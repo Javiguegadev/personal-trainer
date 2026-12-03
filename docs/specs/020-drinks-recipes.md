@@ -282,7 +282,7 @@ only the catalog and the conversion between grams and millilitres are missing. A
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - 58 catalog drinks moved to ml, not about 75; densities by type in `docs/knowledge/catalog-review.md`
     (USDA FoodData Central refused automated requests, so they are physical densities, for review).

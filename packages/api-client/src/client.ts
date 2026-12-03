@@ -6,6 +6,7 @@ import {
   CheckinSaveResponseSchema,
   CustomExerciseSaveResponseSchema,
   CustomFoodsResponseSchema,
+  RecipeResponseSchema,
   DailyFeedbackResponseSchema,
   ExerciseCatalogResponseSchema,
   ExerciseHistoryResponseSchema,
@@ -50,6 +51,8 @@ import {
   type CustomExerciseUpsertRequest,
   type CustomFoodUpsertRequest,
   type CustomFoodsResponse,
+  type Recipe,
+  type RecipeUpsertRequest,
   type DailyFeedbackRequest,
   type DailyFeedbackResponse,
   type ExerciseCatalogResponse,
@@ -382,6 +385,21 @@ export function createApiClient({
     /** `PUT /me/foods/:id`: a food of the user's own under a client id; idempotent (spec 006 AC11). */
     saveCustomFood: (id: string, body: CustomFoodUpsertRequest): Promise<Food> =>
       request(`/me/foods/${id}`, FoodSchema, { method: 'PUT', json: body }),
+
+    /**
+     * `GET /me/recipes/:id`: a recipe of the user's with its ingredients and whether one of them changed
+     * (spec 020 AC16, AC17). 404 when it is not one of their recipes.
+     */
+    recipe: async (id: string, locale: Locale): Promise<Recipe> =>
+      (await request(`/me/recipes/${id}?locale=${locale}`, RecipeResponseSchema)).recipe,
+
+    /**
+     * `PUT /me/recipes/:id`: a recipe under a client id; idempotent. The API computes every value again
+     * (spec 020 AC13). 400 `recipe_in_recipe`, `food_limit_reached` or out of range, 404 (AC14).
+     */
+    saveRecipe: async (id: string, body: RecipeUpsertRequest): Promise<Recipe> =>
+      (await request(`/me/recipes/${id}`, RecipeResponseSchema, { method: 'PUT', json: body }))
+        .recipe,
 
     /** `DELETE /me/foods/:id`: succeeds when the food does not exist (spec 006 AC12). */
     deleteCustomFood: async (id: string): Promise<void> => {

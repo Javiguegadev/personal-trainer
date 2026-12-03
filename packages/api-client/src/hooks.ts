@@ -21,6 +21,7 @@ import type {
   PlanWorkoutChangesResponse,
   ProfileInput,
   ProgramResponse,
+  Recipe,
   TargetsChange,
   WeekRequest,
   WeightSaveResponse,
@@ -60,12 +61,14 @@ import {
   foodSearchQueryOptions,
   foodSourcesQueryOptions,
   recentFoodsQueryOptions,
+  recipeQueryOptions,
   type DeleteCustomFoodVariables,
   type DeleteMealItemVariables,
   type FavouriteFoodVariables,
   type RejectedFoodWrite,
   type SaveCustomFoodVariables,
   type SaveMealItemVariables,
+  type SaveRecipeVariables,
 } from './foods';
 import {
   dismissRejectedTrainingWrite,
@@ -334,6 +337,16 @@ export function createApiHooks(api: ApiClient) {
 
     useDeleteCustomFood: () =>
       useMutation<void, unknown, DeleteCustomFoodVariables>({ mutationKey: foodKeys.deleteFood }),
+
+    /** A recipe with its ingredients and whether one changed (spec 020 AC16, AC17); null id: none. */
+    useRecipe: (id: string | null, locale: Locale) => useQuery(recipeQueryOptions(api, id, locale)),
+
+    /**
+     * Optimistic and offline-safe, in the queue of the food log, like an own food (spec 020 AC18).
+     * Registered with `registerCustomFoodMutations`.
+     */
+    useSaveRecipe: () =>
+      useMutation<Recipe, unknown, SaveRecipeVariables>({ mutationKey: foodKeys.saveRecipe }),
 
     /**
      * The food of a barcode (spec 006): `cached` looks among the foods the device already holds, which

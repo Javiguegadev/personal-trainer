@@ -10,6 +10,7 @@ import {
   checkRecipe,
   parseRecipeTotalField,
   recipeAsFood,
+  recipeInLocale,
   recipeIngredientPortion,
   recipeIsStale,
   recipeNutrition,
@@ -385,6 +386,18 @@ describe('recipeAsFood (spec 020 AC13, AC18)', () => {
       { id: id(201), label: '1 serving', grams: 225 },
       { id: id(202), label: 'Whole recipe', grams: 450 },
     ]);
+  });
+});
+
+describe('recipeInLocale (spec 020 AC13)', () => {
+  it('names the servings of a recipe in the locale and leaves other foods alone', () => {
+    const request = shake({ servings: 2 });
+    const asFood = recipeAsFood(id(900), request, built(request).computation, 'es');
+    expect(recipeInLocale(asFood, 'en').servings.map((s) => s.label)).toEqual([
+      '1 serving',
+      'Whole recipe',
+    ]);
+    expect(recipeInLocale(MILK, 'en')).toBe(MILK);
   });
 });
 

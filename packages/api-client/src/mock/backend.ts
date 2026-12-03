@@ -25,6 +25,8 @@ import {
   FEEDBACK_LIMITS,
   FOOD_LOG_LIMITS,
   FoodIdParamSchema,
+  RecipeIdParamSchema,
+  RecipeUpsertRequestSchema,
   FoodLocaleQuerySchema,
   FoodLogQuerySchema,
   FoodSearchQuerySchema,
@@ -82,6 +84,8 @@ import {
   type MealItem,
   type MeResponse,
   type Portion,
+  type Recipe,
+  type RecipeIngredient,
   type Profile,
   type RecentFood,
   type DailyCheckin,
@@ -127,6 +131,11 @@ import {
   checkWeightWrite,
   checkCheckinWrite,
   customFoodAsFood,
+  buildRecipe,
+  checkRecipe,
+  recipeAsFood,
+  recipeInLocale,
+  recipeIsStale,
   daysBetween,
   evaluateProfileInput,
   isInStoreBarcode,
@@ -205,8 +214,13 @@ interface UserRecord {
   /** The food log, deletes included as tombstones (`deleted`, spec 005 AC20). */
   mealItems: StoredMealItem[];
   favourites: { foodId: string; createdAt: string }[];
-  /** The user's own foods, most recently changed first (spec 006). One name for every locale. */
+  /**
+   * The user's own foods, most recently changed first (spec 006). One name for every locale; a recipe's
+   * servings are stored in Spanish and named in the request's locale (spec 020).
+   */
   customFoods: Food[];
+  /** The ingredients of each recipe, by recipe id, in order (spec 020). */
+  recipeIngredients: Record<string, RecipeIngredient[]>;
   /** The training log, deletes included as tombstones (spec 009 AC23). */
   workouts: StoredWorkout[];
   /** The user's own exercises, most recently changed first, deletes kept as tombstones (spec 009). */
@@ -242,8 +256,8 @@ interface StoredCustomExercise {
 
 type MockDb = Record<string, UserRecord>;
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v12: spec 017). */
-export const MOCK_DB_KEY = 'pt.mock-db.v12';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v13: spec 020). */
+export const MOCK_DB_KEY = 'pt.mock-db.v13';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -321,7 +335,8 @@ function lastPortion(item: MealItem, food: Food): Portion | null {
       return { kind: 'serving', servingId: item.servingId, servings: item.servings };
     }
   }
-  return item.grams !== null ? { kind: 'grams', grams: item.grams } : null;
+  // The unit says whether these grams can be reused: a drink logged in g before it moved to ml (spec 020).
+  return item.grams !== null ? { kind: 'grams', grams: item.grams, unit: item.unit } : null;
 }
 
 const withoutFlag = ({ deleted: _, ...item }: StoredMealItem): MealItem => item;
@@ -423,6 +438,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   mealItems: [],
   favourites: [],
   customFoods: [],
+  recipeIngredients: {},
   workouts: [],
   customExercises: [],
   programs: [],
@@ -543,7 +559,29 @@ export function createMockApiClient({
   const findFood = (record: UserRecord, id: string, locale: Locale): Food | null => {
     const catalogFood = catalogById.get(id);
     if (catalogFood) return toMockFood(catalogFood, locale);
-    return record.customFoods.find((f) => f.id === id) ?? mockProductById(id, locale);
+    const own = record.customFoods.find((f) => f.id === id);
+    return own ? recipeInLocale(own, locale) : mockProductById(id, locale);
+  };
+
+  /** A stored recipe as the API returns it, with whether an ingredient changed (spec 020 AC17). */
+  const recipeOf = (
+    record: UserRecord,
+    food: Food,
+    ingredients: RecipeIngredient[],
+    locale: Locale,
+  ): Recipe => {
+    const foods = new Map<string, Food>();
+    for (const { foodId } of ingredients) {
+      const found = foodId ? findFood(record, foodId, locale) : null;
+      if (found) foods.set(found.id, found);
+    }
+    return {
+      food: recipeInLocale(food, locale),
+      servings: food.recipe?.servings ?? 1,
+      totalQuantity: food.recipe?.totalQuantity ?? null,
+      ingredients,
+      stale: recipeIsStale(ingredients, foods),
+    };
   };
 
   /** The daily cap of one AI feature (spec 006 AC18, spec 007 AC12), then its metering. */
@@ -1516,8 +1554,9 @@ export function createMockApiClient({
         request.kind === 'food' ? findFood(record, request.foodId, request.locale) : null;
       const item = mealItemFromRequest(id, request, food);
       if ('error' in item) {
-        throw item.error === 'food_not_found'
-          ? fail('not_found', { foodId: 'not_found' })
+        if (item.error === 'food_not_found') throw fail('not_found', { foodId: 'not_found' });
+        throw item.error === 'portion_too_large'
+          ? fail('validation_error', { 'portion.servings': 'too_big' })
           : fail('validation_error', { 'portion.servingId': 'not_found' });
       }
       if (item.plannedItemId !== null) {
@@ -1742,9 +1781,9 @@ export function createMockApiClient({
       return product;
     },
 
-    customFoods: async () => {
+    customFoods: async (locale) => {
       const { record } = await authenticateWithConsent();
-      return { foods: record.customFoods };
+      return { foods: record.customFoods.map((f) => recipeInLocale(f, locale)) };
     },
 
     saveCustomFood: async (id, body) => {
@@ -1760,9 +1799,11 @@ export function createMockApiClient({
       if (!mine && record.customFoods.length >= CUSTOM_FOOD_LIMITS.foodsMax) {
         throw fail('food_limit_reached');
       }
-      // The id of a catalog food, a product or another user's food is never overwritten (AC13).
+      // The id of a catalog food, a product, a recipe or another user's food is never overwritten
+      // (AC13; spec 020: a recipe's values come from its ingredients).
       const taken =
         catalogById.has(foodId) ||
+        record.customFoods.some((f) => f.id === foodId && f.origin === 'recipe') ||
         mockProductById(foodId, 'es') !== null ||
         Object.entries(db).some(
           ([owner, other]) =>
@@ -1786,6 +1827,13 @@ export function createMockApiClient({
       const { foodId } = parse(FoodIdParamSchema, { foodId: id });
       if (!record.customFoods.some((f) => f.id === foodId)) return;
       record.customFoods = record.customFoods.filter((f) => f.id !== foodId);
+      // A recipe loses its ingredients; an ingredient of this food keeps its snapshot (spec 020 AC16).
+      delete record.recipeIngredients[foodId];
+      for (const [recipeId, ingredients] of Object.entries(record.recipeIngredients)) {
+        record.recipeIngredients[recipeId] = ingredients.map((i) =>
+          i.foodId === foodId ? { ...i, foodId: null, servingId: null } : i,
+        );
+      }
       // The logged and planned items keep their snapshot without the food (AC12); the favourite goes.
       for (const item of [...record.mealItems, ...record.plannedMealItems]) {
         if (item.foodId === foodId) {
@@ -1795,6 +1843,74 @@ export function createMockApiClient({
       }
       record.favourites = record.favourites.filter((f) => f.foodId !== foodId);
       persist();
+    },
+
+    recipe: async (id, locale) => {
+      const { record } = await authenticateWithConsent();
+      const { id: recipeId } = parse(RecipeIdParamSchema, { id });
+      const food = record.customFoods.find((f) => f.id === recipeId && f.origin === 'recipe');
+      if (!food) throw fail('not_found', { id: 'not_found' });
+      return recipeOf(record, food, record.recipeIngredients[recipeId] ?? [], locale);
+    },
+
+    saveRecipe: async (id, body) => {
+      const { user, record } = await authenticateWithConsent();
+      const { id: recipeId } = parse(RecipeIdParamSchema, { id });
+      const request = parse(RecipeUpsertRequestSchema, body);
+      const existing = record.customFoods.find((f) => f.id === recipeId);
+      const isRecipe = existing?.origin === 'recipe';
+      // Any other food's id answers 404 (spec 020 AC14).
+      const taken =
+        (existing !== undefined && !isRecipe) ||
+        catalogById.has(recipeId) ||
+        mockProductById(recipeId, 'es') !== null ||
+        Object.entries(db).some(
+          ([owner, other]) =>
+            owner !== user.userId && other.customFoods.some((f) => f.id === recipeId),
+        );
+      if (taken) throw fail('not_found', { id: 'not_found' });
+      const stored = new Map(
+        (isRecipe ? (record.recipeIngredients[recipeId] ?? []) : []).map((i) => [i.id, i]),
+      );
+      const foods = new Map<string, Food>();
+      for (const input of request.ingredients) {
+        const foodId = input.kind === 'food' ? input.foodId : stored.get(input.id)?.foodId;
+        const food = foodId ? findFood(record, foodId, request.locale) : null;
+        if (food) foods.set(food.id, food);
+      }
+      const built = buildRecipe(recipeId, request, foods, stored);
+      if (!built.ok) {
+        const field = `ingredients.${built.index}`;
+        switch (built.error) {
+          case 'food_not_found':
+            throw fail('not_found', { [`${field}.foodId`]: 'not_found' });
+          case 'recipe_in_recipe':
+            throw fail('recipe_in_recipe');
+          case 'serving_not_found':
+            throw fail('validation_error', { [`${field}.portion`]: 'serving_not_found' });
+          case 'portion_too_large':
+            throw fail('validation_error', { [`${field}.portion`]: 'too_big' });
+          case 'kept_not_found':
+            throw fail('validation_error', { [`${field}.id`]: 'not_found' });
+        }
+      }
+      const { problems } = checkRecipe(built.computation);
+      if (problems.length > 0) {
+        const fields: Record<string, string> = {};
+        for (const problem of problems) {
+          if (problem === 'too_concentrated') fields.totalQuantity = problem;
+          else fields.servings = problem;
+        }
+        throw fail('validation_error', fields);
+      }
+      if (!isRecipe && record.customFoods.length >= CUSTOM_FOOD_LIMITS.foodsMax) {
+        throw fail('food_limit_reached');
+      }
+      const food = recipeAsFood(recipeId, request, built.computation, 'es');
+      record.customFoods = [food, ...record.customFoods.filter((f) => f.id !== recipeId)];
+      record.recipeIngredients[recipeId] = built.ingredients;
+      persist();
+      return recipeOf(record, food, built.ingredients, request.locale);
     },
 
     scanLabel: async (body) => {
@@ -1897,8 +2013,11 @@ export function createMockApiClient({
         const food = upsert.kind === 'food' ? findFood(record, upsert.foodId, locale) : null;
         const row = plannedMealItemFromUpsert(upsert, food);
         if ('error' in row) {
-          throw row.error === 'food_not_found'
-            ? fail('not_found', { [`upserts.${i}.foodId`]: 'not_found' })
+          if (row.error === 'food_not_found') {
+            throw fail('not_found', { [`upserts.${i}.foodId`]: 'not_found' });
+          }
+          throw row.error === 'portion_too_large'
+            ? fail('validation_error', { [`upserts.${i}.portion.servings`]: 'too_big' })
             : fail('validation_error', { [`upserts.${i}.portion.servingId`]: 'not_found' });
         }
         rows.push(row);
@@ -2110,7 +2229,9 @@ export function createMockApiClient({
         weights: record.weights,
         mealItems: live(record),
         customFoods: record.customFoods,
-        recipeIngredients: [],
+        recipeIngredients: Object.entries(record.recipeIngredients).flatMap(([recipeId, list]) =>
+          list.map((ingredient) => ({ ...ingredient, recipeId })),
+        ),
         workouts: liveWorkouts(record).sort(newestWorkoutFirst).reverse(),
         // Deleted ones too, with `deletedAt`: the tombstone is still data we hold (spec 009 AC25).
         customExercises: record.customExercises.map((e) => ({
