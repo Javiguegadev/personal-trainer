@@ -264,5 +264,5 @@ only the catalog and the conversion between grams and millilitres are missing. A
 
 ## Progress
 
-- [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:

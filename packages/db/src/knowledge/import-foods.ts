@@ -88,6 +88,9 @@ async function main() {
           carbsG100g: values.carbsG,
           fatG100g: values.fatG,
           fiberG100g: values.fiberG,
+          // A drink is stored per 100 ml with its servings in ml (spec 020 AC1).
+          quantityUnit: entry.unit,
+          densityGMl: entry.density,
         };
         const [food] = await tx
           .insert(foods)

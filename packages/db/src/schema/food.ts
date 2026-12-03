@@ -96,6 +96,12 @@ export const foods = pgTable(
       .default(sql`'{}'::text[]`),
     /** When Open Food Facts was read: the product is read again after 90 days (spec 006 AC3). */
     fetchedAt: timestamp('fetched_at', { withTimezone: true }),
+    /** Grams per millilitre of a catalog drink (spec 020 AC1); null elsewhere (1 ml counts as 1 g). */
+    densityGMl: numeric('density_g_ml', { precision: 4, scale: 3, mode: 'number' }),
+    /** A recipe's number of servings (spec 020 AC8): set exactly on recipes. */
+    recipeServings: smallint('recipe_servings'),
+    /** A recipe's final weight or volume as typed; null means the sum of its ingredients (AC10). */
+    recipeTotal: numeric('recipe_total', { precision: 7, scale: 1, mode: 'number' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
@@ -117,6 +123,13 @@ export const foods = pgTable(
     check(
       'foods_owner_matches_origin',
       sql`(${t.ownerId} is null) = (${t.origin} in ('catalog', 'off'))`,
+    ),
+    check('foods_density_range', sql`${t.densityGMl} is null or ${t.densityGMl} between 0.5 and 2`),
+    // The origin is compared as text: the `recipe` value is added to the enum in the same migration,
+    // and Postgres refuses a new enum value used in the transaction that adds it.
+    check(
+      'foods_recipe_fields',
+      sql`(${t.recipeServings} is not null) = (${t.origin}::text = 'recipe') and (${t.recipeServings} is null or ${t.recipeServings} between 1 and 20) and (${t.recipeTotal} is null or (${t.recipeServings} is not null and ${t.recipeTotal} between 1 and 20000))`,
     ),
     // The name dates from spec 005, when every row was public; a custom food is read by its owner only.
     pgPolicy('foods_select_all', {
@@ -263,6 +276,52 @@ export const plannedMealItems = pgTable(
       for: 'select',
       to: authenticatedRole,
       using: sql`${t.userId} = ${authUid}`,
+    }),
+  ],
+);
+
+/**
+ * The ingredients of a recipe (spec 020): a food and its portion, with the snapshot of that portion as on
+ * a log item, so a deleted food leaves its ingredient as it was (AC16). The recipe's values on `foods`
+ * are computed from these snapshots when it is saved. Ids come from the device (offline-safe `PUT`).
+ * RLS: users may only read the ingredients of their own recipes; every write goes through apps/api.
+ */
+export const recipeIngredients = pgTable(
+  'recipe_ingredients',
+  {
+    id: uuid('id').primaryKey(),
+    recipeId: uuid('recipe_id')
+      .notNull()
+      .references(() => foods.id, { onDelete: 'cascade' }),
+    /** Null once the user deleted the food. */
+    foodId: uuid('food_id').references(() => foods.id, { onDelete: 'set null' }),
+    servingId: uuid('serving_id').references(() => foodServings.id, { onDelete: 'set null' }),
+    servings: numeric('servings', { precision: 4, scale: 2, mode: 'number' }),
+    servingLabel: text('serving_label'),
+    /** In `quantity_unit`. */
+    quantity: numeric('quantity', { precision: 6, scale: 1, mode: 'number' }).notNull(),
+    quantityUnit: quantityUnitEnum('quantity_unit').notNull(),
+    label: text('label').notNull(),
+    kcal: snapshot('kcal').notNull(),
+    proteinG: snapshot('protein_g').notNull(),
+    carbsG: snapshot('carbs_g').notNull(),
+    fatG: snapshot('fat_g').notNull(),
+    fiberG: snapshot('fiber_g'),
+    sort: smallint('sort').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('recipe_ingredients_recipe_idx').on(t.recipeId, t.sort),
+    index('recipe_ingredients_food_idx').on(t.foodId),
+    check('recipe_ingredients_quantity_range', sql`${t.quantity} between 1 and 2000`),
+    check(
+      'recipe_ingredients_nutrients_non_negative',
+      sql`${t.kcal} >= 0 and ${t.proteinG} >= 0 and ${t.carbsG} >= 0 and ${t.fatG} >= 0 and (${t.fiberG} is null or ${t.fiberG} >= 0)`,
+    ),
+    pgPolicy('recipe_ingredients_select_own', {
+      for: 'select',
+      to: authenticatedRole,
+      using: sql`exists (select 1 from ${foods} r where r.id = ${t.recipeId} and r.owner_id = ${authUid})`,
     }),
   ],
 );
