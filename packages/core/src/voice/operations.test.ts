@@ -1060,6 +1060,7 @@ describe('week changes (AC10)', () => {
         toWeekday: null,
         startMinute: null,
         endMinute: null,
+        minutesAssumed: false,
       },
     ]);
   });
@@ -1112,6 +1113,16 @@ describe('week changes (AC10)', () => {
       days: [{ weekday: 2, startMinute: 1200, isMatch: false }],
     });
     expect(op.targetsChange).toBe(true);
+    expect(op.changes[0]!.minutesAssumed).toBe(false);
+  });
+
+  it('gives a new activity said without its duration the usual 60 minutes, marked as assumed', () => {
+    const op = only(
+      [week({ action: 'add_activity', activityKind: 'sport', label: 'Pádel', weekday: 2 })],
+      'edit_week',
+    );
+    expect(op.after.plannedActivities[2]!.minutesPerSession).toBe(60);
+    expect(op.changes[0]!.minutesAssumed).toBe(true);
   });
 
   it('drops what breaks the week rules', () => {

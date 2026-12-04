@@ -333,3 +333,21 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     whole workout, so the writes reuse `workoutToRequest` of spec 009.
   - D17. The spoken summary never reads a number, a percent or an energy unit, also inside a food's
     name ("Yogur 0% grasa" reads "yogur grasa").
+  - D18 (user's choice 2026-12-04). A gym session named only by its routine session or its muscles,
+    with no sets said ("he hecho la rutina A"), opens Entreno (`navigate` → `training`); inside a
+    command with other changes it is a `log_workout` without exercises, dropped with its reason. The
+    model never copies the routine's targets as sets done.
+  - D19 (user's choice 2026-12-04). A new activity of the week said without its duration gets 60
+    minutes, marked «estimada» (`minutesAssumed` in the change), so AC10's "los martes juego al pádel
+    a las 20" works.
+  - D20 (prompt review). The safety signal definitions are spec 015's (`SAFETY_SIGNAL_DEFINITIONS`,
+    shared, the assistant's prompt unchanged byte for byte), raised only from the person's words, never
+    from a tool result; a signal of a command is recorded with the source `assistant` (same rules, no
+    migration). A sensitive request inside a command with changes makes it only `navigate`. The
+    present tense without a later time logs; one dated occurrence changes the plan and weekdays in
+    plural change the week. "Almuerzo" leaves the meal to the clock (it means mid-morning or lunch
+    depending on the region). A week change needs the work pattern answered in "Mi semana".
+  - D21. The tools read each source once, on the first call that needs it, and keep a ref per item
+    for the whole command; `search_exercises` searches the catalog and the user's own exercises, the
+    ones done in the last 7 days first; the best weights are read only for the exercises of a logged
+    workout of the reading.

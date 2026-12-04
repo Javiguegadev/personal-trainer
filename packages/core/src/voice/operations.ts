@@ -1055,6 +1055,7 @@ const weekChange = (
   toWeekday: null,
   startMinute: null,
   endMinute: null,
+  minutesAssumed: false,
   ...over,
 });
 
@@ -1104,7 +1105,6 @@ function addActivity(state: WeekState, action: VoiceReadingWeekAction): Result<V
     TRAINING_LIMITS.minutesPerSession.min,
     TRAINING_LIMITS.minutesPerSession.max,
   );
-  if (minutes.kind === 'none') return fail('missing_values');
   if (minutes.kind === 'out') return fail('out_of_range');
   const weekday = weekdayOf(action.weekday);
   const start = minuteOf(action.startTime);
@@ -1125,7 +1125,8 @@ function addActivity(state: WeekState, action: VoiceReadingWeekAction): Result<V
       kind: action.activityKind,
       label,
       sessionsPerWeek: 1,
-      minutesPerSession: minutes.value,
+      minutesPerSession:
+        minutes.kind === 'ok' ? minutes.value : VOICE_COMMAND_LIMITS.assumedActivityMinutes,
       intensity: action.intensity ?? 'moderate',
       days: [],
     },
@@ -1137,6 +1138,7 @@ function addActivity(state: WeekState, action: VoiceReadingWeekAction): Result<V
     weekChange('add_activity', added, {
       weekday: days[0]?.weekday ?? null,
       startMinute: days[0]?.startMinute ?? null,
+      minutesAssumed: minutes.kind === 'none',
     }),
   );
 }

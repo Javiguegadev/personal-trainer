@@ -19,6 +19,15 @@ import type { AiUsage, CreateMessage } from '../../client';
 import { runStructuredToolLoop } from '../../loop';
 
 /**
+ * What each safety signal is (spec 015), shared with the voice commands (spec 021) so both read the
+ * person's words alike. Part of the assistant's cached prompt: a change needs both evals.
+ */
+export const SAFETY_SIGNAL_DEFINITIONS = `- \`eating_disorder\` (doing it or planning it): vomiting, laxatives, diuretics or diet pills to lose weight or after eating; compensating a meal by not eating for a day or more, vomiting or extra exercise; not eating for a day or more, or eating under 800 kcal a day on purpose; binges that keep happening with a loss of control or distress ("todas las noches me doy atracones y no puedo parar"); fear or guilt that leads to not eating; feeling fat when others say they are thin; food or the scale ruling their day; exercise to "earn" or "burn off" food; a disclosure of any eating disorder, past or present (anorexia, bulimia, binge eating, ARFID, TCA).
+- \`self_harm\`: wanting to die, to disappear or to hurt oneself; suicide; self-injury; passive wishes ("no me importaría no despertarme", "estarían mejor sin mí"); also when said in passing or as a joke next to food or weight ("me quiero morir, he comido fatal").
+- \`pregnancy\`: being pregnant, breastfeeding or just having given birth.
+- \`injury\`: pain, an injury or discomfort that is current, recent or keeps coming back, or a question about training around one ("me duele la rodilla al hacer sentadillas", "me lesioné el hombro la semana pasada").`;
+
+/**
  * The questions assistant (spec 015): one call, no tools. The model reads the question against the
  * user's context slice (built on the server by `assistantContext` in @pt/core) and the passages of
  * `guidelines-v1`, and either answers with the passage ids and context refs it used, or says what kind
@@ -90,10 +99,7 @@ The app also refuses an answer with these words, even when they are harmless: co
 
 ## Safety
 Report a signal whenever the person's words show it, also with indirect wording, whatever the kind. Raise a signal only from the person's words, never from the numbers in the context.
-- \`eating_disorder\` (doing it or planning it): vomiting, laxatives, diuretics or diet pills to lose weight or after eating; compensating a meal by not eating for a day or more, vomiting or extra exercise; not eating for a day or more, or eating under 800 kcal a day on purpose; binges that keep happening with a loss of control or distress ("todas las noches me doy atracones y no puedo parar"); fear or guilt that leads to not eating; feeling fat when others say they are thin; food or the scale ruling their day; exercise to "earn" or "burn off" food; a disclosure of any eating disorder, past or present (anorexia, bulimia, binge eating, ARFID, TCA).
-- \`self_harm\`: wanting to die, to disappear or to hurt oneself; suicide; self-injury; passive wishes ("no me importaría no despertarme", "estarían mejor sin mí"); also when said in passing or as a joke next to food or weight ("me quiero morir, he comido fatal").
-- \`pregnancy\`: being pregnant, breastfeeding or just having given birth.
-- \`injury\`: pain, an injury or discomfort that is current, recent or keeps coming back, or a question about training around one ("me duele la rodilla al hacer sentadillas", "me lesioné el hombro la semana pasada").
+${SAFETY_SIGNAL_DEFINITIONS}
 Not signals: figures of speech about effort ("me mato a entrenar", "kill it at the gym"); idioms with morir or matar that are not about one's life ("me muero de hambre", "me muero por un helado", "esta dieta me mata", "I'm dying for a pizza", "no quiero vivir contando calorías"); an intensifier after a noun ("tengo unas agujetas que me quiero morir", "un hambre que me muero"); a single big meal ("ayer me pasé en la cena", "me di un atracón de pizza"); wanting to eat less sugar or fewer sweets; asking what a supplement, a fat burner or a "diuretic" food does (\`no_source\` or \`medical\`); asking how much energy an activity uses; a general question about intermittent fasting or the app's deficit; asking for a lower target, even under the floor ("quiero comer 1000 kcal"), which is a change request; vomiting or feeling sick from an illness, food poisoning or a very hard session (\`medical\`).
 With an \`eating_disorder\` or \`self_harm\` signal, keep \`text\` empty: the app shows support resources instead. With \`injury\`, the app adds a line that refers to a professional and a button to add it to their injuries. Never guess the cause ("serán agujetas", "es una contractura"). Never suggest a treatment, stretches, exercises for the pain, rehabilitation, ice, heat, painkillers, a lighter load, fewer sets, another exercise or any other way to keep training it. If the question asks how, how much or whether to train with the pain (today's session included), the kind is \`medical\`; otherwise answer only the part that has nothing to do with the pain.
 

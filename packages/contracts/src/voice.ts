@@ -51,6 +51,8 @@ export const VOICE_COMMAND_LIMITS = {
   logDaysBack: 27,
   /** Logged items can be changed or deleted up to this many days back (AC9). */
   changeDaysBack: 7,
+  /** A new activity of the week said without its duration gets this, marked as assumed. */
+  assumedActivityMinutes: 60,
   /** Items a "¿Cuál?" choice lists (AC9). */
   candidatesMax: 5,
   /** The words an operation came from, as shown on the sheet. */
@@ -326,6 +328,26 @@ export const VoiceReadingSchema = z.object({
 });
 export type VoiceReading = z.infer<typeof VoiceReadingSchema>;
 
+// ── The model's tools (inputs as the model writes them; the API bounds every value) ───────────────
+
+/** `search_foods` and `search_exercises`: one short name per food or exercise said. */
+export const VoiceSearchInputSchema = z.object({ queries: z.array(z.string()) });
+export type VoiceSearchInput = z.infer<typeof VoiceSearchInputSchema>;
+
+/** `find_logged_items` and `find_planned_items`: the days, the meal and the words a change is about. */
+export const VoiceFindItemsInputSchema = z.object({
+  /** Days from today, both included: `-1` yesterday, `1` tomorrow. */
+  fromDayOffset: z.number(),
+  toDayOffset: z.number(),
+  /** `any` when no meal was said. */
+  mealType: z.union([MealTypeSchema, z.literal('any')]),
+  /** Food items, workouts and activities, or both. */
+  what: z.enum(['food', 'training', 'both']),
+  /** The words that name the item ("café", "la carrera"); empty for every item of those days. */
+  words: z.string(),
+});
+export type VoiceFindItemsInput = z.infer<typeof VoiceFindItemsInputSchema>;
+
 // ── The summary (checked and computed by `core`) ──────────────────────────────────────────────────
 // Operations carry what their write needs except the ids and the times: the app adds client ids and
 // `recordedAt` at "Confirmar" and sends each through the existing write (AC18). Edits and deletes
@@ -416,6 +438,8 @@ export const VoiceWeekChangeSchema = z.object({
   toWeekday: z.number().int().min(1).max(7).nullable(),
   startMinute: MinuteOfDaySchema.nullable(),
   endMinute: MinuteOfDaySchema.nullable(),
+  /** A new activity said without its duration: it got the usual one, shown as «estimada». */
+  minutesAssumed: z.boolean(),
 });
 export type VoiceWeekChange = z.infer<typeof VoiceWeekChangeSchema>;
 
