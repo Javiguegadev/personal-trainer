@@ -18,5 +18,6 @@ export const CappedFeatureSchema = z.enum([
   'daily_feedback',
   'workout_text',
   'assistant',
+  'voice_command',
 ]);
 export type CappedFeature = z.infer<typeof CappedFeatureSchema>;

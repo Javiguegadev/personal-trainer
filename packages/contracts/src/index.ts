@@ -19,5 +19,6 @@ export * from './profile';
 export * from './review';
 export * from './safety';
 export * from './training';
+export * from './voice';
 export * from './weight';
 export * from './workout-draft';

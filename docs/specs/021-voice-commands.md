@@ -275,5 +275,35 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 ## Progress
 
-- [ ] contracts · [ ] db (none) · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui (1 sheet
+      and states, 2 summary, Editar and "¿Cuál?", 3 confirm, undo and setting) · [ ] e2e
+- Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
+  only with the human's OK (it spends API money).
 - Decisions taken during implementation:
+  - D1. The model returns short refs the tools showed (`f1`, `f1s1`, `e3`, `m2`, `w1`, `p1`, `q1`,
+    `r1`, `r1x2`, `a1`) and a day as an offset from today (`dayOffset`); `core` builds the operations
+    and drops an unknown ref, as specs 007 and 012 do.
+  - D2. Operations carry no ids and no `recordedAt`: the app adds client ids and the device time at
+    "Confirmar", so the writes are the existing ones and a retry stays idempotent.
+  - D3. Words that fit several items give a "¿Cuál?" group of 2–5 options, each a whole operation;
+    the app does not listen for a yes while a group or a recipe confirmation is open.
+  - D4. A planned gym session is a routine session, a logged workout to repeat, or a free session with
+    a name ("Pierna"): planned sessions store no exercises (spec 013).
+  - D5. Routine changes are `programReducer` actions; week changes use `core/week` helpers. The days of
+    the routine come from "Mi semana" (spec 010), so "pasa la pierna al jueves" moves a planned
+    session or changes the week; the model picks with `find_planned_items` and `get_week`.
+  - D6. A week change is saved with `useSaveWeek` (it needs a connection, as today); its undo saves
+    the previous week. The API computes the targets before and after.
+  - D7. Under `ed_soft_stop` the response carries no targets (only `targetsChange`), and the app hides
+    kcal as on every other screen.
+  - D8. A safety term (eating disorder, self-harm, pregnancy) gives the assistant's fixed reply
+    without a model call, raises the flag as spec 015 does, and does not count against the cap.
+  - D9. "Editar": food and plan lines open the portion sheet inside the voice sheet; a workout, a
+    recipe, the routine and the week open their editor in a voice mode that returns the draft to the
+    sheet (as the recipe picker of spec 020).
+  - D10. Planned items are split by side in the operation kinds (`edit_planned_meal`,
+    `delete_planned_meal`, `edit_planned_workout`, `delete_planned_workout`), as the plan's two write
+    queues; the spec's `edit_planned_item` and `delete_planned_item` are these four.
+  - D11. Mentions without a food, exercise or item go to `dropped` with their reason ("No he podido:
+    …"); a meal operation keeps at least one food. A gym exercise said without sets and an activity
+    without minutes (and no usual minutes in the week) are dropped too, never filled in by guess.

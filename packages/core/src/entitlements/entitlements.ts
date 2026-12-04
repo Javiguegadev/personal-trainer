@@ -3,6 +3,7 @@ import {
   FEEDBACK_LIMITS,
   LABEL_SCAN_LIMITS,
   MEAL_DRAFT_LIMITS,
+  VOICE_COMMAND_LIMITS,
   WORKOUT_DRAFT_LIMITS,
   type CappedFeature,
   type PlanId,
@@ -20,6 +21,7 @@ export const PLANS: Record<PlanId, Record<CappedFeature, number>> = {
     daily_feedback: FEEDBACK_LIMITS.aiPerDay,
     workout_text: WORKOUT_DRAFT_LIMITS.textsPerDay,
     assistant: ASSISTANT_LIMITS.perDay,
+    voice_command: VOICE_COMMAND_LIMITS.perDay,
   },
 };
 
