@@ -33,11 +33,12 @@ import { newId } from '@/lib/id';
  * The questions assistant (spec 015): a conversation kept only on this device, suggested questions
  * (one tap sends one) and a field. `?topic=` comes from an entry point (targets, session, review): its
  * question comes first among the suggestions and is sent as the entry point (AC1). Nothing is sent
- * until the user taps; offline the conversation shows and every input is disabled (AC16).
+ * until the user taps; offline the conversation shows and every input is disabled (AC16). `?text=` is a
+ * question said to the voice commands (spec 021 AC12): it waits in the field.
  */
 export default function AskRoute() {
   const me = useMe();
-  const params = useLocalSearchParams<{ topic?: string }>();
+  const params = useLocalSearchParams<{ topic?: string; text?: string }>();
   if (!me.data?.profile) return <BlockingState />;
   const topic = AssistantTopicSchema.safeParse(params.topic);
   return (
@@ -45,6 +46,7 @@ export default function AskRoute() {
       profile={me.data.profile}
       softStop={me.data.softStop}
       topic={topic.success ? topic.data : null}
+      initialText={typeof params.text === 'string' ? params.text : ''}
     />
   );
 }
@@ -53,10 +55,13 @@ function AskScreen({
   profile,
   softStop,
   topic,
+  initialText,
 }: {
   profile: Profile;
   softStop: SoftStopStatus | null;
   topic: AssistantTopic | null;
+  /** The question of a voice command: in the field, sent only by a tap (spec 016 AC4). */
+  initialText: string;
 }) {
   const { t, format, locale } = useI18n();
   const a = t.assistant;
@@ -67,7 +72,7 @@ function AskScreen({
   const { conversation, clear } = useAssistantConversation();
   const ask = useAskAssistant();
   const suggestions = useAssistantSuggestions(profile, topic);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => initialText.slice(0, ASSISTANT_LIMITS.questionMax));
   const [tooShort, setTooShort] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);

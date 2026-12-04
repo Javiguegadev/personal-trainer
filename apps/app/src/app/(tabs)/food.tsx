@@ -30,6 +30,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
 import { Screen } from '@/components/Screen';
 import { UndoToast } from '@/components/UndoToast';
+import { VoiceButton } from '@/components/VoiceButton';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
@@ -146,6 +147,7 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
   return (
     <Screen
       testID="food-screen"
+      floating={<VoiceButton />}
       footer={
         undo ? (
           <UndoToast

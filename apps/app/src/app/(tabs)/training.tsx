@@ -25,6 +25,7 @@ import { TrainingNotes } from '@/components/TrainingNotes';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
 import { UndoToast } from '@/components/UndoToast';
 import { WorkoutRow } from '@/components/WorkoutRow';
+import { VoiceButton } from '@/components/VoiceButton';
 import { useDraftGuard } from '@/hooks/useDraftGuard';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -143,6 +144,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
   return (
     <Screen
       testID="training-screen"
+      floating={<VoiceButton />}
       footer={
         undo ? (
           <UndoToast

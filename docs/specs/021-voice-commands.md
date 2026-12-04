@@ -275,8 +275,8 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [ ] ui (1 sheet
-      and states, 2 summary, Editar and "¿Cuál?", 3 confirm, undo and setting) · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [ ] ui ([x] 1 sheet
+      and states, [ ] 2 summary, Editar and "¿Cuál?", [ ] 3 confirm, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).
 - Decisions taken during implementation:
@@ -351,3 +351,9 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     for the whole command; `search_exercises` searches the catalog and the user's own exercises, the
     ones done in the last 7 days first; the best weights are read only for the exercises of a logged
     workout of the reading.
+  - D22. The sheet is the modal route `/voice`, as the app's other sheets; the stacked screens cover
+    the button. The button sits in the tab screens' frame (`Screen` `floating`), above their footer,
+    so it never covers an undo toast (AC1 "moves it up"), and the content keeps room under its last
+    row. A screen the command opens replaces the sheet (a tab closes it onto that tab).
+  - D23. Only a command sent by itself after listening is `voice` (it gets the spoken summary); a
+    command typed, or corrected with "Corregir" and sent with "Enviar", is `text`.

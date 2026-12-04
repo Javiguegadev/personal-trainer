@@ -72,5 +72,12 @@ describe('consent text', () => {
     expect(messages.en.consent.points.use).toMatch(
       /assistant a question.*summary of your data.*does not receive your name or email/,
     );
+    // Spec 021 AC21: voice commands, the voice kept on the phone, what the provider receives.
+    expect(messages.es.consent.points.use).toMatch(
+      /micrófono.*tu voz se transcribe en tu móvil y no se envía.*rutina.*semana.*no recibe tu nombre, email, edad, peso ni objetivos/,
+    );
+    expect(messages.en.consent.points.use).toMatch(
+      /microphone.*your voice is transcribed on your phone and never sent.*routine.*week.*does not receive your name, email, age, weight or targets/,
+    );
   });
 });

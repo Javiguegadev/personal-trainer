@@ -16,6 +16,7 @@ import { TrendSummary } from '@/components/TrendSummary';
 import { WeightChart } from '@/components/WeightChart';
 import { WeightList } from '@/components/WeightList';
 import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNotices';
+import { VoiceButton } from '@/components/VoiceButton';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
@@ -122,7 +123,7 @@ function Progress({ profile }: { profile: Profile }) {
   }
 
   return (
-    <Screen testID="progress-screen">
+    <Screen testID="progress-screen" floating={<VoiceButton />}>
       <AppText variant="title">{p.title}</AppText>
       <OfflineBanner />
       <WeightRejectedNotice />

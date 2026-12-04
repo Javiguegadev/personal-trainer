@@ -8,6 +8,7 @@ import { ChoiceGroup } from '@/components/ChoiceGroup';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
+import { VoiceButton } from '@/components/VoiceButton';
 import { useI18n } from '@/hooks/useI18n';
 import { THEME_PREFERENCES } from '@/lib/colorScheme';
 import { signOut } from '@/lib/session';
@@ -29,7 +30,7 @@ export default function ProfileTabScreen() {
   const p = t.profileTab;
 
   return (
-    <Screen testID="profile-tab-screen">
+    <Screen testID="profile-tab-screen" floating={<VoiceButton />}>
       <AppText variant="title">{p.title}</AppText>
       <OfflineBanner />
       <Button

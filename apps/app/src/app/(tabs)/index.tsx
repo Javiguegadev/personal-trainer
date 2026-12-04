@@ -23,6 +23,7 @@ import { UndoToast } from '@/components/UndoToast';
 import { WeightCard } from '@/components/WeightCard';
 import { TodayReview } from '@/components/WeeklyReviewCard';
 import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNotices';
+import { VoiceButton } from '@/components/VoiceButton';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { useToday } from '@/hooks/useToday';
@@ -53,6 +54,7 @@ export default function TodayScreen() {
   return (
     <Screen
       testID="today-screen"
+      floating={<VoiceButton />}
       footer={
         // "Planificar con mi rutina" and "Copiar semana" close onto the week view (spec 013 AC11, AC21).
         planUndo ? (
