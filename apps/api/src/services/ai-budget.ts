@@ -63,6 +63,7 @@ export function withAiBudget(deps: Deps): Deps {
     wordFeedback: guard(deps, deps.wordFeedback, () => 'daily_feedback'),
     readWorkout: guard(deps, deps.readWorkout, () => 'workout_text'),
     askAssistant: guard(deps, deps.askAssistant, () => 'assistant'),
+    readVoiceCommand: guard(deps, deps.readVoiceCommand, () => 'voice_command'),
   };
 }
 

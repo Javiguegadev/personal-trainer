@@ -5,6 +5,7 @@ import type {
   AskAssistant,
   ReadLabel,
   ReadMeal,
+  ReadVoiceCommand,
   ReadWorkout,
   WordFeedback,
 } from '@pt/ai';
@@ -577,6 +578,8 @@ export interface Deps {
   readWorkout: ReadWorkout;
   /** Claude answering a question about the user's targets, session and review (spec 015). */
   askAssistant: AskAssistant;
+  /** Claude reading a voice or typed command with its tools (spec 021). */
+  readVoiceCommand: ReadVoiceCommand;
   /** Error reports and warnings (spec 018: Sentry in production). */
   monitor: Monitor;
   /** The closed beta's invite list is on (spec 018 AC7, `BETA_INVITE_ONLY=true`). */

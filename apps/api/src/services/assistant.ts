@@ -15,7 +15,6 @@ import {
   assistantReply,
   assistantSafetySignals,
   latestPerDay,
-  profileWithEdSoftStop,
   skipsModel,
   targetsOnly,
   todayTraining,
@@ -25,6 +24,7 @@ import {
 } from '@pt/core';
 import type { AiUsageRecord, Deps, MeRecord } from '../deps';
 import { recordAiCall, recordAiFailure } from './ai-budget';
+import { raiseEdSoftStop } from './safety';
 import { dailyCap } from './entitlements';
 
 /** One question answered, before the API adds the flag change and the count (spec 015). */
@@ -157,25 +157,7 @@ export async function askAssistant(
   }
 
   const flagsChanged = answer.raisesEdSoftStop
-    ? await deps.store.updateSafety(
-        userId,
-        (state) => {
-          const change = profileWithEdSoftStop(
-            state.profile,
-            state.targets,
-            request.today,
-            weights,
-          );
-          // Spec 017 AC1: every signal is recorded, also while the flag is set (it restarts the
-          // windows and closes the undo); the profile changes only the first time.
-          return {
-            profile: change && { goal: change.goal, safetyFlags: change.safetyFlags },
-            ...(change && change.targets !== undefined ? { targets: change.targets } : {}),
-            event: { action: 'raised', source: 'assistant' },
-          };
-        },
-        deps.now(),
-      )
+    ? await raiseEdSoftStop(deps, userId, request.today, weights)
     : false;
 
   return {

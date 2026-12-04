@@ -10,7 +10,10 @@ import {
   type ReadMeal,
   type WordFeedback,
   type ReadWorkout,
+  type ReadVoiceCommand,
+  type VoiceCommandInput,
   type WorkoutReadInput,
+  handleVoiceTool,
 } from '@pt/ai';
 import { EMPTY_WEEK } from '@pt/contracts';
 import type {
@@ -22,6 +25,7 @@ import type {
   FeedbackReading,
   LabelReading,
   MealReading,
+  VoiceReading,
   WorkoutReading,
   MealItem,
   ProfileInput,
@@ -1207,6 +1211,29 @@ export function workoutUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/**
+ * The voice command model (spec 021): the tool calls it makes first, in order, then its answer, built
+ * from the parsed tool results; and the inputs it received.
+ */
+export interface FakeVoiceModel {
+  tools: [name: string, input: unknown][];
+  toolResults: unknown[];
+  answer: ((results: unknown[]) => VoiceReading) | AiUnavailableError | null;
+  calls: VoiceCommandInput[];
+}
+
+export function voiceUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'voice_command',
+    model: 'claude-haiku-5-5',
+    inputTokens: status === 'error' ? 0 : 9000,
+    outputTokens: status === 'error' ? 0 : 600,
+    costUsd: status === 'error' ? 0 : 0.0012,
+    latencyMs: 2500,
+    status,
+  };
+}
+
 /** The assistant model (spec 015): its answer, built from the input, and the inputs it received. */
 export interface FakeAssistantModel {
   answer: ((input: AssistantAskInput) => AssistantReading) | AiUnavailableError | null;
@@ -1310,6 +1337,19 @@ export async function createTestApp(options: TestAppOptions = {}) {
     if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
     return { reading: assistant.answer(input), usage: assistantUsage() };
   };
+  const voice: FakeVoiceModel = { tools: [], toolResults: [], answer: null, calls: [] };
+  const readVoiceCommand: ReadVoiceCommand = async (input, handlers) => {
+    voice.calls.push(input);
+    const results: unknown[] = [];
+    for (const [name, toolInput] of voice.tools) {
+      const result: unknown = JSON.parse(await handleVoiceTool(handlers, name, toolInput));
+      voice.toolResults.push(result);
+      results.push(result);
+    }
+    if (voice.answer === null) throw new Error('no fake voice answer set');
+    if (voice.answer instanceof AiUnavailableError) throw voice.answer;
+    return { reading: voice.answer(results), usage: voiceUsage() };
+  };
   const clock = { now: NOW };
   const monitor = createRecordingMonitor();
   const apple: FakeApple = {
@@ -1331,6 +1371,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     wordFeedback,
     readWorkout,
     askAssistant,
+    readVoiceCommand,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
     aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,
@@ -1376,6 +1417,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     feedback,
     workout,
     assistant,
+    voice,
     clock,
     monitor,
     apple,

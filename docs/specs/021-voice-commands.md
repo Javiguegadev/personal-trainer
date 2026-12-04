@@ -275,7 +275,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui (1 sheet
+- [x] contracts · [x] db (none) · [x] core · [x] ai · [ ] eval (runs the API service) · [x] api · [ ] client · [ ] ui (1 sheet
       and states, 2 summary, Editar and "¿Cuál?", 3 confirm, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).

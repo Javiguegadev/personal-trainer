@@ -10,6 +10,7 @@ import { addDays, evaluateProfileInput } from '@pt/core';
 import type { Deps } from '../../deps';
 import { appleRoutes } from './apple';
 import { assistantRoutes } from './assistant';
+import { voiceRoutes } from './voice';
 import { checkinRoutes } from './checkins';
 import { reviewRoutes } from './review';
 import { safetyRoutes } from './safety';
@@ -155,6 +156,7 @@ export function meRoutes(deps: Deps) {
     .route('/', checkinRoutes(deps))
     .route('/', reviewRoutes(deps))
     .route('/', assistantRoutes(deps))
+    .route('/', voiceRoutes(deps))
     .route('/', safetyRoutes(deps))
     .route('/', appleRoutes(deps));
 }

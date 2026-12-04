@@ -5,6 +5,7 @@ import {
   createFeedbackWriter,
   createLabelReader,
   createMealReader,
+  createVoiceCommandReader,
   createWorkoutReader,
   createMessageFn,
   type AiFeature,
@@ -12,6 +13,7 @@ import {
   type ReadLabel,
   type ReadMeal,
   type WordFeedback,
+  type ReadVoiceCommand,
   type ReadWorkout,
 } from '@pt/ai';
 import { createDb } from '@pt/db';
@@ -83,6 +85,14 @@ function createAskAssistant(apiKey: string | null): AskAssistant {
   };
 }
 
+/** Without an API key a command answers 503 (the safety replies still work); taps keep working. */
+function createReadVoiceCommand(apiKey: string | null): ReadVoiceCommand {
+  if (apiKey) return createVoiceCommandReader(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('voice_command');
+  };
+}
+
 /** Open Food Facts asks every app for `AppName/Version (ContactEmail)`. */
 function offUserAgent(config: ApiConfig): string {
   const app = `PersonalTrainer/${config.version}`;
@@ -120,6 +130,7 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     wordFeedback: createWordFeedback(anthropicApiKey),
     readWorkout: createReadWorkout(anthropicApiKey),
     askAssistant: createAskAssistant(anthropicApiKey),
+    readVoiceCommand: createReadVoiceCommand(anthropicApiKey),
     monitor,
     betaInviteOnly: config.betaInviteOnly,
     aiDailyBudgetUsd: config.aiDailyBudgetUsd,
