@@ -106,7 +106,16 @@ const QUICK_ADD = loggedItem({ id: uuid(103), foodId: null, label: 'Tapas' });
 const PLANNED_DINNER = plannedItem();
 const PLANNED_GYM = plannedSession();
 const PLANNED_MATCH = plannedActivity({ localDate: '2026-11-29' });
-const GYM_WORKOUT = workout();
+const GYM_WORKOUT = workout({
+  exercises: [
+    {
+      exerciseId: BENCH.id,
+      label: BENCH.nameEs,
+      tracking: BENCH.tracking,
+      sets: [{ setNumber: 1, reps: 8, weightKg: 60, durationS: null, distanceM: null, restS: 90 }],
+    },
+  ],
+});
 const RUN = workout({
   id: uuid(401),
   kind: 'cardio',
@@ -161,7 +170,14 @@ const WEEK: VoiceWeek = {
 
 function run(operations: VoiceReadingOperation[], over: Partial<VoiceOperationsInput> = {}) {
   return validateVoiceOperations({
-    reading: { kind: 'operations', screen: null, unclearReason: null, operations },
+    reading: {
+      kind: 'operations',
+      screen: null,
+      unclearReason: null,
+      painMentioned: false,
+      signals: [],
+      operations,
+    },
     text: 'el texto',
     today: TODAY,
     localTime: '21:30',
@@ -169,6 +185,7 @@ function run(operations: VoiceReadingOperation[], over: Partial<VoiceOperationsI
     refs: refs(),
     program: PROGRAM_DRAFT,
     week: WEEK,
+    heaviestKg: new Map(),
     newId: idSequence(),
     ...over,
   });
@@ -218,7 +235,15 @@ const meal = (
 describe('validateVoiceOperations: what the reading is (AC11–AC13)', () => {
   const reading = (over: object) =>
     validateVoiceOperations({
-      reading: { kind: 'operations', screen: null, unclearReason: null, operations: [], ...over },
+      reading: {
+        kind: 'operations',
+        screen: null,
+        unclearReason: null,
+        painMentioned: false,
+        signals: [],
+        operations: [],
+        ...over,
+      },
       text: '¿cuánta proteína me queda?',
       today: TODAY,
       localTime: '21:30',
@@ -226,6 +251,7 @@ describe('validateVoiceOperations: what the reading is (AC11–AC13)', () => {
       refs: refs(),
       program: PROGRAM_DRAFT,
       week: WEEK,
+      heaviestKg: new Map(),
       newId: idSequence(),
     });
 
@@ -326,6 +352,7 @@ describe('meals eaten and planned (AC5, AC6, AC14)', () => {
       operations: [],
       candidates: [],
       dropped: [{ mention: 'la cena', reason: 'day_out_of_range' }],
+      painMentioned: false,
     });
     expect(draft([meal([said({ foodRef: 'f1' })], { dayOffset: 1 })]).dropped).toEqual([
       { mention: 'la cena', reason: 'day_out_of_range' },
@@ -346,7 +373,12 @@ describe('meals eaten and planned (AC5, AC6, AC14)', () => {
   });
 });
 
-const sets = (count: number, reps: number | null, weight: number | null, durationS = null) => ({
+const sets = (
+  count: number,
+  reps: number | null,
+  weight: number | null,
+  durationS: number | null = null,
+) => ({
   count,
   reps,
   weight,
@@ -1113,6 +1145,179 @@ describe('week changes (AC10)', () => {
     expect(
       draft([week({ action: 'remove_activity', activityRef: 'a1' })], { week: null }).dropped,
     ).toEqual([{ mention: 'mi semana', reason: 'nothing_to_change' }]);
+  });
+});
+
+describe('what the screen must check before a yes (AC17, domain review)', () => {
+  it('marks a 100 g placeholder and an implausible portion, not an ordinary serving', () => {
+    const op = only(
+      [
+        meal([
+          said({ foodRef: 'f1', mention: 'arroz' }),
+          said({ foodRef: 'f4', mention: 'aceite' }),
+          said({ foodRef: 'f4', mention: 'doscientos gramos de aceite', grams: 200 }),
+        ]),
+      ],
+      'log_meal_items',
+    );
+    expect(op.items.map((i) => i.doubtful)).toEqual([false, true, true]);
+  });
+
+  it('marks a new portion that is implausible', () => {
+    const change: VoiceReadingOperation = {
+      op: 'edit_meal_item',
+      mention: 'el arroz',
+      itemRefs: ['m1'],
+      dayOffset: null,
+      mealType: null,
+      servingRef: null,
+      servings: null,
+      grams: 1500,
+    };
+    expect(only([change], 'edit_meal_item').doubtful).toBe(true);
+  });
+
+  it('marks a weight far above the best, maybe misheard', () => {
+    const heavy = gym([
+      { mention: 'banca con 100', exerciseRef: 'e1', setGroups: [sets(3, 5, 100)] },
+    ]);
+    expect(only([heavy], 'log_workout', { heaviestKg: new Map([[BENCH.id, 60]]) }).doubtful).toBe(
+      true,
+    );
+    expect(only([heavy], 'log_workout', { heaviestKg: new Map([[BENCH.id, 90]]) }).doubtful).toBe(
+      false,
+    );
+  });
+
+  it('marks what was assumed: an activity’s usual minutes, a recipe’s servings', () => {
+    const run: VoiceReadingOperation = {
+      op: 'log_activity',
+      mention: 'el fútbol',
+      dayOffset: null,
+      startTime: null,
+      activity: 'football',
+      activityRef: 'a2',
+      minutes: null,
+      sessionRpe: null,
+    };
+    expect(only([run], 'log_activity').minutesAssumed).toBe(true);
+    const shake: VoiceReadingOperation = {
+      op: 'create_recipe',
+      mention: 'batido',
+      name: 'Batido',
+      isDrink: null,
+      servings: null,
+      totalQuantity: null,
+      ingredients: [said({ foodRef: 'f2', grams: 250 })],
+    };
+    expect(only([shake], 'create_recipe').servingsAssumed).toBe(true);
+  });
+
+  it('says pain was mentioned, from the model or from the injury terms', () => {
+    const dinner = meal([said({ foodRef: 'f1' })]);
+    expect(draft([dinner]).painMentioned).toBe(false);
+    expect(draft([dinner], { text: 'he cenado arroz, me duele la rodilla' }).painMentioned).toBe(
+      true,
+    );
+    const reading = {
+      kind: 'operations' as const,
+      screen: null,
+      unclearReason: null,
+      painMentioned: true,
+      signals: [],
+      operations: [dinner],
+    };
+    expect(draft([], { reading }).painMentioned).toBe(true);
+  });
+
+  it('gives the fixed reply for a safety signal the model noticed, never a draft (AC23)', () => {
+    const reading = {
+      kind: 'operations' as const,
+      screen: null,
+      unclearReason: null,
+      painMentioned: false,
+      signals: ['eating_disorder' as const],
+      operations: [meal([said({ foodRef: 'f1' })])],
+    };
+    expect(run([], { reading })).toEqual({
+      status: 'safety',
+      kind: 'support',
+      flagsChanged: false,
+    });
+    expect(run([], { reading: { ...reading, signals: ['eating_disorder', 'self_harm'] } })).toEqual(
+      { status: 'safety', kind: 'crisis', flagsChanged: false },
+    );
+  });
+});
+
+describe('workouts: the rules of specs 009 and 012 (domain review)', () => {
+  it('logs a workout within the 6 days back, as spec 012', () => {
+    const bench = (dayOffset: number) =>
+      gym([{ mention: 'banca', exerciseRef: 'e1', setGroups: [sets(3, 10, 60)] }], { dayOffset });
+    expect(only([bench(-6)], 'log_workout').localDate).toBe('2026-11-19');
+    expect(draft([bench(-7)]).dropped).toEqual([
+      { mention: 'el entreno', reason: 'day_out_of_range' },
+    ]);
+  });
+
+  it('drops a set count of none or above 20 instead of cutting it', () => {
+    const { dropped } = draft([
+      gym([
+        { mention: 'banca', exerciseRef: 'e1', setGroups: [sets(3, 10, 60)] },
+        { mention: '25 series de banca', exerciseRef: 'e1', setGroups: [sets(25, 10, 60)] },
+        { mention: 'cero series', exerciseRef: 'e1', setGroups: [sets(0, 10, 60)] },
+      ]),
+    ]);
+    expect(dropped).toEqual([
+      { mention: '25 series de banca', reason: 'out_of_range' },
+      { mention: 'cero series', reason: 'out_of_range' },
+    ]);
+  });
+
+  it('counts a timed set by its time in the estimate', () => {
+    const plank = gym([
+      { mention: 'plancha 30 minutos', exerciseRef: 'e2', setGroups: [sets(1, null, null, 1800)] },
+    ]);
+    // 5 minutes of warm-up, then 30 minutes of work and 90 s of rest.
+    expect(only([plank], 'log_workout').minutes).toBe(37);
+  });
+
+  it('leaves to its screen a workout holding an exercise deleted since', () => {
+    const orphan = workout({
+      exercises: [
+        {
+          exerciseId: null,
+          label: 'Mi ejercicio',
+          tracking: 'reps',
+          sets: [
+            {
+              setNumber: 1,
+              reps: 10,
+              weightKg: null,
+              durationS: null,
+              distanceM: null,
+              restS: null,
+            },
+          ],
+        },
+      ],
+    });
+    const r = refs({ workouts: new Map([['w1', orphan]]) });
+    const edit: VoiceReadingOperation = {
+      op: 'edit_workout',
+      mention: 'el entreno',
+      itemRefs: ['w1'],
+      dayOffset: null,
+      minutes: 70,
+      sessionRpe: null,
+    };
+    expect(draft([edit], { refs: r }).dropped).toEqual([
+      { mention: 'el entreno', reason: 'rules' },
+    ]);
+    expect(
+      draft([{ op: 'delete_workout', mention: 'el entreno', itemRefs: ['w1'] }], { refs: r })
+        .dropped,
+    ).toEqual([{ mention: 'el entreno', reason: 'rules' }]);
   });
 });
 

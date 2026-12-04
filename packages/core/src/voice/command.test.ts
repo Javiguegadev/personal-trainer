@@ -6,6 +6,7 @@ import {
   shouldSpeakSummary,
   spokenSummary,
   voiceDay,
+  voiceListenMode,
   voiceMealType,
   voiceSafetyKind,
   voiceScreens,
@@ -74,6 +75,11 @@ describe('voiceDay (AC5, AC6, AC9)', () => {
     expect(voiceDay(-27, TODAY, 'log')).toEqual({ date: '2026-11-06' });
     expect(voiceDay(-28, TODAY, 'log')).toEqual({ error: 'day_out_of_range' });
     expect(voiceDay(1, TODAY, 'log')).toEqual({ error: 'day_out_of_range' });
+  });
+
+  it('logs a workout within the 6 days back, as spec 012 drafts it', () => {
+    expect(voiceDay(-6, TODAY, 'workout')).toEqual({ date: '2026-11-27' });
+    expect(voiceDay(-7, TODAY, 'workout')).toEqual({ error: 'day_out_of_range' });
   });
 
   it('moves a logged item within today and the 7 days before', () => {
@@ -145,6 +151,7 @@ const food = (name: string) => ({
   portion: { kind: 'grams' as const, grams: 150 },
   mention: name,
   quantityAssumed: false,
+  doubtful: false,
   nutrients: { kcal: 150, proteinG: 1.5, carbsG: 1.5, fatG: 1.5, fiberG: null },
 });
 
@@ -203,9 +210,45 @@ describe('spokenSummary (AC16)', () => {
 
   it('names at most three operations and asks to choose on the screen when a choice is open', () => {
     const many = [dinner, legs, dinner, legs];
-    const text = spokenSummary(many, { locale: 'es', today: TODAY, pendingChoice: true });
+    const text = spokenSummary(many, { locale: 'es', today: TODAY, mode: 'choose' });
     expect(text).toContain('y algunos cambios más');
     expect(text.endsWith('Elige en la pantalla.')).toBe(true);
+    expect(spokenSummary([dinner], { locale: 'es', today: TODAY, mode: 'review' })).toMatch(
+      /Revisa la pantalla antes de confirmar\.$/,
+    );
+  });
+
+  it('reads no percent and no energy unit of a name (AC22)', () => {
+    const yogurt: VoiceOperation = {
+      ...dinner,
+      items: [food('Yogur 0% grasa'), food('Bebida 0 kcal')],
+    };
+    for (const locale of ['es', 'en'] as const) {
+      const text = spokenSummary([yogurt], { locale, today: TODAY });
+      expect(text).not.toMatch(/%|kcal|\d/);
+    }
+    expect(spokenSummary([yogurt], { locale: 'es', today: TODAY })).toContain('yogur grasa');
+  });
+});
+
+describe('voiceListenMode (AC17)', () => {
+  const draft = (over: object = {}) => ({
+    status: 'draft' as const,
+    operations: [dinner],
+    candidates: [],
+    dropped: [],
+    painMentioned: false,
+    ...over,
+  });
+
+  it('listens for a yes only when nothing is to choose or to check', () => {
+    expect(voiceListenMode(draft())).toBe('listen');
+    expect(
+      voiceListenMode(draft({ candidates: [{ mention: 'el café', options: [dinner, dinner] }] })),
+    ).toBe('choose');
+    const doubtful = { ...dinner, items: [{ ...food('Aceite'), doubtful: true }] };
+    expect(voiceListenMode(draft({ operations: [doubtful] }))).toBe('review');
+    expect(voiceListenMode(draft({ painMentioned: true }))).toBe('review');
   });
 });
 

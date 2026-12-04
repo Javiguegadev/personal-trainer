@@ -24,6 +24,7 @@ import {
   type PlanSessionChoice,
 } from '../plan/items';
 import { programToRequest } from '../training/program';
+import { workoutToRequest } from '../training/view';
 import { workoutFromRequest, type LoggableExercise } from '../training/write';
 import { weekToRequest } from '../week/typical';
 
@@ -121,55 +122,22 @@ function restoreMealItem(item: MealItem, stamp: VoiceStamp): VoiceWrite {
 
 // ── Workouts ──────────────────────────────────────────────────────────────────────────────────────
 
-/** The whole workout as `PUT /me/workouts/:id` takes it, sets included (spec 009 AC23). */
+/**
+ * The whole workout as `PUT /me/workouts/:id` takes it, sets included (spec 009 AC23). Never null
+ * here: `validateVoiceOperations` leaves a workout that cannot be written again to its screen.
+ */
 function workoutRequest(
   workout: Workout,
   stamp: VoiceStamp,
   change: Pick<Workout, 'localDate' | 'minutes' | 'sessionRpe' | 'startedAt'> = workout,
 ): WorkoutUpsertRequest {
-  const placement = {
-    localDate: change.localDate,
-    startedAt: change.startedAt,
-    sessionRpe: change.sessionRpe,
-    recordedAt: stamp.recordedAt,
-    today: stamp.today,
-    locale: stamp.locale,
-    plannedWorkoutId: workout.plannedWorkoutId,
-  };
-  if (workout.kind === 'gym') {
-    return {
-      kind: 'gym',
-      name: workout.name,
-      minutes: change.minutes,
-      exercises: workout.exercises.flatMap((e) =>
-        e.exerciseId === null
-          ? []
-          : [
-              {
-                exerciseId: e.exerciseId,
-                sets: e.sets.map((s) => ({
-                  reps: s.reps,
-                  weightKg: s.weightKg,
-                  durationS: s.durationS,
-                  distanceM: s.distanceM,
-                  restS: s.restS,
-                })),
-              },
-            ],
-      ),
-      inputMethod: workout.inputMethod === 'activity' ? 'manual' : workout.inputMethod,
-      programSessionId: workout.programSessionId,
-      ...placement,
-    };
-  }
-  return {
-    kind: workout.kind,
-    activity: workout.activity,
-    name: workout.name,
-    minutes: change.minutes,
-    inputMethod: workout.inputMethod === 'text' ? 'text' : 'activity',
-    ...placement,
-  };
+  const request = workoutToRequest(
+    workout,
+    { recordedAt: stamp.recordedAt, today: stamp.today, locale: stamp.locale },
+    change,
+  );
+  if (!request) throw new Error('voiceWrites: the workout cannot be written again');
+  return request;
 }
 
 function restoreWorkout(workout: Workout, stamp: VoiceStamp): VoiceWrite {

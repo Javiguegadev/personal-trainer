@@ -37,9 +37,12 @@ import {
   type VoiceWeekChange,
   type WorkBlock,
   type Workout,
+  type VoiceSafetyKind,
   type WorkoutDraftExercise,
 } from '@pt/contracts';
+import { assistantSafetySignals } from '../assistant/safety';
 import { addDays } from '../dates';
+import { implausiblePortion } from '../food/meal-draft';
 import { portionGrams } from '../food/nutrition';
 import { portionPreview } from '../food/portion';
 import { checkRecipe, recipeNutrition } from '../food/recipe';
@@ -53,7 +56,8 @@ import {
   type ProgramTargetPatch,
 } from '../training/program';
 import { WARM_UP_MINUTES, WORK_SECONDS_PER_SET } from '../training/routine';
-import { setMatchesTracking } from '../training/sets';
+import { isWeightJump, setMatchesTracking } from '../training/sets';
+import { canRewriteWorkout } from '../training/view';
 import {
   applyDaysToActivity,
   sameTrainingLoad,
@@ -102,6 +106,8 @@ export interface VoiceOperationsInput {
   /** The user's routine and typical week; null when there is none. */
   program: VoiceProgram | null;
   week: VoiceWeek | null;
+  /** The heaviest weight ever lifted, by exercise id: a set far above it is checked (spec 009 Safety). */
+  heaviestKg: ReadonlyMap<string, number>;
   /** Ids of new routine sessions. */
   newId: () => string;
 }
@@ -221,11 +227,15 @@ function readFood(ctx: Context, said: VoiceReadingFood, isIngredient: boolean) {
   const chosen = portion ? portion.value : defaultPortion(food);
   const nutrients = snapshot(food, chosen);
   if (!nutrients.ok) return nutrients;
+  // 100 g is only a placeholder without a household serving; an implausible portion may be a
+  // number misheard: both are checked on the screen, never confirmed by a spoken yes (AC17).
+  const placeholder = !portion && food.servings.length === 0;
   return ok<VoiceFoodItem>({
     food,
     portion: chosen,
     mention: mentionOf(said.mention) || food.name.slice(0, VOICE_COMMAND_LIMITS.mentionMax),
     quantityAssumed: portion ? said.quantityAssumed : true,
+    doubtful: placeholder || implausiblePortion(food, chosen),
     nutrients: nutrients.value,
   });
 }
@@ -275,7 +285,7 @@ function meal(ctx: Context, op: ReadingOf<'log_meal'> | ReadingOf<'plan_meal'>) 
 const clockTime = (text: string | null) => (parseClockTime(text) === null ? null : text);
 
 function workout(ctx: Context, op: ReadingOf<'log_workout'>) {
-  const date = day(ctx, op.dayOffset, 'log');
+  const date = day(ctx, op.dayOffset, 'workout');
   if (!date.ok) return drop(ctx, op.mention, date.reason);
   if (op.exercises.length === 0) return drop(ctx, op.mention, 'missing_values');
   const exercises: WorkoutDraftExercise[] = [];
@@ -290,12 +300,17 @@ function workout(ctx: Context, op: ReadingOf<'log_workout'>) {
       drop(ctx, said.mention, 'exercise_not_found');
       continue;
     }
-    // Never filled in by guess (D11): an exercise needs its sets, each with what it tracks.
+    // Never filled in by guess (D11): an exercise needs its sets, each with what it tracks; a set
+    // count of none or above 20 is out of range, not cut (AC14).
+    const counts = said.setGroups.map((g) => (Number.isFinite(g.count) ? Math.round(g.count) : 0));
+    const countOut =
+      counts.some((n) => n < 1) ||
+      counts.reduce((sum, n) => sum + n, 0) > WORKOUT_LIMITS.setsPerExerciseMax;
     const sets = expandSets(said.setGroups, exercise.tracking);
     const reason: VoiceDropReason | null =
       sets.length === 0
         ? 'missing_values'
-        : sets.some((s) => s.clamped)
+        : countOut || sets.some((s) => s.clamped)
           ? 'out_of_range'
           : sets.some((s) => !setMatchesTracking(s.values, exercise.tracking))
             ? 'missing_values'
@@ -312,11 +327,17 @@ function workout(ctx: Context, op: ReadingOf<'log_workout'>) {
   if (minutes.kind === 'out') drop(ctx, op.mention, 'out_of_range');
   const rpe = wholeIn(op.sessionRpe, WORKOUT_LIMITS.rpeMin, WORKOUT_LIMITS.rpeMax);
   if (rpe.kind === 'out') drop(ctx, op.mention, 'out_of_range');
-  // Not said: the warm-up, then each set's work and rest (the estimate of spec 010).
-  const sets = exercises.reduce((sum, e) => sum + e.sets.length, 0);
-  const estimated = Math.min(
-    WORKOUT_LIMITS.minutesMax,
-    WARM_UP_MINUTES + Math.ceil((sets * (WORK_SECONDS_PER_SET + WORKOUT_LIMITS.defaultRestS)) / 60),
+  // Not said: the warm-up, then each set's work (its time, else 45 s) and rest (spec 010's estimate).
+  const seconds = exercises
+    .flatMap((e) => e.sets)
+    .reduce(
+      (sum, s) => sum + (s.values.durationS ?? WORK_SECONDS_PER_SET) + WORKOUT_LIMITS.defaultRestS,
+      0,
+    );
+  const estimated = Math.min(WORKOUT_LIMITS.minutesMax, WARM_UP_MINUTES + Math.ceil(seconds / 60));
+  // A weight far above the best (spec 009 Safety) may be a number misheard: "Revisa" (AC17).
+  const doubtful = exercises.some((e) =>
+    e.sets.some((s) => isWeightJump(s.values.weightKg, ctx.heaviestKg.get(e.exercise.id) ?? null)),
   );
   const session = ctx.program ? at(ctx.program.sessions, op.sessionRef, SESSION_REF) : undefined;
   ctx.operations.push({
@@ -330,6 +351,7 @@ function workout(ctx: Context, op: ReadingOf<'log_workout'>) {
     minutesAssumed: minutes.kind !== 'ok',
     sessionRpe: rpe.kind === 'ok' ? rpe.value : null,
     exercises,
+    doubtful,
   });
 }
 
@@ -369,7 +391,7 @@ function activityMinutes(
 }
 
 function activity(ctx: Context, op: ReadingOf<'log_activity'>) {
-  const date = day(ctx, op.dayOffset, 'log');
+  const date = day(ctx, op.dayOffset, 'workout');
   if (!date.ok) return drop(ctx, op.mention, date.reason);
   const planned = weekActivity(ctx, op.activityRef);
   const usable = planned?.kind === 'strength' ? undefined : planned;
@@ -385,6 +407,7 @@ function activity(ctx: Context, op: ReadingOf<'log_activity'>) {
     startTime: clockTime(op.startTime),
     ...pick,
     minutes: minutes.value,
+    minutesAssumed: op.minutes === null,
     sessionRpe: rpe.kind === 'ok' ? rpe.value : null,
   });
 }
@@ -503,6 +526,7 @@ function recipe(ctx: Context, op: ReadingOf<'create_recipe'>) {
     name,
     unit,
     servings: count,
+    servingsAssumed: servings.kind === 'none',
     totalQuantity,
     ingredients,
     perServing: computation.perServing,
@@ -597,7 +621,11 @@ function mealChange(
   if (localDate === before.localDate && mealType === before.mealType && portion === null) {
     return fail('nothing_to_change');
   }
-  return ok({ food, after: { localDate, mealType, portion, nutrients } });
+  return ok({
+    food,
+    doubtful: portion !== null && food !== null && implausiblePortion(food, portion),
+    after: { localDate, mealType, portion, nutrients },
+  });
 }
 
 function editMealItem(ctx: Context, op: ReadingOf<'edit_meal_item'>) {
@@ -730,12 +758,21 @@ function deletePlanned(ctx: Context, op: ReadingOf<'delete_planned'>) {
 const workoutTargets = (ctx: Context, refs: readonly string[]) =>
   targets(refs, (r) => ctx.refs.workouts.get(r), changeFrom(ctx), ctx.today);
 
+/**
+ * A change or a delete writes the whole workout again (the change, or the undo): one holding an
+ * exercise deleted since would lose its sets, so it is left to the workout screen (spec 009 Safety).
+ */
+const rewritable = (workout: Workout) =>
+  workout.kind !== 'gym' ||
+  (canRewriteWorkout(workout) && workout.exercises.some((e) => e.sets.length > 0));
+
 function editWorkout(ctx: Context, op: ReadingOf<'edit_workout'>) {
   const mention = mentionOf(op.mention);
   choose(
     ctx,
     op.mention,
     workoutTargets(ctx, op.itemRefs).map(({ item: before }): Result<VoiceOperation> => {
+      if (!rewritable(before)) return fail('rules');
       let localDate = before.localDate;
       if (op.dayOffset !== null) {
         const date = day(ctx, op.dayOffset, 'change');
@@ -777,11 +814,13 @@ function deleteWorkout(ctx: Context, op: ReadingOf<'delete_workout'>) {
     ctx,
     op.mention,
     workoutTargets(ctx, op.itemRefs).map(({ item: before }) =>
-      ok<VoiceOperation>({
-        kind: before.kind === 'gym' ? 'delete_workout' : 'delete_activity',
-        mention,
-        before,
-      }),
+      rewritable(before)
+        ? ok<VoiceOperation>({
+            kind: before.kind === 'gym' ? 'delete_workout' : 'delete_activity',
+            mention,
+            before,
+          })
+        : fail('rules'),
     ),
   );
 }
@@ -1267,6 +1306,12 @@ function operation(ctx: Context, op: VoiceReadingOperation) {
  */
 export function validateVoiceOperations(input: VoiceOperationsInput): VoiceCommandResponse {
   const { reading } = input;
+  // Signals the model noticed beyond the term lists, checked before the model (AC23, spec 015):
+  // the fixed reply, never a draft. The API raises the flags and sets `flagsChanged`.
+  const safety = (['self_harm', 'eating_disorder', 'pregnancy'] as const).find((s) =>
+    reading.signals.includes(s),
+  );
+  if (safety) return { status: 'safety', kind: SAFETY_REPLY[safety], flagsChanged: false };
   switch (reading.kind) {
     case 'navigate':
       return reading.screen
@@ -1295,5 +1340,16 @@ export function validateVoiceOperations(input: VoiceOperationsInput): VoiceComma
     operations: ctx.operations,
     candidates: ctx.candidates,
     dropped: ctx.dropped,
+    // The model's flag, or spec 015's injury terms: the referral line of spec 015 AC13.
+    painMentioned:
+      reading.painMentioned ||
+      reading.signals.includes('injury') ||
+      assistantSafetySignals(input.text).includes('injury'),
   };
 }
+
+const SAFETY_REPLY = {
+  self_harm: 'crisis',
+  eating_disorder: 'support',
+  pregnancy: 'pregnancy',
+} as const satisfies Record<string, VoiceSafetyKind>;

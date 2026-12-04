@@ -1,9 +1,11 @@
 import {
   VOICE_COMMAND_LIMITS,
   VOICE_CONFIRM_WORDS,
+  WORKOUT_LIMITS,
   type ActivityType,
   type Locale,
   type MealType,
+  type VoiceCommandResponse,
   type VoiceInputMode,
   type VoiceOperation,
   type VoiceSafetyKind,
@@ -89,10 +91,17 @@ export const voiceScreens: Readonly<Record<VoiceScreenKey, { sensitive: boolean 
 // ── Days and meals (AC5, AC6, AC9) ────────────────────────────────────────────────────────────────
 
 /**
- * What a day is for: `log` a meal or a workout (today and 27 days back, spec 010 AC12), `change` a
- * logged item's day (today and 7 days back), `plan` (today to the plan horizon, spec 013).
+ * What a day is for: `log` a meal (today and 27 days back, spec 010 AC12), `workout` a workout or an
+ * activity (today and 6 days back, as spec 012 drafts them), `change` a logged item's day (today and
+ * 7 days back), `plan` (today to the plan horizon, spec 013).
  */
-export type VoiceDayUse = 'log' | 'change' | 'plan';
+export type VoiceDayUse = 'log' | 'workout' | 'change' | 'plan';
+
+const DAYS_BACK: Record<Exclude<VoiceDayUse, 'plan'>, number> = {
+  log: VOICE_COMMAND_LIMITS.logDaysBack,
+  workout: WORKOUT_LIMITS.pastDaysUi,
+  change: VOICE_COMMAND_LIMITS.changeDaysBack,
+};
 
 /** The day of an offset from the user's today, or why it cannot be used. */
 export function voiceDay(
@@ -103,12 +112,7 @@ export function voiceDay(
   const days = offset ?? 0;
   if (!Number.isInteger(days)) return { error: 'day_out_of_range' };
   const date = addDays(today, days);
-  const fits =
-    use === 'plan'
-      ? canPlan(date, today)
-      : days <= 0 &&
-        -days <=
-          (use === 'log' ? VOICE_COMMAND_LIMITS.logDaysBack : VOICE_COMMAND_LIMITS.changeDaysBack);
+  const fits = use === 'plan' ? canPlan(date, today) : days <= 0 && -days <= DAYS_BACK[use];
   return fits ? { date } : { error: 'day_out_of_range' };
 }
 
@@ -194,6 +198,7 @@ const WORDS = {
     start: 'Voy a',
     confirm: '¿Lo confirmo?',
     choose: 'Elige en la pantalla.',
+    review: 'Revisa la pantalla antes de confirmar.',
     and: 'y',
     more: 'algunos cambios más',
     today: 'hoy',
@@ -209,6 +214,7 @@ const WORDS = {
     start: "I'll",
     confirm: 'Shall I confirm?',
     choose: 'Choose on the screen.',
+    review: 'Please check the screen before confirming.',
     and: 'and',
     more: 'some more changes',
     today: 'today',
@@ -222,11 +228,14 @@ const WORDS = {
   },
 } as const;
 
-/** A name said aloud: lower case, and no digits ("Fútbol 7" → "fútbol"). */
+/** Words of a name that carry a number or an energy unit ("0%", "kcal"), never read aloud (AC16, AC22). */
+const NUMBER_WORD = /\d|%|^(kcal|cal|kj|calor[ií]as?|calories?)$/i;
+
+/** A name said aloud: lower case, without numbers ("Fútbol 7" → "fútbol", "Yogur 0% grasa" → "yogur grasa"). */
 function spokenName(name: string, locale: Locale): string {
   const words = name
     .split(/\s+/)
-    .filter((word) => !/\d/.test(word))
+    .filter((word) => !NUMBER_WORD.test(word.replace(/[.,;:()]/g, '')))
     .join(' ')
     .trim();
   return words.toLocaleLowerCase(locale);
@@ -372,13 +381,45 @@ function phrase(op: VoiceOperation, today: string, locale: Locale): string {
 const SPOKEN_OPERATIONS_MAX = 3;
 
 /**
+ * What the app does after the summary (AC17): `listen` once for a yes or a no; `choose` when a "¿Cuál?"
+ * choice or a recipe confirmation or problem is open; `review` when a quantity is doubtful (maybe a
+ * number misheard: a 100 g placeholder, an implausible portion, a weight far above the best) or pain
+ * was mentioned. Only `listen` listens: the others are confirmed by a tap.
+ */
+export type VoiceListenMode = 'listen' | 'choose' | 'review';
+
+export function voiceListenMode(
+  draft: Extract<VoiceCommandResponse, { status: 'draft' }>,
+): VoiceListenMode {
+  const open = (op: VoiceOperation) =>
+    op.kind === 'create_recipe' && op.problems.length + op.confirmations.length > 0;
+  if (draft.candidates.length > 0 || draft.operations.some(open)) return 'choose';
+  const doubtful = (op: VoiceOperation) => {
+    switch (op.kind) {
+      case 'log_meal_items':
+      case 'plan_meal_items':
+        return op.items.some((i) => i.doubtful);
+      case 'create_recipe':
+        return op.ingredients.some((i) => i.doubtful);
+      case 'log_workout':
+      case 'edit_meal_item':
+      case 'edit_planned_meal':
+        return op.doubtful;
+      default:
+        return false;
+    }
+  };
+  return draft.painMentioned || draft.operations.some(doubtful) ? 'review' : 'listen';
+}
+
+/**
  * The short summary the phone reads aloud (AC16): what will be done, naming the foods, sessions and
- * days, never a quantity, kcal, time or any number. With a choice or a confirmation open, it asks to
- * choose on the screen instead of "¿Lo confirmo?" (AC17).
+ * days, never a quantity, kcal, time or any number. It ends with "¿Lo confirmo?" only when the app
+ * listens for the answer (AC17); else it asks to choose, or to check the screen.
  */
 export function spokenSummary(
   operations: readonly VoiceOperation[],
-  options: { locale: Locale; today: string; pendingChoice?: boolean },
+  options: { locale: Locale; today: string; mode?: VoiceListenMode },
 ): string {
   const { locale, today } = options;
   const w = WORDS[locale];
@@ -386,10 +427,11 @@ export function spokenSummary(
     .slice(0, SPOKEN_OPERATIONS_MAX)
     .map((op) => phrase(op, today, locale).replace(/\s+/g, ' ').trim());
   if (operations.length > SPOKEN_OPERATIONS_MAX) phrases.push(w.more);
-  const ending = options.pendingChoice ? w.choose : w.confirm;
+  const mode = options.mode ?? 'listen';
+  const ending = mode === 'choose' ? w.choose : mode === 'review' ? w.review : w.confirm;
   if (phrases.length === 0) return ending;
   return `${w.start} ${list(phrases, locale)}. ${ending}`
-    .replace(/\d+/g, '')
+    .replace(/\d+|%/g, '')
     .replace(/ {2,}/g, ' ');
 }
 

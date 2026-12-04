@@ -77,6 +77,7 @@ const riceItem = {
   portion: { kind: 'serving' as const, servingId: SERVING, servings: 1 },
   mention: 'arroz',
   quantityAssumed: true,
+  doubtful: false,
   nutrients: { kcal: 260, proteinG: 5.4, carbsG: 56, fatG: 0.6, fiberG: 0.8 },
 };
 const milkItem = {
@@ -84,6 +85,7 @@ const milkItem = {
   portion: { kind: 'grams' as const, grams: 200 },
   mention: 'leche',
   quantityAssumed: false,
+  doubtful: false,
   nutrients: { kcal: 128, proteinG: 6.4, carbsG: 9.4, fatG: 7.2, fiberG: 0 },
 };
 
@@ -212,6 +214,7 @@ describe('voiceWrites: what "Confirmar" sends (spec 021 AC18)', () => {
       minutes: 12,
       minutesAssumed: true,
       sessionRpe: null,
+      doubtful: false,
       exercises: [
         {
           exercise: BENCH,
@@ -261,6 +264,7 @@ describe('voiceWrites: what "Confirmar" sends (spec 021 AC18)', () => {
       activity: 'running',
       name: null,
       minutes: 40,
+      minutesAssumed: false,
       sessionRpe: 6,
     };
     const save = voiceWrites([op], stamp()).writes[0] as Extract<
@@ -286,6 +290,7 @@ describe('voiceWrites: what "Confirmar" sends (spec 021 AC18)', () => {
       name: 'Batido',
       unit: 'ml',
       servings: 2,
+      servingsAssumed: false,
       totalQuantity: null,
       ingredients: [milkItem],
       perServing: { kcal: 64, proteinG: 3.2, carbsG: 4.7, fatG: 3.6, fiberG: 0 },
@@ -325,6 +330,7 @@ describe('changes and their undo (AC9, AC18)', () => {
       mention: 'el arroz',
       before,
       food: RICE,
+      doubtful: false,
       after: {
         localDate: TODAY,
         mealType: 'dinner',
@@ -358,6 +364,7 @@ describe('changes and their undo (AC9, AC18)', () => {
       mention: 'el arroz',
       before,
       food: RICE,
+      doubtful: false,
       after: { localDate: TODAY, mealType: 'lunch', portion: null, nutrients: before.nutrients },
     };
     const save = voiceWrites([op], stamp()).writes[0] as Extract<
@@ -388,6 +395,7 @@ describe('changes and their undo (AC9, AC18)', () => {
         mention: 'la cena',
         before: meal,
         food: RICE,
+        doubtful: false,
         after: {
           localDate: '2026-11-28',
           mealType: 'dinner',
@@ -504,7 +512,14 @@ describe('routine and week changes (AC10, D6)', () => {
   };
   const op = (reading: VoiceReadingOperation) => {
     const response = validateVoiceOperations({
-      reading: { kind: 'operations', screen: null, unclearReason: null, operations: [reading] },
+      reading: {
+        kind: 'operations',
+        screen: null,
+        unclearReason: null,
+        painMentioned: false,
+        signals: [],
+        operations: [reading],
+      },
       text: 'x',
       today: TODAY,
       localTime: '21:30',
@@ -520,6 +535,7 @@ describe('routine and week changes (AC10, D6)', () => {
       },
       program,
       week,
+      heaviestKg: new Map(),
       newId: idSequence(),
     });
     if (response.status !== 'draft') throw new Error('expected a draft');
@@ -593,7 +609,29 @@ describe('restampVoiceWrites (AC18: the undo wins over the change it undoes)', (
     const ops: VoiceOperation[] = [
       { kind: 'delete_meal_item', mention: 'el arroz', before: loggedItem() },
       { kind: 'delete_planned_meal', mention: 'la cena', before: plannedItem() },
-      { kind: 'delete_workout', mention: 'el entreno', before: workout() },
+      {
+        kind: 'delete_workout',
+        mention: 'el entreno',
+        before: workout({
+          exercises: [
+            {
+              exerciseId: BENCH.id,
+              label: 'Press de banca',
+              tracking: 'weight_reps',
+              sets: [
+                {
+                  setNumber: 1,
+                  reps: 8,
+                  weightKg: 70,
+                  durationS: null,
+                  distanceM: null,
+                  restS: 90,
+                },
+              ],
+            },
+          ],
+        }),
+      },
     ];
     const { undo } = voiceWrites(ops, stamp());
     const json = JSON.stringify(restampVoiceWrites(undo, UNDONE));

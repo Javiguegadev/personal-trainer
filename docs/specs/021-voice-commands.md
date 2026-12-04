@@ -315,3 +315,21 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     planned change of a command is one plan write. "Deshacer" restamps the undo with the time of the
     tap (`restampVoiceWrites`) so it wins over the writes it undoes, as the plan's undo of spec 013.
     A recipe's undo deletes it as the food it is.
+  - D14 (domain review, user's choice 2026-12-04). A doubtful value is marked «Revisa» and the app
+    does not listen for a spoken yes: it says "Revisa la pantalla antes de confirmar" and waits for a
+    tap (`voiceListenMode` → `review`). Doubtful: a portion above 1500 kcal or 4 servings
+    (`implausiblePortion`, shared with the meal drafts), the 100 g placeholder of a food without
+    servings, a weight more than 50 % above the user's best (`isWeightJump`, so the API sends
+    `heaviestKg`). An ordinary assumed quantity (one serving, an activity's usual minutes, a recipe's
+    servings) is marked «estimada» and can still be confirmed by voice.
+  - D15. Pain or an injury said in a command (the model's `painMentioned`, its `injury` signal or the
+    injury terms of spec 015) puts the draft in `review` with the notice of spec 012; the model's
+    `self_harm`, `eating_disorder` and `pregnancy` signals give the fixed reply, never a draft, as the
+    term check before the model (D8).
+  - D16. Workouts follow specs 009 and 012: logged up to 6 days back (`WORKOUT_LIMITS.pastDaysUi`,
+    meals keep 27); a set count of 0 or a total above 20 sets is dropped as out of range, never cut;
+    the estimate counts a timed set by its time. A workout holding an exercise deleted since, or with
+    no sets, is not changed or deleted by voice (`rules`, its screen does it): a `PUT` replaces the
+    whole workout, so the writes reuse `workoutToRequest` of spec 009.
+  - D17. The spoken summary never reads a number, a percent or an energy unit, also inside a food's
+    name ("Yogur 0% grasa" reads "yogur grasa").

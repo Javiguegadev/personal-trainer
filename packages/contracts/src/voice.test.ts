@@ -48,6 +48,7 @@ const logMeal = {
       portion: { kind: 'grams', grams: 150 },
       mention: 'salmón',
       quantityAssumed: true,
+      doubtful: false,
       nutrients: { kcal: 312, proteinG: 30, carbsG: 0, fatG: 19.5, fiberG: 0 },
     },
   ],
@@ -87,6 +88,8 @@ describe('VoiceReadingSchema (the model output)', () => {
       kind: 'operations',
       screen: null,
       unclearReason: null,
+      painMentioned: false,
+      signals: [],
       operations: [
         {
           op: 'log_meal',
@@ -124,6 +127,8 @@ describe('VoiceReadingSchema (the model output)', () => {
       kind: 'operations',
       screen: null,
       unclearReason: null,
+      painMentioned: false,
+      signals: [],
       operations: [{ op: 'delete_account', mention: 'borra mi cuenta' }],
     };
     expect(VoiceReadingSchema.safeParse(reading).success).toBe(false);
@@ -151,7 +156,7 @@ describe('VoiceOperationSchema (AC11, AC14)', () => {
 describe('VoiceCommandResponseSchema (AC4)', () => {
   it('accepts every status', () => {
     const replies = [
-      { status: 'draft', operations: [logMeal], candidates: [], dropped: [] },
+      { status: 'draft', operations: [logMeal], candidates: [], dropped: [], painMentioned: false },
       { status: 'navigate', screen: 'privacy' },
       { status: 'question', text: '¿cuánta proteína me queda?' },
       { status: 'unclear', reason: 'not_a_command' },
@@ -168,6 +173,7 @@ describe('VoiceCommandResponseSchema (AC4)', () => {
         operations: many,
         candidates: [],
         dropped: [],
+        painMentioned: false,
       }).success,
     ).toBe(false);
     const choice = (n: number) => ({
@@ -175,6 +181,7 @@ describe('VoiceCommandResponseSchema (AC4)', () => {
       operations: [],
       candidates: [{ mention: 'el café', options: Array.from({ length: n }, () => logMeal) }],
       dropped: [],
+      painMentioned: false,
     });
     expect(VoiceCommandResponseSchema.safeParse(choice(1)).success).toBe(false);
     expect(VoiceCommandResponseSchema.safeParse(choice(2)).success).toBe(true);

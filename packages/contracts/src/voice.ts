@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AssistantSignalSchema } from './assistant';
 import {
   FoodSchema,
   MealItemSchema,
@@ -313,6 +314,13 @@ export const VoiceReadingSchema = z.object({
   kind: z.enum(['operations', 'navigate', 'question', 'unclear']),
   screen: VoiceScreenKeySchema.nullable(),
   unclearReason: VoiceUnclearReasonSchema.nullable(),
+  /** Pain or an injury was mentioned: the summary shows a fixed line (spec 012 AC15). */
+  painMentioned: z.boolean(),
+  /**
+   * Safety signals the model noticed beyond spec 015's term lists ("la he vomitado", "para quemar la
+   * pizza"): an eating disorder or self-harm one gives the fixed reply instead of a draft (AC23).
+   */
+  signals: z.array(AssistantSignalSchema),
   /** In the order said. */
   operations: z.array(VoiceReadingOperationSchema),
 });
@@ -331,6 +339,11 @@ export const VoiceFoodItemSchema = z.object({
   portion: PortionSchema,
   mention,
   quantityAssumed: z.boolean(),
+  /**
+   * "Revisa la cantidad": a 100 g placeholder (no household serving) or an implausible portion, maybe
+   * a number misheard. The app then does not listen for a spoken yes (AC17).
+   */
+  doubtful: z.boolean(),
   nutrients: NutrientsSchema,
 });
 export type VoiceFoodItem = z.infer<typeof VoiceFoodItemSchema>;
@@ -347,6 +360,8 @@ const mealChange = {
   mention,
   /** The item's food for a new portion; null for a quick add, or a food that left the catalog. */
   food: FoodSchema.nullable(),
+  /** The new portion is implausible (see `VoiceFoodItemSchema.doubtful`). */
+  doubtful: z.boolean(),
   after: z.object({
     localDate: IsoDateSchema,
     mealType: MealTypeSchema,
@@ -459,6 +474,8 @@ export const VoiceOperationSchema = z.discriminatedUnion('kind', [
     minutesAssumed: z.boolean(),
     sessionRpe: z.number().int().min(WORKOUT_LIMITS.rpeMin).max(WORKOUT_LIMITS.rpeMax).nullable(),
     exercises: z.array(WorkoutDraftExerciseSchema).min(1),
+    /** A weight more than 50 % above the exercise's best (spec 009 Safety): maybe misheard. */
+    doubtful: z.boolean(),
   }),
   z.object({
     kind: z.literal('log_activity'),
@@ -469,6 +486,8 @@ export const VoiceOperationSchema = z.discriminatedUnion('kind', [
     activity: ActivityTypeSchema.nullable(),
     name: activityName,
     minutes: z.number().int().min(WORKOUT_LIMITS.activityMinutesMin).max(WORKOUT_LIMITS.minutesMax),
+    /** No duration was said: the week activity's usual minutes. */
+    minutesAssumed: z.boolean(),
     sessionRpe: z.number().int().min(WORKOUT_LIMITS.rpeMin).max(WORKOUT_LIMITS.rpeMax).nullable(),
   }),
   z.object({
@@ -504,6 +523,8 @@ export const VoiceOperationSchema = z.discriminatedUnion('kind', [
     name: z.string().trim().min(1).max(RECIPE_LIMITS.nameMax),
     unit: QuantityUnitSchema,
     servings: z.number().int().min(RECIPE_LIMITS.servingsMin).max(RECIPE_LIMITS.servingsMax),
+    /** No number of servings was said: one. */
+    servingsAssumed: z.boolean(),
     totalQuantity: z.number().min(RECIPE_LIMITS.totalMin).max(RECIPE_LIMITS.totalMax).nullable(),
     ingredients: z
       .array(VoiceFoodItemSchema)
@@ -615,6 +636,8 @@ export const VoiceCommandResponseSchema = z.discriminatedUnion('status', [
     operations: z.array(VoiceOperationSchema).max(VOICE_COMMAND_LIMITS.operationsMax),
     candidates: z.array(VoiceCandidatesSchema),
     dropped: z.array(VoiceDroppedSchema),
+    /** Pain or an injury was mentioned: the referral line of spec 015 AC13 on the sheet. */
+    painMentioned: z.boolean(),
   }),
   z.object({ status: z.literal('navigate'), screen: VoiceScreenKeySchema }),
   /** The text goes to the assistant's field; the user sends it there (AC12). */
