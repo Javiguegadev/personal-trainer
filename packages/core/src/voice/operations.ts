@@ -45,7 +45,7 @@ import { addDays } from '../dates';
 import { implausiblePortion } from '../food/meal-draft';
 import { portionGrams } from '../food/nutrition';
 import { portionPreview } from '../food/portion';
-import { checkRecipe, recipeNutrition } from '../food/recipe';
+import { checkRecipe, recipeNutrition, type RecipeComputation } from '../food/recipe';
 import { planHorizon } from '../plan/horizon';
 import { defaultGymMinutes } from '../plan/items';
 import { expandSets } from '../training/draft';
@@ -486,6 +486,30 @@ function planActivity(ctx: Context, op: ReadingOf<'plan_activity'>) {
 
 // ── Recipes (AC8) ─────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * The values of a recipe of a command as spec 020 computes them (its ingredients in the recipe's unit,
+ * the total, one serving): the draft is built with it, and the sheet reads it again for its questions
+ * ("¿Pesa 300 g? Los ingredientes suman 377,5 g").
+ */
+export function voiceRecipeNutrition(
+  op: Pick<
+    Extract<VoiceOperation, { kind: 'create_recipe' }>,
+    'unit' | 'servings' | 'totalQuantity' | 'ingredients'
+  >,
+): RecipeComputation {
+  return recipeNutrition({
+    unit: op.unit,
+    servings: op.servings,
+    totalQuantity: op.totalQuantity,
+    parts: op.ingredients.map((i) => ({
+      quantity: portionGrams(i.portion, i.food) ?? 0,
+      unit: i.food.unit,
+      density: i.food.density,
+      nutrients: i.nutrients,
+    })),
+  });
+}
+
 function recipe(ctx: Context, op: ReadingOf<'create_recipe'>) {
   const name = op.name.trim().slice(0, RECIPE_LIMITS.nameMax).trim();
   if (!name) return drop(ctx, op.mention, 'missing_values');
@@ -508,17 +532,7 @@ function recipe(ctx: Context, op: ReadingOf<'create_recipe'>) {
       ? 'ml'
       : 'g';
   const count = servings.kind === 'ok' ? servings.value : 1;
-  const computation = recipeNutrition({
-    unit,
-    servings: count,
-    totalQuantity,
-    parts: ingredients.map((i) => ({
-      quantity: portionGrams(i.portion, i.food) ?? 0,
-      unit: i.food.unit,
-      density: i.food.density,
-      nutrients: i.nutrients,
-    })),
-  });
+  const computation = voiceRecipeNutrition({ unit, servings: count, totalQuantity, ingredients });
   const check = checkRecipe(computation);
   ctx.operations.push({
     kind: 'create_recipe',

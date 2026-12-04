@@ -1,0 +1,126 @@
+/**
+ * The summary of a voice command being checked (spec 021 AC15): its operations, the "¿Cuál?" choices
+ * still open, what was left out and the recipe confirmations answered. It lives in memory so an
+ * editor opened from a line ("Editar", a screen above the sheet) can put its draft back (D9). Nothing
+ * reaches the API until "Confirmar"; closing the sheet drops it.
+ */
+import type {
+  VoiceCandidates,
+  VoiceCommandResponse,
+  VoiceDropped,
+  VoiceOperation,
+} from '@pt/contracts';
+import { useSyncExternalStore } from 'react';
+import { newId } from './id';
+
+export type VoiceRecipeConfirmation = 'total_quantity' | 'oil';
+
+export interface VoiceSummaryRow {
+  /** Local, for the list and the editors: an operation has no id until it is written. */
+  key: string;
+  op: VoiceOperation;
+}
+
+export interface VoiceChoice {
+  key: string;
+  candidates: VoiceCandidates;
+}
+
+export interface VoiceSummary {
+  /** In the order said; a chosen candidate goes last. */
+  rows: VoiceSummaryRow[];
+  choices: VoiceChoice[];
+  dropped: VoiceDropped[];
+  painMentioned: boolean;
+  /** The recipe confirmations answered "Es correcto", by row key (AC8). */
+  confirmed: Record<string, VoiceRecipeConfirmation[]>;
+}
+
+type Draft = Extract<VoiceCommandResponse, { status: 'draft' }>;
+
+let summary: VoiceSummary | null = null;
+const listeners = new Set<() => void>();
+
+function set(next: VoiceSummary | null): void {
+  summary = next;
+  for (const listener of listeners) listener();
+}
+
+function update(change: (current: VoiceSummary) => VoiceSummary): void {
+  if (summary) set(change(summary));
+}
+
+/** A draft just answered becomes the summary; null drops it (closing the sheet, "Corregir"). */
+export function setVoiceSummary(draft: Draft | null): void {
+  set(
+    draft === null
+      ? null
+      : {
+          rows: draft.operations.map((op) => ({ key: newId(), op })),
+          choices: draft.candidates.map((candidates) => ({ key: newId(), candidates })),
+          dropped: draft.dropped,
+          painMentioned: draft.painMentioned,
+          confirmed: {},
+        },
+  );
+}
+
+/** "Quitar" on a line (AC15). */
+export function removeVoiceRow(key: string): void {
+  update((s) => ({ ...s, rows: s.rows.filter((row) => row.key !== key) }));
+}
+
+/** "Quitar" on one food of a meal: the meal goes with its last food. */
+export function removeVoiceMealItem(key: string, index: number): void {
+  update((s) => ({
+    ...s,
+    rows: s.rows.flatMap((row) => {
+      if (row.key !== key) return [row];
+      const { op } = row;
+      if (op.kind !== 'log_meal_items' && op.kind !== 'plan_meal_items') return [row];
+      const items = op.items.filter((_, i) => i !== index);
+      return items.length === 0 ? [] : [{ key, op: { ...op, items } }];
+    }),
+  }));
+}
+
+/** An editor put its draft back (D9). */
+export function replaceVoiceRow(key: string, op: VoiceOperation): void {
+  update((s) => ({ ...s, rows: s.rows.map((row) => (row.key === key ? { key, op } : row)) }));
+}
+
+/** "¿Cuál?" (AC9): the option tapped joins the summary; null ("Ninguno") drops the choice. */
+export function chooseVoiceCandidate(choiceKey: string, option: number | null): void {
+  update((s) => {
+    const choice = s.choices.find((c) => c.key === choiceKey);
+    const picked = option === null ? undefined : choice?.candidates.options[option];
+    return {
+      ...s,
+      choices: s.choices.filter((c) => c.key !== choiceKey),
+      rows: picked ? [...s.rows, { key: newId(), op: picked }] : s.rows,
+    };
+  });
+}
+
+/** "Es correcto" on a recipe's question (AC8). */
+export function confirmVoiceRecipe(key: string, confirmation: VoiceRecipeConfirmation): void {
+  update((s) => ({
+    ...s,
+    confirmed: { ...s.confirmed, [key]: [...(s.confirmed[key] ?? []), confirmation] },
+  }));
+}
+
+export const readVoiceSummary = (): VoiceSummary | null => summary;
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useVoiceSummary(): VoiceSummary | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => summary,
+    () => summary,
+  );
+}

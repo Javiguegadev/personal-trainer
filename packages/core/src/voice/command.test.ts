@@ -1,6 +1,7 @@
 import type { VoiceOperation } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  groupVoiceOperations,
   matchConfirmWord,
   parseClockTime,
   shouldSpeakSummary,
@@ -8,6 +9,7 @@ import {
   voiceDay,
   voiceListenMode,
   voiceMealType,
+  voiceOperationDay,
   voiceSafetyKind,
   voiceScreens,
 } from './command';
@@ -259,5 +261,63 @@ describe('shouldSpeakSummary (AC16)', () => {
     expect(shouldSpeakSummary({ ...on, inputMode: 'text' })).toBe(false);
     expect(shouldSpeakSummary({ ...on, settingOn: false })).toBe(false);
     expect(shouldSpeakSummary({ ...on, screenReaderOn: true })).toBe(false);
+  });
+});
+
+describe('voiceOperationDay and groupVoiceOperations (AC15)', () => {
+  const coffee: VoiceOperation = {
+    kind: 'delete_meal_item',
+    mention: 'el café de ayer',
+    before: {
+      id: '22222222-2222-4222-8222-222222222222',
+      localDate: '2026-12-02',
+      mealType: 'breakfast',
+      foodId: null,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      grams: 200,
+      unit: 'ml',
+      label: 'Café con leche',
+      nutrients: { kcal: 90, proteinG: 6, carbsG: 9, fatG: 3, fiberG: null },
+      inputMethod: 'search',
+      plannedItemId: null,
+      recordedAt: '2026-12-02T08:00:00.000Z',
+    },
+  };
+  const shake: VoiceOperation = {
+    kind: 'create_recipe',
+    mention: 'receta de batido',
+    name: 'Batido',
+    unit: 'ml',
+    servings: 1,
+    servingsAssumed: true,
+    totalQuantity: null,
+    ingredients: [food('Leche'), food('Plátano')],
+    perServing: { kcal: 300, proteinG: 3, carbsG: 3, fatG: 3, fiberG: null },
+    problems: [],
+    confirmations: [],
+  };
+
+  it('puts a new item on its day and a change on the day the item is on now', () => {
+    expect(voiceOperationDay(dinner)).toBe(TODAY);
+    expect(voiceOperationDay(legs)).toBe('2026-12-07');
+    expect(voiceOperationDay(coffee)).toBe('2026-12-02');
+    expect(voiceOperationDay(shake)).toBeNull();
+  });
+
+  it('groups by day in date order, keeps the order said, and ends with recipes, routine and week', () => {
+    const said = [legs, shake, dinner, coffee, { ...dinner, mealType: 'lunch' as const }];
+    const groups = groupVoiceOperations(said, (op) => op);
+    expect(groups.map((g) => [g.section, g.date])).toEqual([
+      ['day', '2026-12-02'],
+      ['day', TODAY],
+      ['day', '2026-12-07'],
+      ['recipes', null],
+    ]);
+    expect(groups[1]!.items.map((op) => op.kind === 'log_meal_items' && op.mealType)).toEqual([
+      'dinner',
+      'lunch',
+    ]);
   });
 });

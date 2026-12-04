@@ -1,4 +1,9 @@
-import { VOICE_COMMAND_LIMITS, type SoftStopStatus, type VoiceInputMode } from '@pt/contracts';
+import {
+  VOICE_COMMAND_LIMITS,
+  type Profile,
+  type SoftStopStatus,
+  type VoiceInputMode,
+} from '@pt/contracts';
 import { voiceCommandFailure } from '@pt/api-client';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
@@ -22,6 +27,7 @@ import {
   VoiceWaiting,
 } from '@/components/VoiceCommandResult';
 import { MicrophoneIcon } from '@/components/VoiceButton';
+import { VoiceSummaryView } from '@/components/VoiceSummary';
 import { useDictation } from '@/hooks/useDictation';
 import { useI18n } from '@/hooks/useI18n';
 import { useOnline } from '@/hooks/useOnline';
@@ -29,6 +35,7 @@ import { useSoftStop } from '@/hooks/useSoftStop';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useMe, useVoiceCommand } from '@/lib/api';
+import { setVoiceSummary, useVoiceSummary } from '@/lib/voiceDraft';
 import { openAssistantWith, openVoiceScreen } from '@/lib/voiceScreens';
 
 /**
@@ -41,7 +48,7 @@ import { openAssistantWith, openVoiceScreen } from '@/lib/voiceScreens';
 export default function VoiceRoute() {
   const me = useMe();
   if (!me.data?.profile) return <BlockingState />;
-  return <VoiceSheet softStop={me.data.softStop} />;
+  return <VoiceSheet profile={me.data.profile} softStop={me.data.softStop} />;
 }
 
 /** What was sent and how: the transcript stays on the sheet (AC4). */
@@ -54,8 +61,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** The device's clock as `HH:MM`: it picks the meal when none is said (AC5). */
 const clockTime = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
-function VoiceSheet({ softStop }: { softStop: SoftStopStatus | null }) {
-  const { t, format, locale } = useI18n();
+function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftStopStatus | null }) {
+  const { t, locale } = useI18n();
   const c = t.voice.command;
   const router = useRouter();
   const online = useOnline();
@@ -65,6 +72,11 @@ function VoiceSheet({ softStop }: { softStop: SoftStopStatus | null }) {
   const [text, setText] = useState('');
   const [tooShort, setTooShort] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
+  const summary = useVoiceSummary();
+  const hideNumbers = profile.safetyFlags.includes('ed_soft_stop');
+
+  // The summary lives while the sheet is open (D9): closing it drops the summary.
+  useEffect(() => () => setVoiceSummary(null), []);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -77,13 +89,11 @@ function VoiceSheet({ softStop }: { softStop: SoftStopStatus | null }) {
     // Offline the text stays in the field under the notice (AC3).
     if (!online) return;
     setSent({ text: trimmed, inputMode });
-    command.mutate({
-      text: trimmed,
-      locale,
-      inputMode,
-      localDate: today,
-      localTime: clockTime(new Date()),
-    });
+    setVoiceSummary(null);
+    command.mutate(
+      { text: trimmed, locale, inputMode, localDate: today, localTime: clockTime(new Date()) },
+      { onSuccess: (answer) => setVoiceSummary(answer.status === 'draft' ? answer : null) },
+    );
   };
 
   const dictation = useDictation({
@@ -112,6 +122,7 @@ function VoiceSheet({ softStop }: { softStop: SoftStopStatus | null }) {
   const correct = () => {
     if (!sent) return;
     command.reset();
+    setVoiceSummary(null);
     setText(sent.text);
     setSent(null);
   };
@@ -171,10 +182,13 @@ function VoiceSheet({ softStop }: { softStop: SoftStopStatus | null }) {
             <VoiceUnclear reason={response.reason} />
           ) : response?.status === 'safety' ? (
             <VoiceSafety kind={response.kind} onUndo={paths?.undo ? openUndo : undefined} />
-          ) : response?.status === 'draft' ? (
-            <AppText testID="voice-draft">
-              {format(c.draftCount, { count: String(response.operations.length) })}
-            </AppText>
+          ) : response?.status === 'draft' && summary ? (
+            <VoiceSummaryView
+              summary={summary}
+              today={today}
+              units={profile.units}
+              hideNumbers={hideNumbers}
+            />
           ) : null}
         </>
       )}

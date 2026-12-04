@@ -32,7 +32,12 @@ import {
   uuid,
   workout,
 } from '../plan/test-fixtures';
-import { validateVoiceOperations, type VoiceOperationsInput, type VoiceRefs } from './operations';
+import {
+  validateVoiceOperations,
+  voiceRecipeNutrition,
+  type VoiceOperationsInput,
+  type VoiceRefs,
+} from './operations';
 
 // TODAY is Wednesday 25 November 2026; the plan horizon ends on Sunday 20 December.
 
@@ -659,6 +664,14 @@ describe('recipes (AC8)', () => {
     expect(op.perServing).toEqual(expected.perServing);
     expect(op.problems).toEqual([]);
     expect(op.confirmations).toEqual([]);
+  });
+
+  it('computes the summary recipe again as its draft did, with the sum of its ingredients (AC8)', () => {
+    const op = only([recipe({ totalQuantity: 300 })], 'create_recipe');
+    const values = voiceRecipeNutrition(op);
+    expect(values.perServing).toEqual(op.perServing);
+    expect(values.ingredientSum).toBe(377.5);
+    expect(values.total).toBe(300);
   });
 
   it('is a drink when said, or when every ingredient is in ml', () => {

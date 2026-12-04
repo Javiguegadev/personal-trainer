@@ -377,6 +377,91 @@ function phrase(op: VoiceOperation, today: string, locale: Locale): string {
   }
 }
 
+// ── The summary on the sheet (AC15) ───────────────────────────────────────────────────────────────
+
+/**
+ * The day an operation's line sits on: a new item's day, or the day a changed or deleted item is on
+ * now. Null for a recipe, the routine and the week, which have no day.
+ */
+export function voiceOperationDay(op: VoiceOperation): string | null {
+  switch (op.kind) {
+    case 'log_meal_items':
+    case 'plan_meal_items':
+    case 'log_workout':
+    case 'log_activity':
+    case 'plan_workout':
+    case 'plan_activity':
+      return op.localDate;
+    case 'edit_meal_item':
+    case 'delete_meal_item':
+    case 'edit_planned_meal':
+    case 'delete_planned_meal':
+    case 'edit_planned_workout':
+    case 'delete_planned_workout':
+    case 'edit_workout':
+    case 'delete_workout':
+    case 'edit_activity':
+    case 'delete_activity':
+      return op.before.localDate;
+    case 'create_recipe':
+    case 'edit_routine':
+    case 'edit_week':
+      return null;
+  }
+}
+
+/** Where a line of the summary goes: under its day, or in the recipes, routine or week group. */
+export type VoiceSummarySection = 'day' | 'recipes' | 'routine' | 'week';
+
+export interface VoiceOperationGroup<T> {
+  /** The day, or the section for the groups without a day. */
+  key: string;
+  section: VoiceSummarySection;
+  date: string | null;
+  /** In the order said. */
+  items: T[];
+}
+
+const SECTION_ORDER: Record<VoiceSummarySection, number> = {
+  day: 0,
+  recipes: 1,
+  routine: 2,
+  week: 3,
+};
+
+function sectionOf(op: VoiceOperation): VoiceSummarySection {
+  if (op.kind === 'create_recipe') return 'recipes';
+  if (op.kind === 'edit_routine') return 'routine';
+  if (op.kind === 'edit_week') return 'week';
+  return 'day';
+}
+
+/**
+ * The summary grouped by day (AC15): the days in date order, then the recipes, the routine and the
+ * week; inside a group, the order said. `operationOf` reads the operation of each item, so the app
+ * can group its own rows.
+ */
+export function groupVoiceOperations<T>(
+  items: readonly T[],
+  operationOf: (item: T) => VoiceOperation,
+): VoiceOperationGroup<T>[] {
+  const groups = new Map<string, VoiceOperationGroup<T>>();
+  for (const item of items) {
+    const op = operationOf(item);
+    const date = voiceOperationDay(op);
+    const section = sectionOf(op);
+    const key = date ?? section;
+    const group = groups.get(key) ?? { key, section, date, items: [] };
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      SECTION_ORDER[a.section] - SECTION_ORDER[b.section] ||
+      (a.date ?? '').localeCompare(b.date ?? ''),
+  );
+}
+
 /** How many operations the spoken summary names; the rest are "algunos cambios más". */
 const SPOKEN_OPERATIONS_MAX = 3;
 
