@@ -275,7 +275,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui (1 sheet
+- [x] contracts · [x] db (none) · [x] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui (1 sheet
       and states, 2 summary, Editar and "¿Cuál?", 3 confirm, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).
@@ -307,3 +307,11 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
   - D11. Mentions without a food, exercise or item go to `dropped` with their reason ("No he podido:
     …"); a meal operation keeps at least one food. A gym exercise said without sets and an activity
     without minutes (and no usual minutes in the week) are dropped too, never filled in by guess.
+  - D12. Food items and workouts written by a command use the sentence shortcuts' input method
+    `text` (specs 007 and 012): no new value, no migration. A gym session said without minutes gets
+    the estimate of spec 010 (warm-up, then 45 s of work and 90 s of rest a set), marked as assumed.
+  - D13. `core/voice/writes.ts` turns a confirmed summary into the existing writes, each with the row
+    the screens show until the API answers (`preview`), and their undo, last operation first; every
+    planned change of a command is one plan write. "Deshacer" restamps the undo with the time of the
+    tap (`restampVoiceWrites`) so it wins over the writes it undoes, as the plan's undo of spec 013.
+    A recipe's undo deletes it as the food it is.

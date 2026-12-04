@@ -76,3 +76,4 @@ export * from './assistant/suggestions';
 export * from './voice/voice';
 export * from './voice/command';
 export * from './voice/operations';
+export * from './voice/writes';
