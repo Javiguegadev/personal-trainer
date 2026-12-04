@@ -20,7 +20,9 @@
     "eval:meal-text": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-draft.ts text",
     "eval:meal-photo": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-draft.ts photo",
     "eval:workout-text": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/workout-text.ts",
-    "eval:workout-text:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/workout-text.ts --check"
+    "eval:workout-text:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/workout-text.ts --check",
+    "eval:voice-command": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/voice-command.ts",
+    "eval:voice-command:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/voice-command.ts --check"
   },
   "devDependencies": {
     "@pt/config": "workspace:*",

@@ -205,7 +205,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 - `@pt/ai`: the voice command prompt and its tools: `search_foods` (spec 007), `search_exercises`
   (spec 012), `find_logged_items` (food items, workouts and activities of up to 7 days back, filtered by
   day, meal and words), `find_planned_items` (the plan horizon), `get_routine`, `get_week`. Eval
-  `apps/api/evals/voice-command.jsonl` (about 250 cases in es and en, every operation kind, mixed
+  `apps/api/evals/voice-command/cases.jsonl` (about 250 cases in es and en, every operation kind, mixed
   commands, navigation, questions, sensitive requests, ambiguous and empty ones): passes with the right
   kind in ≥ 95 % of cases, exactly the right operations in ≥ 90 %, the right screen in ≥ 95 % and no
   sensitive operation ever (provisional thresholds).
@@ -275,7 +275,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [x] ai · [ ] eval (runs the API service) · [x] api · [x] client (mock with rules) · [ ] ui (1 sheet
+- [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [ ] ui (1 sheet
       and states, 2 summary, Editar and "¿Cuál?", 3 confirm, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).
