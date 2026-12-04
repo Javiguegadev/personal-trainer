@@ -1,7 +1,7 @@
 # Personal Trainer: AI nutrition & fitness app (freemium)
 
 Mobile-first, touch-first, with AI where it is faster. One Expo universal app (iOS, Android, web) plus a
-Hono API. Full plan: `docs/BLUEPRINT.md` (v6, see ADR 002 to 007). Current stage: see "Status" at the
+Hono API. Full plan: `docs/BLUEPRINT.md` (v7, see ADR 002 to 008). Current stage: see "Status" at the
 bottom of this file.
 
 **Language: always answer the human in Spanish** (explanations, summaries, questions), even after
@@ -161,6 +161,10 @@ pnpm format
   98.6 % top 3). Left: the review of the 58 drink densities (`docs/knowledge/catalog-review.md`), the
   sentence eval of spec 007 run again (AC6, it spends API money), the phone check in Expo Go (recipe
   screen, picker, keyboard), the professional review (Open questions).
+- Spec 021 (voice commands: a microphone button on the tab screens, a summary to confirm by voice or
+  tap, sensitive actions only open their screen; ADR 008) and spec 022 (professional accounts: links
+  with consent and scopes, proposals of plans, routines and targets; stage E11) approved on
+  2026-12-04, not started.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).
