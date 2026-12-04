@@ -80,8 +80,8 @@ function checkGroup(group: WorkoutReadingSetGroup, tracking: ExerciseTracking | 
   return { values, clamped };
 }
 
-/** Set groups expanded into sets ("4x8" is 4 sets), at most 20 (AC8). */
-function expandSets(
+/** Set groups expanded into sets ("4x8" is 4 sets), at most 20 (AC8). Also for voice commands. */
+export function expandSets(
   groups: readonly WorkoutReadingSetGroup[],
   tracking: ExerciseTracking | null,
 ): WorkoutDraftSet[] {
