@@ -60,6 +60,8 @@ import {
   ProgramUpsertRequestSchema,
   TrainingProfileUpdateSchema,
   WeekRequestSchema,
+  VoiceCommandRequestSchema,
+  VOICE_COMMAND_LIMITS,
   PLAN_LIMITS,
   PlanMealChangesRequestSchema,
   PlanQuerySchema,
@@ -92,6 +94,9 @@ import {
   type SafetyEvent,
   type WeeklyReview,
   type WeightEntry,
+  type VoiceCommandResponse,
+  type VoiceOperation,
+  type VoiceWeek,
   type WeightSaveResponse,
 } from '@pt/contracts';
 import {
@@ -152,6 +157,9 @@ import {
   checkWorkoutRange,
   searchExercises,
   workoutDraft,
+  validateVoiceOperations,
+  voiceSafetyKind,
+  voiceSafetyRaisesSoftStop,
   checkWorkoutWrite,
   customExercise,
   exerciseHistory,
@@ -180,6 +188,7 @@ import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
 import { mockFeedbackReading } from './feedback';
 import { mockAssistantDelayMs, mockAssistantReading } from './assistant';
+import { mockVoiceReading } from './voice';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
 
@@ -275,6 +284,18 @@ const newestWorkoutFirst = (a: Workout, b: Workout) =>
   b.localDate.localeCompare(a.localDate) || Date.parse(b.startedAt) - Date.parse(a.startedAt);
 
 const withoutDeleted = ({ deleted: _, ...workout }: StoredWorkout): Workout => workout;
+
+/** The typical week a voice command changes; null before "Mi semana" is set (spec 021). */
+function voiceWeekOf(profile: Profile): VoiceWeek | null {
+  const { workPattern } = profile.week;
+  if (workPattern === null) return null;
+  return {
+    workPattern,
+    workBlocks: profile.week.workBlocks,
+    dayStartMinute: profile.week.dayStartMinute,
+    plannedActivities: profile.plannedActivities.map((a) => ({ ...a, days: a.days ?? [] })),
+  };
+}
 
 const liveWorkouts = (record: UserRecord): Workout[] =>
   record.workouts.filter((w) => !w.deleted).map(withoutDeleted);
@@ -587,7 +608,7 @@ export function createMockApiClient({
   /** The daily cap of one AI feature (spec 006 AC18, spec 007 AC12), then its metering. */
   function useAi(
     record: UserRecord,
-    feature: 'meal_text' | 'meal_photo' | 'workout_text',
+    feature: 'meal_text' | 'meal_photo' | 'workout_text' | 'voice_command',
     perDay: number,
   ) {
     const today = now().toISOString().slice(0, 10);
@@ -917,6 +938,55 @@ export function createMockApiClient({
     const current = record.targets.find((t) => t.validTo === null);
     return current ? targetsOnly(current) : null;
   };
+
+  /**
+   * Raises `ed_soft_stop` as the API's `updateSafety` (spec 015 AC11): every signal is recorded, also
+   * while the flag is set (it restarts the windows and closes the undo, spec 017 AC1); the profile
+   * changes only the first time. A voice command raises it the same way (spec 021 AC23).
+   */
+  function raiseEdSoftStop(record: UserRecord, profile: Profile, today: string) {
+    const at = now().toISOString();
+    const change = profileWithEdSoftStop(profile, currentTargets(record), today, record.weights);
+    if (change) {
+      record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
+      if (change.targets !== undefined) {
+        for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+        if (change.targets)
+          record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+      }
+    }
+    recordSafetyEvent(record, { action: 'raised', source: 'assistant' }, at);
+  }
+
+  /** A week change's targets before and after, as the API computes them (spec 021 AC10, AC22). */
+  function withVoiceWeekTargets(
+    record: UserRecord,
+    profile: Profile,
+    today: string,
+    response: Extract<VoiceCommandResponse, { status: 'draft' }>,
+  ): Extract<VoiceCommandResponse, { status: 'draft' }> {
+    const { jobActivity } = profile;
+    if (jobActivity === null) return response;
+    const hidden = profile.safetyFlags.includes('ed_soft_stop');
+    const before = currentTargets(record);
+    const dropped = [...response.dropped];
+    const operations = response.operations.flatMap((op): VoiceOperation[] => {
+      if (op.kind !== 'edit_week' || !op.targetsChange) return [op];
+      const evaluation = evaluateStoredProfile(
+        { ...profile, jobActivity, plannedActivities: op.after.plannedActivities },
+        profile.weightKg,
+        today,
+        record.weights,
+      );
+      if (evaluation.kind === 'blocked') {
+        dropped.push({ mention: op.mention, reason: 'rules' });
+        return [];
+      }
+      const after = evaluation.targets ? targetsOnly(evaluation.targets) : null;
+      return [{ ...op, targets: !hidden && before && after ? { before, after } : null }];
+    });
+    return { ...response, operations, dropped };
+  }
 
   function putWeight(record: UserRecord, entry: WeightEntry) {
     record.weights = [...record.weights.filter((w) => w.localDate !== entry.localDate), entry].sort(
@@ -1649,27 +1719,7 @@ export function createMockApiClient({
       }
       const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
 
-      // The soft stop (AC11), as the API's `updateSafety`: every signal is recorded, also while the
-      // flag is set (it restarts the windows and closes the undo, spec 017 AC1); the profile changes
-      // only the first time.
-      if (raisesEdSoftStop) {
-        const at = now().toISOString();
-        const change = profileWithEdSoftStop(
-          profile,
-          currentTargets(record),
-          request.today,
-          record.weights,
-        );
-        if (change) {
-          record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
-          if (change.targets !== undefined) {
-            for (const row of record.targets) if (row.validTo === null) row.validTo = at;
-            if (change.targets)
-              record.targets.push({ ...change.targets, validFrom: at, validTo: null });
-          }
-        }
-        recordSafetyEvent(record, { action: 'raised', source: 'assistant' }, at);
-      }
+      if (raisesEdSoftStop) raiseEdSoftStop(record, profile, request.today);
       persist();
       // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
       return {
@@ -1677,6 +1727,63 @@ export function createMockApiClient({
         flagsChanged: raisesEdSoftStop,
         remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
       };
+    },
+
+    voiceCommand: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(VoiceCommandRequestSchema, body);
+      if (checkClientDates({ today: request.localDate }, now())) {
+        throw fail('validation_error', { localDate: 'implausible' });
+      }
+      const { profile } = record;
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+      const today = request.localDate;
+
+      // A safety term gives the fixed reply without the model or a count (spec 021 D8).
+      const termKind = voiceSafetyKind(request.text);
+      if (termKind) {
+        const flagsChanged = voiceSafetyRaisesSoftStop(termKind);
+        if (flagsChanged) raiseEdSoftStop(record, profile, today);
+        persist();
+        return { status: 'safety', kind: termKind, flagsChanged };
+      }
+      // A failed call counts too, as in the API (AC19).
+      useAi(record, 'voice_command', VOICE_COMMAND_LIMITS.perDay);
+      persist();
+      const since = addDays(today, -VOICE_COMMAND_LIMITS.changeDaysBack);
+      const read = mockVoiceReading(request.text, {
+        findFood: (query) => {
+          const [id] = searchFoods(searchIndex, query, request.locale, 1, customIndex(record));
+          return id ? findFood(record, id, request.locale) : null;
+        },
+        foodOf: (foodId) => findFood(record, foodId, request.locale),
+        mealItems: live(record).filter((i) => i.localDate >= since && i.localDate <= today),
+        workouts: liveWorkouts(record).filter((w) => w.localDate >= since && w.localDate <= today),
+        today,
+      });
+      if (read === 'unavailable') throw fail('ai_unavailable');
+      const program = activeProgram(record);
+      const response = validateVoiceOperations({
+        reading: read.reading,
+        text: request.text,
+        today,
+        localTime: request.localTime,
+        locale: request.locale,
+        refs: read.refs,
+        program: program ? (({ recordedAt: _, ...p }) => p)(program) : null,
+        week: voiceWeekOf(profile),
+        heaviestKg: new Map(),
+        newId: () => globalThis.crypto.randomUUID(),
+      });
+      if (response.status === 'safety') {
+        const flagsChanged = voiceSafetyRaisesSoftStop(response.kind);
+        if (flagsChanged) raiseEdSoftStop(record, profile, today);
+        persist();
+        return { ...response, flagsChanged };
+      }
+      // The command is read and dropped: nothing of it is stored (AC20); the app writes on "Confirmar".
+      if (response.status !== 'draft') return response;
+      return withVoiceWeekTargets(record, profile, today, response);
     },
 
     favouriteFoods: async (locale) => {

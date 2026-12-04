@@ -34,6 +34,7 @@ import {
   WeightSaveResponseSchema,
   WorkoutLogResponseSchema,
   WorkoutSaveResponseSchema,
+  VoiceCommandResponseSchema,
   WorkoutDraftResponseSchema,
   type ApiErrorCode,
   type AppleAuthorizationRequest,
@@ -101,6 +102,8 @@ import {
   type WorkoutSaveResponse,
   type WorkoutUpsertRequest,
   type WorkoutDraftResponse,
+  type VoiceCommandRequest,
+  type VoiceCommandResponse,
   type WorkoutTextDraftRequest,
   type ProgramDeleteQuery,
   type ProgramResponse,
@@ -457,6 +460,18 @@ export function createApiClient({
      */
     askAssistant: (body: AssistantAskRequest): Promise<AssistantAskResponse> =>
       request('/me/assistant/ask', AssistantAskResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
+
+    /**
+     * `POST /me/voice/command`: a spoken or typed command read into a summary to confirm, a screen, a
+     * question, a reason or the safety reply (spec 021). Saves nothing. Needs a connection (never
+     * queued, never retried). 429 `ai_cap_reached`, 503 `ai_unavailable`.
+     */
+    voiceCommand: (body: VoiceCommandRequest): Promise<VoiceCommandResponse> =>
+      request('/me/voice/command', VoiceCommandResponseSchema, {
         method: 'POST',
         json: body,
         ...AI,
