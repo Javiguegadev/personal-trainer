@@ -221,6 +221,26 @@ describe('mock backend: voice commands (spec 021)', () => {
     expect(exported.aiUsage.filter((u) => u.feature === 'voice_command')).toEqual([]);
   });
 
+  it('logs a gym workout with its sets, the minutes estimated unless said (AC7, D12)', async () => {
+    const api = await onboarded();
+    const { operations } = draftOf(
+      await command(api, 'ayer he hecho sentadilla 3x10 con 60 y plancha 3x45 s'),
+    );
+    expect(operations).toHaveLength(1);
+    const op = operations[0]!;
+    if (op.kind !== 'log_workout') throw new Error(op.kind);
+    expect(op.localDate).toBe('2026-11-10');
+    expect(op.minutesAssumed).toBe(true);
+    expect(op.exercises.map((e) => [e.exercise.nameEs, e.sets.length])).toEqual([
+      ['Sentadilla con barra', 3],
+      ['Plancha', 3],
+    ]);
+    expect(op.exercises[0]!.sets[0]!.values).toMatchObject({ reps: 10, weightKg: 60 });
+    expect(op.exercises[1]!.sets[0]!.values).toMatchObject({ durationS: 45 });
+    const said = draftOf(await command(api, 'he hecho sentadilla 3x10 con 60 durante 50 minutos'));
+    expect(said.operations[0]).toMatchObject({ minutes: 50, minutesAssumed: false });
+  });
+
   it('answers 429 after 40 commands a day and 503 when the model fails (AC19)', async () => {
     const api = await onboarded();
     const failed = await command(api, `he desayunado un huevo ${MOCK_VOICE_FAILURE}`).catch(

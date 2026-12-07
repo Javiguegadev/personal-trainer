@@ -1757,6 +1757,11 @@ export function createMockApiClient({
           return id ? findFood(record, id, request.locale) : null;
         },
         foodOf: (foodId) => findFood(record, foodId, request.locale),
+        findExercise: (query) => {
+          const exercises = [...MOCK_EXERCISES, ...ownExercises(record)];
+          const [id] = searchExercises(exercises, query, request.locale, 1);
+          return exercises.find((e) => e.id === id) ?? null;
+        },
         mealItems: live(record).filter((i) => i.localDate >= since && i.localDate <= today),
         workouts: liveWorkouts(record).filter((w) => w.localDate >= since && w.localDate <= today),
         today,

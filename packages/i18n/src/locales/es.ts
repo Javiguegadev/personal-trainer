@@ -1360,6 +1360,8 @@ export const es = {
         done: 'Listo',
         unchanged: 'Así queda como estaba. Cámbialo, o quita la línea del resumen.',
         gone: 'Este resumen ya no está abierto. Vuelve a decir o escribir lo que quieres hacer.',
+        noSets:
+          'No has completado ninguna serie. Complétala con ✓, o quita el entreno del resumen.',
       },
       summary: {
         title: 'Esto es lo que voy a hacer',

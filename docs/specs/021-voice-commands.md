@@ -277,7 +277,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 - [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [ ] ui ([x] 1 sheet
       and states, 2 summary ([x] lines, Quitar, "¿Cuál?", dropped, recipe questions; Editar: [x] meals and session
-      changes in the sheet, [x] recipe, [x] activities and plan, [ ] gym workout, [ ] routine and week), [ ] 3
+      changes in the sheet, [x] recipe, [x] activities and plan, [x] gym workout, [ ] routine and week), [ ] 3
       confirm, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).
@@ -371,3 +371,11 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
   - D25 (user's choice 2026-12-07). A week edited by hand from the summary shows no target numbers:
     `core` says again whether the training load changed, and the line says only that the targets will
     be updated (the API computed the ones of the command).
+  - D26. "Editar" on a gym workout opens the session editor of spec 009 in a third session slot,
+    `voice`, kept in memory only (as the summary), so it never replaces a live or past session being
+    logged. Every set said opens completed; "Terminar" opens the finish sheet with "Listo" and no
+    "Descartar" ("Quitar" on the summary drops the line). As "Terminar" always does, only the sets ✓
+    count and a card without one is left out; the day offers today and the 6 days before (D16). An
+    estimated duration is computed again from the sets kept and stays «estimada» when left as shown;
+    «Revisa» is computed again from the weights (D14). A time left as shown keeps the one said (or
+    none). Checked by `voiceWorkoutFromSession`, never clamped.

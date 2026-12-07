@@ -36,6 +36,7 @@ import { useOnline } from '@/hooks/useOnline';
 import { useSoftStop } from '@/hooks/useSoftStop';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
+import { useStartVoiceWorkout } from '@/hooks/useTraining';
 import { useMe, useVoiceCommand } from '@/lib/api';
 import { setVoiceSummary, useVoiceSummary } from '@/lib/voiceDraft';
 import { openAssistantWith, openVoiceScreen } from '@/lib/voiceScreens';
@@ -71,6 +72,7 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
   const today = useToday();
   const paths = useSoftStop(softStop);
   const command = useVoiceCommand();
+  const startVoiceWorkout = useStartVoiceWorkout();
   const [text, setText] = useState('');
   const [tooShort, setTooShort] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
@@ -195,8 +197,10 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
               onEdit={(target) => {
                 const row = summary.rows.find((r) => r.key === target.key);
                 const href = row ? voiceEditorHref(row.op, row.key) : null;
-                if (href) router.push(href);
-                else setEditing(target);
+                if (!href) return setEditing(target);
+                // The session editor opens on the workout of the line (D26).
+                if (row?.op.kind === 'log_workout') startVoiceWorkout(row.op);
+                router.push(href);
               }}
             />
           ) : null}

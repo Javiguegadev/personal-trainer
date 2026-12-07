@@ -1350,6 +1350,8 @@ export const en: DeepStringRecord<typeof es> = {
         done: 'Done',
         unchanged: 'This leaves it as it was. Change it, or remove the line from the summary.',
         gone: 'This summary is no longer open. Say or type what you want to do again.',
+        noSets:
+          "You haven't completed any set. Complete one with ✓, or remove the workout from the summary.",
       },
       summary: {
         title: 'This is what I will do',

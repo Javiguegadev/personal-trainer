@@ -38,6 +38,7 @@ import {
   type WorkBlock,
   type Workout,
   type VoiceSafetyKind,
+  type SetValues,
   type WorkoutDraftExercise,
 } from '@pt/contracts';
 import { assistantSafetySignals } from '../assistant/safety';
@@ -327,18 +328,6 @@ function workout(ctx: Context, op: ReadingOf<'log_workout'>) {
   if (minutes.kind === 'out') drop(ctx, op.mention, 'out_of_range');
   const rpe = wholeIn(op.sessionRpe, WORKOUT_LIMITS.rpeMin, WORKOUT_LIMITS.rpeMax);
   if (rpe.kind === 'out') drop(ctx, op.mention, 'out_of_range');
-  // Not said: the warm-up, then each set's work (its time, else 45 s) and rest (spec 010's estimate).
-  const seconds = exercises
-    .flatMap((e) => e.sets)
-    .reduce(
-      (sum, s) => sum + (s.values.durationS ?? WORK_SECONDS_PER_SET) + WORKOUT_LIMITS.defaultRestS,
-      0,
-    );
-  const estimated = Math.min(WORKOUT_LIMITS.minutesMax, WARM_UP_MINUTES + Math.ceil(seconds / 60));
-  // A weight far above the best (spec 009 Safety) may be a number misheard: "Revisa" (AC17).
-  const doubtful = exercises.some((e) =>
-    e.sets.some((s) => isWeightJump(s.values.weightKg, ctx.heaviestKg.get(e.exercise.id) ?? null)),
-  );
   const session = ctx.program ? at(ctx.program.sessions, op.sessionRef, SESSION_REF) : undefined;
   ctx.operations.push({
     kind: 'log_workout',
@@ -347,13 +336,38 @@ function workout(ctx: Context, op: ReadingOf<'log_workout'>) {
     startTime: clockTime(op.startTime),
     name: session?.name ?? null,
     programSessionId: session?.id ?? null,
-    minutes: minutes.kind === 'ok' ? minutes.value : estimated,
+    minutes: minutes.kind === 'ok' ? minutes.value : estimatedWorkoutMinutes(exercises),
     minutesAssumed: minutes.kind !== 'ok',
     sessionRpe: rpe.kind === 'ok' ? rpe.value : null,
     exercises,
-    doubtful,
+    doubtful: workoutWeightJump(exercises, ctx.heaviestKg),
   });
 }
+
+/**
+ * The minutes of a gym session said without them (D12): the warm-up, then each set's work (its time,
+ * else 45 s) and rest, as spec 010 estimates a routine session.
+ */
+export function estimatedWorkoutMinutes(
+  exercises: readonly { sets: readonly { values: Pick<SetValues, 'durationS'> }[] }[],
+): number {
+  const seconds = exercises
+    .flatMap((e) => e.sets)
+    .reduce(
+      (sum, s) => sum + (s.values.durationS ?? WORK_SECONDS_PER_SET) + WORKOUT_LIMITS.defaultRestS,
+      0,
+    );
+  return Math.min(WORKOUT_LIMITS.minutesMax, WARM_UP_MINUTES + Math.ceil(seconds / 60));
+}
+
+/** A weight far above the best (spec 009 Safety) may be a number misheard: «Revisa» (D14). */
+export const workoutWeightJump = (
+  exercises: readonly WorkoutDraftExercise[],
+  heaviestKg: ReadonlyMap<string, number>,
+) =>
+  exercises.some((e) =>
+    e.sets.some((s) => isWeightJump(s.values.weightKg, heaviestKg.get(e.exercise.id) ?? null)),
+  );
 
 const weekActivity = (ctx: Context, ref: string | null): PlannedActivity | undefined =>
   ctx.week ? at(ctx.week.plannedActivities, ref, ACTIVITY_REF) : undefined;

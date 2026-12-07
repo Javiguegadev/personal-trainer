@@ -1,15 +1,25 @@
-import type { Portion, VoiceFoodItem, VoiceOperation } from '@pt/contracts';
+import type {
+  Exercise,
+  ExerciseTracking,
+  Portion,
+  SetValues,
+  VoiceFoodItem,
+  VoiceOperation,
+} from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   RICE,
   SERVING,
   SESSION_A,
   TODAY,
+  idSequence,
   loggedItem,
   plannedItem,
   plannedSession,
+  uuid,
   workout,
 } from '../plan/test-fixtures';
+import { newLiveExercise, sessionReducer } from '../training/session';
 import {
   editVoiceFoodItem,
   editVoiceMealChange,
@@ -21,8 +31,13 @@ import {
   voicePlanFromSheet,
   voicePlannedSession,
   voiceRecipeFromForm,
+  voiceWorkoutFromSession,
+  voiceWorkoutMinutes,
+  voiceWorkoutSession,
   type VoiceRow,
 } from './edits';
+
+type GymOp = Extract<VoiceOperation, { kind: 'log_workout' }>;
 
 const plate = (servings: number): Portion => ({ kind: 'serving', servingId: SERVING, servings });
 
@@ -591,6 +606,271 @@ describe('voiceActivityFromSheet: the activity sheet opened from the summary (AC
     expect(voiceActivityFromSheet(run, { ...values, sessionRpe: 0 }, TODAY)).toEqual({
       ok: false,
       reason: 'out_of_range',
+    });
+  });
+});
+
+describe('voiceWorkoutSession and voiceWorkoutFromSession: the session editor opened from the summary (AC7, AC15, D9)', () => {
+  const exerciseOf = (n: number, nameEs: string, tracking: ExerciseTracking): Exercise => ({
+    id: uuid(n),
+    key: null,
+    origin: 'catalog',
+    nameEs,
+    nameEn: `${nameEs} (en)`,
+    synonymsEs: [],
+    synonymsEn: [],
+    tracking,
+    category: 'strength',
+    primaryMuscles: [],
+    secondaryMuscles: [],
+    equipment: [],
+    popularity: 0,
+    source: null,
+  });
+  const BENCH = exerciseOf(501, 'Press de banca', 'weight_reps');
+  const PLANK = exerciseOf(502, 'Plancha', 'duration');
+  const ROW = exerciseOf(503, 'Remo con barra', 'weight_reps');
+  const set = (values: Partial<SetValues>) => ({
+    values: { reps: null, weightKg: null, durationS: null, distanceM: null, ...values },
+    clamped: false,
+  });
+  const gym: GymOp = {
+    kind: 'log_workout',
+    mention: 'he hecho banca y plancha',
+    localDate: '2026-11-24',
+    startTime: null,
+    name: 'Rutina A',
+    programSessionId: SESSION_A.id,
+    minutes: 50,
+    minutesAssumed: false,
+    sessionRpe: 7,
+    exercises: [
+      {
+        exercise: BENCH,
+        mention: 'banca',
+        sets: [set({ reps: 10, weightKg: 60 }), set({ reps: 8, weightKg: 60 })],
+      },
+      { exercise: PLANK, mention: 'plancha', sets: [set({ durationS: 60 })] },
+    ],
+    doubtful: false,
+  };
+  const STARTED = '2026-11-24T17:00:00.000Z';
+  const open = (op: GymOp = gym) =>
+    voiceWorkoutSession(op, {
+      id: uuid(900),
+      startedAt: STARTED,
+      stats: new Map(),
+      newId: idSequence(),
+      locale: 'es',
+    });
+  const finish = { minutes: 50, sessionRpe: 7, name: 'Rutina A', startTime: null };
+  const input = {
+    today: TODAY,
+    exercises: new Map([[ROW.id, ROW]]),
+    heaviestKg: new Map<string, number>(),
+  };
+
+  it('opens a past session of the sentence shortcut with every set said completed', () => {
+    const session = open();
+    expect(session).toMatchObject({
+      id: uuid(900),
+      mode: 'manual',
+      inputMethod: 'text',
+      localDate: '2026-11-24',
+      startedAt: STARTED,
+      name: 'Rutina A',
+      programSessionId: SESSION_A.id,
+      minutes: 50,
+      sessionRpe: 7,
+      rest: null,
+    });
+    expect(session.exercises.map((e) => [e.exerciseId, e.label, e.tracking])).toEqual([
+      [BENCH.id, 'Press de banca', 'weight_reps'],
+      [PLANK.id, 'Plancha', 'duration'],
+    ]);
+    expect(session.exercises[0]!.sets).toMatchObject([
+      { values: { reps: 10, weightKg: 60 }, completedAt: STARTED, restS: null },
+      { values: { reps: 8, weightKg: 60 }, completedAt: STARTED, restS: null },
+    ]);
+    expect(session.exercises[1]!.sets[0]!.values).toEqual({
+      reps: null,
+      weightKg: null,
+      durationS: 60,
+      distanceM: null,
+    });
+  });
+
+  it('gives the line back as it was when nothing changed, the minutes chosen', () => {
+    expect(ok(voiceWorkoutFromSession(gym, open(), finish, input))).toEqual(gym);
+  });
+
+  it('takes the sets changed, leaves out those not ✓ and the cards without one, as "Terminar"', () => {
+    let session = open();
+    const [bench, plank] = session.exercises;
+    session = sessionReducer(session, {
+      type: 'updateSet',
+      uid: bench!.uid,
+      setId: bench!.sets[0]!.id,
+      values: { weightKg: 62.5 },
+    });
+    session = sessionReducer(session, {
+      type: 'uncompleteSet',
+      uid: bench!.uid,
+      setId: bench!.sets[1]!.id,
+    });
+    session = sessionReducer(session, { type: 'removeExercise', uid: plank!.uid });
+    const added = {
+      ...newLiveExercise({
+        exercise: { id: ROW.id, label: 'Remo con barra', tracking: 'weight_reps' },
+        stats: null,
+        newId: idSequence(9500),
+      }),
+    };
+    session = sessionReducer(session, { type: 'addExercises', exercises: [added] });
+    session = sessionReducer(session, {
+      type: 'updateSet',
+      uid: added.uid,
+      setId: added.sets[0]!.id,
+      values: { reps: 12, weightKg: 40 },
+    });
+    session = sessionReducer(session, {
+      type: 'completeSet',
+      uid: added.uid,
+      setId: added.sets[0]!.id,
+      at: STARTED,
+    });
+    const next = ok(voiceWorkoutFromSession(gym, session, finish, input));
+    expect(next.exercises).toEqual([
+      { exercise: BENCH, mention: 'banca', sets: [set({ reps: 10, weightKg: 62.5 })] },
+      { exercise: ROW, mention: 'Remo con barra', sets: [set({ reps: 12, weightKg: 40 })] },
+    ]);
+  });
+
+  it('takes the day, time, minutes, effort and name of the editor', () => {
+    let session = open();
+    session = sessionReducer(session, {
+      type: 'setStart',
+      localDate: '2026-11-22',
+      startedAt: '2026-11-22T08:00:00.000Z',
+    });
+    const next = ok(
+      voiceWorkoutFromSession(
+        gym,
+        session,
+        { minutes: 65, sessionRpe: null, name: '  ', startTime: '09:00' },
+        input,
+      ),
+    );
+    expect(next).toMatchObject({
+      localDate: '2026-11-22',
+      startTime: '09:00',
+      minutes: 65,
+      minutesAssumed: false,
+      sessionRpe: null,
+      name: null,
+      programSessionId: SESSION_A.id,
+    });
+  });
+
+  it('keeps an estimate left as shown «estimada», computed again from the sets kept (D12)', () => {
+    const assumed: GymOp = { ...gym, minutes: 12, minutesAssumed: true };
+    let session = open(assumed);
+    const bench = session.exercises[0]!;
+    session = sessionReducer(session, {
+      type: 'uncompleteSet',
+      uid: bench.uid,
+      setId: bench.sets[1]!.id,
+    });
+    // Warm-up 5 + ⌈(45 s + 90 s) + (60 s + 90 s)⌉ = 10 minutes.
+    const shown = voiceWorkoutMinutes(assumed, session);
+    expect(shown).toBe(10);
+    expect(voiceWorkoutMinutes(gym, session)).toBe(50);
+    expect(
+      ok(voiceWorkoutFromSession(assumed, session, { ...finish, minutes: shown }, input)),
+    ).toMatchObject({ minutes: 10, minutesAssumed: true });
+    expect(
+      ok(voiceWorkoutFromSession(assumed, session, { ...finish, minutes: 40 }, input)),
+    ).toMatchObject({ minutes: 40, minutesAssumed: false });
+  });
+
+  it('marks «Revisa» on a weight more than 50 % above the best (D14)', () => {
+    let session = open();
+    const bench = session.exercises[0]!;
+    const heavy = { ...input, heaviestKg: new Map([[BENCH.id, 30]]) };
+    expect(ok(voiceWorkoutFromSession(gym, session, finish, heavy)).doubtful).toBe(true);
+    session = sessionReducer(session, {
+      type: 'updateSet',
+      uid: bench.uid,
+      setId: bench.sets[0]!.id,
+      values: { weightKg: 45 },
+    });
+    session = sessionReducer(session, {
+      type: 'updateSet',
+      uid: bench.uid,
+      setId: bench.sets[1]!.id,
+      values: { weightKg: 45 },
+    });
+    expect(ok(voiceWorkoutFromSession(gym, session, finish, heavy)).doubtful).toBe(false);
+  });
+
+  it('refuses no set ✓, a day beyond the 6 days back and values out of range, never clamped', () => {
+    const session = open();
+    const bench = session.exercises[0]!;
+    const none = session.exercises.reduce(
+      (s, e) =>
+        e.sets.reduce(
+          (t, x) => sessionReducer(t, { type: 'uncompleteSet', uid: e.uid, setId: x.id }),
+          s,
+        ),
+      session,
+    );
+    expect(voiceWorkoutFromSession(gym, none, finish, input)).toEqual({
+      ok: false,
+      reason: 'missing_values',
+    });
+    const old = sessionReducer(session, {
+      type: 'setStart',
+      localDate: '2026-11-18',
+      startedAt: '2026-11-18T08:00:00.000Z',
+    });
+    expect(voiceWorkoutFromSession(gym, old, finish, input)).toEqual({
+      ok: false,
+      reason: 'day_out_of_range',
+    });
+    const heavy = sessionReducer(session, {
+      type: 'updateSet',
+      uid: bench.uid,
+      setId: bench.sets[0]!.id,
+      values: { weightKg: 600 },
+    });
+    expect(voiceWorkoutFromSession(gym, heavy, finish, input)).toEqual({
+      ok: false,
+      reason: 'out_of_range',
+    });
+    for (const bad of [
+      { minutes: 0 },
+      { minutes: 601 },
+      { sessionRpe: 11 },
+      { startTime: '25:00' },
+    ]) {
+      expect(voiceWorkoutFromSession(gym, session, { ...finish, ...bad }, input)).toEqual({
+        ok: false,
+        reason: 'out_of_range',
+      });
+    }
+  });
+
+  it('refuses an exercise it cannot find in the catalog', () => {
+    const session = open();
+    const unknown = sessionReducer(session, {
+      type: 'replaceExercise',
+      uid: session.exercises[0]!.uid,
+      exercise: { id: uuid(599), label: 'Nuevo', tracking: 'weight_reps' },
+      stats: null,
+    });
+    expect(voiceWorkoutFromSession(gym, unknown, finish, input)).toEqual({
+      ok: false,
+      reason: 'missing_values',
     });
   });
 });

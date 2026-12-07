@@ -1,5 +1,6 @@
 import type {
   ActivityType,
+  Exercise,
   Food,
   MealItem,
   MealType,
@@ -11,6 +12,7 @@ import type {
 } from '@pt/contracts';
 import type { VoiceRefs } from '@pt/core';
 import { mockTextReading } from './drafts';
+import { mockWorkoutReading } from './workout-drafts';
 
 /**
  * The mock's stand-in for the voice command model (spec 021): no AI, simple rules over the command,
@@ -28,6 +30,8 @@ import { mockTextReading } from './drafts';
  *   carrera" and "el fútbol" are the logged activities.
  * - "he corrido 30 minutos", "he jugado al pádel una hora" log an activity; "los martes juego al
  *   pádel a las 20" adds it to the week. "me duele …" marks pain.
+ * - "(hoy / ayer) he hecho sentadilla 3x10 con 60 y plancha 3x45 s" logs a gym workout, its exercises
+ *   read as the workout sentence mock reads them.
  * - Clauses are split at ";", "y luego", "y después" and "and then".
  * - "[503]" in the command: the model fails (503 `ai_unavailable`, counted as the API counts it).
  * - Anything else: "No te he entendido" (`too_vague` when it says "apunta" or "log", else
@@ -41,6 +45,8 @@ export interface MockVoiceSources {
   findFood: (query: string) => Food | null;
   /** The food of a logged item, for a new portion. */
   foodOf: (foodId: string) => Food | null;
+  /** The mock's exercise search (catalog and own exercises): the best one for the words, or null. */
+  findExercise: (query: string) => Exercise | null;
   /** The food log and the workouts of the last 7 days. */
   mealItems: readonly MealItem[];
   workouts: readonly Workout[];
@@ -161,6 +167,15 @@ class Refs {
   mealItems = new Map<string, MealItem>();
   workouts = new Map<string, Workout>();
   itemFoods = new Map<string, Food>();
+  exercises = new Map<string, Exercise>();
+
+  exercise(exercise: Exercise): string {
+    const known = [...this.exercises].find(([, e]) => e.id === exercise.id);
+    if (known) return known[0];
+    const ref = `e${this.exercises.size + 1}`;
+    this.exercises.set(ref, exercise);
+    return ref;
+  }
 
   food(food: Food): string {
     const known = [...this.foods].find(([, f]) => f.id === food.id);
@@ -190,7 +205,7 @@ class Refs {
   done(): VoiceRefs {
     return {
       foods: this.foods,
-      exercises: new Map(),
+      exercises: this.exercises,
       mealItems: this.mealItems,
       workouts: this.workouts,
       plannedMeals: new Map(),
@@ -370,6 +385,31 @@ function clauseOf(
       minutes: minutesOf(clause),
       sessionRpe: null,
     };
+  }
+
+  // "hoy he hecho sentadilla 3x10 con 60 y plancha 3x45 s" (AC7): read as the workout sentence.
+  // "durante 50 minutos" is the session's length; without it, `core` estimates it.
+  const trained = /^(?:(?:hoy|ayer|anteayer)\s+)?(?:he hecho|he entrenado|i did)\s+(.+)$/.exec(
+    clause,
+  );
+  if (trained?.[1]) {
+    const during = /\s*(?:durante|en|for)\s+(\d+)\s*(?:min|minutos|minutes)\b/.exec(trained[1]);
+    const read = mockWorkoutReading(trained[1].replace(during?.[0] ?? '', ' '), (query) => {
+      const exercise = sources.findExercise(query);
+      return exercise ? refs.exercise(exercise) : null;
+    });
+    if (read.gym) {
+      return {
+        op: 'log_workout',
+        mention: clause,
+        dayOffset: dayOffsetOf(clause),
+        startTime: read.startTime,
+        sessionRef: null,
+        exercises: read.gym.exercises,
+        minutes: during?.[1] ? Number(during[1]) : null,
+        sessionRpe: null,
+      };
+    }
   }
 
   // "mañana juego al pádel 90 minutos a las 11", "mañana entreno pierna" (AC6).

@@ -6,11 +6,15 @@
 import {
   FOOD_LOG_LIMITS,
   RECIPE_LIMITS,
+  SetValuesSchema,
   VOICE_COMMAND_LIMITS,
   WORKOUT_LIMITS,
+  type Exercise,
+  type ExerciseStats,
   type Food,
   type ActivityKindForLog,
   type ActivityType,
+  type Locale,
   type MealType,
   type PlannedWorkout,
   type Portion,
@@ -18,6 +22,7 @@ import {
   type VoiceDropReason,
   type VoiceFoodItem,
   type VoiceOperation,
+  type WorkoutDraftExercise,
 } from '@pt/contracts';
 import { lastDays } from '../dates';
 import { itemPortion } from '../food/item-request';
@@ -26,7 +31,11 @@ import { portionPreview } from '../food/portion';
 import { checkRecipe } from '../food/recipe';
 import { canPlan } from '../plan/horizon';
 import { plannedSessionFor, type PlanSessionChoice } from '../plan/items';
-import { voiceRecipeNutrition } from './operations';
+import { newLiveExercise, startSession, type LiveSession } from '../training/session';
+import { setForTracking, setMatchesTracking } from '../training/sets';
+import { labelFor } from '../training/write';
+import { parseClockTime } from './command';
+import { estimatedWorkoutMinutes, voiceRecipeNutrition, workoutWeightJump } from './operations';
 
 /** A line of the summary: an operation with a local key (it has no id until it is written). */
 export interface VoiceRow {
@@ -422,4 +431,138 @@ export function voiceActivityFromSheet(
     return fail('out_of_range');
   }
   return ok({ ...previous, ...values, minutesAssumed: false });
+}
+
+type GymOp = Extract<VoiceOperation, { kind: 'log_workout' }>;
+
+/**
+ * "Editar" on a gym workout of a command (D9, D26): the session editor of a past session in the `text`
+ * input method, as a sentence draft opens it (spec 012), with every set said completed, so "Terminar"
+ * keeps them all.
+ */
+export function voiceWorkoutSession(
+  op: GymOp,
+  input: {
+    id: string;
+    startedAt: string;
+    stats: ReadonlyMap<string, ExerciseStats>;
+    newId: () => string;
+    locale: Locale;
+  },
+): LiveSession {
+  return {
+    ...startSession({
+      id: input.id,
+      localDate: op.localDate,
+      startedAt: input.startedAt,
+      mode: 'manual',
+    }),
+    inputMethod: 'text',
+    programSessionId: op.programSessionId,
+    name: op.name,
+    minutes: op.minutes,
+    sessionRpe: op.sessionRpe,
+    exercises: op.exercises.map(({ exercise, sets }) => ({
+      ...newLiveExercise({
+        exercise: {
+          id: exercise.id,
+          label: labelFor(exercise, input.locale),
+          tracking: exercise.tracking,
+        },
+        stats: input.stats.get(exercise.id) ?? null,
+        newId: input.newId,
+      }),
+      sets: sets.map((set) => ({
+        id: input.newId(),
+        values: setForTracking(set.values, exercise.tracking),
+        placeholder: null,
+        completedAt: input.startedAt,
+        restS: null,
+      })),
+    })),
+  };
+}
+
+/** The sets ✓ of each card: a card without one is left out, as "Terminar" leaves it (spec 009 AC12). */
+const completedCards = (session: LiveSession) =>
+  session.exercises
+    .map((card) => ({ card, sets: card.sets.filter((set) => set.completedAt !== null) }))
+    .filter(({ sets }) => sets.length > 0);
+
+/**
+ * The minutes the finish sheet shows for a workout of a command: those said, or an estimate (D12)
+ * computed again from the sets ✓, since the editor may have changed them.
+ */
+export function voiceWorkoutMinutes(previous: GymOp, session: LiveSession): number {
+  return previous.minutesAssumed
+    ? estimatedWorkoutMinutes(completedCards(session))
+    : previous.minutes;
+}
+
+/**
+ * The session editor gives back the workout of the command (D9, D26): the sets ✓ of each card,
+ * checked as the command is (no clamping), the day, the time and what the finish sheet asked. An
+ * estimate left as shown stays «estimada»; «Revisa» is computed again from the weights (D14).
+ */
+export function voiceWorkoutFromSession(
+  previous: GymOp,
+  session: LiveSession,
+  finish: {
+    minutes: number;
+    sessionRpe: number | null;
+    name: string | null;
+    /** The time shown, or null when the command said none and the user left it. */
+    startTime: string | null;
+  },
+  input: {
+    today: string;
+    /** The catalog and the user's own exercises, for a card added in the editor. */
+    exercises: ReadonlyMap<string, Exercise>;
+    heaviestKg: ReadonlyMap<string, number>;
+  },
+): VoiceEditResult<GymOp> {
+  if (!voiceWorkoutDays(input.today).includes(session.localDate)) return fail('day_out_of_range');
+  const exercises: WorkoutDraftExercise[] = [];
+  for (const { card, sets } of completedCards(session)) {
+    const said = previous.exercises.find((e) => e.exercise.id === card.exerciseId);
+    const exercise = said?.exercise ?? input.exercises.get(card.exerciseId);
+    if (!exercise) return fail('missing_values');
+    const values = sets.map((set) => setForTracking(set.values, exercise.tracking));
+    if (
+      values.length > WORKOUT_LIMITS.setsPerExerciseMax ||
+      values.some((v) => !SetValuesSchema.safeParse(v).success)
+    ) {
+      return fail('out_of_range');
+    }
+    if (values.some((v) => !setMatchesTracking(v, exercise.tracking))) {
+      return fail('missing_values');
+    }
+    exercises.push({
+      exercise,
+      mention: said?.mention ?? exercise.nameEs,
+      sets: values.map((v) => ({ values: v, clamped: false })),
+    });
+  }
+  if (exercises.length === 0) return fail('missing_values');
+  if (
+    exercises.length > WORKOUT_LIMITS.exercisesPerSessionMax ||
+    !wholeIn(finish.minutes, WORKOUT_LIMITS.minutesMin, WORKOUT_LIMITS.minutesMax) ||
+    (finish.sessionRpe !== null &&
+      !wholeIn(finish.sessionRpe, WORKOUT_LIMITS.rpeMin, WORKOUT_LIMITS.rpeMax)) ||
+    (finish.startTime !== null && parseClockTime(finish.startTime) === null)
+  ) {
+    return fail('out_of_range');
+  }
+  return ok({
+    ...previous,
+    localDate: session.localDate,
+    startTime: finish.startTime,
+    name: finish.name?.trim().slice(0, WORKOUT_LIMITS.nameMax) || null,
+    minutes: finish.minutes,
+    minutesAssumed:
+      previous.minutesAssumed && finish.minutes === estimatedWorkoutMinutes(exercises),
+    sessionRpe: finish.sessionRpe,
+    exercises,
+    doubtful: workoutWeightJump(exercises, input.heaviestKg),
+  });
 }
