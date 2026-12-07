@@ -1,4 +1,12 @@
-import { appendTranscript, dictationShouldStop, type VoiceAvailability } from '@pt/core';
+import {
+  addRecognition,
+  appendTranscript,
+  dictationShouldStop,
+  EMPTY_HEARD,
+  heardText,
+  type HeardWords,
+  type VoiceAvailability,
+} from '@pt/core';
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Keyboard } from 'react-native';
@@ -35,8 +43,8 @@ const STOP_GRACE_MS = 2_000;
 interface Take {
   /** The field's text when listening started: it stays as it is (AC4). */
   base: string;
-  finals: string[];
-  interim: string;
+  /** The closed segments and the open one, as the recognizer sent them. */
+  words: HeardWords;
   startedAt: number;
   lastWordsAt: number | null;
   heard: boolean;
@@ -46,10 +54,6 @@ interface Take {
   timer: ReturnType<typeof setInterval>;
   stopTimer: ReturnType<typeof setTimeout> | null;
 }
-
-/** Everything heard in this take: the closed segments, then the open one. */
-const heardOf = (take: { finals: readonly string[]; interim: string }) =>
-  [...take.finals, take.interim].filter(Boolean).join(' ');
 
 const haptic = () => {
   try {
@@ -176,8 +180,7 @@ export function useDictation({
     const now = Date.now();
     const current: Take = {
       base: latest.current.value,
-      finals: [],
-      interim: '',
+      words: EMPTY_HEARD,
       startedAt: now,
       lastWordsAt: null,
       heard: false,
@@ -203,15 +206,9 @@ export function useDictation({
     current.unsubscribe = recognizer.start(voice, {
       onWords: (transcript, isFinal) => {
         if (take.current !== current) return;
-        const words = transcript.trim();
-        const before = heardOf(current);
-        if (isFinal) {
-          if (words) current.finals.push(words);
-          current.interim = '';
-        } else {
-          current.interim = words;
-        }
-        const heard = heardOf(current);
+        const before = heardText(current.words);
+        current.words = addRecognition(current.words, transcript, isFinal);
+        const heard = heardText(current.words);
         if (heard === before || heard === '') return;
         current.lastWordsAt = Date.now();
         current.heard = true;

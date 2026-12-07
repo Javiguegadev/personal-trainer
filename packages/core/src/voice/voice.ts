@@ -133,6 +133,64 @@ export function appendTranscript(
   return { text: joined.slice(0, end).trimEnd(), truncated: true };
 }
 
+/** What one listening has heard: the closed segments, then the open one. */
+export interface HeardWords {
+  finals: readonly string[];
+  interim: string;
+}
+
+export const EMPTY_HEARD: HeardWords = { finals: [], interim: '' };
+
+/** Everything heard in one listening, as one line. */
+export function heardText(heard: HeardWords): string {
+  return [...heard.finals, heard.interim].filter(Boolean).join(' ');
+}
+
+/** The words of a result without case, punctuation or spacing, to compare results. */
+const wordsOf = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+
+const startsWithWords = (words: readonly string[], start: readonly string[]) =>
+  start.length > 0 && start.length <= words.length && start.every((word, i) => words[i] === word);
+
+/**
+ * One result of the recognizer joined to what was heard (AC4). Android closes each segment once and
+ * then sends only the new words; iOS may send a closed result again as listening stops, or the whole
+ * listening so far in each result. A result that starts with the words of the last closed segments
+ * takes their place, and a closed result already heard is dropped, so no words are written twice. An
+ * empty closed result closes the open words as they are.
+ */
+export function addRecognition(
+  heard: HeardWords,
+  transcript: string,
+  isFinal: boolean,
+): HeardWords {
+  const text = transcript.trim().replace(/\s+/g, ' ');
+  if (text === '') {
+    if (!isFinal) return heard;
+    return heard.interim
+      ? { finals: [...heard.finals, heard.interim], interim: '' }
+      : { finals: heard.finals, interim: '' };
+  }
+  const words = wordsOf(text);
+  // The first closed segment this result covers again; the ones before it stay.
+  const repeatedFrom = heard.finals.findIndex((_, i) =>
+    startsWithWords(words, wordsOf(heard.finals.slice(i).join(' '))),
+  );
+  const finals = repeatedFrom === -1 ? heard.finals : heard.finals.slice(0, repeatedFrom);
+  if (!isFinal) return { finals, interim: text };
+  const last = finals.at(-1);
+  if (repeatedFrom === -1 && last !== undefined && startsWithWords(wordsOf(last), words)) {
+    return { finals, interim: '' };
+  }
+  return { finals: [...finals, text], interim: '' };
+}
+
 export type DictationStop = 'silence' | 'no_speech' | 'time_limit';
 
 /** Whether listening stops by itself now (AC3, AC5); times in milliseconds. */
