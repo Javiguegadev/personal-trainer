@@ -37,6 +37,12 @@ export function voiceEditorHref(op: VoiceOperation, key: string): Href | null {
   switch (op.kind) {
     case 'create_recipe':
       return { pathname: '/food/recipe', params: { voice: key } };
+    case 'log_activity':
+      return { pathname: '/training/activity', params: { voice: key } };
+    case 'plan_workout':
+    case 'plan_activity':
+    case 'edit_planned_workout':
+      return { pathname: '/plan/workout', params: { voice: key } };
     default:
       return null;
   }
@@ -297,8 +303,19 @@ export function VoiceWorkoutChangeEditor({
   );
 }
 
+/** An editor opened over the sheet without its summary (the sheet was closed, or the page reloaded). */
+export function VoiceEditorGone({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Screen testID="voice-editor-gone">
+      <Notice tone="info" message={t.voice.command.editor.gone} />
+      <Button variant="secondary" label={t.food.portion.cancel} onPress={onClose} />
+    </Screen>
+  );
+}
+
 /** Why "Listo" did not apply: the item left as it was, or a value out of range. */
-function EditFailure({ failure }: { failure: Failure | null }) {
+export function EditFailure({ failure }: { failure: Failure | null }) {
   const { t } = useI18n();
   if (failure === null) return null;
   const e = t.voice.command.editor;

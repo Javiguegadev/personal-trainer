@@ -18,15 +18,12 @@ import { itemToRequest, type ItemPlacement } from '../food/item-request';
 import { recipeAsFood, buildRecipe } from '../food/recipe';
 import { mealItemFromRequest } from '../food/write';
 import { mergePlanChanges, stampChanges, type PlanChanges } from '../plan/changes';
-import {
-  plannedMealItemFromUpsert,
-  plannedSessionFor,
-  type PlanSessionChoice,
-} from '../plan/items';
+import { plannedMealItemFromUpsert } from '../plan/items';
 import { programToRequest } from '../training/program';
 import { workoutToRequest } from '../training/view';
 import { workoutFromRequest, type LoggableExercise } from '../training/write';
 import { weekToRequest } from '../week/typical';
+import { voicePlannedSession } from './edits';
 
 /**
  * Voice commands (spec 021 AC18): the existing writes that apply a confirmed summary, in order, and the
@@ -227,26 +224,7 @@ function writesOf(op: VoiceOperation, stamp: VoiceStamp, plan: PlanAccumulator):
     }
     case 'plan_workout':
     case 'plan_activity': {
-      const choice: PlanSessionChoice =
-        op.kind === 'plan_activity'
-          ? {
-              type: 'activity',
-              choice: { kind: op.activityKind, activity: op.activity, name: op.name },
-              minutes: op.minutes,
-              isMatch: op.isMatch,
-            }
-          : op.programSessionId !== null
-            ? { type: 'program', session: { id: op.programSessionId, name: op.name ?? '' } }
-            : op.repeatWorkoutId !== null
-              ? { type: 'repeat', workout: { id: op.repeatWorkoutId, name: op.name } }
-              : { type: 'free', name: op.name };
-      const row = plannedSessionFor(choice, {
-        id: stamp.newId(),
-        localDate: op.localDate,
-        startMinute: op.startMinute,
-        minutes: op.kind === 'plan_workout' ? op.minutes : null,
-        recordedAt,
-      });
+      const row = voicePlannedSession(op, stamp.newId(), recordedAt);
       plan.plan.push(planUpserts([], [row]));
       plan.undoPlan.push(planDeletes([], [row.id], recordedAt));
       return none;

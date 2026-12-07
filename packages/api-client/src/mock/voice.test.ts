@@ -143,6 +143,24 @@ describe('mock backend: voice commands (spec 021)', () => {
     ]);
   });
 
+  it('plans an activity and a gym session for tomorrow (AC6)', async () => {
+    const api = await onboarded();
+    const padel = draftOf(await command(api, 'mañana juego al pádel 90 minutos a las 11'));
+    expect(padel.operations).toEqual([
+      expect.objectContaining({
+        kind: 'plan_activity',
+        localDate: '2026-11-12',
+        activity: 'padel',
+        minutes: 90,
+        startMinute: 660,
+      }),
+    ]);
+    const legs = draftOf(await command(api, 'mañana entreno pierna'));
+    expect(legs.operations).toEqual([
+      expect.objectContaining({ kind: 'plan_workout', localDate: '2026-11-12', name: 'Pierna' }),
+    ]);
+  });
+
   it('changes the minutes of a logged activity (AC9)', async () => {
     const api = await onboarded();
     await api.saveWorkout('50000000-0000-4000-8000-000000000003', {

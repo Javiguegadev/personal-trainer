@@ -277,7 +277,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 - [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [ ] ui ([x] 1 sheet
       and states, 2 summary ([x] lines, Quitar, "¿Cuál?", dropped, recipe questions; Editar: [x] meals and session
-      changes in the sheet, [x] recipe, [ ] workouts, activities and plan, [ ] routine and week), [ ] 3
+      changes in the sheet, [x] recipe, [x] activities and plan, [ ] gym workout, [ ] routine and week), [ ] 3
       confirm, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).

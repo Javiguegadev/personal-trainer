@@ -39,6 +39,10 @@ function editable(op: VoiceOperation): boolean {
     case 'edit_workout':
     case 'edit_activity':
     case 'create_recipe':
+    case 'log_activity':
+    case 'plan_workout':
+    case 'plan_activity':
+    case 'edit_planned_workout':
       return true;
     default:
       return false;

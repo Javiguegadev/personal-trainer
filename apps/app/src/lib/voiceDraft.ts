@@ -139,6 +139,17 @@ export function confirmVoiceRecipe(key: string, confirmation: VoiceRecipeConfirm
 
 export const readVoiceSummary = (): VoiceSummary | null => summary;
 
+/** The operation of a line, for an editor opened over the sheet (D9); null once the summary is gone. */
+export function readVoiceLine<K extends VoiceOperation['kind']>(
+  key: string,
+  kinds: readonly K[],
+): Extract<VoiceOperation, { kind: K }> | null {
+  const op = summary?.rows.find((row) => row.key === key)?.op;
+  return op && (kinds as readonly string[]).includes(op.kind)
+    ? (op as Extract<VoiceOperation, { kind: K }>)
+    : null;
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

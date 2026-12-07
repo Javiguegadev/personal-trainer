@@ -4,8 +4,18 @@ import {
   WORKOUT_LIMITS,
   type PlannedWorkout,
   type Profile,
+  type VoiceOperation,
 } from '@pt/contracts';
-import { activityChoices, dayAccess, lastDays, toLocalTime, type ActivityChoice } from '@pt/core';
+import {
+  activityChoices,
+  dayAccess,
+  lastDays,
+  toLocalTime,
+  voiceActivityFromSheet,
+  voiceWorkoutDays,
+  type ActivityChoice,
+  type VoiceEditResult,
+} from '@pt/core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { AppText } from '@/components/AppText';
@@ -17,6 +27,7 @@ import { DraftBanner } from '@/components/DraftBanner';
 import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
+import { EditFailure, VoiceEditorGone } from '@/components/VoiceEditors';
 import { useI18n } from '@/hooks/useI18n';
 import { useToday } from '@/hooks/useToday';
 import { useTrainingActions } from '@/hooks/useTraining';
@@ -29,6 +40,7 @@ import {
 import { useMe, usePlan } from '@/lib/api';
 import { dispatchSession } from '@/lib/liveSession';
 import { draftStart, localDateTime } from '@/lib/trainingTime';
+import { readVoiceLine, replaceVoiceRow } from '@/lib/voiceDraft';
 
 const MINUTE_CHIPS = ['30', '45', '60', '90'] as const;
 const RPE = Array.from({ length: WORKOUT_LIMITS.rpeMax }, (_, i) => String(i + 1));
@@ -55,7 +67,11 @@ type ActivityParams = {
   dayDropped?: string;
   /** "Hecho" or "Registrar" on a planned activity (spec 013 AC16, AC17): its id. */
   plan?: string;
+  /** A line of a voice command's summary (spec 021 D9): "Listo" puts the activity back into it. */
+  voice?: string;
 };
+
+type VoiceActivity = { key: string; op: Extract<VoiceOperation, { kind: 'log_activity' }> };
 
 const intParam = (value: string | undefined, min: number, max: number) => {
   const n = Number(value);
@@ -74,13 +90,31 @@ export default function ActivityRoute() {
   const me = useMe();
   const today = useToday();
   const plan = usePlan(today);
+  const router = useRouter();
   const params = useLocalSearchParams<ActivityParams>();
+  const [voiceOp] = useState(() =>
+    params.voice ? readVoiceLine(params.voice, ['log_activity']) : null,
+  );
+  if (params.voice && !voiceOp) {
+    return (
+      <VoiceEditorGone onClose={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+    );
+  }
   if (!me.data?.profile || (params.plan && plan.isPending)) return <BlockingState />;
   const planned = plan.data?.workouts.find((w) => w.id === params.plan && w.kind !== 'gym') ?? null;
-  return <ActivitySheet profile={me.data.profile} planned={planned} />;
+  const voice = params.voice && voiceOp ? { key: params.voice, op: voiceOp } : null;
+  return <ActivitySheet profile={me.data.profile} planned={planned} voice={voice} />;
 }
 
-function ActivitySheet({ profile, planned }: { profile: Profile; planned: PlannedWorkout | null }) {
+function ActivitySheet({
+  profile,
+  planned,
+  voice,
+}: {
+  profile: Profile;
+  planned: PlannedWorkout | null;
+  voice: VoiceActivity | null;
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const today = useToday();
@@ -89,17 +123,19 @@ function ActivitySheet({ profile, planned }: { profile: Profile; planned: Planne
   const params = useLocalSearchParams<ActivityParams>();
   const fromText = params.source === 'text';
   const saidType = ActivityTypeSchema.safeParse(params.type);
-  const plannedType = planned
-    ? planned.activity
-      ? `a:${planned.activity}`
-      : `p:${planned.name ?? ''}`
+  // A planned activity, or the activity of a voice command, opens with its own type.
+  const startFrom = voice?.op ?? planned;
+  const plannedType = startFrom
+    ? startFrom.activity
+      ? `a:${startFrom.activity}`
+      : `p:${startFrom.name ?? ''}`
     : null;
   const [type, setType] = useState<string | null>(
     plannedType ??
       (saidType.success ? `a:${saidType.data}` : choices[0] ? keyOf(choices[0]) : null),
   );
   // `?date=` from a day screen of the week view (spec 010 AC12): up to 27 days back.
-  const date = planned?.localDate ?? params.date;
+  const date = voice?.op.localDate ?? planned?.localDate ?? params.date;
   const requested =
     date !== undefined && IsoDateSchema.safeParse(date).success && dayAccess(date, today) === 'add'
       ? date
@@ -107,7 +143,8 @@ function ActivitySheet({ profile, planned }: { profile: Profile; planned: Planne
   const [day, setDay] = useState(requested ?? today);
   // The day said in the sentence was dropped (spec 012 AC4): marked until the user picks one.
   const [dayDropped, setDayDropped] = useState(params.dayDropped === '1');
-  const recentDays = lastDays(today, WORKOUT_LIMITS.pastDaysUi);
+  // A command logs today and the 6 days before (spec 021 D16).
+  const recentDays = voice ? voiceWorkoutDays(today) : lastDays(today, WORKOUT_LIMITS.pastDaysUi);
   const days =
     requested && !recentDays.includes(requested) ? [...recentDays, requested] : recentDays;
   // A sentence that said no minutes leaves the field empty: a value not said is never invented.
@@ -117,13 +154,15 @@ function ActivitySheet({ profile, planned }: { profile: Profile; planned: Planne
     WORKOUT_LIMITS.minutesMax,
   );
   const [minutesText, setMinutesText] = useState(
-    planned?.minutes
-      ? String(planned.minutes)
-      : saidMinutes !== null
-        ? String(saidMinutes)
-        : fromText
-          ? ''
-          : '60',
+    voice
+      ? String(voice.op.minutes)
+      : planned?.minutes
+        ? String(planned.minutes)
+        : saidMinutes !== null
+          ? String(saidMinutes)
+          : fromText
+            ? ''
+            : '60',
   );
   // The planned time, or now when it had none (spec 013 AC16).
   const time =
@@ -131,7 +170,11 @@ function ActivitySheet({ profile, planned }: { profile: Profile; planned: Planne
       ? `${Math.floor(planned.startMinute / 60)}:${String(planned.startMinute % 60).padStart(2, '0')}`
       : params.time;
   const saidRpe = intParam(params.rpe, WORKOUT_LIMITS.rpeMin, WORKOUT_LIMITS.rpeMax);
-  const [rpe, setRpe] = useState<string | null>(saidRpe === null ? null : String(saidRpe));
+  const startRpe = voice ? voice.op.sessionRpe : saidRpe;
+  const [rpe, setRpe] = useState<string | null>(startRpe === null ? null : String(startRpe));
+  const [voiceFailure, setVoiceFailure] = useState<
+    Extract<VoiceEditResult<unknown>, { ok: false }>['reason'] | null
+  >(null);
   // Only the sheet of the sentence itself lists the other activities said (AC6).
   const extras = useActivityDraftExtras();
   const ownExtras = fromText && params.extra === undefined;
@@ -149,6 +192,24 @@ function ActivitySheet({ profile, planned }: { profile: Profile; planned: Planne
   const save = () => {
     if (!choice || !minutesValid) {
       setShowErrors(true);
+      return;
+    }
+    if (voice) {
+      const edited = voiceActivityFromSheet(
+        voice.op,
+        {
+          activityKind: choice.kind,
+          activity: choice.activity,
+          name: choice.name,
+          localDate: day,
+          minutes,
+          sessionRpe: rpe === null ? null : Number(rpe),
+        },
+        today,
+      );
+      if (!edited.ok) return setVoiceFailure(edited.reason);
+      replaceVoiceRow(voice.key, edited.value);
+      close();
       return;
     }
     const now = new Date();
@@ -187,7 +248,11 @@ function ActivitySheet({ profile, planned }: { profile: Profile; planned: Planne
       testID="activity-sheet"
       footer={
         <>
-          <Button label={a.save} onPress={save} testID="activity-save" />
+          <Button
+            label={voice ? t.voice.command.editor.done : a.save}
+            onPress={save}
+            testID="activity-save"
+          />
           <Button variant="ghost" label={a.cancel} onPress={close} />
         </>
       }
@@ -265,6 +330,7 @@ function ActivitySheet({ profile, planned }: { profile: Profile; planned: Planne
         onChange={(value) => setRpe(value === rpe ? null : value)}
         testID="activity-rpe"
       />
+      {voice ? <EditFailure failure={voiceFailure} /> : null}
     </Screen>
   );
 }

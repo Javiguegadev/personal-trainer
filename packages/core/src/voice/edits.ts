@@ -9,7 +9,10 @@ import {
   VOICE_COMMAND_LIMITS,
   WORKOUT_LIMITS,
   type Food,
+  type ActivityKindForLog,
+  type ActivityType,
   type MealType,
+  type PlannedWorkout,
   type Portion,
   type QuantityUnit,
   type VoiceDropReason,
@@ -21,6 +24,8 @@ import { itemPortion } from '../food/item-request';
 import { implausiblePortion } from '../food/meal-draft';
 import { portionPreview } from '../food/portion';
 import { checkRecipe } from '../food/recipe';
+import { canPlan } from '../plan/horizon';
+import { plannedSessionFor, type PlanSessionChoice } from '../plan/items';
 import { voiceRecipeNutrition } from './operations';
 
 /** A line of the summary: an operation with a local key (it has no id until it is written). */
@@ -284,4 +289,137 @@ export function voiceRecipeFromForm(
       ...(check.confirmOil ? (['oil'] as const) : []),
     ],
   });
+}
+
+type PlanOp = Extract<VoiceOperation, { kind: 'plan_workout' | 'plan_activity' }>;
+type PlannedChangeOp = Extract<VoiceOperation, { kind: 'edit_planned_workout' }>;
+
+/** What a session planned by a command is, as the plan sheet chooses it (spec 013 AC10). */
+export function voicePlanChoice(op: PlanOp): PlanSessionChoice {
+  if (op.kind === 'plan_activity') {
+    return {
+      type: 'activity',
+      choice: { kind: op.activityKind, activity: op.activity, name: op.name },
+      minutes: op.minutes,
+      isMatch: op.isMatch,
+    };
+  }
+  if (op.programSessionId !== null) {
+    return { type: 'program', session: { id: op.programSessionId, name: op.name ?? '' } };
+  }
+  if (op.repeatWorkoutId !== null) {
+    return { type: 'repeat', workout: { id: op.repeatWorkoutId, name: op.name } };
+  }
+  return { type: 'free', name: op.name };
+}
+
+/**
+ * The planned session a line of the summary stands for: what the plan sheet opens with (D9), and what
+ * "Confirmar" writes. A change keeps the session's own id and what it is.
+ */
+export function voicePlannedSession(
+  op: PlanOp | PlannedChangeOp,
+  id: string,
+  recordedAt: string,
+): PlannedWorkout {
+  if (op.kind === 'edit_planned_workout') return { ...op.before, ...op.after };
+  return plannedSessionFor(voicePlanChoice(op), {
+    id,
+    localDate: op.localDate,
+    startMinute: op.startMinute,
+    minutes: op.kind === 'plan_workout' ? op.minutes : null,
+    recordedAt,
+  });
+}
+
+/** A gym session's optional minutes, or an activity's minutes, within spec 009's limits. */
+const plannedMinutesOk = (kind: PlannedWorkout['kind'], minutes: number | null) =>
+  kind === 'gym'
+    ? minutes === null || wholeIn(minutes, WORKOUT_LIMITS.minutesMin, WORKOUT_LIMITS.minutesMax)
+    : minutes !== null &&
+      wholeIn(minutes, WORKOUT_LIMITS.activityMinutesMin, WORKOUT_LIMITS.minutesMax);
+
+/**
+ * The plan sheet opened from the summary gives back the line (D9): a planned session or activity, which
+ * may now be the other; a change of a planned session, only its day, time and minutes (it stays what
+ * it is). The day must be within the plan (spec 013 AC1).
+ */
+export function voicePlanFromSheet(
+  previous: PlanOp | PlannedChangeOp,
+  row: PlannedWorkout,
+  today: string,
+): VoiceEditResult<PlanOp | PlannedChangeOp> {
+  if (!canPlan(row.localDate, today)) return fail('day_out_of_range');
+  if (previous.kind === 'edit_planned_workout') {
+    const { before } = previous;
+    if (!plannedMinutesOk(before.kind, row.minutes)) return fail('out_of_range');
+    const after = { localDate: row.localDate, startMinute: row.startMinute, minutes: row.minutes };
+    if (
+      after.localDate === before.localDate &&
+      after.startMinute === before.startMinute &&
+      after.minutes === before.minutes
+    ) {
+      return fail('nothing_to_change');
+    }
+    return ok({ ...previous, after });
+  }
+  if (!plannedMinutesOk(row.kind, row.minutes)) return fail('out_of_range');
+  const place = {
+    mention: previous.mention,
+    localDate: row.localDate,
+    startMinute: row.startMinute,
+  };
+  if (row.kind === 'gym') {
+    return ok({
+      kind: 'plan_workout',
+      ...place,
+      name: row.name,
+      minutes: row.minutes,
+      programSessionId: row.programSessionId,
+      repeatWorkoutId: row.repeatWorkoutId,
+    });
+  }
+  return ok({
+    kind: 'plan_activity',
+    ...place,
+    activityKind: row.kind,
+    activity: row.activity,
+    name: row.name,
+    minutes: row.minutes!,
+    isMatch: row.isMatch,
+  });
+}
+
+/** The days an activity of a command can be logged on: today and the 6 days before, newest first. */
+export function voiceWorkoutDays(today: string): string[] {
+  return lastDays(today, WORKOUT_LIMITS.pastDaysUi + 1);
+}
+
+type ActivityOp = Extract<VoiceOperation, { kind: 'log_activity' }>;
+
+/**
+ * The activity sheet opened from the summary gives back the activity (D9): its type, day, minutes and
+ * effort as chosen there, so the minutes are no longer assumed; the time said stays.
+ */
+export function voiceActivityFromSheet(
+  previous: ActivityOp,
+  values: {
+    activityKind: ActivityKindForLog;
+    activity: ActivityType | null;
+    name: string | null;
+    localDate: string;
+    minutes: number;
+    sessionRpe: number | null;
+  },
+  today: string,
+): VoiceEditResult<ActivityOp> {
+  if (!voiceWorkoutDays(today).includes(values.localDate)) return fail('day_out_of_range');
+  if (
+    !wholeIn(values.minutes, WORKOUT_LIMITS.activityMinutesMin, WORKOUT_LIMITS.minutesMax) ||
+    (values.sessionRpe !== null &&
+      !wholeIn(values.sessionRpe, WORKOUT_LIMITS.rpeMin, WORKOUT_LIMITS.rpeMax))
+  ) {
+    return fail('out_of_range');
+  }
+  return ok({ ...previous, ...values, minutesAssumed: false });
 }

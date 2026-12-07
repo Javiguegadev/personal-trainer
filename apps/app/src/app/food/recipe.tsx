@@ -7,12 +7,13 @@ import { Button } from '@/components/Button';
 import { Notice } from '@/components/Notice';
 import { RecipeForm } from '@/components/RecipeForm';
 import { Screen } from '@/components/Screen';
+import { VoiceEditorGone } from '@/components/VoiceEditors';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useMe, useRecipe } from '@/lib/api';
 import { newId } from '@/lib/id';
 import { announceSavedRecipe } from '@/lib/recipeDraft';
-import { readVoiceSummary, replaceVoiceRow } from '@/lib/voiceDraft';
+import { readVoiceLine, replaceVoiceRow } from '@/lib/voiceDraft';
 
 /**
  * The recipe screen (spec 020 AC8–AC18): a new recipe, or `?id=` to edit one. Opened over the add
@@ -79,12 +80,11 @@ function RecipeScreen({ id, showNumbers }: { id: string | null; showNumbers: boo
  * the page reloaded) there is nothing to edit.
  */
 function VoiceRecipeScreen({ rowKey, showNumbers }: { rowKey: string; showNumbers: boolean }) {
-  const { t } = useI18n();
   const router = useRouter();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const [start] = useState(() => {
-    const op = readVoiceSummary()?.rows.find((row) => row.key === rowKey)?.op;
-    if (op?.kind !== 'create_recipe') return null;
+    const op = readVoiceLine(rowKey, ['create_recipe']);
+    if (!op) return null;
     const ingredients: RecipeDraftIngredient[] = op.ingredients.map((i) => ({
       kind: 'food',
       id: newId(),
@@ -95,14 +95,7 @@ function VoiceRecipeScreen({ rowKey, showNumbers }: { rowKey: string; showNumber
   });
   const [recipeId] = useState(() => newId());
 
-  if (!start) {
-    return (
-      <Screen testID="recipe-voice-gone">
-        <Notice tone="info" message={t.voice.command.editor.gone} />
-        <Button variant="secondary" label={t.food.portion.cancel} onPress={close} />
-      </Screen>
-    );
-  }
+  if (!start) return <VoiceEditorGone onClose={close} />;
   const { op } = start;
   return (
     <RecipeForm

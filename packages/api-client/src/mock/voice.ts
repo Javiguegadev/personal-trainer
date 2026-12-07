@@ -372,6 +372,37 @@ function clauseOf(
     };
   }
 
+  // "mañana juego al pádel 90 minutos a las 11", "mañana entreno pierna" (AC6).
+  const later = /^manana\s+(?:juego|hago|voy a)\s+(?:al\s+|a\s+)?([a-z]+)/.exec(clause);
+  const laterActivity = later?.[1] ? activityOf(later[1]) : null;
+  const hour = /a las\s+(\d{1,2})/.exec(clause)?.[1];
+  const startTime = hour ? `${hour.padStart(2, '0')}:00` : null;
+  if (later && laterActivity) {
+    return {
+      op: 'plan_activity',
+      mention: clause,
+      dayOffset: 1,
+      startTime,
+      activity: laterActivity,
+      activityRef: null,
+      minutes: minutesOf(clause),
+      isMatch: /partido|match/.test(clause),
+    };
+  }
+  const gym = /^manana\s+entreno\s+(.+?)(?:\s+a las\s+\d{1,2})?$/.exec(clause);
+  if (gym?.[1]) {
+    return {
+      op: 'plan_workout',
+      mention: clause,
+      dayOffset: 1,
+      startTime,
+      sessionRef: null,
+      repeatRef: null,
+      name: gym[1].charAt(0).toUpperCase() + gym[1].slice(1),
+      minutes: minutesOf(clause),
+    };
+  }
+
   const plan = /^manana\s+(?:desayuno|como|ceno|meriendo)\s+(.+)$/.exec(clause);
   if (plan?.[1]) {
     return {

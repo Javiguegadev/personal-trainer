@@ -1,13 +1,25 @@
 import type { Portion, VoiceFoodItem, VoiceOperation } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
-import { RICE, SERVING, TODAY, loggedItem, plannedItem, workout } from '../plan/test-fixtures';
+import {
+  RICE,
+  SERVING,
+  SESSION_A,
+  TODAY,
+  loggedItem,
+  plannedItem,
+  plannedSession,
+  workout,
+} from '../plan/test-fixtures';
 import {
   editVoiceFoodItem,
   editVoiceMealChange,
   editVoiceMealItem,
   editVoiceWorkoutChange,
   voiceChangeDays,
+  voiceActivityFromSheet,
   voiceMealChangePortion,
+  voicePlanFromSheet,
+  voicePlannedSession,
   voiceRecipeFromForm,
   type VoiceRow,
 } from './edits';
@@ -397,5 +409,188 @@ describe('voiceRecipeFromForm: the recipe form opened from the summary (AC8, AC1
         form({ ingredients: [{ food: RICE, portion: plate(10.5), from: 0 }] }),
       ),
     ).toEqual({ ok: false, reason: 'out_of_range' });
+  });
+});
+
+describe('voicePlannedSession and voicePlanFromSheet: the plan sheet opened from the summary (AC6, D9)', () => {
+  const RECORDED_AT = '2026-11-25T10:00:00.000Z';
+  const ID = '00000000-0000-4000-8000-000000009999';
+  const legs: Extract<VoiceOperation, { kind: 'plan_workout' }> = {
+    kind: 'plan_workout',
+    mention: 'el jueves rutina A',
+    localDate: '2026-11-26',
+    startMinute: null,
+    name: SESSION_A.name,
+    minutes: null,
+    programSessionId: SESSION_A.id,
+    repeatWorkoutId: null,
+  };
+  const padel: Extract<VoiceOperation, { kind: 'plan_activity' }> = {
+    kind: 'plan_activity',
+    mention: 'el sábado pádel a las 11',
+    localDate: '2026-11-28',
+    startMinute: 660,
+    activityKind: 'sport',
+    activity: 'padel',
+    name: null,
+    minutes: 90,
+    isMatch: true,
+  };
+
+  it('opens the sheet with the session the command plans', () => {
+    expect(voicePlannedSession(legs, ID, RECORDED_AT)).toEqual({
+      id: ID,
+      localDate: '2026-11-26',
+      startMinute: null,
+      kind: 'gym',
+      activity: null,
+      name: SESSION_A.name,
+      minutes: null,
+      isMatch: false,
+      programSessionId: SESSION_A.id,
+      repeatWorkoutId: null,
+      recordedAt: RECORDED_AT,
+    });
+    expect(voicePlannedSession(padel, ID, RECORDED_AT)).toMatchObject({
+      kind: 'sport',
+      activity: 'padel',
+      minutes: 90,
+      isMatch: true,
+      startMinute: 660,
+    });
+  });
+
+  it('gives back what the sheet planned, a session or an activity, with the words said', () => {
+    const moved = {
+      ...voicePlannedSession(legs, ID, RECORDED_AT),
+      localDate: '2026-11-27',
+      startMinute: 1080,
+      minutes: 50,
+    };
+    expect(ok(voicePlanFromSheet(legs, moved, TODAY))).toEqual({
+      ...legs,
+      localDate: '2026-11-27',
+      startMinute: 1080,
+      minutes: 50,
+    });
+    const nowPadel = voicePlannedSession(padel, ID, RECORDED_AT);
+    expect(ok(voicePlanFromSheet(legs, nowPadel, TODAY))).toEqual({
+      ...padel,
+      mention: legs.mention,
+    });
+    expect(ok(voicePlanFromSheet(padel, moved, TODAY))).toMatchObject({
+      kind: 'plan_workout',
+      mention: padel.mention,
+      programSessionId: SESSION_A.id,
+    });
+  });
+
+  it('a planned session changed by voice keeps what it is: only its day, time and minutes', () => {
+    const before = plannedSession({ localDate: '2026-11-27' });
+    const change: Extract<VoiceOperation, { kind: 'edit_planned_workout' }> = {
+      kind: 'edit_planned_workout',
+      mention: 'pasa la pierna al jueves',
+      before,
+      after: { localDate: '2026-11-26', startMinute: before.startMinute, minutes: before.minutes },
+    };
+    const start = voicePlannedSession(change, ID, RECORDED_AT);
+    expect(start).toEqual({ ...before, localDate: '2026-11-26' });
+    expect(
+      ok(
+        voicePlanFromSheet(
+          change,
+          { ...start, localDate: '2026-11-28', startMinute: 600, minutes: 45 },
+          TODAY,
+        ),
+      ),
+    ).toEqual({ ...change, after: { localDate: '2026-11-28', startMinute: 600, minutes: 45 } });
+    expect(voicePlanFromSheet(change, before, TODAY)).toEqual({
+      ok: false,
+      reason: 'nothing_to_change',
+    });
+  });
+
+  it('refuses a day outside the plan, and minutes out of range', () => {
+    const row = voicePlannedSession(padel, ID, RECORDED_AT);
+    expect(voicePlanFromSheet(padel, { ...row, localDate: '2026-11-24' }, TODAY)).toEqual({
+      ok: false,
+      reason: 'day_out_of_range',
+    });
+    expect(voicePlanFromSheet(padel, { ...row, localDate: '2027-02-01' }, TODAY)).toEqual({
+      ok: false,
+      reason: 'day_out_of_range',
+    });
+    expect(voicePlanFromSheet(padel, { ...row, minutes: 2 }, TODAY)).toEqual({
+      ok: false,
+      reason: 'out_of_range',
+    });
+    expect(voicePlanFromSheet(padel, { ...row, minutes: null }, TODAY)).toEqual({
+      ok: false,
+      reason: 'out_of_range',
+    });
+  });
+});
+
+describe('voiceActivityFromSheet: the activity sheet opened from the summary (AC7, D9)', () => {
+  const run: Extract<VoiceOperation, { kind: 'log_activity' }> = {
+    kind: 'log_activity',
+    mention: 'he corrido',
+    localDate: TODAY,
+    startTime: '07:30',
+    activityKind: 'cardio',
+    activity: 'running',
+    name: null,
+    minutes: 45,
+    minutesAssumed: true,
+    sessionRpe: null,
+  };
+
+  it('takes the type, day, minutes and effort; the minutes are no longer assumed', () => {
+    const next = ok(
+      voiceActivityFromSheet(
+        run,
+        {
+          activityKind: 'sport',
+          activity: 'padel',
+          name: null,
+          localDate: '2026-11-24',
+          minutes: 60,
+          sessionRpe: 6,
+        },
+        TODAY,
+      ),
+    );
+    expect(next).toEqual({
+      ...run,
+      activityKind: 'sport',
+      activity: 'padel',
+      localDate: '2026-11-24',
+      minutes: 60,
+      minutesAssumed: false,
+      sessionRpe: 6,
+    });
+  });
+
+  it('refuses a day beyond the 6 days back, and minutes or effort out of range', () => {
+    const values = {
+      activityKind: 'cardio' as const,
+      activity: 'running' as const,
+      name: null,
+      localDate: TODAY,
+      minutes: 45,
+      sessionRpe: null,
+    };
+    expect(voiceActivityFromSheet(run, { ...values, localDate: '2026-11-18' }, TODAY)).toEqual({
+      ok: false,
+      reason: 'day_out_of_range',
+    });
+    expect(voiceActivityFromSheet(run, { ...values, minutes: 4 }, TODAY)).toEqual({
+      ok: false,
+      reason: 'out_of_range',
+    });
+    expect(voiceActivityFromSheet(run, { ...values, sessionRpe: 0 }, TODAY)).toEqual({
+      ok: false,
+      reason: 'out_of_range',
+    });
   });
 });
