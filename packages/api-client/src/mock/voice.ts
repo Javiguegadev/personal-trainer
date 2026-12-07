@@ -287,6 +287,24 @@ function clauseOf(
     }
   }
 
+  // "el pádel de ayer fue de 90 minutos": a logged activity's minutes (AC9).
+  const lasted = /^(.+?)\s+(?:fue de|duro|was|lasted)\s+(\d+)\s*(?:minutos|min|minutes)\b/.exec(
+    clause,
+  );
+  if (lasted?.[1] && lasted[2]) {
+    const target = targetsOf(lasted[1], sources, refs);
+    if (target.kind === 'workout') {
+      return {
+        op: 'edit_workout',
+        mention: clause,
+        itemRefs: target.refs,
+        dayOffset: null,
+        minutes: Number(lasted[2]),
+        sessionRpe: null,
+      };
+    }
+  }
+
   const week =
     /(?:los|on)\s+([a-z]+)\s+(?:juego|hago|i play|play)\s+(?:al\s+|a\s+)?([a-z]+)(?:.*?(?:a las|at)\s+(\d{1,2}))?/.exec(
       clause,

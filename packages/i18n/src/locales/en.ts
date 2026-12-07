@@ -1346,6 +1346,10 @@ export const en: DeepStringRecord<typeof es> = {
         other: 'Something went wrong while sending it.',
       },
       retry: 'Retry',
+      editor: {
+        done: 'Done',
+        unchanged: 'This leaves it as it was. Change it, or remove the line from the summary.',
+      },
       summary: {
         title: 'This is what I will do',
         today: 'Today',

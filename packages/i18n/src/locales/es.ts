@@ -1356,6 +1356,10 @@ export const es = {
         other: 'Algo ha fallado al enviarlo.',
       },
       retry: 'Reintentar',
+      editor: {
+        done: 'Listo',
+        unchanged: 'Así queda como estaba. Cámbialo, o quita la línea del resumen.',
+      },
       summary: {
         title: 'Esto es lo que voy a hacer',
         today: 'Hoy',

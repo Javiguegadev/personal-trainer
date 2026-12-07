@@ -21,6 +21,29 @@ import { Notice } from './Notice';
 
 type Text = ReturnType<typeof useVoiceText>;
 
+/** The line "Editar" was tapped on: an operation, or one food of a meal (`index`). */
+export interface VoiceEditTarget {
+  key: string;
+  index: number | null;
+}
+
+/**
+ * Whether a line has "Editar" (AC15, D9): a meal's foods each have their own; a change of an item
+ * whose food is known, and a change of a logged session. Deletes have only "Quitar".
+ */
+function editable(op: VoiceOperation): boolean {
+  switch (op.kind) {
+    case 'edit_meal_item':
+    case 'edit_planned_meal':
+      return op.food !== null;
+    case 'edit_workout':
+    case 'edit_activity':
+      return true;
+    default:
+      return false;
+  }
+}
+
 /**
  * The summary of a command (spec 021 AC15): one card per operation, grouped by day, each with
  * "Quitar" (a meal's foods one by one); then the "¿Cuál?" choices (AC9), the recipe questions (AC8)
@@ -31,11 +54,13 @@ export function VoiceSummaryView({
   today,
   units,
   hideNumbers,
+  onEdit,
 }: {
   summary: VoiceSummary;
   today: string;
   units: Units;
   hideNumbers: boolean;
+  onEdit: (target: VoiceEditTarget) => void;
 }) {
   const { t, format } = useI18n();
   const s = t.voice.command.summary;
@@ -64,6 +89,7 @@ export function VoiceSummaryView({
               row={row}
               text={text}
               confirmed={summary.confirmed[row.key] ?? []}
+              onEdit={onEdit}
             />
           ))}
         </View>
@@ -84,15 +110,17 @@ export function VoiceSummaryView({
   );
 }
 
-/** One operation: its heading, its line or its foods, and "Quitar". */
+/** One operation: its heading, its line or its foods, "Editar" and "Quitar". */
 function OperationCard({
   row,
   text,
   confirmed,
+  onEdit,
 }: {
   row: VoiceSummaryRow;
   text: Text;
   confirmed: readonly VoiceRecipeConfirmation[];
+  onEdit: (target: VoiceEditTarget) => void;
 }) {
   const { t, format } = useI18n();
   const { colors } = useTheme();
@@ -111,32 +139,53 @@ function OperationCard({
           {shown.title}
         </AppText>
         {meal ? null : (
-          <Button
-            variant="ghost"
-            label={s.remove}
-            accessibilityLabel={format(s.removeA11y, { what: name })}
-            onPress={() => removeVoiceRow(key)}
-            testID="voice-op-remove"
-          />
-        )}
-      </View>
-      {shown.line ? <LineText line={shown.line} testID="voice-op-line" strong /> : null}
-      {shown.sub.map((sub, index) => (
-        <View key={index} style={styles.row}>
-          <View style={styles.flex}>
-            <LineText line={sub} testID="voice-op-sub" strong={meal} />
-          </View>
-          {meal ? (
+          <>
+            {editable(op) ? (
+              <Button
+                variant="ghost"
+                label={s.edit}
+                accessibilityLabel={format(s.editA11y, { what: name })}
+                onPress={() => onEdit({ key, index: null })}
+                testID="voice-op-edit"
+              />
+            ) : null}
             <Button
               variant="ghost"
               label={s.remove}
-              accessibilityLabel={format(s.removeA11y, { what: sub.text })}
-              onPress={() => removeVoiceMealItem(key, index)}
-              testID="voice-item-remove"
+              accessibilityLabel={format(s.removeA11y, { what: name })}
+              onPress={() => removeVoiceRow(key)}
+              testID="voice-op-remove"
             />
-          ) : null}
-        </View>
-      ))}
+          </>
+        )}
+      </View>
+      {shown.line ? <LineText line={shown.line} testID="voice-op-line" strong /> : null}
+      {shown.sub.map((sub, index) =>
+        meal ? (
+          // A food's name keeps the whole width: its buttons go under it.
+          <View key={index} style={styles.food} testID="voice-item">
+            <LineText line={sub} testID="voice-op-sub" strong />
+            <View style={styles.itemActions}>
+              <Button
+                variant="ghost"
+                label={s.edit}
+                accessibilityLabel={format(s.editA11y, { what: sub.text })}
+                onPress={() => onEdit({ key, index })}
+                testID="voice-item-edit"
+              />
+              <Button
+                variant="ghost"
+                label={s.remove}
+                accessibilityLabel={format(s.removeA11y, { what: sub.text })}
+                onPress={() => removeVoiceMealItem(key, index)}
+                testID="voice-item-remove"
+              />
+            </View>
+          </View>
+        ) : (
+          <LineText key={index} line={sub} testID="voice-op-sub" strong={false} />
+        ),
+      )}
       {op.kind === 'create_recipe' ? (
         <RecipeChecks op={op} rowKey={key} confirmed={confirmed} />
       ) : null}
@@ -316,6 +365,8 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.space.sm,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm },
+  food: { gap: 0 },
+  itemActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.space.xs },
   line: { gap: 2, paddingRight: tokens.space.sm },
   detail: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.space.sm },
   flag: {

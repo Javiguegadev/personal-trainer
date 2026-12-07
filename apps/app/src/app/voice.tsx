@@ -5,6 +5,7 @@ import {
   type VoiceInputMode,
 } from '@pt/contracts';
 import { voiceCommandFailure } from '@pt/api-client';
+import { showsFoodNumbers } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -27,7 +28,8 @@ import {
   VoiceWaiting,
 } from '@/components/VoiceCommandResult';
 import { MicrophoneIcon } from '@/components/VoiceButton';
-import { VoiceSummaryView } from '@/components/VoiceSummary';
+import { VoiceLineEditor } from '@/components/VoiceEditors';
+import { VoiceSummaryView, type VoiceEditTarget } from '@/components/VoiceSummary';
 import { useDictation } from '@/hooks/useDictation';
 import { useI18n } from '@/hooks/useI18n';
 import { useOnline } from '@/hooks/useOnline';
@@ -74,6 +76,8 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
   const [sent, setSent] = useState<Sent | null>(null);
   const summary = useVoiceSummary();
   const hideNumbers = profile.safetyFlags.includes('ed_soft_stop');
+  /** The line whose editor is open in place of the sheet (D9). */
+  const [editing, setEditing] = useState<VoiceEditTarget | null>(null);
 
   // The summary lives while the sheet is open (D9): closing it drops the summary.
   useEffect(() => () => setVoiceSummary(null), []);
@@ -135,7 +139,7 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
   const openUndo = () =>
     router.replace({ pathname: '/settings/numbers', params: { kind: 'undo' } });
 
-  return (
+  const sheet = (
     <Screen
       testID="voice-sheet"
       footer={
@@ -188,11 +192,26 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
               today={today}
               units={profile.units}
               hideNumbers={hideNumbers}
+              onEdit={setEditing}
             />
           ) : null}
         </>
       )}
     </Screen>
+  );
+  return editing && summary ? (
+    <VoiceLineEditor
+      summary={summary}
+      target={editing}
+      today={today}
+      units={profile.units}
+      hideNumbers={hideNumbers}
+      showNumbers={showsFoodNumbers(profile.safetyFlags)}
+      onClose={() => setEditing(null)}
+      fallback={sheet}
+    />
+  ) : (
+    sheet
   );
 }
 

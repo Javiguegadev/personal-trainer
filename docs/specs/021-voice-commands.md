@@ -276,7 +276,9 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 ## Progress
 
 - [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [ ] ui ([x] 1 sheet
-      and states, 2 summary ([x] lines, Quitar, "¿Cuál?", dropped, recipe questions; [ ] Editar), [ ] 3 confirm, undo and setting) · [ ] e2e
+      and states, 2 summary ([x] lines, Quitar, "¿Cuál?", dropped, recipe questions; Editar: [x] meals and session
+      changes in the sheet, [ ] recipe, [ ] workouts, activities and plan, [ ] routine and week), [ ] 3
+      confirm, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).
 - Decisions taken during implementation:
@@ -357,3 +359,15 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     row. A screen the command opens replaces the sheet (a tab closes it onto that tab).
   - D23. Only a command sent by itself after listening is `voice` (it gets the spoken summary); a
     command typed, or corrected with "Corregir" and sent with "Enviar", is `text`.
+  - D24 (user's choice 2026-12-07). "Editar" on a change of a logged session (`edit_workout`,
+    `edit_activity`) opens a form inside the sheet with the day (today and 7 days back), the minutes
+    and the effort, the only values such a change carries. "Editar" on a food (a meal's food, or a
+    change of a logged or planned item whose food is known) opens the portion sheet inside the sheet
+    with the meal under it; another meal moves the food to that meal of the same day. Deletes have
+    only "Quitar". An edit is checked by `core/voice/edits.ts` as the command is (no clamping); one
+    that leaves the item as it was is refused with a notice, and "Listo" (not "Guardar") returns to
+    the summary, since nothing is saved before "Confirmar". A user-chosen portion is no longer
+    «estimada»; an implausible one keeps «Revisa».
+  - D25 (user's choice 2026-12-07). A week edited by hand from the summary shows no target numbers:
+    `core` says again whether the training load changed, and the line says only that the targets will
+    be updated (the API computed the ones of the command).

@@ -122,6 +122,30 @@ describe('mock backend: voice commands (spec 021)', () => {
     expect(none.dropped).toEqual([expect.objectContaining({ reason: 'item_not_found' })]);
   });
 
+  it('changes the minutes of a logged activity (AC9)', async () => {
+    const api = await onboarded();
+    await api.saveWorkout('50000000-0000-4000-8000-000000000003', {
+      kind: 'sport',
+      activity: 'padel',
+      name: null,
+      minutes: 60,
+      inputMethod: 'activity',
+      localDate: '2026-11-10',
+      startedAt: '2026-11-10T19:00:00.000Z',
+      sessionRpe: null,
+      recordedAt: NOW.toISOString(),
+      today: TODAY,
+      locale: 'es',
+    });
+    const draft = draftOf(await command(api, 'el pádel de ayer fue de 90 minutos'));
+    expect(draft.operations).toEqual([
+      expect.objectContaining({
+        kind: 'edit_activity',
+        after: { localDate: '2026-11-10', minutes: 90, sessionRpe: null },
+      }),
+    ]);
+  });
+
   it('shows the targets a week change gives (AC10)', async () => {
     const api = await onboarded();
     await api.saveWeek({

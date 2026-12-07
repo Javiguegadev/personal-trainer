@@ -5,21 +5,21 @@
  * reaches the API until "Confirmar"; closing the sheet drops it.
  */
 import type {
+  MealType,
+  Portion,
   VoiceCandidates,
   VoiceCommandResponse,
   VoiceDropped,
   VoiceOperation,
 } from '@pt/contracts';
+import { editVoiceMealItem, type VoiceEditResult, type VoiceRow } from '@pt/core';
 import { useSyncExternalStore } from 'react';
 import { newId } from './id';
 
 export type VoiceRecipeConfirmation = 'total_quantity' | 'oil';
 
-export interface VoiceSummaryRow {
-  /** Local, for the list and the editors: an operation has no id until it is written. */
-  key: string;
-  op: VoiceOperation;
-}
+/** Its key is local, for the list and the editors: an operation has no id until it is written. */
+export type VoiceSummaryRow = VoiceRow;
 
 export interface VoiceChoice {
   key: string;
@@ -82,6 +82,22 @@ export function removeVoiceMealItem(key: string, index: number): void {
       return items.length === 0 ? [] : [{ key, op: { ...op, items } }];
     }),
   }));
+}
+
+/**
+ * The portion sheet of one food of a meal (D9): its portion, or another meal of the same day. Refused
+ * (above 2000 g) it changes nothing and says why.
+ */
+export function editVoiceMealRow(
+  key: string,
+  index: number,
+  portion: Portion,
+  mealType: MealType,
+): VoiceEditResult<unknown> {
+  if (!summary) return { ok: false, reason: 'nothing_to_change' };
+  const edited = editVoiceMealItem(summary.rows, { key, index, portion, mealType }, newId());
+  if (edited.ok) set({ ...summary, rows: edited.value });
+  return edited;
 }
 
 /** An editor put its draft back (D9). */
