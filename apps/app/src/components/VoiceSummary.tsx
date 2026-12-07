@@ -38,6 +38,7 @@ function editable(op: VoiceOperation): boolean {
       return op.food !== null;
     case 'edit_workout':
     case 'edit_activity':
+    case 'create_recipe':
       return true;
     default:
       return false;

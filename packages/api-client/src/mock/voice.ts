@@ -287,6 +287,23 @@ function clauseOf(
     }
   }
 
+  // "receta de batido para 2 raciones: leche y un platano" (AC8).
+  const recipe =
+    /^(?:receta de|crea la receta|recipe for)\s+(.+?)(?:\s+(?:para|for)\s+(\d+)\s+(?:raciones|servings))?\s*:\s*(.+)$/.exec(
+      clause,
+    );
+  if (recipe?.[1] && recipe[3]) {
+    return {
+      op: 'create_recipe',
+      mention: clause,
+      name: recipe[1].charAt(0).toUpperCase() + recipe[1].slice(1),
+      isDrink: null,
+      servings: recipe[2] ? Number(recipe[2]) : null,
+      totalQuantity: null,
+      ingredients: foodsOf(recipe[3], sources, refs),
+    };
+  }
+
   // "el pádel de ayer fue de 90 minutos": a logged activity's minutes (AC9).
   const lasted = /^(.+?)\s+(?:fue de|duro|was|lasted)\s+(\d+)\s*(?:minutos|min|minutes)\b/.exec(
     clause,

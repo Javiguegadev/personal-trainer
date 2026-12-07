@@ -122,6 +122,27 @@ describe('mock backend: voice commands (spec 021)', () => {
     expect(none.dropped).toEqual([expect.objectContaining({ reason: 'item_not_found' })]);
   });
 
+  it('reads a recipe with its ingredients (AC8)', async () => {
+    const api = await onboarded();
+    const draft = draftOf(
+      await command(api, 'receta de arroz con huevo para 2 raciones: arroz y dos huevos'),
+    );
+    expect(draft.operations).toEqual([
+      expect.objectContaining({
+        kind: 'create_recipe',
+        name: 'Arroz con huevo',
+        servings: 2,
+        servingsAssumed: false,
+        ingredients: [
+          expect.objectContaining({
+            food: expect.objectContaining({ key: 'c-arroz-blanco-cocido' }),
+          }),
+          expect.objectContaining({ food: expect.objectContaining({ key: 'd-huevo' }) }),
+        ],
+      }),
+    ]);
+  });
+
   it('changes the minutes of a logged activity (AC9)', async () => {
     const api = await onboarded();
     await api.saveWorkout('50000000-0000-4000-8000-000000000003', {

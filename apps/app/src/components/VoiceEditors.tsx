@@ -15,6 +15,7 @@ import {
   voiceMealChangePortion,
   type VoiceEditResult,
 } from '@pt/core';
+import type { Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '@/hooks/useI18n';
 import { useVoiceText } from '@/hooks/useVoiceText';
@@ -30,6 +31,16 @@ import { Screen } from './Screen';
 import { TextField } from './TextField';
 
 type Failure = Extract<VoiceEditResult<unknown>, { ok: false }>['reason'];
+
+/** The screen a line's "Editar" opens over the sheet (D9): its editor in a voice mode; null for those in the sheet. */
+export function voiceEditorHref(op: VoiceOperation, key: string): Href | null {
+  switch (op.kind) {
+    case 'create_recipe':
+      return { pathname: '/food/recipe', params: { voice: key } };
+    default:
+      return null;
+  }
+}
 
 /**
  * The editor of the line "Editar" was tapped on (D9), shown in place of the voice sheet (`fallback`),

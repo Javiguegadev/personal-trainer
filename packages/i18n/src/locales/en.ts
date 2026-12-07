@@ -1349,6 +1349,7 @@ export const en: DeepStringRecord<typeof es> = {
       editor: {
         done: 'Done',
         unchanged: 'This leaves it as it was. Change it, or remove the line from the summary.',
+        gone: 'This summary is no longer open. Say or type what you want to do again.',
       },
       summary: {
         title: 'This is what I will do',

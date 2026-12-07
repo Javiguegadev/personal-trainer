@@ -8,6 +8,7 @@ import {
   editVoiceWorkoutChange,
   voiceChangeDays,
   voiceMealChangePortion,
+  voiceRecipeFromForm,
   type VoiceRow,
 } from './edits';
 
@@ -296,5 +297,105 @@ describe('editVoiceWorkoutChange: the day, minutes and effort of a logged sessio
     expect(at({ sessionRpe: 11 })).toEqual({ ok: false, reason: 'out_of_range' });
     expect(at({ localDate: '2026-11-17' })).toEqual({ ok: false, reason: 'day_out_of_range' });
     expect(at({ localDate: '2026-11-26' })).toEqual({ ok: false, reason: 'day_out_of_range' });
+  });
+});
+
+describe('voiceRecipeFromForm: the recipe form opened from the summary (AC8, AC15, D9)', () => {
+  const recipe: Extract<VoiceOperation, { kind: 'create_recipe' }> = {
+    kind: 'create_recipe',
+    mention: 'receta de arroz para 2',
+    name: 'Arroz',
+    unit: 'g',
+    servings: 2,
+    servingsAssumed: true,
+    totalQuantity: null,
+    ingredients: [riceItem],
+    perServing: { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3, fiberG: 0.4 },
+    problems: [],
+    confirmations: [],
+  };
+  const form = (over: Partial<Parameters<typeof voiceRecipeFromForm>[1]> = {}) => ({
+    name: 'Arroz',
+    unit: 'g' as const,
+    servings: 2,
+    totalQuantity: null,
+    ingredients: [{ food: RICE, portion: plate(1), from: 0 }],
+    ...over,
+  });
+
+  it('keeps an ingredient as it was and computes one serving again', () => {
+    const next = ok(voiceRecipeFromForm(recipe, form({ servings: 4, name: '  Arroz blanco ' })));
+    expect(next.ingredients[0]).toBe(riceItem);
+    expect(next.perServing.kcal).toBe(65);
+    expect(next).toMatchObject({
+      kind: 'create_recipe',
+      mention: 'receta de arroz para 2',
+      name: 'Arroz blanco',
+      servings: 4,
+      servingsAssumed: false,
+      problems: [],
+      confirmations: [],
+    });
+  });
+
+  it('a changed portion keeps the words said; a food added names itself', () => {
+    const next = ok(
+      voiceRecipeFromForm(
+        recipe,
+        form({
+          ingredients: [
+            { food: RICE, portion: plate(2), from: 0 },
+            { food: breadItem.food, portion: { kind: 'grams', grams: 1500 }, from: null },
+          ],
+        }),
+      ),
+    );
+    expect(next.ingredients[0]).toMatchObject({
+      mention: 'arroz',
+      quantityAssumed: false,
+      nutrients: expect.objectContaining({ kcal: 520 }),
+    });
+    expect(next.ingredients[1]).toMatchObject({
+      mention: 'Pan',
+      quantityAssumed: false,
+      doubtful: true,
+    });
+  });
+
+  it('asks again what the new values ask (spec 020 AC12)', () => {
+    const next = ok(voiceRecipeFromForm(recipe, form({ totalQuantity: 50 })));
+    expect(next.totalQuantity).toBe(50);
+    expect(next.confirmations).toEqual(['total_quantity']);
+    expect(ok(voiceRecipeFromForm(recipe, form({ unit: 'ml' }))).unit).toBe('ml');
+  });
+
+  it('refuses what the recipe form refuses, never clamped', () => {
+    const asRecipe = { ...RICE, recipe: { servings: 2, ingredients: 2, totalQuantity: null } };
+    expect(
+      voiceRecipeFromForm(
+        recipe,
+        form({ ingredients: [{ food: asRecipe, portion: plate(1), from: null }] }),
+      ),
+    ).toEqual({ ok: false, reason: 'rules' });
+    expect(voiceRecipeFromForm(recipe, form({ ingredients: [] }))).toEqual({
+      ok: false,
+      reason: 'missing_values',
+    });
+    expect(voiceRecipeFromForm(recipe, form({ name: '  ' }))).toEqual({
+      ok: false,
+      reason: 'missing_values',
+    });
+    for (const over of [{ servings: 0 }, { servings: 21 }, { totalQuantity: 0 }]) {
+      expect(voiceRecipeFromForm(recipe, form(over))).toEqual({
+        ok: false,
+        reason: 'out_of_range',
+      });
+    }
+    expect(
+      voiceRecipeFromForm(
+        recipe,
+        form({ ingredients: [{ food: RICE, portion: plate(10.5), from: 0 }] }),
+      ),
+    ).toEqual({ ok: false, reason: 'out_of_range' });
   });
 });

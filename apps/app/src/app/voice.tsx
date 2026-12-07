@@ -28,7 +28,7 @@ import {
   VoiceWaiting,
 } from '@/components/VoiceCommandResult';
 import { MicrophoneIcon } from '@/components/VoiceButton';
-import { VoiceLineEditor } from '@/components/VoiceEditors';
+import { VoiceLineEditor, voiceEditorHref } from '@/components/VoiceEditors';
 import { VoiceSummaryView, type VoiceEditTarget } from '@/components/VoiceSummary';
 import { useDictation } from '@/hooks/useDictation';
 import { useI18n } from '@/hooks/useI18n';
@@ -192,7 +192,12 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
               today={today}
               units={profile.units}
               hideNumbers={hideNumbers}
-              onEdit={setEditing}
+              onEdit={(target) => {
+                const row = summary.rows.find((r) => r.key === target.key);
+                const href = row ? voiceEditorHref(row.op, row.key) : null;
+                if (href) router.push(href);
+                else setEditing(target);
+              }}
             />
           ) : null}
         </>

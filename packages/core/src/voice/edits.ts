@@ -5,10 +5,13 @@
  */
 import {
   FOOD_LOG_LIMITS,
+  RECIPE_LIMITS,
   VOICE_COMMAND_LIMITS,
   WORKOUT_LIMITS,
+  type Food,
   type MealType,
   type Portion,
+  type QuantityUnit,
   type VoiceDropReason,
   type VoiceFoodItem,
   type VoiceOperation,
@@ -17,6 +20,8 @@ import { lastDays } from '../dates';
 import { itemPortion } from '../food/item-request';
 import { implausiblePortion } from '../food/meal-draft';
 import { portionPreview } from '../food/portion';
+import { checkRecipe } from '../food/recipe';
+import { voiceRecipeNutrition } from './operations';
 
 /** A line of the summary: an operation with a local key (it has no id until it is written). */
 export interface VoiceRow {
@@ -30,7 +35,7 @@ export type VoiceEditResult<T> =
       ok: false;
       reason: Extract<
         VoiceDropReason,
-        'out_of_range' | 'day_out_of_range' | 'nothing_to_change' | 'rules'
+        'out_of_range' | 'day_out_of_range' | 'nothing_to_change' | 'rules' | 'missing_values'
       >;
     };
 
@@ -202,4 +207,81 @@ export function editVoiceWorkoutChange<T extends WorkoutChangeOp>(
     return fail('nothing_to_change');
   }
   return ok({ ...op, after });
+}
+
+type RecipeOp = Extract<VoiceOperation, { kind: 'create_recipe' }>;
+
+/** The recipe form's values (spec 020): each ingredient with the index it had in the summary. */
+export interface VoiceRecipeForm {
+  name: string;
+  unit: QuantityUnit;
+  servings: number;
+  totalQuantity: number | null;
+  /** `from`: the ingredient of the command it was; null for one picked in the form. */
+  ingredients: readonly { food: Food; portion: Portion; from: number | null }[];
+}
+
+/**
+ * The recipe form opened from the summary (AC8, D9) gives back the recipe of the command: an ingredient
+ * left as it was stays as it was, a changed one keeps the words said, a new one is named by its food;
+ * one serving, the blocking problems and the questions are computed again (spec 020 `checkRecipe`).
+ */
+export function voiceRecipeFromForm(
+  previous: RecipeOp,
+  form: VoiceRecipeForm,
+): VoiceEditResult<RecipeOp> {
+  const name = form.name.trim();
+  if (!name || form.ingredients.length < RECIPE_LIMITS.ingredientsMin)
+    return fail('missing_values');
+  if (
+    name.length > RECIPE_LIMITS.nameMax ||
+    form.ingredients.length > RECIPE_LIMITS.ingredientsMax ||
+    !wholeIn(form.servings, RECIPE_LIMITS.servingsMin, RECIPE_LIMITS.servingsMax) ||
+    (form.totalQuantity !== null &&
+      !(
+        form.totalQuantity >= RECIPE_LIMITS.totalMin && form.totalQuantity <= RECIPE_LIMITS.totalMax
+      ))
+  ) {
+    return fail('out_of_range');
+  }
+  const ingredients: VoiceFoodItem[] = [];
+  for (const { food, portion, from } of form.ingredients) {
+    // A recipe inside a recipe is out of spec 020's scope.
+    if (food.recipe !== null) return fail('rules');
+    const said = from === null ? undefined : previous.ingredients[from];
+    if (said && said.food.id === food.id && samePortion(portion, said.portion, food.unit)) {
+      ingredients.push(said);
+      continue;
+    }
+    const nutrients = snapshot(food, portion);
+    if (!nutrients) return fail('out_of_range');
+    ingredients.push({
+      food,
+      portion,
+      mention: said?.mention ?? food.name.slice(0, VOICE_COMMAND_LIMITS.mentionMax),
+      quantityAssumed: false,
+      doubtful: implausiblePortion(food, portion),
+      nutrients,
+    });
+  }
+  const values = {
+    unit: form.unit,
+    servings: form.servings,
+    totalQuantity: form.totalQuantity,
+    ingredients,
+  };
+  const computation = voiceRecipeNutrition(values);
+  const check = checkRecipe(computation);
+  return ok({
+    ...previous,
+    ...values,
+    name,
+    servingsAssumed: false,
+    perServing: computation.perServing,
+    problems: check.problems,
+    confirmations: [
+      ...(check.confirmTotal ? (['total_quantity'] as const) : []),
+      ...(check.confirmOil ? (['oil'] as const) : []),
+    ],
+  });
 }

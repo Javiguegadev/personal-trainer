@@ -1359,6 +1359,7 @@ export const es = {
       editor: {
         done: 'Listo',
         unchanged: 'Así queda como estaba. Cámbialo, o quita la línea del resumen.',
+        gone: 'Este resumen ya no está abierto. Vuelve a decir o escribir lo que quieres hacer.',
       },
       summary: {
         title: 'Esto es lo que voy a hacer',

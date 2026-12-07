@@ -100,9 +100,20 @@ export function editVoiceMealRow(
   return edited;
 }
 
-/** An editor put its draft back (D9). */
-export function replaceVoiceRow(key: string, op: VoiceOperation): void {
-  update((s) => ({ ...s, rows: s.rows.map((row) => (row.key === key ? { key, op } : row)) }));
+/**
+ * An editor put its draft back (D9). Its values changed, so the recipe questions answered before go;
+ * `confirmed` are those answered in the editor itself.
+ */
+export function replaceVoiceRow(
+  key: string,
+  op: VoiceOperation,
+  confirmed: readonly VoiceRecipeConfirmation[] = [],
+): void {
+  update((s) => ({
+    ...s,
+    rows: s.rows.map((row) => (row.key === key ? { key, op } : row)),
+    confirmed: { ...s.confirmed, [key]: [...confirmed] },
+  }));
 }
 
 /** "¿Cuál?" (AC9): the option tapped joins the summary; null ("Ninguno") drops the choice. */
