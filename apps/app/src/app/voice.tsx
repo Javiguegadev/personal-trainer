@@ -2,13 +2,23 @@ import {
   VOICE_COMMAND_LIMITS,
   type Profile,
   type SoftStopStatus,
+  type VoiceCommandResponse,
   type VoiceInputMode,
 } from '@pt/contracts';
 import { voiceCommandFailure } from '@pt/api-client';
-import { showsFoodNumbers } from '@pt/core';
+import {
+  shouldListenForConfirm,
+  shouldSpeakSummary,
+  showsFoodNumbers,
+  spokenSummary,
+  voiceChangeCount,
+  voiceConfirmPending,
+  voiceListenMode,
+  voiceNeedsConnection,
+} from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { BlockingState } from '@/components/BlockingState';
@@ -28,8 +38,11 @@ import {
   VoiceWaiting,
 } from '@/components/VoiceCommandResult';
 import { MicrophoneIcon } from '@/components/VoiceButton';
+import { VoiceConfirmBar } from '@/components/VoiceConfirmBar';
 import { VoiceLineEditor, voiceEditorHref } from '@/components/VoiceEditors';
 import { VoiceSummaryView, type VoiceEditTarget } from '@/components/VoiceSummary';
+import { useScreenReader } from '@/hooks/useAccessibilityPrefs';
+import { useConfirmListen } from '@/hooks/useConfirmListen';
 import { useDictation } from '@/hooks/useDictation';
 import { useI18n } from '@/hooks/useI18n';
 import { useOnline } from '@/hooks/useOnline';
@@ -37,10 +50,20 @@ import { useSoftStop } from '@/hooks/useSoftStop';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useStartVoiceWorkout } from '@/hooks/useTraining';
-import { useMe, useVoiceCommand } from '@/lib/api';
+import { useApplyVoiceCommand, useMe, useVoiceCommand } from '@/lib/api';
+import { newId } from '@/lib/id';
 import { setRoutineDraft } from '@/lib/routineDraft';
-import { setVoiceSummary, useVoiceSummary } from '@/lib/voiceDraft';
+import { draftStart } from '@/lib/trainingTime';
+import { speaker } from '@/lib/voice/speaker';
+import {
+  readVoiceSummary,
+  setVoiceSummary,
+  useVoiceSummary,
+  type VoiceSummary,
+} from '@/lib/voiceDraft';
+import { useSpeakSummary } from '@/lib/voicePrefs';
 import { openAssistantWith, openVoiceScreen } from '@/lib/voiceScreens';
+import { offerVoiceUndo } from '@/lib/voiceUndo';
 
 /**
  * The command sheet (spec 021), opened by the microphone button of the tab screens. Where the phone
@@ -65,6 +88,17 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** The device's clock as `HH:MM`: it picks the meal when none is said (AC5). */
 const clockTime = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
+type Draft = Extract<VoiceCommandResponse, { status: 'draft' }>;
+
+/** The summary as the command's answer, to ask `core` what to listen for (D14). */
+const asDraft = (summary: VoiceSummary): Draft => ({
+  status: 'draft',
+  operations: summary.rows.map((row) => row.op),
+  candidates: summary.choices.map((choice) => choice.candidates),
+  dropped: summary.dropped,
+  painMentioned: summary.painMentioned,
+});
+
 function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftStopStatus | null }) {
   const { t, locale } = useI18n();
   const c = t.voice.command;
@@ -81,11 +115,115 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
   const hideNumbers = profile.safetyFlags.includes('ed_soft_stop');
   /** The line whose editor is open in place of the sheet (D9). */
   const [editing, setEditing] = useState<VoiceEditTarget | null>(null);
+  const apply = useApplyVoiceCommand();
+  const speakSetting = useSpeakSummary();
+  const screenReader = useScreenReader();
+  const confirmListen = useConfirmListen();
+  const [applying, setApplying] = useState(false);
+  const [weekFailed, setWeekFailed] = useState(false);
+  /** The summary read aloud and listened for (AC16, AC17): any change to it stops both. */
+  const flowFor = useRef<VoiceSummary | null>(null);
 
-  // The summary lives while the sheet is open (D9): closing it drops the summary.
-  useEffect(() => () => setVoiceSummary(null), []);
+  // The summary lives while the sheet is open (D9): closing it drops the summary and the voice.
+  useEffect(
+    () => () => {
+      speaker.stop();
+      setVoiceSummary(null);
+    },
+    [],
+  );
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+  const { cancel: cancelListen } = confirmListen;
+  const stopVoice = useCallback(() => {
+    flowFor.current = null;
+    speaker.stop();
+    cancelListen();
+  }, [cancelListen]);
+
+  // A tap that changes the summary ("Quitar", "¿Cuál?", an edit) stops the reading and the listen.
+  useEffect(() => {
+    if (flowFor.current !== null && summary !== flowFor.current) stopVoice();
+  }, [summary, stopVoice]);
+
+  /**
+   * "Confirmar" (AC18), by a tap or a spoken yes: the writes of the summary in order through the
+   * existing mutations, then the sheet closes onto the tab with "Deshacer". A week change is saved
+   * first and online (D6, D28): if it fails nothing is written and the sheet says so.
+   */
+  const confirm = () => {
+    const current = readVoiceSummary();
+    if (!current || applying) return;
+    const operations = current.rows.map((row) => row.op);
+    const pending = voiceConfirmPending({
+      rows: current.rows.map((row) => ({
+        op: row.op,
+        confirmed: current.confirmed[row.key] ?? [],
+      })),
+      openChoices: current.choices.length,
+    });
+    if (pending !== null || (voiceNeedsConnection(operations) && !online)) return;
+    stopVoice();
+    setWeekFailed(false);
+    setApplying(true);
+    const now = new Date();
+    const applied = apply.apply(operations, {
+      recordedAt: now.toISOString(),
+      today,
+      locale,
+      newId,
+      startedAt: (day, time) => draftStart(day, time, today, now),
+    });
+    applied.done.then(
+      () => {
+        offerVoiceUndo({
+          count: voiceChangeCount(operations),
+          undo: applied.undo,
+          locale,
+          failed: false,
+        });
+        close();
+      },
+      () => {
+        setApplying(false);
+        setWeekFailed(true);
+      },
+    );
+  };
+  // The spoken yes arrives later: it runs the latest "Confirmar".
+  const confirmRef = useRef(confirm);
+  useEffect(() => {
+    confirmRef.current = confirm;
+  });
+
+  /**
+   * After a summary (AC16, AC17, D29): the phone reads it for a spoken command with the setting on and
+   * no screen reader, then listens once for a yes or a no; read or not, it listens only after a spoken
+   * command with nothing to choose or check.
+   */
+  const afterSummary = (draft: Draft, inputMode: VoiceInputMode) => {
+    if (draft.operations.length + draft.candidates.length === 0) return;
+    const mode = voiceListenMode(draft);
+    const voiceLocale = dictation.locale;
+    flowFor.current = readVoiceSummary();
+    const listens =
+      voiceLocale !== null &&
+      dictation.availability === 'available' &&
+      shouldListenForConfirm({ inputMode, mode, screenReaderOn: screenReader });
+    const listen = () => {
+      if (!listens || flowFor.current === null || flowFor.current !== readVoiceSummary()) return;
+      void confirmListen.listen(voiceLocale, locale, (answer) => {
+        if (answer === 'yes') confirmRef.current();
+        else if (answer === 'no') close();
+      });
+    };
+    if (shouldSpeakSummary({ inputMode, settingOn: speakSetting, screenReaderOn: screenReader })) {
+      speaker.speak(spokenSummary(draft.operations, { locale, today, mode }), voiceLocale, listen);
+    } else {
+      listen();
+    }
+  };
 
   const send = (value: string, inputMode: VoiceInputMode) => {
     const trimmed = value.trim();
@@ -97,9 +235,15 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
     if (!online) return;
     setSent({ text: trimmed, inputMode });
     setVoiceSummary(null);
+    setWeekFailed(false);
     command.mutate(
       { text: trimmed, locale, inputMode, localDate: today, localTime: clockTime(new Date()) },
-      { onSuccess: (answer) => setVoiceSummary(answer.status === 'draft' ? answer : null) },
+      {
+        onSuccess: (answer) => {
+          setVoiceSummary(answer.status === 'draft' ? answer : null);
+          if (answer.status === 'draft') afterSummary(answer, inputMode);
+        },
+      },
     );
   };
 
@@ -128,6 +272,8 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
 
   const correct = () => {
     if (!sent) return;
+    stopVoice();
+    setWeekFailed(false);
     command.reset();
     setVoiceSummary(null);
     setText(sent.text);
@@ -141,6 +287,17 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
   const response = command.data;
   const openUndo = () =>
     router.replace({ pathname: '/settings/numbers', params: { kind: 'undo' } });
+  const showsSummary = sent !== null && response?.status === 'draft' && summary !== null;
+  const operations = summary?.rows.map((row) => row.op) ?? [];
+  const pending = summary
+    ? voiceConfirmPending({
+        rows: summary.rows.map((row) => ({
+          op: row.op,
+          confirmed: summary.confirmed[row.key] ?? [],
+        })),
+        openChoices: summary.choices.length,
+      })
+    : null;
 
   const sheet = (
     <Screen
@@ -157,6 +314,17 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
             online={online}
             tooShort={tooShort}
             dictation={dictation}
+          />
+        ) : showsSummary && summary ? (
+          <VoiceConfirmBar
+            listening={confirmListen.listening}
+            review={voiceListenMode(asDraft(summary)) === 'review'}
+            pending={pending}
+            weekOffline={voiceNeedsConnection(operations) && !online}
+            weekFailed={weekFailed}
+            applying={applying}
+            onConfirm={confirm}
+            onCancel={close}
           />
         ) : undefined
       }
@@ -196,6 +364,7 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
               units={profile.units}
               hideNumbers={hideNumbers}
               onEdit={(target) => {
+                stopVoice();
                 const row = summary.rows.find((r) => r.key === target.key);
                 const href = row ? voiceEditorHref(row.op, row.key) : null;
                 if (!href) return setEditing(target);

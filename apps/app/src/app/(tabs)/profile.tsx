@@ -1,27 +1,37 @@
 import { foodKeys, weightKeys } from '@pt/api-client';
 import { useIsMutating } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { tokens } from '@pt/ui';
 import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { Checkbox } from '@/components/Checkbox';
 import { ChoiceGroup } from '@/components/ChoiceGroup';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
 import { VoiceButton } from '@/components/VoiceButton';
+import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
+import { useCanListen } from '@/hooks/useCanListen';
 import { useI18n } from '@/hooks/useI18n';
 import { THEME_PREFERENCES } from '@/lib/colorScheme';
 import { signOut } from '@/lib/session';
 import { setThemePreference, useThemePreference } from '@/lib/themePreference';
+import { setSpeakSummary, useSpeakSummary } from '@/lib/voicePrefs';
 
 /**
  * Profile tab (spec 003 AC2, AC22): the profile form, "Lo que sé de ti" (spec 014 AC11), privacy,
- * data sources (spec 005 AC3), appearance (system, light or dark, per device) and sign out. Signing out deletes the queue of writes, so with writes waiting it asks first
- * and says how many would be lost.
+ * data sources (spec 005 AC3), appearance (system, light or dark, per device), "Leer el resumen en voz
+ * alta" where the phone can listen (spec 021 AC16, per device) and sign out. Signing out deletes the
+ * queue of writes, so with writes waiting it asks first and says how many would be lost.
  */
 export default function ProfileTabScreen() {
   const { t, format } = useI18n();
   const themePreference = useThemePreference();
+  const voiceToast = useVoiceUndoToast();
+  const canListen = useCanListen();
+  const speakSummary = useSpeakSummary();
   const router = useRouter();
   const pending =
     useIsMutating({ mutationKey: weightKeys.mutations }) +
@@ -30,7 +40,7 @@ export default function ProfileTabScreen() {
   const p = t.profileTab;
 
   return (
-    <Screen testID="profile-tab-screen" floating={<VoiceButton />}>
+    <Screen testID="profile-tab-screen" floating={<VoiceButton />} footer={voiceToast ?? undefined}>
       <AppText variant="title">{p.title}</AppText>
       <OfflineBanner />
       <Button
@@ -70,6 +80,19 @@ export default function ProfileTabScreen() {
         onChange={setThemePreference}
         testID="theme-preference"
       />
+      {canListen ? (
+        <View style={styles.setting}>
+          <Checkbox
+            label={t.voice.command.setting.label}
+            checked={speakSummary}
+            onChange={setSpeakSummary}
+            testID="speak-summary"
+          />
+          <AppText variant="caption" tone="muted">
+            {t.voice.command.setting.note}
+          </AppText>
+        </View>
+      ) : null}
       {confirming && pending > 0 ? (
         <Notice
           tone="warning"
@@ -99,3 +122,7 @@ export default function ProfileTabScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  setting: { gap: tokens.space.xs },
+});

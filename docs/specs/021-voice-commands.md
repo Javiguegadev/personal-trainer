@@ -275,10 +275,9 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [ ] ui ([x] 1 sheet
-      and states, 2 summary ([x] lines, Quitar, "¿Cuál?", dropped, recipe questions; Editar: [x] meals and session
-      changes in the sheet, [x] recipe, [x] activities and plan, [x] gym workout, [x] routine, [x] week), [ ] 3
-      confirm, undo and setting) · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [x] ui ([x] 1 sheet
+      and states, [x] 2 summary (lines, Quitar, "¿Cuál?", dropped, recipe questions; Editar on every kind), [x] 3
+      confirm, spoken summary, yes or no, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).
 - Decisions taken during implementation:
@@ -386,3 +385,22 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     (`voiceRoutineChanges`, `voiceWeekChanges`), adding the line kinds the command cannot give
     (rename the routine, a new order of a session's exercises, …). A draft that breaks the editor's
     rules, or changes nothing, is refused with a notice.
+  - D28. The week is written first, also in the undo (`voiceWrites`): it is the only write that needs the
+    connection and nothing depends on it, so a week that cannot be saved leaves nothing written, the
+    sheet says so and "Confirmar" can be tapped again. Offline, a summary with a week change keeps
+    "Confirmar" off with the notice; an undo whose week fails says so and is offered again.
+  - D29 (user's choice 2026-12-07). The single listen for a yes or a no happens only after a spoken
+    command (a typed one never opens the microphone by surprise) and never with a screen reader on
+    (the microphone would hear it), as `shouldListenForConfirm`; with the setting off the summary is
+    shown and the app still listens. A match counts once the words settle (700 ms) or the segment
+    closes, since "no" may begin "no sé".
+  - D30 (user's choice 2026-12-07). "Confirmar" waits for every "¿Cuál?" (an option or "Ninguno") and
+    for the recipe questions and problems, and says what it waits for (`voiceConfirmPending`); with
+    every line removed there is nothing to confirm.
+  - D31 (user's choice 2026-12-07). "Hecho: N cambios" counts the lines of the summary: each food of a
+    meal and each change of the routine or the week, one for any other operation (`voiceChangeCount`).
+  - D32. The summary is read with `expo-speech` (in Expo Go too) in the locale the command was
+    recognized in, in its own audio session on iOS so the recognizer's does not send it to the
+    earpiece. "Leer el resumen en voz alta" is a device setting (as the appearance) in the Profile tab,
+    shown only where the phone can recognize on the device. The undo toast sits in the footer of the
+    five tabs. Spec 015 AC9's reply names the microphone button (copy only).

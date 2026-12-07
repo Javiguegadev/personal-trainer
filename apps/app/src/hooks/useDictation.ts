@@ -25,6 +25,8 @@ export type DictationNotice =
 export interface Dictation {
   /** null while the phone is being asked. */
   availability: VoiceAvailability | null;
+  /** The BCP-47 locale the phone listens in; null while asked or when hidden. */
+  locale: string | null;
   listening: boolean;
   /** The voice level while listening, from 0 to 1. */
   level: number;
@@ -261,6 +263,7 @@ export function useDictation({
 
   return {
     availability: voice?.availability ?? null,
+    locale: voice?.locale ?? null,
     listening,
     level,
     notice,

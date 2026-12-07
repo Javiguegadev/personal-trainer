@@ -528,3 +528,61 @@ export function shouldSpeakSummary(input: {
 }): boolean {
   return input.inputMode === 'voice' && input.settingOn && !input.screenReaderOn;
 }
+
+/**
+ * The single listen for a yes or a no (AC17, D29): after the summary is read, or shown when the setting
+ * is off, but only for a spoken command (a typed one never opens the microphone by surprise) and never
+ * with a screen reader on (the microphone would hear it), nor when something is to choose or check.
+ */
+export function shouldListenForConfirm(input: {
+  inputMode: VoiceInputMode;
+  mode: VoiceListenMode;
+  screenReaderOn: boolean;
+}): boolean {
+  return input.inputMode === 'voice' && input.mode === 'listen' && !input.screenReaderOn;
+}
+
+/**
+ * What "Confirmar" waits for (AC8, AC9, AC15, D30): a "¿Cuál?" choice still open (an option or
+ * "Ninguno"), then a recipe's questions not yet answered "Es correcto" or its blocking problems; `empty`
+ * once every line is removed. Null: ready.
+ */
+export type VoiceConfirmPending = 'choice' | 'recipe' | 'empty';
+
+export function voiceConfirmPending(input: {
+  rows: readonly { op: VoiceOperation; confirmed: readonly string[] }[];
+  openChoices: number;
+}): VoiceConfirmPending | null {
+  if (input.openChoices > 0) return 'choice';
+  if (input.rows.length === 0) return 'empty';
+  const open = input.rows.some(
+    ({ op, confirmed }) =>
+      op.kind === 'create_recipe' &&
+      (op.problems.length > 0 || op.confirmations.some((c) => !confirmed.includes(c))),
+  );
+  return open ? 'recipe' : null;
+}
+
+/**
+ * The changes "Hecho: N cambios" counts (AC18, D31): each line of the summary, so a meal counts its
+ * foods and a routine or a week its changes; any other operation is one.
+ */
+export function voiceChangeCount(operations: readonly VoiceOperation[]): number {
+  return operations.reduce((sum, op) => {
+    switch (op.kind) {
+      case 'log_meal_items':
+      case 'plan_meal_items':
+        return sum + op.items.length;
+      case 'edit_routine':
+      case 'edit_week':
+        return sum + op.changes.length;
+      default:
+        return sum + 1;
+    }
+  }, 0);
+}
+
+/** A week change is saved online, as "Mi semana" (D6): "Confirmar" waits for the connection. */
+export function voiceNeedsConnection(operations: readonly VoiceOperation[]): boolean {
+  return operations.some((op) => op.kind === 'edit_week');
+}

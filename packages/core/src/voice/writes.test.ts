@@ -602,6 +602,39 @@ describe('routine and week changes (AC10, D6)', () => {
       { type: 'save_week', request: weekToRequest({ ...week, today: TODAY }) },
     ]);
   });
+
+  it('saves the week first, so a week that cannot be saved leaves nothing written (D28)', () => {
+    const change = op({
+      op: 'edit_week',
+      mention: 'mi semana',
+      actions: [
+        {
+          action: 'remove_activity_day',
+          activityRef: 'a1',
+          weekday: 3,
+          toWeekday: null,
+          startTime: null,
+          endTime: null,
+          activityKind: null,
+          label: null,
+          minutes: null,
+          intensity: null,
+          isMatch: null,
+        },
+      ],
+    });
+    const dinner: VoiceOperation = {
+      kind: 'log_meal_items',
+      mention: 'la cena',
+      localDate: TODAY,
+      mealType: 'dinner',
+      items: [riceItem],
+    };
+    const lunch: VoiceOperation = { ...dinner, mealType: 'lunch' };
+    const { writes, undo } = voiceWrites([dinner, change, lunch], stamp());
+    expect(kinds(writes)).toEqual(['save_week', 'save_meal_item', 'save_meal_item']);
+    expect(kinds(undo)).toEqual(['save_week', 'delete_meal_item', 'delete_meal_item']);
+  });
 });
 
 describe('restampVoiceWrites (AC18: the undo wins over the change it undoes)', () => {

@@ -1237,7 +1237,7 @@ export const en: DeepStringRecord<typeof es> = {
       medical:
         'A health professional needs to look at this: medication, a disease or a symptom are outside what I can answer. If you get chest pain, feel very dizzy or unusually short of breath while exercising, stop and call 112 or your local emergency number if it is happening now or is severe.',
       data_entry:
-        'Nothing is logged here. To log it, describe it in a sentence: I’ll prepare a draft you can check before saving.',
+        'Nothing is logged here. To log it, tap the microphone at the bottom right of Today, Food or Training and say it or type it, or describe it in a sentence: I’ll prepare a draft you can check before saving.',
       out_of_scope:
         'For now I answer questions about your targets, today’s food and session and your weekly review, and about protein, fibre, carbohydrates for training, water, physical activity, rest between sets and sleep. I don’t make meal plans or programs.',
       pregnancy:
@@ -1346,6 +1346,26 @@ export const en: DeepStringRecord<typeof es> = {
         other: 'Something went wrong while sending it.',
       },
       retry: 'Retry',
+      confirm: 'Confirm',
+      cancel: 'Cancel',
+      applying: 'Saving…',
+      confirmListening: 'Say “yes” or “no”',
+      confirmListeningHint: 'I’m listening for a few seconds. You can also tap the buttons.',
+      reviewHint: 'Check the screen before confirming.',
+      pending: {
+        choice: 'Pick an option under “Which one?”, or tap “None”, before confirming.',
+        recipe: 'Answer the recipe’s questions, or change it, before confirming.',
+        empty: 'There is nothing left to confirm.',
+      },
+      weekOffline: 'Changing your week needs a connection. Confirm when it’s back.',
+      weekFailed: 'I couldn’t save the change to your week, so I saved nothing. Try again.',
+      doneOne: 'Done: 1 change',
+      doneOther: 'Done: {count} changes',
+      undoFailed: 'I couldn’t undo it: changing your week needs a connection.',
+      setting: {
+        label: 'Read the summary aloud',
+        note: 'When you say what you did or will do, your phone reads the summary in its own voice, with no numbers. Your voice and the summary stay on your phone.',
+      },
       editor: {
         done: 'Done',
         unchanged: 'This leaves it as it was. Change it, or remove the line from the summary.',

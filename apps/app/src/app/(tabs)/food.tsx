@@ -31,6 +31,7 @@ import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
 import { Screen } from '@/components/Screen';
 import { UndoToast } from '@/components/UndoToast';
 import { VoiceButton } from '@/components/VoiceButton';
+import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
@@ -63,6 +64,7 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
   const planActions = usePlanActions();
   const undo = useFoodUndo();
   const planUndo = usePlanUndo();
+  const voiceToast = useVoiceUndoToast();
   const [day, setDay] = useState(today);
   const f = t.food;
 
@@ -149,7 +151,8 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
       testID="food-screen"
       floating={<VoiceButton />}
       footer={
-        undo ? (
+        voiceToast ??
+        (undo ? (
           <UndoToast
             message={
               undo.kind === 'deleted'
@@ -165,7 +168,7 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
           />
         ) : planUndo ? (
           <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
-        ) : undefined
+        ) : undefined)
       }
     >
       <AppText variant="title">{f.title}</AppText>

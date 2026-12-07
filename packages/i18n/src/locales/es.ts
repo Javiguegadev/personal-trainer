@@ -1247,7 +1247,7 @@ export const es = {
       medical:
         'Esto lo tiene que valorar un profesional sanitario: la medicación, una enfermedad o un síntoma quedan fuera de lo que puedo responder. Si mientras haces ejercicio notas dolor en el pecho, un mareo fuerte o te falta el aire de forma rara, para y llama al 112 si está pasando ahora o es intenso.',
       data_entry:
-        'Aquí no se apunta nada. Para registrarlo, descríbelo con una frase: te prepararé un borrador que puedes revisar antes de guardarlo.',
+        'Aquí no se apunta nada. Para registrarlo, toca el micrófono de abajo a la derecha en Hoy, Comida o Entreno y dilo o escríbelo, o descríbelo con una frase: te prepararé un borrador que puedes revisar antes de guardarlo.',
       out_of_scope:
         'Por ahora respondo sobre tus objetivos, tu comida y tu sesión de hoy y tu revisión semanal, y sobre proteína, fibra, hidratos para entrenar, agua, actividad física, descanso entre series y sueño. No preparo planes de comidas ni rutinas.',
       pregnancy:
@@ -1356,6 +1356,27 @@ export const es = {
         other: 'Algo ha fallado al enviarlo.',
       },
       retry: 'Reintentar',
+      confirm: 'Confirmar',
+      cancel: 'Cancelar',
+      applying: 'Guardando…',
+      confirmListening: 'Di «sí» o «no»',
+      confirmListeningHint: 'Te escucho unos segundos. También puedes tocar los botones.',
+      reviewHint: 'Revisa la pantalla antes de confirmar.',
+      pending: {
+        choice: 'Elige una opción en «¿Cuál?», o toca «Ninguno», antes de confirmar.',
+        recipe: 'Responde las preguntas de la receta, o cámbiala, antes de confirmar.',
+        empty: 'No queda nada que confirmar.',
+      },
+      weekOffline: 'Cambiar tu semana necesita conexión. Confirma cuando vuelva.',
+      weekFailed:
+        'No he podido guardar el cambio de tu semana, así que no he guardado nada. Inténtalo otra vez.',
+      doneOne: 'Hecho: 1 cambio',
+      doneOther: 'Hecho: {count} cambios',
+      undoFailed: 'No he podido deshacerlo: cambiar tu semana necesita conexión.',
+      setting: {
+        label: 'Leer el resumen en voz alta',
+        note: 'Cuando dices lo que has hecho o harás, tu móvil lee el resumen con su propia voz y sin cifras. Tu voz y el resumen se quedan en tu móvil.',
+      },
       editor: {
         done: 'Listo',
         unchanged: 'Así queda como estaba. Cámbialo, o quita la línea del resumen.',

@@ -4,10 +4,14 @@ import {
   groupVoiceOperations,
   matchConfirmWord,
   parseClockTime,
+  shouldListenForConfirm,
   shouldSpeakSummary,
   spokenSummary,
+  voiceChangeCount,
+  voiceConfirmPending,
   voiceDay,
   voiceListenMode,
+  voiceNeedsConnection,
   voiceMealType,
   voiceOperationDay,
   voiceSafetyKind,
@@ -261,6 +265,93 @@ describe('shouldSpeakSummary (AC16)', () => {
     expect(shouldSpeakSummary({ ...on, inputMode: 'text' })).toBe(false);
     expect(shouldSpeakSummary({ ...on, settingOn: false })).toBe(false);
     expect(shouldSpeakSummary({ ...on, screenReaderOn: true })).toBe(false);
+  });
+});
+
+describe('shouldListenForConfirm (AC17)', () => {
+  it('listens once only after a spoken command with nothing to choose or check, and no screen reader', () => {
+    const on = { inputMode: 'voice' as const, mode: 'listen' as const, screenReaderOn: false };
+    expect(shouldListenForConfirm(on)).toBe(true);
+    // The summary not read aloud (setting off) is shown: the app still listens.
+    expect(shouldListenForConfirm({ ...on, inputMode: 'text' })).toBe(false);
+    expect(shouldListenForConfirm({ ...on, mode: 'choose' })).toBe(false);
+    expect(shouldListenForConfirm({ ...on, mode: 'review' })).toBe(false);
+    expect(shouldListenForConfirm({ ...on, screenReaderOn: true })).toBe(false);
+  });
+});
+
+describe('voiceConfirmPending (AC8, AC9, AC15)', () => {
+  const recipe: VoiceOperation = {
+    kind: 'create_recipe',
+    mention: 'receta de batido',
+    name: 'Batido',
+    unit: 'ml',
+    servings: 2,
+    servingsAssumed: false,
+    totalQuantity: 600,
+    ingredients: [food('Leche')],
+    perServing: { kcal: 64, proteinG: 3.2, carbsG: 4.7, fatG: 3.6, fiberG: 0 },
+    problems: [],
+    confirmations: ['total_quantity', 'oil'],
+  };
+
+  it('is ready when every line is settled', () => {
+    expect(voiceConfirmPending({ rows: [{ op: dinner, confirmed: [] }], openChoices: 0 })).toBe(
+      null,
+    );
+    expect(
+      voiceConfirmPending({
+        rows: [{ op: recipe, confirmed: ['oil', 'total_quantity'] }],
+        openChoices: 0,
+      }),
+    ).toBe(null);
+  });
+
+  it('waits for a "¿Cuál?" choice first, then the recipe questions and problems', () => {
+    expect(voiceConfirmPending({ rows: [{ op: dinner, confirmed: [] }], openChoices: 1 })).toBe(
+      'choice',
+    );
+    expect(voiceConfirmPending({ rows: [], openChoices: 1 })).toBe('choice');
+    expect(
+      voiceConfirmPending({ rows: [{ op: recipe, confirmed: ['oil'] }], openChoices: 1 }),
+    ).toBe('choice');
+    expect(
+      voiceConfirmPending({ rows: [{ op: recipe, confirmed: ['oil'] }], openChoices: 0 }),
+    ).toBe('recipe');
+    const blocked = { ...recipe, confirmations: [], problems: ['too_concentrated' as const] };
+    expect(voiceConfirmPending({ rows: [{ op: blocked, confirmed: [] }], openChoices: 0 })).toBe(
+      'recipe',
+    );
+  });
+
+  it('has nothing to confirm once every line is removed', () => {
+    expect(voiceConfirmPending({ rows: [], openChoices: 0 })).toBe('empty');
+  });
+});
+
+describe('voiceChangeCount and voiceNeedsConnection (AC18, D6)', () => {
+  const routine: VoiceOperation = {
+    kind: 'edit_routine',
+    mention: 'la rutina',
+    before: { name: 'Rutina', sessions: [] },
+    after: { name: 'Rutina', sessions: [] },
+    changes: [
+      { kind: 'rename_routine', name: 'Nueva' },
+      { kind: 'rename_routine', name: 'Otra' },
+    ],
+  } as unknown as VoiceOperation;
+
+  it('counts each line of the summary: a meal by its foods, a routine or a week by its changes', () => {
+    expect(voiceChangeCount([dinner])).toBe(2);
+    expect(voiceChangeCount([dinner, legs])).toBe(3);
+    expect(voiceChangeCount([routine, legs])).toBe(3);
+    expect(voiceChangeCount([])).toBe(0);
+  });
+
+  it('needs a connection only for a week change', () => {
+    expect(voiceNeedsConnection([dinner, legs, routine])).toBe(false);
+    const week = { ...routine, kind: 'edit_week' } as unknown as VoiceOperation;
+    expect(voiceNeedsConnection([dinner, week])).toBe(true);
   });
 });
 

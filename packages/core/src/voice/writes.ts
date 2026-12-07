@@ -412,9 +412,16 @@ function writesOf(op: VoiceOperation, stamp: VoiceStamp, plan: PlanAccumulator):
   }
 }
 
+/** The week first (D28): it is the only write that needs the connection, and nothing depends on it. */
+const weekFirst = (writes: VoiceWrite[]): VoiceWrite[] => [
+  ...writes.filter((w) => w.type === 'save_week'),
+  ...writes.filter((w) => w.type !== 'save_week'),
+];
+
 /**
  * The writes of a confirmed summary (AC18) and of its undo. Operations write in the order said; every
- * planned change goes in one plan write, after the others. The undo restores what each write changed:
+ * planned change goes in one plan write, after the others. A week change goes first, in both, so a
+ * week that cannot be saved leaves nothing written (D28). The undo restores what each write changed:
  * new rows deleted, deleted rows written back, changed rows, the routine and the week put back.
  */
 export function voiceWrites(
@@ -435,7 +442,7 @@ export function voiceWrites(
   if (acc.undoPlan.length > 0) {
     undo.push({ type: 'plan', changes: mergePlanChanges(...acc.undoPlan.reverse()) });
   }
-  return { writes, undo };
+  return { writes: weekFirst(writes), undo: weekFirst(undo) };
 }
 
 /** The undo's writes with the time of the "Deshacer" tap, so each wins over the write it undoes. */
