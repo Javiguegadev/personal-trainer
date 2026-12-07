@@ -1073,6 +1073,8 @@ describe('week changes (AC10)', () => {
         toWeekday: null,
         startMinute: null,
         endMinute: null,
+        workPattern: null,
+        sessionsPerWeek: null,
         minutesAssumed: false,
       },
     ]);

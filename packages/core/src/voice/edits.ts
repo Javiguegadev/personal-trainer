@@ -9,6 +9,7 @@ import {
   SetValuesSchema,
   VOICE_COMMAND_LIMITS,
   WORKOUT_LIMITS,
+  WeekRequestSchema,
   type Exercise,
   type ExerciseStats,
   type Food,
@@ -23,6 +24,7 @@ import {
   type VoiceFoodItem,
   type VoiceOperation,
   type VoiceProgram,
+  type VoiceWeek,
   type WorkoutDraftExercise,
 } from '@pt/contracts';
 import { lastDays } from '../dates';
@@ -37,7 +39,8 @@ import { newLiveExercise, startSession, type LiveSession } from '../training/ses
 import { setForTracking, setMatchesTracking } from '../training/sets';
 import { labelFor } from '../training/write';
 import { parseClockTime } from './command';
-import { voiceRoutineChanges } from './editor-diff';
+import { sameTrainingLoad, weekToRequest } from '../week/typical';
+import { voiceRoutineChanges, voiceWeekChanges } from './editor-diff';
 import { estimatedWorkoutMinutes, voiceRecipeNutrition, workoutWeightJump } from './operations';
 
 /** A line of the summary: an operation with a local key (it has no id until it is written). */
@@ -586,4 +589,37 @@ export function voiceRoutineFromEditor(
   const [first, ...rest] = changes;
   if (!first) return fail('nothing_to_change');
   return ok({ ...previous, after: edited, changes: [first, ...rest] });
+}
+
+type WeekChangeOp = Extract<VoiceOperation, { kind: 'edit_week' }>;
+
+/**
+ * "Mi semana" opened from the summary gives back the week (D27): what "Guardar" would save, with the
+ * lines computed again from the week saved now and no target numbers (D25), only whether they will
+ * change. A week left as the command made it keeps its line, numbers included; one that breaks the
+ * rules of "Mi semana", or is the one saved, is refused.
+ */
+export function voiceWeekFromEditor(
+  previous: WeekChangeOp,
+  edited: VoiceWeek,
+  today: string,
+): VoiceEditResult<WeekChangeOp> {
+  const request = weekToRequest({ ...edited, today });
+  if (!WeekRequestSchema.safeParse(request).success) return fail('rules');
+  const after: VoiceWeek = {
+    workPattern: request.workPattern,
+    workBlocks: request.workBlocks,
+    dayStartMinute: request.dayStartMinute,
+    plannedActivities: request.plannedActivities,
+  };
+  if (voiceWeekChanges(previous.after, after).length === 0) return ok(previous);
+  const [first, ...rest] = voiceWeekChanges(previous.before, after, previous.changes);
+  if (!first) return fail('nothing_to_change');
+  return ok({
+    ...previous,
+    after,
+    changes: [first, ...rest],
+    targetsChange: !sameTrainingLoad(previous.before.plannedActivities, after.plannedActivities),
+    targets: null,
+  });
 }

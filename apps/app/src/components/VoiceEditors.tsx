@@ -43,6 +43,8 @@ export function voiceEditorHref(op: VoiceOperation, key: string): Href | null {
       return { pathname: '/training/session', params: { slot: 'voice', voice: key } };
     case 'edit_routine':
       return { pathname: '/training/routine', params: { voice: key } };
+    case 'edit_week':
+      return { pathname: '/settings/week', params: { voice: key } };
     case 'plan_workout':
     case 'plan_activity':
     case 'edit_planned_workout':

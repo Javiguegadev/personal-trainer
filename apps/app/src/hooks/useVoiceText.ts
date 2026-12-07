@@ -150,14 +150,26 @@ export function useVoiceText({
     const startText = c.startMinute === null ? '' : formatMinuteOfDay(c.startMinute, locale);
     const endText = c.endMinute === null ? '' : formatMinuteOfDay(c.endMinute, locale);
     const key =
-      (c.action === 'set_activity_time' || c.action === 'set_work_hours') && c.weekday !== null
+      (c.action === 'set_activity_time' ||
+        c.action === 'clear_activity_time' ||
+        c.action === 'set_work_hours') &&
+      c.weekday !== null
         ? (`${c.action}_day` as const)
-        : c.action;
+        : c.action === 'set_sessions' && c.sessionsPerWeek === 1
+          ? 'set_sessions_one'
+          : c.action;
     // The work hours read "{from}–{to}" as times; the other lines' "{to}" is the day moved to.
     const values: Record<string, string> =
       c.action === 'set_work_hours'
         ? { day: weekday(c.weekday), from: startText, to: endText }
-        : { activity, day: weekday(c.weekday), to: weekday(c.toWeekday), time: startText };
+        : {
+            activity,
+            day: weekday(c.weekday),
+            to: weekday(c.toWeekday),
+            time: startText,
+            pattern: c.workPattern ? t.week.patternOptions[c.workPattern] : '',
+            count: c.sessionsPerWeek === null ? '' : formatNumber(c.sessionsPerWeek, locale),
+          };
     const extra =
       c.action === 'add_activity'
         ? [weekday(c.weekday), c.startMinute === null ? null : startText]

@@ -69,6 +69,7 @@ import {
   weekToRequest,
 } from '../week/typical';
 import { parseClockTime, voiceDay, voiceMealType, type VoiceDayUse } from './command';
+import { voiceWeekLine } from './editor-diff';
 
 /**
  * Voice commands (spec 021 AC5–AC14): the model's reading becomes the operations of the summary. The
@@ -1071,21 +1072,7 @@ function minuteOf(text: string | null): Result<number> | null {
   return minute === null ? fail('out_of_range') : ok(minute);
 }
 
-const weekChange = (
-  action: VoiceWeekChange['action'],
-  activity: PlannedActivity | null,
-  over: Partial<VoiceWeekChange> = {},
-): VoiceWeekChange => ({
-  action,
-  activityLabel: activity?.label ?? null,
-  activityKind: activity?.kind ?? null,
-  weekday: null,
-  toWeekday: null,
-  startMinute: null,
-  endMinute: null,
-  minutesAssumed: false,
-  ...over,
-});
+const weekChange = voiceWeekLine;
 
 function workHours(state: WeekState, action: VoiceReadingWeekAction): Result<VoiceWeekChange> {
   if (state.workPattern === 'shifts' || state.workPattern === 'irregular') return fail('rules');

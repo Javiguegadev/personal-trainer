@@ -440,16 +440,36 @@ export const VoiceWeekSchema = z.object({
 });
 export type VoiceWeek = z.infer<typeof VoiceWeekSchema>;
 
+/**
+ * What a line of a week change says: the model's actions, and those only "Mi semana" makes when
+ * "Editar" opens it (D27): the kind of work hours, when the day starts, a match day taken back, a time
+ * cleared, and the times a week of an activity without days.
+ */
+export const VoiceWeekChangeActionSchema = z.enum([
+  ...VoiceReadingWeekActionSchema.shape.action.options,
+  'set_work_pattern',
+  'set_day_start',
+  'unset_match_day',
+  'clear_activity_time',
+  'set_sessions',
+]);
+export type VoiceWeekChangeAction = z.infer<typeof VoiceWeekChangeActionSchema>;
+
 /** One line of a week change, for the summary. */
 export const VoiceWeekChangeSchema = z.object({
-  action: VoiceReadingWeekActionSchema.shape.action,
+  action: VoiceWeekChangeActionSchema,
   /** The activity's name or kind; null for the work hours. */
   activityLabel: z.string().nullable(),
   activityKind: ActivityKindSchema.nullable(),
   weekday: z.number().int().min(1).max(7).nullable(),
   toWeekday: z.number().int().min(1).max(7).nullable(),
+  /** An activity's start, the start of the work hours, or when the day starts (`set_day_start`). */
   startMinute: MinuteOfDaySchema.nullable(),
   endMinute: MinuteOfDaySchema.nullable(),
+  /** The kind of work hours after `set_work_pattern`. */
+  workPattern: WorkPatternSchema.nullable(),
+  /** The times a week after `set_sessions`. */
+  sessionsPerWeek: z.number().int().nullable(),
   /** A new activity said without its duration: it got the usual one, shown as «estimada». */
   minutesAssumed: z.boolean(),
 });
