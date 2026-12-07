@@ -277,7 +277,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 - [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [ ] ui ([x] 1 sheet
       and states, 2 summary ([x] lines, Quitar, "¿Cuál?", dropped, recipe questions; Editar: [x] meals and session
-      changes in the sheet, [x] recipe, [x] activities and plan, [x] gym workout, [ ] routine and week), [ ] 3
+      changes in the sheet, [x] recipe, [x] activities and plan, [x] gym workout, [x] routine, [ ] week), [ ] 3
       confirm, undo and setting) · [ ] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).
@@ -379,3 +379,10 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     estimated duration is computed again from the sets kept and stays «estimada» when left as shown;
     «Revisa» is computed again from the weights (D14). A time left as shown keeps the one said (or
     none). Checked by `voiceWorkoutFromSession`, never clamped.
+  - D27 (user's choices 2026-12-07). "Editar" on a routine or a week change opens the editor of "Mi
+    rutina" or "Mi semana" on the line's draft, with "Listo" in place of "Guardar" and without what
+    leaves the editor ("Cambiar de rutina", "Borrar rutina", "Añadir actividades"); the rest stays
+    editable. On "Listo" `core` compares what is saved with the draft and writes one line per change
+    (`voiceRoutineChanges`, `voiceWeekChanges`), adding the line kinds the command cannot give
+    (rename the routine, a new order of a session's exercises, …). A draft that breaks the editor's
+    rules, or changes nothing, is refused with a notice.

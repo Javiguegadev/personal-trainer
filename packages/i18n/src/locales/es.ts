@@ -1426,6 +1426,8 @@ export const es = {
           add_session: 'Nueva sesión: {name}',
           remove_session: 'Quitar la sesión {session}',
           rename_session: '{session} pasa a llamarse {name}',
+          rename_routine: 'La rutina pasa a llamarse {name}',
+          reorder_session: 'Nuevo orden de los ejercicios de {session}',
         },
         week: {
           add_activity_day: '{activity}: también el {day}',

@@ -1416,6 +1416,8 @@ export const en: DeepStringRecord<typeof es> = {
           add_session: 'New session: {name}',
           remove_session: 'Remove the session {session}',
           rename_session: '{session} is renamed {name}',
+          rename_routine: 'The routine is renamed {name}',
+          reorder_session: 'New order of the exercises of {session}',
         },
         week: {
           add_activity_day: '{activity}: also on {day}',

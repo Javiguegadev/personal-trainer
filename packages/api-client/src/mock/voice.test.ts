@@ -241,6 +241,34 @@ describe('mock backend: voice commands (spec 021)', () => {
     expect(said.operations[0]).toMatchObject({ minutes: 50, minutesAssumed: false });
   });
 
+  it('adds an exercise to a session of the routine (AC10)', async () => {
+    const api = await onboarded();
+    await api.saveProgram('90000000-0000-4000-8000-000000000001', {
+      name: 'Rutina',
+      origin: 'user',
+      templateKey: null,
+      sessions: [{ id: '91000000-0000-4000-8000-00000000000a', name: 'Rutina A', exercises: [] }],
+      recordedAt: NOW.toISOString(),
+      locale: 'es',
+    });
+    const { operations } = draftOf(
+      await command(api, 'añade sentadilla a la rutina A con 3 series de 10'),
+    );
+    expect(operations[0]).toMatchObject({
+      kind: 'edit_routine',
+      changes: [
+        {
+          action: 'add_exercise',
+          sessionName: 'Rutina A',
+          exerciseLabel: 'Sentadilla con barra',
+          sets: 3,
+          repsMin: 10,
+          repsMax: 10,
+        },
+      ],
+    });
+  });
+
   it('answers 429 after 40 commands a day and 503 when the model fails (AC19)', async () => {
     const api = await onboarded();
     const failed = await command(api, `he desayunado un huevo ${MOCK_VOICE_FAILURE}`).catch(

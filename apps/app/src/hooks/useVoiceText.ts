@@ -138,7 +138,8 @@ export function useVoiceText({
     const text = format(s.routine[c.action], {
       exercise: c.exerciseLabel ?? '',
       session: c.sessionName,
-      name: c.newName ?? '',
+      // A new session's name is the session itself ("Nueva sesión: Pierna").
+      name: c.newName ?? c.sessionName,
     });
     return line(text, [c.action === 'remove_exercise' ? null : target]);
   };

@@ -38,6 +38,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useStartVoiceWorkout } from '@/hooks/useTraining';
 import { useMe, useVoiceCommand } from '@/lib/api';
+import { setRoutineDraft } from '@/lib/routineDraft';
 import { setVoiceSummary, useVoiceSummary } from '@/lib/voiceDraft';
 import { openAssistantWith, openVoiceScreen } from '@/lib/voiceScreens';
 
@@ -198,8 +199,9 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
                 const row = summary.rows.find((r) => r.key === target.key);
                 const href = row ? voiceEditorHref(row.op, row.key) : null;
                 if (!href) return setEditing(target);
-                // The session editor opens on the workout of the line (D26).
+                // The session and routine editors open on the line's draft (D26, D27).
                 if (row?.op.kind === 'log_workout') startVoiceWorkout(row.op);
+                if (row?.op.kind === 'edit_routine') setRoutineDraft(row.op.after);
                 router.push(href);
               }}
             />

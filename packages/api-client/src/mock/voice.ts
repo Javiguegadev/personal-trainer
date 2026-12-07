@@ -32,6 +32,7 @@ import { mockWorkoutReading } from './workout-drafts';
  *   pádel a las 20" adds it to the week. "me duele …" marks pain.
  * - "(hoy / ayer) he hecho sentadilla 3x10 con 60 y plancha 3x45 s" logs a gym workout, its exercises
  *   read as the workout sentence mock reads them.
+ * - "añade sentadilla a la rutina A (con 3 series de 10)" adds the exercise to that routine session.
  * - Clauses are split at ";", "y luego", "y después" and "and then".
  * - "[503]" in the command: the model fails (503 `ai_unavailable`, counted as the API counts it).
  * - Anything else: "No te he entendido" (`too_vague` when it says "apunta" or "log", else
@@ -316,6 +317,32 @@ function clauseOf(
       servings: recipe[2] ? Number(recipe[2]) : null,
       totalQuantity: null,
       ingredients: foodsOf(recipe[3], sources, refs),
+    };
+  }
+
+  // "añade sentadilla a la rutina A con 3 series de 10": the routine's sessions are r1, r2… (AC10).
+  const toRoutine =
+    /^(?:anade|add)\s+(.+?)\s+(?:a la rutina|to routine)\s+([a-z])\b(?:\s+(?:con|with)\s+(\d+)\s+(?:series de|sets of)\s+(\d+))?/.exec(
+      clause,
+    );
+  if (toRoutine?.[1] && toRoutine[2]) {
+    const exercise = sources.findExercise(toRoutine[1]);
+    const reps = toRoutine[4] ? Number(toRoutine[4]) : null;
+    return {
+      op: 'edit_routine',
+      mention: clause,
+      actions: [
+        {
+          action: 'add_exercise',
+          sessionRef: `r${toRoutine[2].charCodeAt(0) - 'a'.charCodeAt(0) + 1}`,
+          exerciseRef: exercise ? refs.exercise(exercise) : null,
+          name: null,
+          sets: toRoutine[3] ? Number(toRoutine[3]) : null,
+          repsMin: reps,
+          repsMax: reps,
+          durationS: null,
+        },
+      ],
     };
   }
 

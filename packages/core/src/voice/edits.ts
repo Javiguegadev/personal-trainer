@@ -22,6 +22,7 @@ import {
   type VoiceDropReason,
   type VoiceFoodItem,
   type VoiceOperation,
+  type VoiceProgram,
   type WorkoutDraftExercise,
 } from '@pt/contracts';
 import { lastDays } from '../dates';
@@ -31,10 +32,12 @@ import { portionPreview } from '../food/portion';
 import { checkRecipe } from '../food/recipe';
 import { canPlan } from '../plan/horizon';
 import { plannedSessionFor, type PlanSessionChoice } from '../plan/items';
+import { canSaveProgram } from '../training/program';
 import { newLiveExercise, startSession, type LiveSession } from '../training/session';
 import { setForTracking, setMatchesTracking } from '../training/sets';
 import { labelFor } from '../training/write';
 import { parseClockTime } from './command';
+import { voiceRoutineChanges } from './editor-diff';
 import { estimatedWorkoutMinutes, voiceRecipeNutrition, workoutWeightJump } from './operations';
 
 /** A line of the summary: an operation with a local key (it has no id until it is written). */
@@ -565,4 +568,22 @@ export function voiceWorkoutFromSession(
     exercises,
     doubtful: workoutWeightJump(exercises, input.heaviestKg),
   });
+}
+
+type RoutineChangeOp = Extract<VoiceOperation, { kind: 'edit_routine' }>;
+
+/**
+ * The routine editor opened from the summary gives back the routine (D27): what "Guardar rutina"
+ * would save, with the lines computed again from the routine saved now. One put back as it was
+ * changes nothing; one the editor could not save is refused.
+ */
+export function voiceRoutineFromEditor(
+  previous: RoutineChangeOp,
+  edited: VoiceProgram,
+): VoiceEditResult<RoutineChangeOp> {
+  if (!canSaveProgram(edited)) return fail('rules');
+  const changes = voiceRoutineChanges(previous.before, edited);
+  const [first, ...rest] = changes;
+  if (!first) return fail('nothing_to_change');
+  return ok({ ...previous, after: edited, changes: [first, ...rest] });
 }

@@ -78,3 +78,4 @@ export * from './voice/command';
 export * from './voice/operations';
 export * from './voice/writes';
 export * from './voice/edits';
+export * from './voice/editor-diff';

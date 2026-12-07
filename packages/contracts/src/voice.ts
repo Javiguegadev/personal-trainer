@@ -403,9 +403,21 @@ const workoutChange = z.object({
 export const VoiceProgramSchema = ProgramSchema.omit({ recordedAt: true });
 export type VoiceProgram = z.infer<typeof VoiceProgramSchema>;
 
+/**
+ * What a line of a routine change says: the model's actions, and those only the routine editor makes
+ * when "Editar" opens it (D27): the routine's name, and the exercises of a session in a new order.
+ */
+export const VoiceRoutineChangeActionSchema = z.enum([
+  ...VoiceReadingRoutineActionSchema.shape.action.options,
+  'rename_routine',
+  'reorder_session',
+]);
+export type VoiceRoutineChangeAction = z.infer<typeof VoiceRoutineChangeActionSchema>;
+
 /** One line of a routine change, for the summary. */
 export const VoiceRoutineChangeSchema = z.object({
-  action: VoiceReadingRoutineActionSchema.shape.action,
+  action: VoiceRoutineChangeActionSchema,
+  /** The session; the routine's name before for `rename_routine`. */
   sessionName: z.string(),
   /** The exercise added, changed or removed; null for a session change. */
   exerciseLabel: z.string().nullable(),
@@ -414,7 +426,7 @@ export const VoiceRoutineChangeSchema = z.object({
   repsMin: z.number().int().nullable(),
   repsMax: z.number().int().nullable(),
   durationS: z.number().int().nullable(),
-  /** A session's new name. */
+  /** A session's or the routine's new name. */
   newName: z.string().nullable(),
 });
 export type VoiceRoutineChange = z.infer<typeof VoiceRoutineChangeSchema>;
