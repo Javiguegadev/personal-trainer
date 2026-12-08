@@ -38,7 +38,7 @@ import {
   WorkoutDraftResponseSchema,
   type ApiErrorCode,
   type AppleAuthorizationRequest,
-  type AssistantAskRequest,
+  type AssistantAskRequestBody,
   type AssistantAskResponse,
   type CalibrationResetResponse,
   type CheckinDeleteQuery,
@@ -458,7 +458,7 @@ export function createApiClient({
      * history (spec 015 AC4, AC5). Needs a connection (never queued, never retried). 429
      * `ai_cap_reached`, 503 `ai_unavailable` (neither counts).
      */
-    askAssistant: (body: AssistantAskRequest): Promise<AssistantAskResponse> =>
+    askAssistant: (body: AssistantAskRequestBody): Promise<AssistantAskResponse> =>
       request('/me/assistant/ask', AssistantAskResponseSchema, {
         method: 'POST',
         json: body,

@@ -1,7 +1,7 @@
 import {
   ASSISTANT_LIMITS,
   CONSENT_VERSION,
-  type AssistantAskRequest,
+  type AssistantAskRequestBody,
   type AssistantAskResponse,
   type MeResponse,
 } from '@pt/contracts';
@@ -39,7 +39,10 @@ const BASE = 'https://api.test';
 
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : String(error));
 
-const ask = (question: string, over: Partial<AssistantAskRequest> = {}): AssistantAskRequest => ({
+const ask = (
+  question: string,
+  over: Partial<AssistantAskRequestBody> = {},
+): AssistantAskRequestBody => ({
   question,
   history: [],
   topic: null,
@@ -261,7 +264,7 @@ describe('asking (AC3, AC4, AC11, AC15, AC16)', () => {
   /** The mock API, with every request it gets and a way to hold the next one back. */
   async function asker(options: Parameters<typeof setup>[0] = {}) {
     const mock = await setup(options);
-    const requests: AssistantAskRequest[] = [];
+    const requests: AssistantAskRequestBody[] = [];
     let hold: Promise<void> | null = null;
     const api: ApiClient = {
       ...mock,
@@ -312,12 +315,12 @@ describe('asking (AC3, AC4, AC11, AC15, AC16)', () => {
     await send('q1', '¿Cuánta proteína necesito?');
     await send('q2', 'He comido dos huevos');
     await send('q3', '¿Y por qué?');
-    expect(requests.map((r) => r.history.map((h) => h.question))).toEqual([
+    expect(requests.map((r) => (r.history ?? []).map((h) => h.question))).toEqual([
       [],
       ['¿Cuánta proteína necesito?'],
       ['¿Cuánta proteína necesito?'],
     ]);
-    expect(requests[2]?.history[0]?.answer).toContain('1,4 y 2 g de proteína');
+    expect(requests[2]?.history?.[0]?.answer).toContain('1,4 y 2 g de proteína');
   });
 
   it('keeps a failed question with its failure; a retry under its id answers it (AC16)', async () => {

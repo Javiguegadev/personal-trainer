@@ -318,6 +318,14 @@ export const AssistantExchangeSchema = z.object({
 export type AssistantExchange = z.infer<typeof AssistantExchangeSchema>;
 
 /** `POST /me/assistant/ask` (AC4, AC5). */
+/**
+ * How the model answers (spec 019 AC14): `adaptive` thinks before writing (the evaluated mode);
+ * `off` writes at once. Only an account on `ASSISTANT_LAB_EMAILS` gets `off`; any other is answered
+ * with `adaptive`.
+ */
+export const AssistantThinkingSchema = z.enum(['adaptive', 'off']);
+export type AssistantThinking = z.infer<typeof AssistantThinkingSchema>;
+
 export const AssistantAskRequestSchema = z.object({
   question: z.string().trim().min(ASSISTANT_LIMITS.questionMin).max(ASSISTANT_LIMITS.questionMax),
   /** The last answered exchanges, oldest first (AC4). */
@@ -326,8 +334,15 @@ export const AssistantAskRequestSchema = z.object({
   /** The user's local date; the API accepts it within ±1 day of server UTC, as every write. */
   today: IsoDateSchema,
   locale: LocaleSchema.default('es'),
+  thinking: AssistantThinkingSchema.default('adaptive'),
 });
 export type AssistantAskRequest = z.infer<typeof AssistantAskRequestSchema>;
+/** The body a client sends: the defaulted fields may be left out. */
+export type AssistantAskRequestBody = z.input<typeof AssistantAskRequestSchema>;
+
+/** `GET /me/assistant/labs` (spec 019 AC14): whether the screen shows the thinking switch. */
+export const AssistantLabsResponseSchema = z.object({ thinkingSwitch: z.boolean() });
+export type AssistantLabsResponse = z.infer<typeof AssistantLabsResponseSchema>;
 
 /**
  * What the screen shows (AC6–AC13). Only `answer` carries text from the model; every other kind is a

@@ -3,6 +3,7 @@ import {
   ASSISTANT_LIMITS,
   AssistantAskRequestSchema,
   AssistantAskResponseSchema,
+  AssistantLabsResponseSchema,
   AssistantReadingSchema,
   AssistantStreamEventSchema,
   GuidelinePassageIdSchema,
@@ -12,12 +13,23 @@ import { CappedFeatureSchema } from './entitlements';
 const request = { question: '¿Por qué tengo este objetivo?', today: '2026-11-26' };
 
 describe('AssistantAskRequestSchema (spec 015 AC2, AC4)', () => {
-  it('accepts a question and defaults the history, the topic and the locale', () => {
+  it('accepts a question and defaults the history, the topic, the locale and the thinking', () => {
     expect(AssistantAskRequestSchema.parse(request)).toEqual({
       ...request,
       history: [],
       topic: null,
       locale: 'es',
+      thinking: 'adaptive',
+    });
+  });
+
+  it('takes the thinking switch of a listed account (spec 019 AC14)', () => {
+    expect(AssistantAskRequestSchema.parse({ ...request, thinking: 'off' }).thinking).toBe('off');
+    expect(AssistantAskRequestSchema.safeParse({ ...request, thinking: 'none' }).success).toBe(
+      false,
+    );
+    expect(AssistantLabsResponseSchema.parse({ thinkingSwitch: true })).toEqual({
+      thinkingSwitch: true,
     });
   });
 
