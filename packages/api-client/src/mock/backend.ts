@@ -1055,6 +1055,9 @@ export function createMockApiClient({
     return { input, evaluation };
   }
 
+  /** The questions whose stream "[corte]" has cut already (spec 019 AC13). */
+  const cutQuestions = new Set<string>();
+
   /** `POST /me/assistant/ask` (spec 015), also the start of the streamed answer (spec 019). */
   async function askMock(body: AssistantAskRequestBody): Promise<AssistantAskResponse> {
     const { record } = await authenticateWithConsent();
@@ -1748,20 +1751,23 @@ export function createMockApiClient({
      * The streamed answer (spec 019 AC13): the reply of `askAssistant`, its sentences sent one by one
      * (`MOCK_STREAM_SENTENCE_MS` apart, after the wait of "[lento]"). "[incompleta]" / "[incomplete]"
      * stops after the first sentence with the `incomplete` notice; "[corte]" / "[cut]" loses the
-     * connection after it.
+     * connection after it, the first time the question is asked.
      */
     askAssistantStream: async (body, { onSentence, signal }) => {
       const response = await askMock(body);
       if (response.kind !== 'answer' || !response.text) return response;
       const script = mockStreamScript(body.question);
+      // "[corte]" cuts a question once, so "Reintentar" gets it whole.
+      const cut = script === 'cut' && !cutQuestions.has(body.question);
+      if (cut) cutQuestions.add(body.question);
       const sentences = splitSentences(response.text);
-      const sent = script === 'full' ? sentences : sentences.slice(0, 1);
+      const sent = cut || script === 'incomplete' ? sentences.slice(0, 1) : sentences;
       for (const sentence of sent) {
         if (sentenceMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, sentenceMs));
         if (signal?.aborted) throw new TypeError('aborted');
         onSentence(sentence);
       }
-      if (script === 'cut') throw new TypeError('/me/assistant/ask/stream ended before its answer');
+      if (cut) throw new TypeError('/me/assistant/ask/stream ended before its answer');
       if (script === 'incomplete') {
         return { ...response, text: sent.join(''), notices: [...response.notices, 'incomplete'] };
       }

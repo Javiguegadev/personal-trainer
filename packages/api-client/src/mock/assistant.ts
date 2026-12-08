@@ -36,7 +36,8 @@ export const MOCK_STREAM_SENTENCE_MS = 300;
 
 /**
  * How the mock streams an answer (spec 019 AC13): whole; "[incompleta]" / "[incomplete]", the first
- * sentence and the `incomplete` notice; "[corte]" / "[cut]", the first sentence and a lost connection.
+ * sentence and the `incomplete` notice; "[corte]" / "[cut]", the first sentence and a lost connection
+ * (once per question: asked again, it streams whole).
  */
 export function mockStreamScript(question: string): 'full' | 'incomplete' | 'cut' {
   if (/\[(incompleta|incomplete)\]/i.test(question)) return 'incomplete';

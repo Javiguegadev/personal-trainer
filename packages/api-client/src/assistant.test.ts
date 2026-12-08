@@ -404,8 +404,9 @@ describe('asking (AC3, AC4, AC11, AC15, AC16)', () => {
     await send('q3', '¿Y por qué?');
     expect(requests[2]?.history?.map((h) => h.question)).toEqual(['¿Cuánta proteína necesito?']);
 
-    await send('q2', '¿Cuánta proteína necesito?');
+    await send('q2', '¿Cuánta proteína necesito? [corte]');
     expect(conversation().entries[1]).toMatchObject({ failure: null, reply: { kind: 'answer' } });
+    expect(conversation().entries[1]!.partial).toBe(conversation().entries[1]!.reply!.text);
   });
 
   it('shows an incomplete answer with its notice (AC8)', async () => {
