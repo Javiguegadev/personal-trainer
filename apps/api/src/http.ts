@@ -20,6 +20,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   ai_unavailable: 'The assistant is unavailable, use the form instead',
   not_found: 'Not found',
   internal_error: 'Something went wrong',
+  server_busy: 'The server is busy, try again in a few seconds',
   product_not_found: 'Unknown product',
   product_incomplete: 'The product has no usable nutrition values',
   lookup_unavailable: 'The product database did not answer, try again',

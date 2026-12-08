@@ -86,6 +86,35 @@ describe('unexpected exceptions (spec 018 AC13)', () => {
     });
   });
 
+  it('answer 503 server_busy with a warning when the database has no free connection', async () => {
+    const t = await createTestApp();
+    await t.call('POST', '/me/consent', { kind: 'health_data', version: CONSENT_VERSION });
+    t.store.writeWeight = async () => {
+      const refused = Object.assign(
+        new Error(
+          '(EMAXCONNSESSION) max clients reached in session mode - max clients are limited to pool_size: 15',
+        ),
+        { code: 'XX000' },
+      );
+      throw new Error('Failed query: insert into "weights" ...', { cause: refused });
+    };
+    const res = await t.call('PUT', '/me/weights/2026-11-11', {
+      weightKg: 70,
+      recordedAt: '2026-11-11T09:00:00.000Z',
+      today: '2026-11-11',
+    });
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('2');
+    const body = ApiErrorSchema.parse(await res.json());
+    expect(body.code).toBe('server_busy');
+    expect(body.requestId).toBe(res.headers.get('x-request-id'));
+
+    expect(t.monitor.exceptions).toEqual([]);
+    expect(t.monitor.warnings).toEqual([
+      { message: 'Database busy: no free connection in the pool', fingerprint: ['db-busy'] },
+    ]);
+  });
+
   it('are not reported for 4xx answers or AI fallbacks', async () => {
     const t = await createTestApp();
     expect((await t.call('GET', '/me', undefined, null)).status).toBe(401);
