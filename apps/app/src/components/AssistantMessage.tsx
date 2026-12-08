@@ -4,6 +4,7 @@ import { maskAnswerNumbers } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useScreenReader } from '@/hooks/useAccessibilityPrefs';
 import { useAssistantNavigation } from '@/hooks/useAssistant';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -18,10 +19,11 @@ import { SupportReply } from './SupportReply';
 
 /**
  * One question and its reply (spec 015 AC3, AC9–AC13, AC16): the question on the right, the reply on
- * the left with its sources, notices and buttons, the wait's status lines while it is sent (spec 019), or the failure with
- * "Reintentar". Text is plain (AC21). With `hideNumbers` (`ed_soft_stop`), an older answer shows its
- * numbers hidden (decided 2026-11-30). `onUndo`: "No me refería a eso" under a support or crisis reply
- * (spec 017 AC3).
+ * the left with its sources, notices and buttons, or the failure with "Reintentar". While it is sent,
+ * the wait's status lines until the first sentence, then the answer growing sentence by sentence; a
+ * connection lost after some sentences keeps them above "Reintentar" (spec 019 AC7–AC9). Text is plain
+ * (AC21). With `hideNumbers` (`ed_soft_stop`), an older answer shows its numbers hidden (decided
+ * 2026-11-30). `onUndo`: "No me refería a eso" under a support or crisis reply (spec 017 AC3).
  */
 export function AssistantMessage({
   entry,
@@ -41,16 +43,17 @@ export function AssistantMessage({
 }) {
   const { t, format } = useI18n();
   const { colors } = useTheme();
+  const screenReader = useScreenReader();
   const a = t.assistant;
-  // An answer that arrives while this screen shows the wait is revealed sentence by sentence; one
-  // restored from the device, or any other reply, shows at once (spec 019 AC3, AC4).
-  const status = entry.reply ? 'reply' : entry.failure ? 'failed' : 'sending';
-  const [previousStatus, setPreviousStatus] = useState(status);
-  const [reveal, setReveal] = useState(false);
-  if (status !== previousStatus) {
-    setPreviousStatus(status);
-    setReveal(previousStatus === 'sending' && entry.reply?.kind === 'answer');
-  }
+  // An answer that streams in while this screen shows it is revealed sentence by sentence; one
+  // restored from the device, or any other reply, shows at once (spec 019 AC3, AC4, AC7).
+  const sending = entry.reply === null && entry.failure === null;
+  const [live, setLive] = useState(sending);
+  if (sending && !live) setLive(true);
+  const partial = entry.partial ?? '';
+  // With a screen reader the sentences wait for the end, so the answer is announced once (AC11); a
+  // cut answer shows what arrived.
+  const streamed = !entry.reply && partial !== '' && (entry.failure !== null || !screenReader);
   return (
     <View style={styles.exchange} testID={`ask-entry-${entry.id}`}>
       <View
@@ -61,14 +64,17 @@ export function AssistantMessage({
         <AppText selectable>{entry.question}</AppText>
       </View>
       <View accessibilityLiveRegion={announce ? 'polite' : 'none'} style={styles.replyWrap}>
-        {entry.reply ? (
+        {/* One card from the first sentence to the end, so the reveal goes on where it was. */}
+        {entry.reply || streamed ? (
           <ReplyCard
             reply={entry.reply}
+            text={entry.reply ? (entry.reply.text ?? '') : partial}
             hideNumbers={hideNumbers}
             onUndo={onUndo}
-            reveal={reveal}
+            reveal={live}
           />
-        ) : entry.failure === 'ai_cap_reached' ? (
+        ) : null}
+        {entry.reply ? null : entry.failure === 'ai_cap_reached' ? (
           <Notice
             tone="warning"
             message={format(a.capReached, { max: String(ASSISTANT_LIMITS.perDay) })}
@@ -90,7 +96,7 @@ export function AssistantMessage({
               />
             </View>
           </Notice>
-        ) : (
+        ) : streamed ? null : (
           <AssistantWaiting />
         )}
       </View>
@@ -100,11 +106,15 @@ export function AssistantMessage({
 
 function ReplyCard({
   reply,
+  text,
   hideNumbers,
   onUndo,
   reveal,
 }: {
-  reply: AssistantReply;
+  /** Null while the answer streams in (spec 019 AC7). */
+  reply: AssistantReply | null;
+  /** The answer's text: the sentences received so far, then the reply's. */
+  text: string;
   hideNumbers: boolean;
   onUndo: (() => void) | undefined;
   /** Reveal the answer sentence by sentence; its sources and buttons follow it (spec 019 AC3). */
@@ -114,19 +124,19 @@ function ReplyCard({
   const { colors } = useTheme();
   const nav = useAssistantNavigation();
   const a = t.assistant;
-  const text = reply.text ?? '';
+  const isAnswer = reply === null || reply.kind === 'answer';
   const shown = hideNumbers ? maskAnswerNumbers(text) : text;
-  const animate = useRevealsAnswer(shown, reveal && reply.kind === 'answer');
-  const [revealed, setRevealed] = useState(false);
-  const onRevealed = useCallback(() => setRevealed(true), []);
-  // The sources, notices and buttons come once the answer shows whole (spec 019 AC3).
-  const complete = !animate || revealed;
+  const animate = useRevealsAnswer(reveal && isAnswer);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const onRevealed = useCallback((whole: string) => setRevealed(whole), []);
+  // The sources, notices and buttons come at the end, once the last sentence shows (spec 019 AC7).
+  const done = reply && (!animate || revealed === shown) ? reply : null;
   return (
     <View
       style={[styles.reply, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      testID={`ask-reply-card-${reply.kind}`}
+      testID={`ask-reply-card-${reply?.kind ?? 'streaming'}`}
     >
-      {reply.kind === 'answer' ? (
+      {reply === null || reply.kind === 'answer' ? (
         <>
           <RevealedAnswer
             text={shown}
@@ -134,7 +144,7 @@ function ReplyCard({
             onRevealed={onRevealed}
             testID="ask-answer"
           />
-          {complete && shown !== text ? (
+          {done && shown !== text ? (
             <AppText variant="caption" tone="muted" testID="ask-numbers-hidden">
               {a.numbersHidden}
             </AppText>
@@ -145,8 +155,8 @@ function ReplyCard({
       ) : (
         <FixedReply kind={reply.kind} />
       )}
-      {complete
-        ? reply.notices.map((notice) => (
+      {done
+        ? done.notices.map((notice) => (
             <Notice
               key={notice}
               tone={notice === 'pain' ? 'warning' : 'info'}
@@ -155,12 +165,12 @@ function ReplyCard({
             />
           ))
         : null}
-      {complete && reply.kind === 'answer' ? (
-        <AnswerSources citations={reply.citations} contextRefs={reply.contextRefs} />
+      {done?.kind === 'answer' ? (
+        <AnswerSources citations={done.citations} contextRefs={done.contextRefs} />
       ) : null}
-      {complete && reply.actions.length > 0 ? (
+      {done && done.actions.length > 0 ? (
         <View style={styles.actions}>
-          {reply.actions.map((action) => (
+          {done.actions.map((action) => (
             <Button
               key={action}
               variant="secondary"
@@ -184,7 +194,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space.md,
     paddingVertical: tokens.space.sm,
   },
-  replyWrap: { alignSelf: 'stretch' },
+  replyWrap: { alignSelf: 'stretch', gap: tokens.space.sm },
   reply: {
     alignSelf: 'flex-start',
     width: '100%',

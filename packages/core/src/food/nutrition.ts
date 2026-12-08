@@ -1,10 +1,12 @@
 import {
+  FOOD_LOG_LIMITS,
   MEAL_TYPES,
-  type FoodServing,
+  type Food,
   type MealItem,
   type MealType,
   type Nutrients,
   type Portion,
+  type QuantityUnit,
   type SafetyFlag,
 } from '@pt/contracts';
 
@@ -25,10 +27,38 @@ export function itemNutrition(per100g: Nutrients, grams: number): Nutrients {
   };
 }
 
-/** Grams of a portion (AC8), to one decimal; null when the serving is not one of the food's. */
-export function portionGrams(portion: Portion, servings: readonly FoodServing[]): number | null {
-  if (portion.kind === 'grams') return portion.grams;
-  const serving = servings.find((s) => s.id === portion.servingId);
+/**
+ * A quantity in another unit (spec 020): grams are millilitres × density. A food without a density
+ * counts 1 ml as 1 g.
+ */
+export function convertQuantity(
+  quantity: number,
+  from: QuantityUnit,
+  to: QuantityUnit,
+  density: number | null,
+): number {
+  if (from === to) return quantity;
+  const gramsPerMl = density ?? 1;
+  return from === 'ml' ? quantity * gramsPerMl : quantity / gramsPerMl;
+}
+
+/** The food fields a portion needs: its servings, and its unit and density to convert a quantity. */
+export type PortionFood = Pick<Food, 'servings' | 'unit' | 'density'>;
+
+/**
+ * The quantity of a portion in the food's unit (AC8), to one decimal; null when the serving is not one
+ * of the food's. A quantity written in another unit (a portion stored before the food changed to ml,
+ * spec 020 AC5) is converted with the density, to the whole unit and within the log limits.
+ */
+export function portionGrams(portion: Portion, food: PortionFood): number | null {
+  if (portion.kind === 'grams') {
+    if (portion.unit === undefined || portion.unit === food.unit) return portion.grams;
+    const converted = Math.round(
+      convertQuantity(portion.grams, portion.unit, food.unit, food.density),
+    );
+    return Math.min(Math.max(converted, FOOD_LOG_LIMITS.gramsMin), FOOD_LOG_LIMITS.gramsMax);
+  }
+  const serving = food.servings.find((s) => s.id === portion.servingId);
   return serving ? round(serving.grams * portion.servings, 1) : null;
 }
 

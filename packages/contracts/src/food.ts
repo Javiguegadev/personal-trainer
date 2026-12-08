@@ -86,9 +86,10 @@ export type QuantityUnit = z.infer<typeof QuantityUnitSchema>;
 
 /**
  * Where a food comes from: the curated catalog, Open Food Facts (a scanned product), or the user, who
- * typed it (`manual`) or checked the draft of a label photo (`label`). The last two are private.
+ * typed it (`manual`), checked the draft of a label photo (`label`) or built it from ingredients
+ * (`recipe`, spec 020). The last three are private.
  */
-export const FoodOriginSchema = z.enum(['catalog', 'off', 'manual', 'label']);
+export const FoodOriginSchema = z.enum(['catalog', 'off', 'manual', 'label', 'recipe']);
 export type FoodOrigin = z.infer<typeof FoodOriginSchema>;
 
 /** A barcode in its canonical form (`normalizeBarcode` in core): EAN-8, or EAN-13 (UPC with zeros). */
@@ -121,6 +122,23 @@ export const FoodSchema = z.object({
   sourceUrl: z.string().nullable(),
   /** The energy does not match the macros: "check these values with the package" (spec 006 AC5). */
   energyMismatch: z.boolean(),
+  /**
+   * Grams per millilitre of a catalog drink (spec 020 AC1), to convert a quantity between g and ml. Null
+   * for every other food, where 1 ml counts as 1 g.
+   */
+  density: z.number().positive().nullable(),
+  /**
+   * A recipe of the user's (spec 020): its number of servings, its final weight or volume (null: the
+   * sum of its raw ingredients, so grams of the cooked dish do not match, AC15) and its number of
+   * ingredients. Null otherwise.
+   */
+  recipe: z
+    .object({
+      servings: z.number().int().positive(),
+      totalQuantity: z.number().positive().nullable(),
+      ingredients: z.number().int().positive(),
+    })
+    .nullable(),
 });
 export type Food = z.infer<typeof FoodSchema>;
 
@@ -149,7 +167,13 @@ export const PortionSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('grams'),
+    /** In the food's unit: grams, or millilitres for a food in ml. */
     grams: z.number().min(FOOD_LOG_LIMITS.gramsMin).max(FOOD_LOG_LIMITS.gramsMax),
+    /**
+     * The unit the quantity was written in, when it may not be the food's: a portion stored before the
+     * food changed to ml and written again (spec 020 AC5). Absent means the food's unit.
+     */
+    unit: QuantityUnitSchema.optional(),
   }),
 ]);
 export type Portion = z.infer<typeof PortionSchema>;
@@ -429,7 +453,10 @@ export const LabelScanResponseSchema = z.discriminatedUnion('status', [
 ]);
 export type LabelScanResponse = z.infer<typeof LabelScanResponseSchema>;
 
-/** The fields of spec 006 for a food of the curated catalog: in grams, no brand, no barcode. */
+/**
+ * The fields of specs 006 and 020 for a food of the curated catalog: no brand, no barcode, not a recipe;
+ * in grams unless its row says ml (a drink, with its density).
+ */
 export const CATALOG_FOOD_FIELDS = {
   origin: 'catalog',
   unit: 'g',
@@ -439,4 +466,115 @@ export const CATALOG_FOOD_FIELDS = {
   traces: [] as string[],
   sourceUrl: null,
   energyMismatch: false,
+  density: null,
+  recipe: null,
 } satisfies Partial<Food>;
+
+// ── Recipes: foods made of ingredients (spec 020) ─────────────────────────────────────────────────
+
+/** Limits of a recipe (spec 020 AC8–AC12, AC17). */
+export const RECIPE_LIMITS = {
+  nameMax: FOOD_LOG_LIMITS.labelMax,
+  ingredientsMin: 1,
+  ingredientsMax: 40,
+  servingsMin: 1,
+  servingsMax: 20,
+  /** The final weight or volume of the whole recipe, in its unit. */
+  totalMin: 1,
+  totalMax: 20000,
+  /** A final quantity below this share of the ingredients' sum, or above the next, asks first (AC12). */
+  totalConfirmBelow: 0.5,
+  totalConfirmAbove: 3,
+  /** An ingredient whose energy moved less than this since the save has not changed (AC17). */
+  staleKcal: 0.5,
+  /** Nor one whose protein, carbohydrates or fat moved less than this, in g (AC17). */
+  staleMacroG: 0.5,
+  /**
+   * A recipe's fiber is unknown when ingredients of unknown fiber bring more than this share of its
+   * carbohydrates (AC10): a missing value is not a zero (EuroFIR recipe calculation).
+   */
+  fiberUnknownCarbsShare: 0.25,
+  /** Oils (this many g of fat per 100 or more) above `oilConfirmShare` of the ingredients ask first (AC12). */
+  oilFatPer100: 90,
+  oilConfirmShare: 0.15,
+} as const;
+
+/** The two servings of a recipe (AC13), stored in both languages as the catalog's are. */
+export const RECIPE_SERVING_LABELS = {
+  one: { es: '1 ración', en: '1 serving' },
+  whole: { es: 'Receta entera', en: 'Whole recipe' },
+} as const;
+
+/**
+ * One ingredient of a recipe write. `food`: a food the user may read and its portion; the API computes
+ * its snapshot. `kept`: an ingredient already stored whose food is gone, kept with its snapshot (AC16).
+ * Ids come from the device, so a recipe made offline can be written as it was built.
+ */
+export const RecipeIngredientInputSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('food'), id: z.uuid(), foodId: z.uuid(), portion: PortionSchema }),
+  z.object({ kind: z.literal('kept'), id: z.uuid() }),
+]);
+export type RecipeIngredientInput = z.infer<typeof RecipeIngredientInputSchema>;
+
+/** `PUT /me/recipes/:id` (AC13). The API computes every value again from the foods. */
+export const RecipeUpsertRequestSchema = z.object({
+  name: z.string().trim().min(1).max(RECIPE_LIMITS.nameMax),
+  /** `ml` when the user marks it as a drink (AC8). */
+  unit: QuantityUnitSchema,
+  servings: z.number().int().min(RECIPE_LIMITS.servingsMin).max(RECIPE_LIMITS.servingsMax),
+  /** The final weight or volume, in `unit`; null means the sum of the ingredients (AC10). */
+  totalQuantity: z.number().min(RECIPE_LIMITS.totalMin).max(RECIPE_LIMITS.totalMax).nullable(),
+  ingredients: z
+    .array(RecipeIngredientInputSchema)
+    .min(RECIPE_LIMITS.ingredientsMin)
+    .max(RECIPE_LIMITS.ingredientsMax)
+    .refine((list) => new Set(list.map((i) => i.id)).size === list.length, {
+      message: 'duplicate ingredient id',
+    }),
+  /**
+   * Ids of the recipe's two servings ("1 ración", "Receta entera"), from the device so an item can use
+   * them before the sync. The whole recipe is a serving only with more than one serving.
+   */
+  servingIds: z
+    .object({ one: z.uuid(), whole: z.uuid() })
+    .refine((ids) => ids.one !== ids.whole, { message: 'same serving id' }),
+  /** Language of the ingredient snapshots. */
+  locale: LocaleSchema.default('es'),
+});
+export type RecipeUpsertRequest = z.infer<typeof RecipeUpsertRequestSchema>;
+
+/** A stored ingredient with the snapshot of its portion (AC13). */
+export const RecipeIngredientSchema = z.object({
+  id: z.uuid(),
+  /** Null once the user deleted the food (AC16): the ingredient keeps its snapshot. */
+  foodId: z.uuid().nullable(),
+  /** The portion as entered, as on a log item. */
+  servingId: z.uuid().nullable(),
+  servings: z.number().nullable(),
+  servingLabel: z.string().nullable(),
+  /** In `unit`. */
+  quantity: z.number(),
+  unit: QuantityUnitSchema,
+  /** Snapshot of the food's name. */
+  label: z.string(),
+  nutrients: NutrientsSchema,
+});
+export type RecipeIngredient = z.infer<typeof RecipeIngredientSchema>;
+
+export const RecipeSchema = z.object({
+  /** The recipe as a food: its values per 100 g or ml and its servings. */
+  food: FoodSchema,
+  servings: z.number().int(),
+  /** The final weight or volume typed by the user; null means the sum of the ingredients. */
+  totalQuantity: z.number().nullable(),
+  /** In the order the user added them. */
+  ingredients: z.array(RecipeIngredientSchema),
+  /** An ingredient's food changed since the save (AC17). */
+  stale: z.boolean(),
+});
+export type Recipe = z.infer<typeof RecipeSchema>;
+
+export const RecipeResponseSchema = z.object({ recipe: RecipeSchema });
+export type RecipeResponse = z.infer<typeof RecipeResponseSchema>;
+
+export const RecipeIdParamSchema = z.object({ id: z.uuid() });

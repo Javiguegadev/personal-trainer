@@ -152,7 +152,7 @@ export async function localToday(page: Page): Promise<string> {
 export async function mockRecord<T>(page: Page): Promise<T | undefined> {
   return page.evaluate(() => {
     // Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts.
-    const db = JSON.parse(localStorage.getItem('pt.mock-db.v12') ?? '{}') as Record<
+    const db = JSON.parse(localStorage.getItem('pt.mock-db.v13') ?? '{}') as Record<
       string,
       unknown
     >;
@@ -181,6 +181,21 @@ export async function setOffline(page: Page, offline: boolean): Promise<void> {
     // In the page `globalThis` is `window`.
     (globalThis as unknown as EventTarget).dispatchEvent(new Event(off ? 'offline' : 'online'));
   }, offline);
+}
+
+/**
+ * True once the offline cache has saved the onboarded account (about a second after the summary). A
+ * cold navigation (`page.goto`, a reload) before that starts from the saved account of the onboarding,
+ * and the root guard sends a deep link to the onboarding and then to Today.
+ */
+export async function hasSavedAccount(page: Page): Promise<boolean> {
+  return page.evaluate(() =>
+    Object.keys(localStorage).some(
+      (key) =>
+        key.startsWith('pt.query-cache.') &&
+        (localStorage.getItem(key) ?? '').includes('"onboardingCompleted":true'),
+    ),
+  );
 }
 
 /** True once the queue of offline writes is saved on the device (about a second after a change). */

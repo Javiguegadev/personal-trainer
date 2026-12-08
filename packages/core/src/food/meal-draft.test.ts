@@ -405,4 +405,17 @@ describe('portionForReplacement (AC7)', () => {
       grams: 150,
     });
   });
+
+  it('keeps the same quantity in the unit of the new food (spec 020)', () => {
+    const milk: Food = { ...rice, unit: 'ml', density: 1.03, servings: [] };
+    expect(portionForReplacement({ kind: 'grams', grams: 250 }, milk, rice)).toEqual({
+      kind: 'grams',
+      grams: 257.5,
+    });
+    // From grams to a drink: the drink's density, 250 g ÷ 1.03.
+    expect(portionForReplacement({ kind: 'grams', grams: 250 }, rice, milk)).toEqual({
+      kind: 'grams',
+      grams: 242.7,
+    });
+  });
 });

@@ -1,7 +1,7 @@
 # Personal Trainer: AI nutrition & fitness app (freemium)
 
 Mobile-first, touch-first, with AI where it is faster. One Expo universal app (iOS, Android, web) plus a
-Hono API. Full plan: `docs/BLUEPRINT.md` (v6, see ADR 002 to 007). Current stage: see "Status" at the
+Hono API. Full plan: `docs/BLUEPRINT.md` (v7, see ADR 002 to 008). Current stage: see "Status" at the
 bottom of this file.
 
 **Language: always answer the human in Spanish** (explanations, summaries, questions), even after
@@ -151,10 +151,32 @@ pnpm format
   budget, Vercel + EAS + EAS Update, `pnpm smoke`): every step implemented on 2026-12-01; migration
   `0017` applied on dev. Domain `personal-trainer-app.es` (web `app.`, API `api.`). Left: the human's
   production setup and launch checks in `docs/runbooks/production.md`.
-- Spec 019 (the assistant's wait in steps and the answer revealed sentence by sentence): every step
-  implemented with E2E on 2026-12-02; no API, model or consent change. Streaming the answer was measured
-  and parked on `park/spec-019-streaming` (the model thinks 7–8 s before writing; without thinking the
-  eval failed). Left: the phone check in Expo Go.
+- Spec 019 (the assistant's wait in steps, then the answer streamed sentence by sentence over SSE,
+  `POST /me/assistant/ask/stream`): the wait implemented on 2026-12-02; the streaming finished on
+  2026-12-08 on `feat/spec-019-streaming` (on top of spec 021) for the whole beta, with adaptive
+  thinking; no migration, no consent change. The eval passed on 2026-12-08 (judge 93.7 %, 0 incomplete,
+  first sentence median 7.1 s) after a fix (`language` after the text, core refuses JSON residue).
+  `ASSISTANT_LAB_EMAILS` lists the accounts that see the switch "Razonar antes de responder" (AC14).
+  Left: `ASSISTANT_LAB_EMAILS` on production, the phone check, a read of the 8 answers the judge failed.
+- Spec 020 (drinks in ml with a density, recipes made of ingredients, a 2000 g or ml limit on every
+  portion): every step implemented with E2E on 2026-12-03; migration `0018` applied and the catalog
+  imported on dev; no consent change. The search eval passed again on 2026-12-03 (95.8 % first,
+  98.6 % top 3). Left: the review of the 58 drink densities (`docs/knowledge/catalog-review.md`), the
+  sentence eval of spec 007 run again (AC6, it spends API money), the phone check in Expo Go (recipe
+  screen, picker, keyboard), the professional review (Open questions).
+- Spec 021 (voice commands: a microphone button on the tab screens, a summary to confirm by voice or
+  tap, sensitive actions only open their screen; ADR 008): every step implemented with E2E on
+  2026-12-08; no migration; consent `2026-12-v12`. The eval passed on 2026-12-08 (248 of 259 cases,
+  95.8 %) after moving the reading to a non-strict `answer` tool (D33: the strict schema was past the
+  structured-output limits). Left: the iPhone development build of spec 016 and the phone check, a
+  read of the summary and spoken sentences, the professional review (Open questions).
+- Specs 023–026 approved on 2026-12-08 with the human's answers, not started (implemented in numeric
+  order after spec 022): 023 water target and counter, 024 record celebration with a percentile among
+  users and strength leagues (about 40 lifts with approximate references), 025 meal plans (dishes
+  written by Claude with goal variants, a free plan from `core`, an AI plan for premium in E7), 026
+  community recipes (alias, stars, reports, benefit filters).
+- Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
+  targets; stage E11) approved on 2026-12-04, not started.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).

@@ -1,4 +1,4 @@
-import { WORKOUT_LIMITS, type Profile } from '@pt/contracts';
+import { WORKOUT_LIMITS, type Profile, type VoiceOperation } from '@pt/contracts';
 import {
   elapsedMinutes,
   formatDuration,
@@ -8,7 +8,11 @@ import {
   showsRecordsFor,
   staleEndTime,
   toLocalTime,
+  voiceWorkoutDays,
+  voiceWorkoutFromSession,
+  voiceWorkoutMinutes,
   type LiveSession,
+  type VoiceEditResult,
 } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -21,7 +25,7 @@ import { Button } from '@/components/Button';
 import { DaySelector } from '@/components/DaySelector';
 import { DraftBanner } from '@/components/DraftBanner';
 import { ExerciseCard } from '@/components/ExerciseCard';
-import { FinishSheet } from '@/components/FinishSheet';
+import { FinishSheet, type FinishValues } from '@/components/FinishSheet';
 import { Notice } from '@/components/Notice';
 import { ReadinessBanner } from '@/components/ReadinessBanner';
 import { RestTimerBar } from '@/components/RestTimerBar';
@@ -31,21 +35,26 @@ import { StaleSessionNotice } from '@/components/StaleSessionNotice';
 import { TextField } from '@/components/TextField';
 import { TrainingNotes } from '@/components/TrainingNotes';
 import { UnresolvedExerciseRow } from '@/components/UnresolvedExerciseRow';
+import { EditFailure, VoiceEditorGone } from '@/components/VoiceEditors';
 import { useI18n } from '@/hooks/useI18n';
 import { useNow } from '@/hooks/useNow';
 import { useRestFeedback } from '@/hooks/useRestFeedback';
 import { useSetFormat } from '@/hooks/useSetFormat';
 import { useToday } from '@/hooks/useToday';
-import { useTrainingActions } from '@/hooks/useTraining';
+import { useExerciseLookups, useTrainingActions } from '@/hooks/useTraining';
 import { activityDraftParams } from '@/lib/activityDraft';
 import { useMe, useWorkouts } from '@/lib/api';
 import {
   dispatchSession,
+  slotParam,
   useSession,
   useStaleDismissed,
   type SessionSlot,
 } from '@/lib/liveSession';
 import { localDateTime } from '@/lib/trainingTime';
+import { readVoiceLine, replaceVoiceRow } from '@/lib/voiceDraft';
+
+type VoiceEditFailure = Extract<VoiceEditResult<unknown>, { ok: false }>['reason'];
 
 /**
  * The session screen (spec 009 AC6–AC13): the live session in the gym (`slot=live`), or a past or saved
@@ -57,12 +66,24 @@ export default function SessionRoute() {
   const router = useRouter();
   const me = useMe();
   // `from=describe`: a sentence draft opened from "Describir entreno", which "Cambiar la frase" goes
-  // back to (spec 012 AC2).
-  const params = useLocalSearchParams<{ slot?: string; finish?: string; from?: string }>();
-  const slot: SessionSlot = params.slot === 'draft' ? 'draft' : 'live';
+  // back to (spec 012 AC2). `slot=voice&voice=<line>`: the workout of a voice command (spec 021 D26).
+  const params = useLocalSearchParams<{
+    slot?: string;
+    finish?: string;
+    from?: string;
+    voice?: string;
+  }>();
+  const slot = slotParam(params.slot);
   const session = useSession(slot);
+  const [voiceOp] = useState(() =>
+    slot === 'voice' && params.voice ? readVoiceLine(params.voice, ['log_workout']) : null,
+  );
   const close = () => (router.canGoBack() ? router.back() : router.replace('/training'));
 
+  // The command's summary is gone (the sheet was closed, or the page reloaded).
+  if (slot === 'voice' && (!voiceOp || !session || !params.voice)) {
+    return <VoiceEditorGone onClose={close} />;
+  }
   if (!me.data?.profile) return <BlockingState />;
   if (!session) {
     return (
@@ -80,9 +101,12 @@ export default function SessionRoute() {
       profile={me.data.profile}
       finishStale={params.finish === 'stale'}
       fromDescribe={params.from === 'describe'}
+      voice={voiceOp && params.voice ? { key: params.voice, op: voiceOp } : null}
     />
   );
 }
+
+type VoiceWorkout = { key: string; op: Extract<VoiceOperation, { kind: 'log_workout' }> };
 
 const KEEP_AWAKE_TAG = 'training-session';
 
@@ -108,18 +132,25 @@ function SessionEditor({
   profile,
   finishStale,
   fromDescribe,
+  voice,
 }: {
   slot: SessionSlot;
   session: LiveSession;
   profile: Profile;
   finishStale: boolean;
   fromDescribe: boolean;
+  /** "Editar" on a workout of a voice command: "Listo" puts it back into the summary (D26). */
+  voice: VoiceWorkout | null;
 }) {
   const { t, format } = useI18n();
   const router = useRouter();
   const today = useToday();
   const actions = useTrainingActions();
+  const { exerciseById, statsById } = useExerciseLookups();
   const workouts = useWorkouts(today);
+  // The time the editor opened with: left as it was, the command keeps the time it said (or none).
+  const [openedAt] = useState(() => toLocalTime(new Date(session.startedAt)));
+  const [voiceFailure, setVoiceFailure] = useState<VoiceEditFailure | null>(null);
   const fmt = useSetFormat(profile.units);
   const live = session.mode === 'live';
   const now = useNow(1000, live);
@@ -149,6 +180,46 @@ function SessionEditor({
   const editing =
     session.mode === 'edit' ? (workouts.data?.find((w) => w.id === session.id) ?? null) : null;
   const leave = () => router.dismissTo('/training');
+
+  if (finishing && voice) {
+    const done = (values: FinishValues) => {
+      const shownTime = toLocalTime(new Date(session.startedAt));
+      const edited = voiceWorkoutFromSession(
+        voice.op,
+        session,
+        { ...values, startTime: shownTime === openedAt ? voice.op.startTime : shownTime },
+        {
+          today,
+          exercises: exerciseById,
+          heaviestKg: new Map(
+            [...statsById].flatMap(([id, stats]) =>
+              stats.bests.heaviestKg ? [[id, stats.bests.heaviestKg.value] as const] : [],
+            ),
+          ),
+        },
+      );
+      if (!edited.ok) return setVoiceFailure(edited.reason);
+      replaceVoiceRow(voice.key, edited.value);
+      router.back();
+    };
+    return (
+      <Screen testID="session-screen">
+        <FinishSheet
+          session={{ ...session, minutes: voiceWorkoutMinutes(voice.op, session) }}
+          endedAt={nowIso}
+          flags={flags}
+          fmt={fmt}
+          onSave={done}
+          onBack={() => {
+            setVoiceFailure(null);
+            setFinishing(null);
+          }}
+        >
+          <EditFailure failure={voiceFailure} />
+        </FinishSheet>
+      </Screen>
+    );
+  }
 
   if (finishing) {
     const endedAt = finishing === 'stale' ? staleEndTime(session) : nowIso;
@@ -252,7 +323,13 @@ function SessionEditor({
         />
       ) : null}
       {session.mode === 'manual' ? (
-        <ManualStart slot={slot} session={session} today={today} />
+        <ManualStart
+          slot={slot}
+          session={session}
+          today={today}
+          // A command logs today and the 6 days before (spec 021 D16).
+          days={voice ? voiceWorkoutDays(today) : undefined}
+        />
       ) : null}
       {draft ? <RoutineLinkChip slot={slot} session={session} /> : null}
       {session.exercises.length === 0 && !draft?.unresolved.length ? (
@@ -293,17 +370,20 @@ function ManualStart({
   slot,
   session,
   today,
+  days: offered,
 }: {
   slot: SessionSlot;
   session: LiveSession;
   today: string;
+  /** The day chips, when not the usual ones. */
+  days?: string[];
 }) {
   const { t } = useI18n();
   const s = t.training.session;
   const [time, setTime] = useState(() => toLocalTime(new Date(session.startedAt)));
   const [error, setError] = useState<string | null>(null);
   // Today and the 6 days before; a session started from an older day screen (spec 010 AC12) keeps it.
-  const recentDays = lastDays(today, WORKOUT_LIMITS.pastDaysUi);
+  const recentDays = offered ?? lastDays(today, WORKOUT_LIMITS.pastDaysUi);
   const [days] = useState(() =>
     recentDays.includes(session.localDate) ? recentDays : [...recentDays, session.localDate],
   );

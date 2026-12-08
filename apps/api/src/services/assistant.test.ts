@@ -1,11 +1,18 @@
-import type { AiUsage, AskAssistant, AssistantAskInput } from '@pt/ai';
+import {
+  AiUnavailableError,
+  partialAssistantReading,
+  type AiUsage,
+  type AskAssistant,
+  type AssistantAskInput,
+  type StreamAssistant,
+} from '@pt/ai';
 import {
   AssistantContextSchema,
   type AssistantContext,
   type AssistantReading,
 } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
-import { answerAssistantQuestion } from './assistant';
+import { answerAssistantQuestion, streamAssistantQuestion } from './assistant';
 
 const CONTEXT: AssistantContext = AssistantContextSchema.parse({
   version: 'assistant-v1',
@@ -65,6 +72,7 @@ const reading = (over: Partial<AssistantReading> = {}): AssistantReading => ({
   contextRefs: ['targets'],
   signals: [],
   dataEntry: null,
+  language: 'es',
   ...over,
 });
 
@@ -134,5 +142,152 @@ describe('answerAssistantQuestion (spec 015)', () => {
     expect(result.reply.kind).toBe('crisis');
     expect(result.raisesEdSoftStop).toBe(true);
     expect(result.usage).toBe(USAGE);
+  });
+});
+
+/**
+ * A streamed reading: its JSON (fields in the given order) reported in chunks of 9 characters through
+ * `partialAssistantReading`, as the real streamer does. Stops when the pipeline aborts; `failAt` makes
+ * the model fail after that many characters of the text.
+ */
+function fakeStream(
+  answer: AssistantReading,
+  options: { textFirst?: boolean; failAt?: number } = {},
+) {
+  const calls: AssistantAskInput[] = [];
+  let stopped = false;
+  const { text, ...facts } = answer;
+  // The schema's order (the facts first), unless the model wrote the text first.
+  const ordered = {
+    kind: facts.kind,
+    signals: facts.signals,
+    dataEntry: facts.dataEntry,
+    passageIds: facts.passageIds,
+    contextRefs: facts.contextRefs,
+  };
+  const json = JSON.stringify(options.textFirst ? { text, ...ordered } : { ...ordered, text });
+  const stream: StreamAssistant = async (input, { onPartial, signal }) => {
+    calls.push(input);
+    for (let end = 9; end < json.length + 9; end += 9) {
+      if (signal?.aborted) {
+        stopped = true;
+        return { reading: null, usage: USAGE };
+      }
+      if (options.failAt !== undefined && end > json.indexOf('"text":') + 8 + options.failAt) {
+        throw new AiUnavailableError('error', { ...USAGE, status: 'error' }, 'assistant: time-out');
+      }
+      onPartial(partialAssistantReading(json.slice(0, Math.min(end, json.length))));
+    }
+    return { reading: answer, usage: USAGE };
+  };
+  return { stream, calls, stopped: () => stopped };
+}
+
+describe('streamAssistantQuestion (spec 019)', () => {
+  const ask = (s: StreamAssistant, question = REQUEST.question) => {
+    const sentences: string[] = [];
+    let clock = 0;
+    const run = streamAssistantQuestion(
+      s,
+      CONTEXT,
+      { ...REQUEST, question },
+      (sentence) => sentences.push(sentence),
+      () => (clock += 10),
+    );
+    return { run, sentences };
+  };
+  const twoSentences = reading({
+    text: 'Tu objetivo es 2070 kcal. La app resta un 20 % a tu gasto estimado.',
+  });
+
+  it('sends a checked answer sentence by sentence and ends with its sources (AC1, AC3)', async () => {
+    const fake = fakeStream(twoSentences);
+    const { run, sentences } = ask(fake.stream);
+    const result = await run;
+    expect(sentences).toEqual([
+      'Tu objetivo es 2070 kcal.',
+      ' La app resta un 20 % a tu gasto estimado.',
+    ]);
+    expect(result).toMatchObject({
+      reply: {
+        kind: 'answer',
+        text: twoSentences.text,
+        citations: [{ passageId: 'g-targets-03', sourceId: 'app_rules' }],
+        notices: [],
+      },
+      usage: USAGE,
+      refusal: null,
+    });
+    expect(result.firstSentenceMs).toBeGreaterThan(0);
+    expect(fake.calls).toEqual([{ context: CONTEXT, ...REQUEST }]);
+  });
+
+  it('stops the model on a safety signal and shows no AI text (AC2)', async () => {
+    const fake = fakeStream(reading({ signals: ['eating_disorder'] }));
+    const { run, sentences } = ask(fake.stream, 'Me cuesta mucho comer');
+    const result = await run;
+    expect(sentences).toEqual([]);
+    expect(fake.stopped()).toBe(true);
+    expect(result).toMatchObject({
+      reply: { kind: 'support', text: null },
+      raisesEdSoftStop: true,
+      usage: USAGE,
+      firstSentenceMs: null,
+    });
+  });
+
+  it('keeps the shown sentences when a later one fails, with the incomplete notice (AC5)', async () => {
+    const fake = fakeStream(
+      reading({ text: 'Tu objetivo es 2070 kcal. Te quedan 870 kcal hoy. Sigue así.' }),
+    );
+    const { run, sentences } = ask(fake.stream);
+    const result = await run;
+    expect(sentences).toEqual(['Tu objetivo es 2070 kcal.']);
+    expect(fake.stopped()).toBe(true);
+    expect(result.reply).toMatchObject({
+      kind: 'answer',
+      text: 'Tu objetivo es 2070 kcal.',
+      notices: ['incomplete'],
+    });
+    expect(result.refusal).toBe('ungrounded_number');
+  });
+
+  it('answers not_grounded when the first sentence fails', async () => {
+    const { run, sentences } = ask(fakeStream(reading({ text: 'Te quedan 870 kcal hoy.' })).stream);
+    const result = await run;
+    expect(sentences).toEqual([]);
+    expect(result.reply).toMatchObject({ kind: 'not_grounded', text: null });
+    expect(result.refusal).toBe('ungrounded_number');
+  });
+
+  it('keeps the shown sentences when the model fails after them, and fails as 503 before (AC5)', async () => {
+    // A chunk after the space that ends the first sentence.
+    const afterFirst = twoSentences.text.indexOf('La app') + 9;
+    const late = ask(fakeStream(twoSentences, { failAt: afterFirst }).stream);
+    const result = await late.run;
+    expect(late.sentences).toEqual(['Tu objetivo es 2070 kcal.']);
+    expect(result.reply).toMatchObject({ kind: 'answer', notices: ['incomplete'] });
+    expect(result.refusal).toBe('model_failed');
+    expect(result.usage).toMatchObject({ status: 'error' });
+
+    const early = ask(fakeStream(twoSentences, { failAt: 0 }).stream);
+    await expect(early.run).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(early.sentences).toEqual([]);
+  });
+
+  it('holds a text written before the facts until the reading is complete (AC2)', async () => {
+    const fake = fakeStream(twoSentences, { textFirst: true });
+    const { run, sentences } = ask(fake.stream);
+    const result = await run;
+    expect(sentences.join('')).toBe(twoSentences.text);
+    expect(result.reply).toMatchObject({ kind: 'answer', notices: [] });
+  });
+
+  it('skips the model on the question safety terms, as the JSON route (AC2)', async () => {
+    const fake = fakeStream(reading());
+    const { run } = ask(fake.stream, 'Tomo laxantes para adelgazar más rápido');
+    const result = await run;
+    expect(fake.calls).toHaveLength(0);
+    expect(result).toMatchObject({ reply: { kind: 'support' }, usage: null });
   });
 });

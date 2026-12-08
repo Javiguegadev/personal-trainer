@@ -544,7 +544,7 @@ describe('mock backend: food log (spec 005)', () => {
     );
     const { recents } = await api.recentFoods('es');
     expect(recents.map((r) => [r.food.key, r.lastPortion])).toEqual([
-      ['c-leche-semidesnatada', { kind: 'grams', grams: 250 }],
+      ['c-leche-semidesnatada', { kind: 'grams', grams: 250, unit: 'ml' }],
       ['d-huevo', { kind: 'serving', servingId: egg.servings[0]!.id, servings: 2 }],
     ]);
 

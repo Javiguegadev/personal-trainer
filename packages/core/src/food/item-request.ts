@@ -18,14 +18,17 @@ export interface ItemPlacement {
   plannedItemId?: string | null;
 }
 
-/** The portion an item was logged (or planned) with: the servings when it has them, else its grams. */
+/**
+ * The portion an item was logged (or planned) with: the servings when it has them, else its grams with
+ * the unit they were written in, so a write converts them if the food changed unit since (spec 020 AC5).
+ */
 export function itemPortion(
-  item: Pick<MealItem, 'servingId' | 'servings' | 'grams'>,
+  item: Pick<MealItem, 'servingId' | 'servings' | 'grams' | 'unit'>,
 ): Portion | null {
   if (item.servingId !== null && item.servings !== null) {
     return { kind: 'serving', servingId: item.servingId, servings: item.servings };
   }
-  return item.grams !== null ? { kind: 'grams', grams: item.grams } : null;
+  return item.grams !== null ? { kind: 'grams', grams: item.grams, unit: item.unit } : null;
 }
 
 /**

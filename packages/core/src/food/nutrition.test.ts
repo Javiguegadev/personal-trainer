@@ -1,6 +1,7 @@
 import type { MealItem, Nutrients } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  convertQuantity,
   dailyTotals,
   itemNutrition,
   mealTotals,
@@ -57,26 +58,63 @@ describe('itemNutrition (AC9)', () => {
 });
 
 describe('portionGrams (AC8)', () => {
+  const EGG = { servings: SERVINGS, unit: 'g' as const, density: null };
+
   it('multiplies the serving by the number of servings', () => {
-    expect(
-      portionGrams({ kind: 'serving', servingId: SERVINGS[0]!.id, servings: 2 }, SERVINGS),
-    ).toBe(120);
-    expect(
-      portionGrams({ kind: 'serving', servingId: SERVINGS[1]!.id, servings: 1.5 }, SERVINGS),
-    ).toBe(105);
+    expect(portionGrams({ kind: 'serving', servingId: SERVINGS[0]!.id, servings: 2 }, EGG)).toBe(
+      120,
+    );
+    expect(portionGrams({ kind: 'serving', servingId: SERVINGS[1]!.id, servings: 1.5 }, EGG)).toBe(
+      105,
+    );
   });
 
   it('returns the grams of a grams portion', () => {
-    expect(portionGrams({ kind: 'grams', grams: 85 }, SERVINGS)).toBe(85);
+    expect(portionGrams({ kind: 'grams', grams: 85 }, EGG)).toBe(85);
   });
 
   it('returns null for a serving the food does not have', () => {
     expect(
       portionGrams(
         { kind: 'serving', servingId: '00000000-0000-4000-8000-000000000009', servings: 1 },
-        SERVINGS,
+        EGG,
       ),
     ).toBeNull();
+  });
+});
+
+describe('portionGrams across units (spec 020 AC5)', () => {
+  const MILK = { servings: SERVINGS, unit: 'ml' as const, density: 1.03 };
+  const WHISKY = { servings: [], unit: 'ml' as const, density: 0.95 };
+
+  it('takes a quantity in the food unit as it is', () => {
+    expect(portionGrams({ kind: 'grams', grams: 250 }, MILK)).toBe(250);
+    expect(portionGrams({ kind: 'grams', grams: 250, unit: 'ml' }, MILK)).toBe(250);
+  });
+
+  it('converts grams written before the food changed to ml, to the whole ml', () => {
+    expect(portionGrams({ kind: 'grams', grams: 250, unit: 'g' }, MILK)).toBe(243);
+  });
+
+  it('counts 1 ml as 1 g for a food without density', () => {
+    const product = { servings: [], unit: 'ml' as const, density: null };
+    expect(portionGrams({ kind: 'grams', grams: 330, unit: 'g' }, product)).toBe(330);
+    const own = { servings: [], unit: 'g' as const, density: null };
+    expect(portionGrams({ kind: 'grams', grams: 200, unit: 'ml' }, own)).toBe(200);
+  });
+
+  it('keeps a converted quantity within the log limits', () => {
+    expect(portionGrams({ kind: 'grams', grams: 2000, unit: 'g' }, WHISKY)).toBe(2000);
+    expect(portionGrams({ kind: 'grams', grams: 1, unit: 'g' }, { ...MILK, density: 1.9 })).toBe(1);
+  });
+});
+
+describe('convertQuantity (spec 020 AC5, AC10)', () => {
+  it('converts between g and ml with the density, 1 when there is none', () => {
+    expect(convertQuantity(300, 'ml', 'g', 1.03)).toBeCloseTo(309);
+    expect(convertQuantity(309, 'g', 'ml', 1.03)).toBeCloseTo(300);
+    expect(convertQuantity(120, 'g', 'ml', null)).toBe(120);
+    expect(convertQuantity(120, 'g', 'g', 1.5)).toBe(120);
   });
 });
 

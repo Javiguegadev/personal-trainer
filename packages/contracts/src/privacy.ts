@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ExportedCheckinSchema } from './checkin';
 import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profile';
 import { WeightEntrySchema } from './weight';
-import { FoodSchema, MealItemSchema } from './food';
+import { FoodSchema, MealItemSchema, RecipeIngredientSchema } from './food';
 import { ExerciseSchema, ProgramSchema, WorkoutSchema } from './training';
 import { ExportedPlanSchema } from './plan';
 import { WeeklyReviewSchema } from './review';
@@ -12,7 +12,7 @@ import { SafetyEventSchema } from './safety';
  * Version of the consent text shown to the user. Bump it when the text changes: a consent given to an
  * older version no longer counts, so the app asks again (spec 002 AC13, AC14).
  */
-export const CONSENT_VERSION = '2026-11-v11';
+export const CONSENT_VERSION = '2026-12-v12';
 
 export const ConsentKindSchema = z.enum(['health_data']);
 export type ConsentKind = z.infer<typeof ConsentKindSchema>;
@@ -39,8 +39,10 @@ export const ExportResponseSchema = z.object({
   mealItems: z.array(MealItemSchema),
   /** Starred foods (spec 005 AC23). */
   favouriteFoods: z.array(z.object({ foodId: z.uuid(), key: z.string(), createdAt: datetime })),
-  /** The foods the user created, in Spanish (spec 006 AC22). */
+  /** The foods the user created, recipes included, in Spanish (spec 006 AC22, spec 020 AC19). */
   customFoods: z.array(FoodSchema),
+  /** The ingredients of the user's recipes (spec 020 AC19). */
+  recipeIngredients: z.array(RecipeIngredientSchema.extend({ recipeId: z.uuid() })),
   /** The training log with its sets, oldest first (spec 009 AC25). */
   workouts: z.array(WorkoutSchema),
   /** The exercises the user created, deleted ones included with their date (spec 009 AC25). */

@@ -6,6 +6,7 @@ import {
   initialPortion,
   parseGramsField,
   portionPreview,
+  servingsMaxFor,
   targetProgress,
 } from './portion';
 
@@ -52,6 +53,22 @@ describe('initialPortion (AC8)', () => {
   it('opens with 100 g for a food without servings', () => {
     expect(initialPortion(noServings, null)).toEqual({ kind: 'grams', grams: 100 });
   });
+
+  it('keeps grams written in the food unit (spec 020 AC5)', () => {
+    expect(initialPortion(egg, { kind: 'grams', grams: 85, unit: 'g' })).toEqual({
+      kind: 'grams',
+      grams: 85,
+    });
+  });
+
+  it('opens on the first serving when the last grams were in another unit (spec 020 AC5)', () => {
+    const milk: Food = { ...egg, unit: 'ml', density: 1.03 };
+    expect(initialPortion(milk, { kind: 'grams', grams: 250, unit: 'g' })).toEqual({
+      kind: 'serving',
+      servingId: EGG,
+      servings: 1,
+    });
+  });
 });
 
 describe('portionPreview (AC8)', () => {
@@ -76,6 +93,16 @@ describe('portionPreview (AC8)', () => {
 
   it('is null for a serving the food does not have', () => {
     expect(portionPreview(egg, { kind: 'serving', servingId: OTHER, servings: 1 })).toBeNull();
+  });
+});
+
+describe('servingsMaxFor (spec 020)', () => {
+  it('offers 20 servings, or as many as fit in 2000 g or ml, never less than one', () => {
+    expect(servingsMaxFor(55)).toBe(20);
+    expect(servingsMaxFor(330)).toBe(6);
+    expect(servingsMaxFor(1500)).toBe(1);
+    expect(servingsMaxFor(800)).toBe(2.5);
+    expect(servingsMaxFor(2000)).toBe(1);
   });
 });
 

@@ -1,7 +1,7 @@
 import {
   ASSISTANT_LIMITS,
   CONSENT_VERSION,
-  type AssistantAskRequest,
+  type AssistantAskRequestBody,
   type AssistantAskResponse,
   type MeResponse,
 } from '@pt/contracts';
@@ -22,6 +22,7 @@ import {
   withFailure,
   withQuestion,
   withReply,
+  withSentence,
   type AskAssistantVariables,
   type AssistantConversation,
   type AssistantConversationEntry,
@@ -39,7 +40,10 @@ const BASE = 'https://api.test';
 
 const codeOf = (error: unknown) => (isApiError(error) ? error.code : String(error));
 
-const ask = (question: string, over: Partial<AssistantAskRequest> = {}): AssistantAskRequest => ({
+const ask = (
+  question: string,
+  over: Partial<AssistantAskRequestBody> = {},
+): AssistantAskRequestBody => ({
   question,
   history: [],
   topic: null,
@@ -56,7 +60,11 @@ async function setup(
   } = {},
 ) {
   const token = mockAccessToken(mockUserFromEmail('ana@example.com'));
-  const api = createMockApiClient({ getAccessToken: async () => token, now: () => NOW });
+  const api = createMockApiClient({
+    getAccessToken: async () => token,
+    now: () => NOW,
+    sentenceMs: 0,
+  });
   if (options.consent !== false) {
     await api.grantConsent({ kind: 'health_data', version: CONSENT_VERSION });
   }
@@ -189,6 +197,7 @@ describe('the conversation on the device (AC4)', () => {
         askedAt: NOW.toISOString(),
         reply: null,
         failure: null,
+        partial: '',
       },
     ]);
     const retried = withQuestion(conversation, {
@@ -234,7 +243,12 @@ describe('the conversation on the device (AC4)', () => {
 
   it('shows a question left sending when the app closed as failed, not one still running', () => {
     const conversation: AssistantConversation = {
-      entries: [entry('1'), entry('2', null), entry('3', null)],
+      entries: [
+        entry('1'),
+        entry('2', null),
+        entry('3', null),
+        { ...entry('4', null), partial: 'Hola.' },
+      ],
       remaining: null,
     };
     const settled = settledConversation(conversation, ['3']);
@@ -242,6 +256,8 @@ describe('the conversation on the device (AC4)', () => {
       ['1', null],
       ['2', 'network'],
       ['3', null],
+      // Some sentences had arrived: they stay, with the lost connection (spec 019 AC9).
+      ['4', 'stream_lost'],
     ]);
     const done = { entries: [entry('1')], remaining: null };
     expect(settledConversation(done, [])).toBe(done);
@@ -261,22 +277,22 @@ describe('asking (AC3, AC4, AC11, AC15, AC16)', () => {
   /** The mock API, with every request it gets and a way to hold the next one back. */
   async function asker(options: Parameters<typeof setup>[0] = {}) {
     const mock = await setup(options);
-    const requests: AssistantAskRequest[] = [];
+    const requests: AssistantAskRequestBody[] = [];
     let hold: Promise<void> | null = null;
     const api: ApiClient = {
       ...mock,
-      askAssistant: async (body) => {
+      askAssistantStream: async (body, handlers) => {
         requests.push(body);
         if (hold) await hold;
-        return mock.askAssistant(body);
+        return mock.askAssistantStream(body, handlers);
       },
     };
     const queryClient = new QueryClient();
-    const send = (id: string, question: string) =>
+    const send = (id: string, question: string, over: Partial<AskAssistantVariables> = {}) =>
       new MutationObserver(
         queryClient,
         askAssistantMutationOptions(api, queryClient, () => NOW),
-      ).mutate(variables(id, question));
+      ).mutate({ ...variables(id, question), ...over });
     const conversation = () => readConversation(queryClient);
     const holdNext = () => {
       let release = () => {};
@@ -312,12 +328,12 @@ describe('asking (AC3, AC4, AC11, AC15, AC16)', () => {
     await send('q1', '¿Cuánta proteína necesito?');
     await send('q2', 'He comido dos huevos');
     await send('q3', '¿Y por qué?');
-    expect(requests.map((r) => r.history.map((h) => h.question))).toEqual([
+    expect(requests.map((r) => (r.history ?? []).map((h) => h.question))).toEqual([
       [],
       ['¿Cuánta proteína necesito?'],
       ['¿Cuánta proteína necesito?'],
     ]);
-    expect(requests[2]?.history[0]?.answer).toContain('1,4 y 2 g de proteína');
+    expect(requests[2]?.history?.[0]?.answer).toContain('1,4 y 2 g de proteína');
   });
 
   it('keeps a failed question with its failure; a retry under its id answers it (AC16)', async () => {
@@ -358,6 +374,54 @@ describe('asking (AC3, AC4, AC11, AC15, AC16)', () => {
     plain.queryClient.setQueryData(meKey, await plain.mock.me());
     await plain.send('q1', '¿Cuánta proteína necesito?');
     expect(plain.queryClient.getQueryState(meKey)?.isInvalidated).toBe(false);
+  });
+
+  it('shows each sentence as it arrives, then the whole reply (spec 019 AC7)', async () => {
+    const { send, conversation, queryClient } = await asker();
+    const partials: string[] = [];
+    const unsubscribe = queryClient.getQueryCache().subscribe(() => {
+      const entry = conversation().entries[0];
+      if (entry && !entry.reply && entry.partial && partials.at(-1) !== entry.partial) {
+        partials.push(entry.partial);
+      }
+    });
+    await send('q1', '¿Cuánta proteína necesito?');
+    unsubscribe();
+    const reply = conversation().entries[0]!.reply!;
+    expect(partials.length).toBeGreaterThan(1);
+    expect(reply.text!.startsWith(partials[0]!)).toBe(true);
+    expect(partials.at(-1)).toBe(reply.text);
+  });
+
+  it('keeps the sentences of a cut answer with the lost connection; a retry replaces them (AC9)', async () => {
+    const { send, conversation, requests } = await asker();
+    await send('q1', '¿Cuánta proteína necesito?');
+    await expect(send('q2', '¿Cuánta proteína necesito? [corte]')).rejects.toThrow();
+    const cut = conversation().entries[1]!;
+    expect(cut).toMatchObject({ reply: null, failure: 'stream_lost' });
+    expect(cut.partial).toBeTruthy();
+    // An unfinished reply is never sent as history.
+    await send('q3', '¿Y por qué?');
+    expect(requests[2]?.history?.map((h) => h.question)).toEqual(['¿Cuánta proteína necesito?']);
+
+    await send('q2', '¿Cuánta proteína necesito? [corte]');
+    expect(conversation().entries[1]).toMatchObject({ failure: null, reply: { kind: 'answer' } });
+    expect(conversation().entries[1]!.partial).toBe(conversation().entries[1]!.reply!.text);
+  });
+
+  it('shows an incomplete answer with its notice (AC8)', async () => {
+    const { send, conversation } = await asker();
+    await send('q1', '¿Cuánta proteína necesito? [incompleta]');
+    const reply = conversation().entries[0]!.reply!;
+    expect(reply.notices).toContain('incomplete');
+    expect(conversation().entries[0]!.partial).toBe(reply.text);
+  });
+
+  it('sends the thinking switch of a listed account (spec 019 AC14)', async () => {
+    const { send, requests } = await asker();
+    await send('q1', '¿Cuánta proteína necesito?', { thinking: 'off' });
+    await send('q2', '¿Y por qué?');
+    expect(requests.map((r) => r.thinking)).toEqual(['off', 'adaptive']);
   });
 
   it('"Borrar conversación" empties it and keeps the count of today', async () => {
@@ -502,5 +566,103 @@ describe('mock backend: assistant (spec 015)', () => {
       'validation_error',
     );
     expect(await api.askAssistant(ask('x')).catch(codeOf)).toBe('validation_error');
+  });
+});
+
+describe('the streamed answer on the device (spec 019)', () => {
+  it('appends each sentence to the question; a retry starts again', () => {
+    const asked = withQuestion(EMPTY_CONVERSATION, {
+      id: 'q',
+      question: '¿Por qué?',
+      topic: null,
+      askedAt: NOW.toISOString(),
+    });
+    const one = withSentence(asked, 'q', 'Uno.');
+    const two = withSentence(one, 'q', ' Dos.');
+    expect(two.entries[0]?.partial).toBe('Uno. Dos.');
+    expect(withSentence(two, 'other', 'X.')).toEqual(two);
+    const retried = withQuestion(two, {
+      id: 'q',
+      question: '¿Por qué?',
+      topic: null,
+      askedAt: NOW.toISOString(),
+    });
+    expect(retried.entries[0]?.partial).toBe('');
+  });
+
+  it('turns a failure after some sentences into the lost connection, but not the cap', () => {
+    const partial = withSentence(
+      withQuestion(EMPTY_CONVERSATION, {
+        id: 'q',
+        question: 'x?',
+        topic: null,
+        askedAt: NOW.toISOString(),
+      }),
+      'q',
+      'Uno.',
+    );
+    expect(withFailure(partial, 'q', 'network', NOW).entries[0]?.failure).toBe('stream_lost');
+    expect(withFailure(partial, 'q', 'other', NOW).entries[0]?.failure).toBe('stream_lost');
+    expect(withFailure(partial, 'q', 'ai_cap_reached', NOW).entries[0]?.failure).toBe(
+      'ai_cap_reached',
+    );
+  });
+});
+
+describe('askAssistantStream (spec 019 AC1, AC10)', () => {
+  const sse = (...events: object[]) => events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('');
+  const done = {
+    type: 'done',
+    response: {
+      kind: 'answer',
+      text: 'Uno. Dos.',
+      citations: [],
+      contextRefs: [],
+      notices: [],
+      actions: [],
+      flagsChanged: false,
+      remainingToday: 19,
+    },
+  };
+  const client = (respond: () => Response) =>
+    createApiClient({ baseUrl: BASE, fetchImpl: async () => respond() });
+
+  it('gives each sentence, then resolves with the done response', async () => {
+    const sentences: string[] = [];
+    const response = await client(
+      () =>
+        new Response(
+          sse({ type: 'sentence', text: 'Uno.' }, { type: 'sentence', text: ' Dos.' }, done),
+          {
+            headers: { 'content-type': 'text/event-stream' },
+          },
+        ),
+    ).askAssistantStream(ask('¿Por qué?'), { onSentence: (s) => sentences.push(s) });
+    expect(sentences).toEqual(['Uno.', ' Dos.']);
+    expect(response.text).toBe('Uno. Dos.');
+  });
+
+  it('throws the error event as an ApiError, and a stream without done as a lost connection', async () => {
+    const error = { type: 'error', error: { code: 'ai_unavailable', message: 'x' } };
+    const failed = client(() => new Response(sse(error))).askAssistantStream(ask('¿Por qué?'), {
+      onSentence: () => undefined,
+    });
+    await expect(failed).rejects.toSatisfy((e: unknown) => codeOf(e) === 'ai_unavailable');
+    const cut = client(
+      () => new Response(sse({ type: 'sentence', text: 'Uno.' })),
+    ).askAssistantStream(ask('¿Por qué?'), { onSentence: () => undefined });
+    await expect(cut).rejects.toBeInstanceOf(TypeError);
+    expect(assistantFailure(await cut.catch((e: unknown) => e))).toBe('network');
+  });
+
+  it('throws a refusal before the stream as askAssistant does', async () => {
+    const refused = client(
+      () =>
+        new Response(JSON.stringify({ code: 'ai_cap_reached', message: 'x' }), {
+          status: 429,
+          headers: { 'content-type': 'application/json' },
+        }),
+    ).askAssistantStream(ask('¿Por qué?'), { onSentence: () => undefined });
+    await expect(refused).rejects.toSatisfy((e: unknown) => codeOf(e) === 'ai_cap_reached');
   });
 });

@@ -13,29 +13,55 @@ interface ScreenProps {
   scroll?: boolean;
   /** Narrower side margins, for rows that must fit 360 px (the live session, spec 009). */
   dense?: boolean;
+  /**
+   * A round button over the bottom-right of the content, above the footer (the microphone of the tab
+   * screens, spec 021 AC1); the content keeps room under its last row so the button never covers it.
+   */
+  floating?: ReactNode;
   testID?: string;
 }
+
+/** Room under the last row of a screen with a floating button: its 56 px and its margins. */
+const FLOATING_ROOM = 56 + tokens.space.md * 2;
 
 /**
  * Screen frame: safe areas, theme background, keyboard avoidance (edge-to-edge Android needs an explicit
  * `behavior`), and a capped content width on web/tablets.
  */
-export function Screen({ children, footer, scroll = true, dense = false, testID }: ScreenProps) {
+export function Screen({
+  children,
+  footer,
+  scroll = true,
+  dense = false,
+  floating,
+  testID,
+}: ScreenProps) {
   const { colors } = useTheme();
+  const room = floating ? styles.floatingRoom : null;
+  const content = scroll ? (
+    <ScrollView
+      style={styles.flex}
+      contentContainerStyle={[styles.content, dense && styles.dense, room]}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
+  ) : (
+    <View style={[styles.content, dense && styles.dense, styles.flex, room]}>{children}</View>
+  );
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} testID={testID}>
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         <DemoBanner />
-        {scroll ? (
-          <ScrollView
-            style={styles.flex}
-            contentContainerStyle={[styles.content, dense && styles.dense]}
-            keyboardShouldPersistTaps="handled"
-          >
-            {children}
-          </ScrollView>
+        {floating ? (
+          <View style={styles.flex}>
+            {content}
+            <View style={styles.floating} pointerEvents="box-none">
+              {floating}
+            </View>
+          </View>
         ) : (
-          <View style={[styles.content, dense && styles.dense, styles.flex]}>{children}</View>
+          content
         )}
         {footer ? (
           <View
@@ -63,6 +89,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   dense: { paddingHorizontal: tokens.space.sm },
+  floatingRoom: { paddingBottom: tokens.space.lg + FLOATING_ROOM },
+  floating: { position: 'absolute', right: tokens.space.md, bottom: tokens.space.md },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: tokens.space.lg,

@@ -245,6 +245,7 @@ describe('createApiClient', () => {
             mealItems: [],
             favouriteFoods: [],
             customFoods: [],
+            recipeIngredients: [],
             workouts: [],
             customExercises: [],
             programs: [],

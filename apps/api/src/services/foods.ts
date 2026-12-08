@@ -31,6 +31,12 @@ export function toFood(food: CatalogFood, locale: Locale): Food {
     // Only Open Food Facts values are unchecked by us and by the user (spec 006 AC5).
     sourceUrl: isProduct && food.barcode ? offProductUrl(food.barcode) : null,
     energyMismatch: isProduct && productEnergyMismatch(food.per100g),
+    density: food.density,
+    recipe: food.recipe && {
+      servings: food.recipe.servings,
+      totalQuantity: food.recipe.total,
+      ingredients: food.recipe.ingredients,
+    },
   };
 }
 
@@ -119,7 +125,8 @@ export function portionOf(item: MealItem, food: CatalogFood): Portion | null {
       return { kind: 'serving', servingId: item.servingId, servings: item.servings };
     }
   }
-  return item.grams !== null ? { kind: 'grams', grams: item.grams } : null;
+  // The unit says whether these grams can be reused: a drink logged in g before it moved to ml (spec 020 AC5).
+  return item.grams !== null ? { kind: 'grams', grams: item.grams, unit: item.unit } : null;
 }
 
 /** Recently logged foods with the portion used last (AC7). */

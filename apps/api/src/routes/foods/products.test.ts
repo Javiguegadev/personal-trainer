@@ -374,6 +374,8 @@ describe('custom foods (AC9–AC13)', () => {
       traces: [],
       sourceUrl: null,
       energyMismatch: false,
+      density: null,
+      recipe: null,
     });
   });
 

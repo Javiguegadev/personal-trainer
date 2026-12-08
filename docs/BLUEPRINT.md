@@ -11,6 +11,8 @@
 > See ADR 006.
 > v6 (2026-11-23): Apple Health and Health Connect import with the store apps (E9), watch APIs such as
 > Garmin later (E10). See ADR 007.
+> v7 (2026-12-04): voice commands on the phone with a summary to confirm (spec 021), and professional
+> accounts that propose plans, routines and targets to their clients (E11, spec 022). See ADR 008.
 
 ## 0. Product principles
 
@@ -19,7 +21,8 @@
 2. **Touch first, AI where it is faster.** Structured data is entered with taps and forms. A photo, or a
    typed or spoken sentence, is a shortcut that always produces an editable draft. The chat is for
    questions about the recommendations. The AI does the work behind the screen: matching foods, building
-   plans, explaining.
+   plans, explaining. On the phone, a microphone button takes voice commands that log, plan and change
+   data, always through a summary the user confirms (ADR 008).
 3. **Evidence-based.** The AI answers from a curated knowledge base: official food composition
    databases, exercise databases and published guidelines, with sources cited. It never answers from its
    memory alone.
@@ -89,28 +92,31 @@ Dependency rules are unchanged and enforced by ESLint: `core` is pure, `contract
 
 ## 3. Feature map
 
-| Feature                 | How the user does it                                                                                | Model           | Free         | Premium   |
-| ----------------------- | --------------------------------------------------------------------------------------------------- | --------------- | ------------ | --------- |
-| Onboarding              | A form with taps; `core` computes the targets                                                       | none (`core`)   | ✅           | ✅        |
-| Typical week            | A week grid edited with taps; a one-sentence shortcut is optional                                   | Haiku           | ✅           | ✅        |
-| **Food logging**        | Search, recents, favourites and barcode first; a **photo of the plate** or a sentence as a shortcut | Haiku (vision)  | ✅ daily cap | Unlimited |
-| Nutrition label reading | Photo of the label when a barcode isn't in the database                                             | Haiku (vision)  | ✅           | ✅        |
-| **Week view**           | Seven days at a glance (work, training, meals); a tap opens the day (ADR 006)                       | none            | ✅           | ✅        |
-| **Manual planning**     | Meals and sessions planned for the days ahead with taps; a planned item is logged in one tap        | none            | ✅           | ✅        |
-| **Workout logging**     | Steppers for sets, reps and weight; a typed or spoken sentence as a shortcut                        | Haiku           | ✅           | ✅        |
-| Daily feedback          | Short notes on what you logged ("protein low today, try…")                                          | Haiku           | ✅           | ✅        |
-| Weekly insights         | Readable summary of habits and trends, with sources                                                 | Haiku (Batch)   | Basic        | Detailed  |
-| Healthy swaps           | "Something lighter than this?" → alternatives from the catalog                                      | Haiku           | 3 per week   | ✅        |
-| **Meal plans**          | Weekly plan tailored to goals, allergies and taste, plus shopping list                              | Opus            | Preview      | ✅        |
-| **Workout programs**    | Program built from goal, days, equipment and experience, scheduled around work and sport            | Opus            | Preview      | ✅        |
-| Daily readiness         | Two-tap check-in (sleep, stress); today's session adjusts and shows the reason                      | none (`core`)   | §10          | §10       |
-| Health & watches        | Apple Health / Health Connect fill sleep, weight and workouts (E9); watch APIs later (E10, ADR 007) | none            | ✅           | ✅        |
-| Weekly review           | Weight trend and adherence → proposed target change (accept/reject)                                 | none (`core`)   | §10          | §10       |
-| **Questions assistant** | Chat about your targets, today's session and adjustments, by text or voice message, with citations  | Eval decides    | §10          | §10       |
-| AI memory               | The AI proposes facts worth remembering; the user confirms, edits or deletes them                   | Calling feature | §10          | §10       |
-| **Adaptive training**   | Weekly adjustment from adherence, RPE and PRs (accept/reject)                                       | Opus (Batch)    | –            | ✅        |
-| **AI coach chat**       | Open coaching on your data, plans and programs, answered with citations                             | Opus + tools    | –            | ✅        |
-| Personal challenges     | Weekly challenges generated from your history                                                       | Haiku           | ✅           | ✅        |
+| Feature                 | How the user does it                                                                                | Model           | Free         | Premium                          |
+| ----------------------- | --------------------------------------------------------------------------------------------------- | --------------- | ------------ | -------------------------------- |
+| Onboarding              | A form with taps; `core` computes the targets                                                       | none (`core`)   | ✅           | ✅                               |
+| Typical week            | A week grid edited with taps; a one-sentence shortcut is optional                                   | Haiku           | ✅           | ✅                               |
+| **Food logging**        | Search, recents, favourites and barcode first; a **photo of the plate** or a sentence as a shortcut | Haiku (vision)  | ✅ daily cap | Unlimited                        |
+| Nutrition label reading | Photo of the label when a barcode isn't in the database                                             | Haiku (vision)  | ✅           | ✅                               |
+| Recipes                 | Foods made of ingredients picked with taps; the code computes their values (spec 020)               | none            | ✅           | ✅                               |
+| **Voice commands**      | A microphone button: log, plan and change by saying it, then confirm a summary (spec 021, ADR 008)  | Haiku           | ✅ daily cap | ✅                               |
+| **Week view**           | Seven days at a glance (work, training, meals); a tap opens the day (ADR 006)                       | none            | ✅           | ✅                               |
+| **Manual planning**     | Meals and sessions planned for the days ahead with taps; a planned item is logged in one tap        | none            | ✅           | ✅                               |
+| **Workout logging**     | Steppers for sets, reps and weight; a typed or spoken sentence as a shortcut                        | Haiku           | ✅           | ✅                               |
+| Daily feedback          | Short notes on what you logged ("protein low today, try…")                                          | Haiku           | ✅           | ✅                               |
+| Weekly insights         | Readable summary of habits and trends, with sources                                                 | Haiku (Batch)   | Basic        | Detailed                         |
+| Healthy swaps           | "Something lighter than this?" → alternatives from the catalog                                      | Haiku           | 3 per week   | ✅                               |
+| **Meal plans**          | Weekly plan tailored to goals, allergies and taste, plus shopping list                              | Opus            | Preview      | ✅                               |
+| **Workout programs**    | Program built from goal, days, equipment and experience, scheduled around work and sport            | Opus            | Preview      | ✅                               |
+| Daily readiness         | Two-tap check-in (sleep, stress); today's session adjusts and shows the reason                      | none (`core`)   | §10          | §10                              |
+| Health & watches        | Apple Health / Health Connect fill sleep, weight and workouts (E9); watch APIs later (E10, ADR 007) | none            | ✅           | ✅                               |
+| Weekly review           | Weight trend and adherence → proposed target change (accept/reject)                                 | none (`core`)   | §10          | §10                              |
+| **Professionals**       | Nutritionists and trainers propose plans, routines and targets; the client accepts each (spec 022)  | none            | Beta         | Paid plan for professionals (E6) |
+| **Questions assistant** | Chat about your targets, today's session and adjustments, by text or voice message, with citations  | Eval decides    | §10          | §10                              |
+| AI memory               | The AI proposes facts worth remembering; the user confirms, edits or deletes them                   | Calling feature | §10          | §10                              |
+| **Adaptive training**   | Weekly adjustment from adherence, RPE and PRs (accept/reject)                                       | Opus (Batch)    | –            | ✅                               |
+| **AI coach chat**       | Open coaching on your data, plans and programs, answered with citations                             | Opus + tools    | –            | ✅                               |
+| Personal challenges     | Weekly challenges generated from your history                                                       | Haiku           | ✅           | ✅                               |
 
 **Voice:** Claude takes text, images and PDFs, not audio (checked 2026-11-12). A voice message in the chat
 is transcribed on the device (ADR 004) and shown to the user, and only the text reaches Claude: no new
@@ -293,23 +299,26 @@ typed tables ─► @pt/core context functions (pure) ─► ContextSnapshot (Zo
 
 ## 7. Stages (no dates: done when the criteria pass)
 
-| Stage                                     | Scope                                                                                                                                    | Done when                                                                                    |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| **E0 Accounts** ✅                        | Supabase (EU), Vercel, Expo, Anthropic (dev/prod keys with spend limits), Sentry                                                         | Accounts exist; secrets in a password manager                                                |
-| **E1 Foundation** ✅                      | Monorepo, CI, Expo universal app, typed API                                                                                              | CI green; the app shows "API: online" on web                                                 |
-| **E2 Auth & AI onboarding**               | Supabase Auth (email, Google, Apple), conversational onboarding, targets, GDPR consent/export/delete                                     | Targets match a hand calculation; deleting the account removes all data                      |
-| **E2b Logging & context foundations**     | "Today" hub, offline-safe writes, weight series, `targets-v2`, `ContextSnapshot` v1, onboarding by form                                  | Changing the job type changes the previewed targets; an offline weight entry syncs once      |
-| **E4 AI food logging**                    | Food catalog and Spanish search, recents and favourites, barcode and label, then photo and text shortcuts                                | A full day is logged in under 1 minute; text and barcode totals within ±5% of a reference    |
-| **E5 AI workout logging & daily context** | Training profile, typical week, week view, exercise library, live session, set logging, PRs, check-in                                    | Free-text sessions parse correctly in ≥ 95% of eval cases                                    |
-| **E5c Weekly planner**                    | Meals and sessions planned by hand for the days ahead, shown on the week view, logged in one tap                                         | A planned week shows on the week view; a planned item never counts as eaten or done          |
-| **E5b Adaptive loop**                     | Weekly review, streaks, "What I know about you" screen, questions assistant, one beta plan with AI caps                                  | A simulated four-week history gives the expected proposals; the assistant passes its evals   |
-| **— Beta (no paywall) —**                 | E2–E5b (E5c included)                                                                                                                    |                                                                                              |
-| **E7 Premium AI**                         | Workout programs, meal plans, adaptive training, coach chat with citations, AI-learned memory                                            | Evals ≥ 95% valid, 0 allergen violations, hard constraints respected, cost target met        |
-| **E6 Payments & limits**                  | RevenueCat + Paddle, entitlements, paywall, plan-based AI caps                                                                           | Buy on web → Premium in the app and vice versa (sandbox)                                     |
-| **E8 Insights & engagement**              | Weekly insights, challenges, notifications                                                                                               | Weekly summary generated for all test users                                                  |
-| **E9 Launch**                             | Astro landing, legal pages, Sentry, store listings, TestFlight / Play testing → public; Apple Health and Health Connect import (ADR 007) | `release-check` green; apps approved; imported sleep prefills the check-in on both platforms |
-| **E10 Later**                             | Leaderboards and leagues, watch APIs (Garmin and others) or an aggregator (ADR 007), social                                              | —                                                                                            |
+| Stage                                     | Scope                                                                                                                                                   | Done when                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **E0 Accounts** ✅                        | Supabase (EU), Vercel, Expo, Anthropic (dev/prod keys with spend limits), Sentry                                                                        | Accounts exist; secrets in a password manager                                                |
+| **E1 Foundation** ✅                      | Monorepo, CI, Expo universal app, typed API                                                                                                             | CI green; the app shows "API: online" on web                                                 |
+| **E2 Auth & AI onboarding**               | Supabase Auth (email, Google, Apple), conversational onboarding, targets, GDPR consent/export/delete                                                    | Targets match a hand calculation; deleting the account removes all data                      |
+| **E2b Logging & context foundations**     | "Today" hub, offline-safe writes, weight series, `targets-v2`, `ContextSnapshot` v1, onboarding by form                                                 | Changing the job type changes the previewed targets; an offline weight entry syncs once      |
+| **E4 AI food logging**                    | Food catalog and Spanish search, recents and favourites, barcode and label, then photo and text shortcuts                                               | A full day is logged in under 1 minute; text and barcode totals within ±5% of a reference    |
+| **E5 AI workout logging & daily context** | Training profile, typical week, week view, exercise library, live session, set logging, PRs, check-in                                                   | Free-text sessions parse correctly in ≥ 95% of eval cases                                    |
+| **E5c Weekly planner**                    | Meals and sessions planned by hand for the days ahead, shown on the week view, logged in one tap                                                        | A planned week shows on the week view; a planned item never counts as eaten or done          |
+| **E5b Adaptive loop**                     | Weekly review, streaks, "What I know about you" screen, questions assistant, one beta plan with AI caps                                                 | A simulated four-week history gives the expected proposals; the assistant passes its evals   |
+| **— Beta (no paywall) —**                 | E2–E5b (E5c included)                                                                                                                                   |                                                                                              |
+| **E7 Premium AI**                         | Workout programs, meal plans, adaptive training, coach chat with citations, AI-learned memory                                                           | Evals ≥ 95% valid, 0 allergen violations, hard constraints respected, cost target met        |
+| **E6 Payments & limits**                  | RevenueCat + Paddle, entitlements, paywall, plan-based AI caps                                                                                          | Buy on web → Premium in the app and vice versa (sandbox)                                     |
+| **E8 Insights & engagement**              | Weekly insights, challenges, notifications                                                                                                              | Weekly summary generated for all test users                                                  |
+| **E9 Launch**                             | Astro landing, legal pages, Sentry, store listings, TestFlight / Play testing → public; Apple Health and Health Connect import (ADR 007)                | `release-check` green; apps approved; imported sleep prefills the check-in on both platforms |
+| **E10 Later**                             | Leaderboards and leagues, watch APIs (Garmin and others) or an aggregator (ADR 007), social                                                             | —                                                                                            |
+| **E11 Professionals**                     | Professional accounts checked by hand, client links with consent and scopes, read-only client view, proposals of plans, routines and targets (spec 022) | A client accepts a proposed plan, routine and targets; revoking a link cuts access at once   |
 
+- **Voice commands (spec 021) and E11 (spec 022)** were specified on 2026-12-04, after the beta
+  opened; the human sets their place against E7 and E6.
 - **Order.** The table is in execution order. Stage IDs keep their meaning, so E7 (Premium AI) runs before
   E6 (payments): the beta has no paywall, and payments arrive once there is something to sell.
 - **E3 (knowledge base) is no longer a stage of its own.** Each source ships with the stage that needs

@@ -219,7 +219,7 @@ test.describe('typical week, week view and starter routine (spec 010)', () => {
 
     // AC9: with `ed_soft_stop`, the dots stay and the kcal go. The flag is set on the mock server.
     await page.evaluate(() => {
-      const key = 'pt.mock-db.v12';
+      const key = 'pt.mock-db.v13';
       const db = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<
         string,
         { profile: { safetyFlags: string[] } }
@@ -353,5 +353,29 @@ test.describe('typical week, week view and starter routine (spec 010)', () => {
     await expect
       .poll(async () => (await stored(page)).mealItems.map((i) => i.localDate))
       .toEqual(['2026-11-16']);
+  });
+
+  test('an app left open overnight moves to the new day when it comes back to the front', async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-11-16T23:30:00+01:00'));
+    await onboard(page, 'overnight@example.com', [{}]);
+    const today = await openTab(page, 'today');
+    await expect(today.getByTestId('today-date')).toContainText('lunes');
+
+    // The next morning, without a reload: the tab becomes visible again (AppState "active" on web).
+    await page.clock.setFixedTime(new Date('2026-11-17T08:30:00+01:00'));
+    await page.evaluate(() =>
+      (globalThis as unknown as { document: EventTarget }).document.dispatchEvent(
+        new Event('visibilitychange'),
+      ),
+    );
+    await expect(today.getByTestId('today-date')).toContainText('martes');
+    const food = await openTab(page, 'food');
+    await food.getByTestId('meal-breakfast-add').click();
+    await quickAdd(page, '300');
+    await expect
+      .poll(async () => (await stored(page)).mealItems.map((i) => i.localDate))
+      .toEqual(['2026-11-17']);
   });
 });

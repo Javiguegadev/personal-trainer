@@ -13,5 +13,6 @@ export * from './plan';
 export * from './review';
 export * from './safety';
 export * from './training';
+export * from './voice';
 export * from './week';
 export * from './weights';

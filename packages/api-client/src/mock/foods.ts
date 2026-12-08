@@ -1,9 +1,10 @@
 /**
  * About 70 of the most common foods of the real catalog (Ciqual 2025 values, curated Spanish names), for
  * the mock backend and the E2E journeys (spec 005). Generated once from the dev database; the ids are
- * fixed so a reload keeps the mock food log valid.
+ * fixed so a reload keeps the mock food log valid. Drinks are in ml with the density of the real CSV,
+ * their values per 100 ml computed as the importer does (spec 020 AC1).
  */
-import { CATALOG_FOOD_FIELDS, type Food, type Locale } from '@pt/contracts';
+import { CATALOG_FOOD_FIELDS, type Food, type Locale, type QuantityUnit } from '@pt/contracts';
 import type { SearchableFood } from '@pt/core';
 
 type Row = [
@@ -14,6 +15,8 @@ type Row = [
   popularity: number,
   per100g: [kcal: number, proteinG: number, carbsG: number, fatG: number, fiberG: number | null],
   servings: [labelEs: string, labelEn: string, grams: number][],
+  /** A drink's density in g/ml: the food is in ml, its servings too. */
+  density?: number,
 ];
 
 const ROWS: Row[] = [
@@ -42,6 +45,7 @@ const ROWS: Row[] = [
       ['1 botella pequeña', '1 small bottle', 500],
       ['1 botella grande', '1 large bottle', 1500],
     ],
+    1.0,
   ],
   [
     'e-cafe-con-leche',
@@ -54,6 +58,7 @@ const ROWS: Row[] = [
       ['1 taza', '1 cup', 200],
       ['1 taza grande', '1 large cup', 250],
     ],
+    1.02,
   ],
   [
     'e-cafe-solo',
@@ -66,6 +71,7 @@ const ROWS: Row[] = [
       ['1 taza de café solo', '1 espresso cup', 40],
       ['1 café doble', '1 double espresso', 70],
     ],
+    1.0,
   ],
   [
     'd-huevo',
@@ -91,6 +97,7 @@ const ROWS: Row[] = [
       ['1 taza', '1 cup', 200],
       ['1 chorrito para el café', '1 splash for coffee', 30],
     ],
+    1.03,
   ],
   [
     'b-manzana',
@@ -185,6 +192,7 @@ const ROWS: Row[] = [
       ['1 vaso', '1 glass', 200],
       ['1 botella pequeña', '1 small bottle', 500],
     ],
+    1.0,
   ],
   [
     'c-arroz-blanco-cocido',
@@ -316,6 +324,7 @@ const ROWS: Row[] = [
       ['1 taza', '1 cup', 200],
       ['1 chorrito para el café', '1 splash for coffee', 30],
     ],
+    1.04,
   ],
   [
     'c-leche-entera',
@@ -329,6 +338,7 @@ const ROWS: Row[] = [
       ['1 taza', '1 cup', 200],
       ['1 chorrito para el café', '1 splash for coffee', 30],
     ],
+    1.03,
   ],
   [
     'b-lechuga',
@@ -669,6 +679,7 @@ const ROWS: Row[] = [
       ['1 tercio o lata', '1 bottle or can', 330],
       ['1 jarra', '1 pint', 500],
     ],
+    1.01,
   ],
   [
     'd-chorizo',
@@ -777,6 +788,7 @@ const ROWS: Row[] = [
       ['1 vaso', '1 glass', 250],
       ['1 tazón', '1 bowl', 300],
     ],
+    1.02,
   ],
   [
     'd-huevo-plancha',
@@ -833,6 +845,7 @@ const ROWS: Row[] = [
       ['1 taza', '1 cup', 200],
       ['1 vaso grande', '1 large glass', 250],
     ],
+    1.06,
   ],
   [
     'a-lentejas-estofadas',
@@ -953,32 +966,57 @@ const ROWS: Row[] = [
 
 export interface MockCatalogFood extends SearchableFood {
   key: string;
+  /** Per 100 g, or per 100 ml for a drink. */
   per100g: Food['per100g'];
   servings: { id: string; labelEs: string; labelEn: string; grams: number }[];
+  unit: QuantityUnit;
+  density: number | null;
 }
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
 
 const id = (prefix: string, n: number) =>
   `00000000-0000-4000-${prefix}-${n.toString(16).padStart(12, '0')}`;
 
 export const MOCK_CATALOG: MockCatalogFood[] = ROWS.map(
   (
-    [key, nameEs, nameEn, synonymsEs, popularity, [kcal, proteinG, carbsG, fatG, fiberG], servings],
+    [
+      key,
+      nameEs,
+      nameEn,
+      synonymsEs,
+      popularity,
+      [kcal, proteinG, carbsG, fatG, fiberG],
+      servings,
+      density,
+    ],
     i,
-  ) => ({
-    id: id('8000', i + 1),
-    key,
-    nameEs,
-    nameEn,
-    synonymsEs,
-    popularity,
-    per100g: { kcal, proteinG, carbsG, fatG, fiberG },
-    servings: servings.map(([labelEs, labelEn, grams], j) => ({
-      id: id('9000', (i + 1) * 16 + j),
-      labelEs,
-      labelEn,
-      grams,
-    })),
-  }),
+  ) => {
+    const per100 = (value: number) => (density === undefined ? value : round2(value * density));
+    return {
+      id: id('8000', i + 1),
+      key,
+      nameEs,
+      nameEn,
+      synonymsEs,
+      popularity,
+      per100g: {
+        kcal: per100(kcal),
+        proteinG: per100(proteinG),
+        carbsG: per100(carbsG),
+        fatG: per100(fatG),
+        fiberG: fiberG === null ? null : per100(fiberG),
+      },
+      unit: density === undefined ? 'g' : 'ml',
+      density: density ?? null,
+      servings: servings.map(([labelEs, labelEn, grams], j) => ({
+        id: id('9000', (i + 1) * 16 + j),
+        labelEs,
+        labelEn,
+        grams,
+      })),
+    };
+  },
 );
 
 export const MOCK_SOURCE = 'ciqual-2025';
@@ -997,5 +1035,7 @@ export function toMockFood(food: MockCatalogFood, locale: Locale): Food {
     })),
     source: MOCK_SOURCE,
     ...CATALOG_FOOD_FIELDS,
+    unit: food.unit,
+    density: food.density,
   };
 }

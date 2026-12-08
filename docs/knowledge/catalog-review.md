@@ -589,3 +589,29 @@ Common Spanish foods with no reasonable CIQUAL match (candidates for USDA/BEDCA 
 - Missing common foods that the meal sentences name: croquetas (today "croquetas" may match the
   falafel through its synonym "croquetas de garbanzo"), churros, salmorejo, horchata, mojo.
 - Check whether `a-ensalada-mixta` (Ciqual 25668) includes its dressing.
+
+## Drinks in ml (spec 020)
+
+58 foods are stored per 100 ml with servings in ml (`unit` and `density` columns of `foods.csv`): the
+drinks of group E (water, coffee, tea, infusions, juices, soft drinks, sports and energy drinks, milk
+shakes, plant drinks, beer, wine, cava, vermouth, sangría, cider, spirits, liqueur), the milks, kefir and
+drinkable yogurt of group C, and gazpacho and the three broths of group A. Not: cream, oil, vinegar,
+sauces, soups eaten with a spoon, cocoa and coffee powder.
+
+The importer multiplies the Ciqual values per 100 g by the density (g/ml). USDA FoodData Central could
+not be queried when the list was made (the demo key hit its rate limit), so the densities are physical
+values by type, **to check**:
+
+- 1.00: water (still, tap, sparkling), coffee (espresso, americano, decaf, instant), tea, infusions,
+  cola zero (11 foods; the import report marks them).
+- 1.01: beer, special beer, cider, broths, almond drink without sugar.
+- 1.02: café con leche, alcohol-free beer, clara, sports drink, gazpacho.
+- 1.03: semi-skimmed, whole and lactose-free milk, kefir, soy and oat drinks, tonic, iced tea, sangría.
+- 1.04: skimmed milk, orange juice (fresh and packaged), cola, orange or lemon soda, lemon-lime soda,
+  vermouth, liqueur (pacharán or herbs, which vary with their sugar).
+- 1.05: apple, pineapple and multifruit juice, peach nectar, energy drink, drinkable yogurt.
+- 1.06: chocolate milkshake, milk with cocoa. 1.07: mosto (grape juice).
+- 0.99: red, white and rosé wine, cava. 0.95: gin, rum, whisky, vodka, brandy (40 % vol).
+
+The servings kept their numbers with the unit changed ("1 vaso (250 g)" became "1 vaso (250 ml)"):
+they were written as volumes. Check the "copa" of spirits (50 ml) and of cava (120 ml).

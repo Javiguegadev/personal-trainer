@@ -35,6 +35,8 @@ export const ApiErrorCodeSchema = z.enum([
   'invite_removed',
   'misconfigured',
   'apple_unavailable',
+  // Recipes (spec 020): a recipe cannot be an ingredient of another
+  'recipe_in_recipe',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

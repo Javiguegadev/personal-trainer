@@ -152,7 +152,7 @@ describe('logPlannedItems (AC8)', () => {
     expect(logs[0]!.request).toEqual({
       kind: 'food',
       foodId: RICE.id,
-      portion: { kind: 'grams', grams: 200 },
+      portion: { kind: 'grams', grams: 200, unit: 'g' },
       inputMethod: 'plan',
       localDate: TODAY,
       mealType: 'dinner',

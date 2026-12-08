@@ -21,7 +21,9 @@ import type {
   PlanWorkoutChangesResponse,
   ProfileInput,
   ProgramResponse,
+  Recipe,
   TargetsChange,
+  VoiceOperation,
   WeekRequest,
   WeightSaveResponse,
 } from '@pt/contracts';
@@ -31,11 +33,18 @@ import {
   queryOptions,
   useMutation,
   useMutationState,
+  useQueries,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
-import type { PlanChanges } from '@pt/core';
+import {
+  restampVoiceWrites,
+  voiceWrites,
+  type PlanChanges,
+  type VoiceStamp,
+  type VoiceWrite,
+} from '@pt/core';
 import {
   askAssistantMutationOptions,
   assistantKeys,
@@ -60,12 +69,14 @@ import {
   foodSearchQueryOptions,
   foodSourcesQueryOptions,
   recentFoodsQueryOptions,
+  recipeQueryOptions,
   type DeleteCustomFoodVariables,
   type DeleteMealItemVariables,
   type FavouriteFoodVariables,
   type RejectedFoodWrite,
   type SaveCustomFoodVariables,
   type SaveMealItemVariables,
+  type SaveRecipeVariables,
 } from './foods';
 import {
   dismissRejectedTrainingWrite,
@@ -104,6 +115,7 @@ import {
   type CalibrationTargetsChange,
 } from './review';
 import { liftSoftStopMutationOptions } from './safety';
+import { runVoiceWrites, voiceCommandMutationOptions } from './voice';
 import { weekLogQueryOptions, type WeekSaveResult } from './week';
 import {
   dismissWeightNotice,
@@ -160,6 +172,22 @@ export async function afterConsent(queryClient: QueryClient): Promise<void> {
 /** `PUT /me/profile` returns the new `/me`: write it to the cache instead of refetching. */
 export function afterProfileSaved(queryClient: QueryClient, me: MeResponse): void {
   queryClient.setQueryData(queryKeys.me, me);
+}
+
+/**
+ * "Guardar" on "Mi semana" (spec 010 AC4) and a week change of a voice command (spec 021 D6): needs a
+ * connection, never paused and replayed, never retried.
+ */
+function saveWeekMutationOptions(api: ApiClient, queryClient: QueryClient) {
+  return {
+    mutationFn: async (body: WeekRequest): Promise<WeekSaveResult> => {
+      const previousTargets = queryClient.getQueryData<MeResponse>(queryKeys.me)?.targets ?? null;
+      return { me: await api.saveWeek(body), previousTargets };
+    },
+    networkMode: 'always',
+    retry: false,
+    onSuccess: ({ me }: WeekSaveResult) => afterProfileSaved(queryClient, me),
+  } as const;
 }
 
 /** After deleting the account nothing cached may survive (AC24). */
@@ -299,6 +327,17 @@ export function createApiHooks(api: ApiClient) {
     useFood: (foodId: string | null, locale: Locale) =>
       useQuery(foodQueryOptions(api, foodId, locale)),
 
+    /**
+     * Several foods by id, from the cache or the API (the foods of a recipe's ingredients, spec 020
+     * AC16, AC17): the ones found so far, by id. A food that is gone or unreadable is just missing.
+     */
+    useFoods: (foodIds: readonly string[], locale: Locale): ReadonlyMap<string, Food> =>
+      useQueries({
+        queries: [...new Set(foodIds)].map((id) => foodQueryOptions(api, id, locale)),
+        combine: (results) =>
+          new Map(results.flatMap((r) => (r.data ? [[r.data.id, r.data] as const] : []))),
+      }),
+
     useFoodSources: (locale: Locale) => useQuery(foodSourcesQueryOptions(api, locale)),
 
     useRecentFoods: (locale: Locale) => useQuery(recentFoodsQueryOptions(api, locale)),
@@ -334,6 +373,16 @@ export function createApiHooks(api: ApiClient) {
 
     useDeleteCustomFood: () =>
       useMutation<void, unknown, DeleteCustomFoodVariables>({ mutationKey: foodKeys.deleteFood }),
+
+    /** A recipe with its ingredients and whether one changed (spec 020 AC16, AC17); null id: none. */
+    useRecipe: (id: string | null, locale: Locale) => useQuery(recipeQueryOptions(api, id, locale)),
+
+    /**
+     * Optimistic and offline-safe, in the queue of the food log, like an own food (spec 020 AC18).
+     * Registered with `registerCustomFoodMutations`.
+     */
+    useSaveRecipe: () =>
+      useMutation<Recipe, unknown, SaveRecipeVariables>({ mutationKey: foodKeys.saveRecipe }),
 
     /**
      * The food of a barcode (spec 006): `cached` looks among the foods the device already holds, which
@@ -528,16 +577,7 @@ export function createApiHooks(api: ApiClient) {
      */
     useSaveWeek: () => {
       const queryClient = useQueryClient();
-      return useMutation({
-        mutationFn: async (body: WeekRequest): Promise<WeekSaveResult> => {
-          const previousTargets =
-            queryClient.getQueryData<MeResponse>(queryKeys.me)?.targets ?? null;
-          return { me: await api.saveWeek(body), previousTargets };
-        },
-        networkMode: 'always',
-        retry: false,
-        onSuccess: ({ me }) => afterProfileSaved(queryClient, me),
-      });
+      return useMutation(saveWeekMutationOptions(api, queryClient));
     },
 
     /**
@@ -653,6 +693,90 @@ export function createApiHooks(api: ApiClient) {
     useAskAssistant: () => {
       const queryClient = useQueryClient();
       return useMutation(askAssistantMutationOptions(api, queryClient));
+    },
+
+    /**
+     * Whether this account sees the thinking switch (spec 019 AC14). Off until known, and off offline
+     * without a cached answer: the switch is for comparing modes, never needed to ask.
+     */
+    useAssistantLabs: () =>
+      useQuery({
+        queryKey: assistantKeys.labs,
+        queryFn: () => api.assistantLabs(),
+        staleTime: 60 * 60 * 1000,
+      }),
+
+    /**
+     * Sends one voice command (spec 021 AC4). Needs a connection: never paused, queued or retried; the
+     * sheet shows the offline state instead (AC3). `voiceCommandFailure(error)` says why one failed.
+     */
+    useVoiceCommand: () => {
+      const queryClient = useQueryClient();
+      return useMutation(voiceCommandMutationOptions(api, queryClient));
+    },
+
+    /**
+     * "Confirmar" and "Deshacer" of a voice command's summary (spec 021 AC18). `apply` runs the writes
+     * of `voiceWrites` through the screens' own mutations (queued and offline-safe; the week needs a
+     * connection) and returns the writes that undo them; `undo` runs those stamped at the tap. The
+     * promise rejects only when a week change could not be saved.
+     */
+    useApplyVoiceCommand: () => {
+      const queryClient = useQueryClient();
+      const saveItem = useMutation<MealItemSaveResponse, unknown, SaveMealItemVariables>({
+        mutationKey: foodKeys.saveItem,
+      });
+      const deleteItem = useMutation<MealItemSaveResponse, unknown, DeleteMealItemVariables>({
+        mutationKey: foodKeys.deleteItem,
+      });
+      const saveRecipe = useMutation<Recipe, unknown, SaveRecipeVariables>({
+        mutationKey: foodKeys.saveRecipe,
+      });
+      const deleteFood = useMutation<void, unknown, DeleteCustomFoodVariables>({
+        mutationKey: foodKeys.deleteFood,
+      });
+      const saveWorkout = useMutation<WorkoutSaveResponse, unknown, SaveWorkoutVariables>({
+        mutationKey: trainingKeys.saveWorkout,
+      });
+      const deleteWorkout = useMutation<WorkoutSaveResponse, unknown, DeleteWorkoutVariables>({
+        mutationKey: trainingKeys.deleteWorkout,
+      });
+      const saveProgram = useMutation<ProgramResponse, unknown, SaveProgramVariables>({
+        mutationKey: trainingKeys.saveProgram,
+      });
+      const planMeals = useMutation<PlanMealChangesResponse, unknown, SavePlanMealsVariables>({
+        mutationKey: planKeys.saveMeals,
+      });
+      const planWorkouts = useMutation<
+        PlanWorkoutChangesResponse,
+        unknown,
+        SavePlanWorkoutsVariables
+      >({ mutationKey: planKeys.saveWorkouts });
+      const saveWeek = useMutation(saveWeekMutationOptions(api, queryClient));
+      const run = (writes: readonly VoiceWrite[], locale: Locale) =>
+        runVoiceWrites(writes, {
+          saveMealItem: (variables) => saveItem.mutate(variables),
+          deleteMealItem: (variables) => deleteItem.mutate(variables),
+          savePlan: (changes) => {
+            const batches = planWriteVariables(changes, locale);
+            for (const variables of batches.mealItems) planMeals.mutate(variables);
+            for (const variables of batches.workouts) planWorkouts.mutate(variables);
+          },
+          saveWorkout: (variables) => saveWorkout.mutate(variables),
+          deleteWorkout: (variables) => deleteWorkout.mutate(variables),
+          saveRecipe: (variables) => saveRecipe.mutate(variables),
+          deleteFood: (variables) => deleteFood.mutate(variables),
+          saveProgram: (variables) => saveProgram.mutate(variables),
+          saveWeek: (request) => saveWeek.mutateAsync(request),
+        });
+      return {
+        apply: (operations: readonly VoiceOperation[], stamp: VoiceStamp) => {
+          const { writes, undo } = voiceWrites(operations, stamp);
+          return { undo, done: run(writes, stamp.locale) };
+        },
+        undo: (writes: readonly VoiceWrite[], recordedAt: string, locale: Locale) =>
+          run(restampVoiceWrites(writes, recordedAt), locale),
+      };
     },
 
     /** "Borrar mis check-ins" (AC12): every check-in, after a confirmation. Needs a connection. */

@@ -3,6 +3,8 @@ import {
   type AiFeature,
   type AiUsage,
   type AskAssistant,
+  partialAssistantReading,
+  type StreamAssistant,
   type AssistantAskInput,
   type FeedbackPromptInput,
   type MealInput,
@@ -10,7 +12,10 @@ import {
   type ReadMeal,
   type WordFeedback,
   type ReadWorkout,
+  type ReadVoiceCommand,
+  type VoiceCommandInput,
   type WorkoutReadInput,
+  handleVoiceTool,
 } from '@pt/ai';
 import { EMPTY_WEEK } from '@pt/contracts';
 import type {
@@ -18,9 +23,11 @@ import type {
   ConsentKind,
   DailyCheckin,
   CustomFoodUpsertRequest,
+  RecipeIngredient,
   FeedbackReading,
   LabelReading,
   MealReading,
+  VoiceReading,
   WorkoutReading,
   MealItem,
   ProfileInput,
@@ -50,6 +57,7 @@ import {
   type CountAiUsageOptions,
   type Deps,
   type ProductWrite,
+  type RecipeWrite,
   type ExportRecord,
   type KnowledgeSourceRecord,
   type MeRecord,
@@ -112,6 +120,8 @@ export class FakeStore implements Store {
   sources: KnowledgeSourceRecord[] = [];
   /** Products read from Open Food Facts and the users' own foods (spec 006), most recent last. */
   extraFoods: CatalogFood[] = [];
+  /** The ingredients of every recipe, by recipe id (spec 020). */
+  recipeIngredients = new Map<string, RecipeIngredient[]>();
   misses = new Map<string, { reason: BarcodeMissReason; checkedAt: Date }>();
   /** The exercise catalog (spec 009); tests fill it with `exerciseCatalogFixture()`. */
   exerciseCatalog: Exercise[] = [];
@@ -380,6 +390,8 @@ export class FakeStore implements Store {
       allergens: product.allergens,
       traces: product.traces,
       fetchedAt: at.toISOString(),
+      density: null,
+      recipe: null,
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.key !== key), food];
     this.misses.delete(product.barcode);
@@ -401,7 +413,9 @@ export class FakeStore implements Store {
 
   async upsertCustomFood(userId: string, id: string, food: CustomFoodUpsertRequest, _at: Date) {
     const existing = [...this.catalog, ...this.extraFoods].find((f) => f.id === id);
-    if (existing && existing.ownerId !== userId) return 'not_owner' as const;
+    if (existing && (existing.ownerId !== userId || existing.origin === 'recipe')) {
+      return 'not_owner' as const;
+    }
     const taken = this.extraFoods.some(
       (f) => f.ownerId === userId && f.id !== id && food.barcode && f.barcode === food.barcode,
     );
@@ -433,8 +447,52 @@ export class FakeStore implements Store {
       allergens: [],
       traces: [],
       fetchedAt: null,
+      density: null,
+      recipe: null,
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.id !== id), saved];
+    return saved;
+  }
+
+  async getRecipe(userId: string, id: string) {
+    const food = this.extraFoods.find(
+      (f) => f.id === id && f.ownerId === userId && f.origin === 'recipe',
+    );
+    return food ? { food, ingredients: [...(this.recipeIngredients.get(id) ?? [])] } : null;
+  }
+
+  async upsertRecipe(userId: string, id: string, recipe: RecipeWrite, _at: Date) {
+    const existing = [...this.catalog, ...this.extraFoods].find((f) => f.id === id);
+    if (existing && (existing.ownerId !== userId || existing.origin !== 'recipe')) {
+      return 'not_owner' as const;
+    }
+    const saved: CatalogFood = {
+      id,
+      key: `user-${id}`,
+      source: USER_FOOD_SOURCE,
+      nameEs: recipe.name,
+      nameEn: recipe.name,
+      synonymsEs: [],
+      popularity: 0,
+      per100g: recipe.per100g,
+      servings: recipe.servings,
+      origin: 'recipe',
+      unit: recipe.unit,
+      brand: null,
+      barcode: null,
+      ownerId: userId,
+      allergens: [],
+      traces: [],
+      fetchedAt: null,
+      density: null,
+      recipe: {
+        servings: recipe.recipeServings,
+        total: recipe.recipeTotal,
+        ingredients: recipe.ingredients.length,
+      },
+    };
+    this.extraFoods = [...this.extraFoods.filter((f) => f.id !== id), saved];
+    this.recipeIngredients.set(id, recipe.ingredients);
     return saved;
   }
 
@@ -442,6 +500,14 @@ export class FakeStore implements Store {
     const owned = this.extraFoods.some((f) => f.id === id && f.ownerId === userId);
     if (!owned) return;
     this.extraFoods = this.extraFoods.filter((f) => f.id !== id);
+    // A recipe loses its ingredients; an ingredient of this food keeps its snapshot (spec 020 AC16).
+    this.recipeIngredients.delete(id);
+    for (const [recipeId, ingredients] of this.recipeIngredients) {
+      this.recipeIngredients.set(
+        recipeId,
+        ingredients.map((i) => (i.foodId === id ? { ...i, foodId: null, servingId: null } : i)),
+      );
+    }
     // The database sets `food_id` to null on the logged items and drops the favourite.
     for (const rows of this.users.values()) {
       for (const item of rows.mealItems) {
@@ -973,6 +1039,11 @@ export class FakeStore implements Store {
       weights: rows.weights,
       mealItems: this.live(rows).sort(byDayThenTime),
       customFoods: this.extraFoods.filter((f) => f.ownerId === userId).map((f) => toFood(f, 'es')),
+      recipeIngredients: this.extraFoods
+        .filter((f) => f.ownerId === userId && f.origin === 'recipe')
+        .flatMap((f) =>
+          (this.recipeIngredients.get(f.id) ?? []).map((i) => ({ recipeId: f.id, ...i })),
+        ),
       workouts: this.liveWorkouts(rows).sort(newestWorkoutFirst).reverse(),
       customExercises: this.customExercises
         .filter((e) => e.ownerId === userId)
@@ -1142,10 +1213,40 @@ export function workoutUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/**
+ * The voice command model (spec 021): the tool calls it makes first, in order, then its answer, built
+ * from the parsed tool results; and the inputs it received.
+ */
+export interface FakeVoiceModel {
+  tools: [name: string, input: unknown][];
+  toolResults: unknown[];
+  answer: ((results: unknown[]) => VoiceReading) | AiUnavailableError | null;
+  calls: VoiceCommandInput[];
+}
+
+export function voiceUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'voice_command',
+    model: 'claude-haiku-5-5',
+    inputTokens: status === 'error' ? 0 : 9000,
+    outputTokens: status === 'error' ? 0 : 600,
+    costUsd: status === 'error' ? 0 : 0.0012,
+    latencyMs: 2500,
+    status,
+  };
+}
+
 /** The assistant model (spec 015): its answer, built from the input, and the inputs it received. */
 export interface FakeAssistantModel {
   answer: ((input: AssistantAskInput) => AssistantReading) | AiUnavailableError | null;
   calls: AssistantAskInput[];
+  /**
+   * The streamed call (spec 019) fails as AI unavailable after this many characters of the answer's
+   * text; null: it does not fail.
+   */
+  failAfterText: number | null;
+  /** The streamed call was stopped by the API (a reply decided from the facts, a refused sentence). */
+  stopped: boolean;
 }
 
 export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
@@ -1167,6 +1268,8 @@ export interface TestAppOptions {
   aiDailyBudgetUsd?: number;
   /** Whether the Sign in with Apple key is configured (spec 018 AC11). Yes by default. */
   apple?: boolean;
+  /** `ASSISTANT_LAB_EMAILS` (spec 019 AC14). Nobody by default. */
+  assistantLabEmails?: string[];
 }
 
 /** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
@@ -1189,6 +1292,9 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
       store.users.delete(userId);
       store.appleTokens.delete(userId);
+      for (const f of store.extraFoods) {
+        if (f.ownerId === userId) store.recipeIngredients.delete(f.id);
+      }
       store.extraFoods = store.extraFoods.filter((f) => f.ownerId !== userId);
       store.customExercises = store.customExercises.filter((e) => e.ownerId !== userId);
     },
@@ -1235,12 +1341,62 @@ export async function createTestApp(options: TestAppOptions = {}) {
     return { reading: workout.answer(input), usage: workoutUsage() };
   };
   /** The assistant model: what it answers next and the inputs it received (spec 015). */
-  const assistant: FakeAssistantModel = { answer: null, calls: [] };
+  const assistant: FakeAssistantModel = {
+    answer: null,
+    calls: [],
+    failAfterText: null,
+    stopped: false,
+  };
   const askAssistant: AskAssistant = async (input) => {
     assistant.calls.push(input);
     if (assistant.answer === null) throw new Error('no fake assistant answer set');
     if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
     return { reading: assistant.answer(input), usage: assistantUsage() };
+  };
+  const voice: FakeVoiceModel = { tools: [], toolResults: [], answer: null, calls: [] };
+  const readVoiceCommand: ReadVoiceCommand = async (input, handlers) => {
+    voice.calls.push(input);
+    const results: unknown[] = [];
+    for (const [name, toolInput] of voice.tools) {
+      const result: unknown = JSON.parse(await handleVoiceTool(handlers, name, toolInput));
+      voice.toolResults.push(result);
+      results.push(result);
+    }
+    if (voice.answer === null) throw new Error('no fake voice answer set');
+    if (voice.answer instanceof AiUnavailableError) throw voice.answer;
+    return { reading: voice.answer(results), usage: voiceUsage() };
+  };
+  /**
+   * The same model, streamed (spec 019): its reading as JSON in the schema's order (the facts first),
+   * reported in chunks of 8 characters.
+   */
+  const streamAssistant: StreamAssistant = async (input, { onPartial, signal }) => {
+    assistant.calls.push(input);
+    if (assistant.answer === null) throw new Error('no fake assistant answer set');
+    if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
+    const reading = assistant.answer(input);
+    const { text, ...facts } = reading;
+    const json = JSON.stringify({
+      kind: facts.kind,
+      signals: facts.signals,
+      dataEntry: facts.dataEntry,
+      passageIds: facts.passageIds,
+      contextRefs: facts.contextRefs,
+      text,
+      language: facts.language,
+    });
+    const textStart = json.indexOf('"text":"') + '"text":"'.length;
+    for (let end = 8; end < json.length + 8; end += 8) {
+      if (signal?.aborted) {
+        assistant.stopped = true;
+        return { reading: null, usage: assistantUsage() };
+      }
+      if (assistant.failAfterText !== null && end > textStart + assistant.failAfterText) {
+        throw new AiUnavailableError('error', assistantUsage('error'), 'assistant: time-out');
+      }
+      onPartial(partialAssistantReading(json.slice(0, Math.min(end, json.length))));
+    }
+    return { reading, usage: assistantUsage() };
   };
   const clock = { now: NOW };
   const monitor = createRecordingMonitor();
@@ -1263,6 +1419,8 @@ export async function createTestApp(options: TestAppOptions = {}) {
     wordFeedback,
     readWorkout,
     askAssistant,
+    readVoiceCommand,
+    streamAssistant,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
     aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,
@@ -1279,6 +1437,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
               if (apple.revokeFails) throw new Error('Apple token revoke failed with HTTP 500');
             },
           },
+    assistantLabEmails: options.assistantLabEmails ?? [],
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });
@@ -1308,6 +1467,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     feedback,
     workout,
     assistant,
+    voice,
     clock,
     monitor,
     apple,
@@ -1377,9 +1537,12 @@ export const FOOD = {
   milkGlass: 'f1000000-0000-4000-8000-0000000000b1',
   goatMilk: 'f1000000-0000-4000-8000-000000000003',
   bread: 'f1000000-0000-4000-8000-000000000004',
+  /** A drink in ml (spec 020): values per 100 ml, its can in ml, density 1.04. */
+  cola: 'f1000000-0000-4000-8000-000000000005',
+  colaCan: 'f1000000-0000-4000-8000-0000000000c1',
 } as const;
 
-/** A small catalog: egg, two milks and bread, with real-looking values per 100 g. */
+/** A small catalog: egg, two milks, bread and a cola in ml, with real-looking values per 100 g or ml. */
 export function catalogFixture(): CatalogFood[] {
   const food = (
     id: string,
@@ -1408,6 +1571,8 @@ export function catalogFixture(): CatalogFood[] {
     allergens: [],
     traces: [],
     fetchedAt: null,
+    density: null,
+    recipe: null,
   });
   return [
     food(
@@ -1446,6 +1611,19 @@ export function catalogFixture(): CatalogFood[] {
       fatG: 1.4,
       fiberG: 3.2,
     }),
+    {
+      ...food(
+        FOOD.cola,
+        'e-refresco-cola',
+        'Refresco de cola',
+        'Cola',
+        8,
+        { kcal: 41.7, proteinG: 0, carbsG: 10.92, fatG: 0, fiberG: 0 },
+        [{ id: FOOD.colaCan, labelEs: '1 lata', labelEn: '1 can', grams: 330 }],
+      ),
+      unit: 'ml',
+      density: 1.04,
+    },
   ];
 }
 

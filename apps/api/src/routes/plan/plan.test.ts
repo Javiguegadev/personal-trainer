@@ -187,7 +187,7 @@ describe('plan routes: auth and consent (spec 013 AC24)', () => {
   });
 
   it('asks again a user who accepted the text before plans (2026-11-v9)', async () => {
-    expect(CONSENT_VERSION).toBe('2026-11-v11');
+    expect(CONSENT_VERSION).toBe('2026-12-v12');
     await t.store.grantConsent(USER_ID, 'health_data', '2026-11-v9', NOW);
     const res = await t.call('GET', `/me/plan?from=${TODAY}&to=${TODAY}`);
     expect(res.status).toBe(403);
@@ -244,6 +244,18 @@ describe('POST /me/plan/meal-items (AC5, AC6, AC23)', () => {
     expect(PlanMealChangesResponseSchema.parse(await res.json()).mealItems[0]).toMatchObject({
       label: 'Egg',
       servingLabel: '1 medium egg',
+    });
+  });
+
+  it('converts grams written in another unit with the food’s density (spec 020 AC5)', async () => {
+    const res = await postMeals([
+      eggs({ foodId: FOOD.cola, portion: { kind: 'grams', grams: 330, unit: 'g' } }),
+    ]);
+    expect(PlanMealChangesResponseSchema.parse(await res.json()).mealItems[0]).toMatchObject({
+      foodId: FOOD.cola,
+      grams: 317,
+      unit: 'ml',
+      nutrients: { kcal: 132.19 },
     });
   });
 

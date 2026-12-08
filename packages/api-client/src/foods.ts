@@ -13,8 +13,10 @@ import {
   type MealItemSaveResponse,
   type MealItemUpsertRequest,
   type RecentFood,
+  type Recipe,
+  type RecipeUpsertRequest,
 } from '@pt/contracts';
-import { addDays, customFoodAsFood, mealItemFromRequest } from '@pt/core';
+import { addDays, customFoodAsFood, mealItemFromRequest, recipeInLocale } from '@pt/core';
 import { keepPreviousData, queryOptions, skipToken, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
 import { reviewKey } from './keys';
@@ -46,6 +48,9 @@ export const foodKeys = {
   /** Prefix of the user's own foods of every locale (spec 006). */
   customFoodsAll: ['food-custom'] as const,
   customFoods: (locale: Locale) => ['food-custom', locale] as const,
+  /** Prefix of every recipe of every locale (spec 020). */
+  recipeAll: ['food-recipe'] as const,
+  recipe: (id: string, locale: Locale) => ['food-recipe', id, locale] as const,
   barcode: (barcode: string, locale: Locale) => ['food-barcode', barcode, locale] as const,
   /** The last write the API rejected, until the user dismisses it (AC21). */
   rejected: ['food-log-rejected'] as const,
@@ -56,6 +61,7 @@ export const foodKeys = {
   favourite: ['food-log', 'favourite'] as const,
   saveFood: ['food-log', 'food-save'] as const,
   deleteFood: ['food-log', 'food-delete'] as const,
+  saveRecipe: ['food-log', 'recipe-save'] as const,
 };
 
 export interface SaveMealItemVariables {
@@ -87,6 +93,17 @@ export interface SaveCustomFoodVariables {
 
 export interface DeleteCustomFoodVariables {
   food: Food;
+}
+
+export interface SaveRecipeVariables {
+  /** Client-generated recipe id. */
+  id: string;
+  request: RecipeUpsertRequest;
+  /**
+   * The recipe as the app shows it until the API answers, computed by `@pt/core` from the foods the
+   * device holds (`buildRecipe`, `recipeAsFood`), in the request's locale (spec 020 AC18).
+   */
+  preview: Recipe;
 }
 
 /** A write the API refused: the optimistic change was undone (AC21). */
@@ -197,6 +214,18 @@ export function customFoodsQueryOptions(api: ApiClient, locale: Locale) {
   return queryOptions({
     queryKey: foodKeys.customFoods(locale),
     queryFn: async () => (await api.customFoods(locale)).foods,
+    retry,
+  });
+}
+
+/**
+ * A recipe with its ingredients, to edit it (spec 020 AC16, AC17). Kept in the offline cache like the
+ * user's own foods, so a recipe opened once can be edited without a connection (AC18).
+ */
+export function recipeQueryOptions(api: ApiClient, id: string | null, locale: Locale) {
+  return queryOptions({
+    queryKey: foodKeys.recipe(id ?? '', locale),
+    queryFn: id ? () => api.recipe(id, locale) : skipToken,
     retry,
   });
 }
@@ -378,6 +407,7 @@ export function registerCustomFoodMutations(queryClient: QueryClient, api: ApiCl
     if (!lastInQueue()) return;
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: foodKeys.customFoodsAll }),
+      queryClient.invalidateQueries({ queryKey: foodKeys.recipeAll }),
       queryClient.invalidateQueries({ queryKey: foodKeys.searchAll }),
       queryClient.invalidateQueries({ queryKey: foodKeys.recentsAll }),
       queryClient.invalidateQueries({ queryKey: foodKeys.favouritesAll }),
@@ -407,6 +437,52 @@ export function registerCustomFoodMutations(queryClient: QueryClient, api: ApiCl
     ) => {
       restore(context?.previous);
       queryClient.removeQueries({ queryKey: [...foodKeys.foodAll, id] });
+      queryClient.setQueryData(foodKeys.rejected, rejection(id, error));
+    },
+    onSettled: refresh,
+  });
+
+  // A recipe is one of the user's own foods (spec 020 AC13, AC18): same lists, same queue, so a recipe
+  // made without a connection is sent before its first item.
+  queryClient.setMutationDefaults(foodKeys.saveRecipe, {
+    ...queue,
+    mutationFn: ({ id, request }: SaveRecipeVariables) => api.saveRecipe(id, request),
+    onMutate: async ({ id, request, preview }: SaveRecipeVariables) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: foodKeys.customFoodsAll }),
+        queryClient.cancelQueries({ queryKey: foodKeys.recipeAll }),
+      ]);
+      const previous = ownLists();
+      const previousRecipe = queryClient.getQueryData<Recipe>(foodKeys.recipe(id, request.locale));
+      for (const locale of ['es', 'en'] as const) {
+        const food = recipeInLocale(preview.food, locale);
+        queryClient.setQueryData<Food[]>(foodKeys.customFoods(locale), (foods = []) => [
+          food,
+          ...foods.filter((f) => f.id !== id),
+        ]);
+        // The portion sheet and the item sheet read one food by its id.
+        queryClient.setQueryData(foodKeys.food(id, locale), food);
+      }
+      // The ingredients' names are in the request's locale; the other locale is asked again.
+      queryClient.setQueryData(foodKeys.recipe(id, request.locale), preview);
+      queryClient.removeQueries({
+        queryKey: foodKeys.recipe(id, request.locale === 'es' ? 'en' : 'es'),
+      });
+      queryClient.setQueryData(foodKeys.rejected, null);
+      return { previous, previousRecipe };
+    },
+    onError: (
+      error: unknown,
+      { id, request }: SaveRecipeVariables,
+      context: { previous: Lists; previousRecipe: Recipe | undefined } | undefined,
+    ) => {
+      restore(context?.previous);
+      if (context?.previousRecipe) {
+        queryClient.setQueryData(foodKeys.recipe(id, request.locale), context.previousRecipe);
+      } else {
+        queryClient.removeQueries({ queryKey: [...foodKeys.recipeAll, id] });
+        queryClient.removeQueries({ queryKey: [...foodKeys.foodAll, id] });
+      }
       queryClient.setQueryData(foodKeys.rejected, rejection(id, error));
     },
     onSettled: refresh,

@@ -5,6 +5,7 @@ import {
   gramsFieldFromPortion,
   parseGramsField,
   portionPreview,
+  servingsMaxFor,
 } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useState, type ReactNode } from 'react';
@@ -42,7 +43,8 @@ interface PortionSheetProps {
  * The portion of a food (spec 005 AC8): its household servings as chips with a stepper of half servings,
  * or grams; it previews what the portion adds, and the buttons stay above the keyboard (Screen footer).
  * A food labelled per 100 ml is measured in millilitres, and a scanned product shows its brand and the
- * notes of its source (spec 006 AC5).
+ * notes of its source (spec 006 AC5). A recipe says so, with its number of ingredients (spec 020 AC15),
+ * and the stepper never passes 2000 g or ml.
  */
 export function PortionSheet({
   food,
@@ -69,9 +71,13 @@ export function PortionSheet({
   const [gramsError, setGramsError] = useState<string | null>(null);
 
   const parsedGrams = parseGramsField(gramsText);
+  const serving = food.servings.find((s) => s.id === choice);
+  const servingsMax = serving ? servingsMaxFor(serving.grams) : FOOD_LOG_LIMITS.servingsMax;
+  // A larger serving chosen after a count: the count drops to what fits.
+  const count = Math.min(servings, servingsMax);
   const portion: Portion | null =
     choice !== GRAMS
-      ? { kind: 'serving', servingId: choice, servings }
+      ? { kind: 'serving', servingId: choice, servings: count }
       : parsedGrams.ok
         ? { kind: 'grams', grams: parsedGrams.grams }
         : null;
@@ -96,6 +102,16 @@ export function PortionSheet({
 
   const n = (value: number, decimals = 0) => formatNumber(value, locale, decimals);
   const quantityLabel = food.unit === 'ml' ? p.millilitres : p.grams;
+  const r = t.food.recipe;
+  const recipeCount = food.recipe
+    ? food.recipe.ingredients === 1
+      ? r.ingredientsOne
+      : format(r.ingredientsOther, { count: String(food.recipe.ingredients) })
+    : null;
+  // Without a final weight its values are per 100 g of raw ingredients: grams of the cooked dish do
+  // not match (spec 020 AC15). Not prompted with an eating-disorder signal (AC20).
+  const gramsHint =
+    food.recipe && food.recipe.totalQuantity === null && showNumbers ? r.gramsHint : undefined;
   const macros = preview
     ? [
         { key: 'protein', label: t.targets.protein, value: preview.nutrients.proteinG },
@@ -120,6 +136,11 @@ export function PortionSheet({
           {food.brand ? (
             <AppText tone="muted" testID="portion-brand">
               {food.brand}
+            </AppText>
+          ) : null}
+          {recipeCount ? (
+            <AppText tone="muted" testID="portion-recipe">
+              {format(r.summary, { count: recipeCount })}
             </AppText>
           ) : null}
         </View>
@@ -158,6 +179,7 @@ export function PortionSheet({
             setGramsError(null);
           }}
           error={gramsError}
+          hint={gramsHint}
           keyboardType="decimal-pad"
           inputMode="decimal"
           selectTextOnFocus
@@ -167,9 +189,9 @@ export function PortionSheet({
       ) : (
         <Stepper
           label={p.quantity}
-          value={servings}
+          value={count}
           min={FOOD_LOG_LIMITS.servingsMin}
-          max={FOOD_LOG_LIMITS.servingsMax}
+          max={servingsMax}
           step={FOOD_LOG_LIMITS.servingsStep}
           formatValue={(value) => formatDecimal(value, locale, 1)}
           onChange={setServings}

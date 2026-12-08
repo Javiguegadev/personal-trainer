@@ -13,7 +13,7 @@ import {
   type Workout,
 } from '@pt/contracts';
 import { itemPortion, itemToRequest } from '../food/item-request';
-import { mealItemFromRequest } from '../food/write';
+import { mealItemFromRequest, type MealItemWriteError } from '../food/write';
 import type { ActivityChoice } from '../training/write';
 
 /**
@@ -48,7 +48,7 @@ export function mealItemToPlanned(item: MealItem): PlannedMealItem {
 export function plannedMealItemFromUpsert(
   upsert: PlannedMealItemUpsert,
   food: Food | null,
-): PlannedMealItem | { error: 'food_not_found' | 'serving_not_found' } {
+): PlannedMealItem | { error: MealItemWriteError } {
   const shared = {
     localDate: upsert.localDate,
     mealType: upsert.mealType,

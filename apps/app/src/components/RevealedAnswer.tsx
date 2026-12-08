@@ -10,22 +10,22 @@ const WHOLE_MS = 1500;
 const FADE_MS = 150;
 
 /**
- * Whether an answer is revealed sentence by sentence (spec 019 AC3–AC5): only one that arrived just
- * now, with more than one sentence, and never with reduced motion or a screen reader on (it then
- * shows whole, so it is announced once).
+ * Whether an answer is revealed sentence by sentence (spec 019 AC3–AC5, AC7): only one that streams
+ * in while the screen shows it, and never with reduced motion or a screen reader on (it then shows
+ * whole, so it is announced once).
  */
-export function useRevealsAnswer(text: string, arrivedNow: boolean): boolean {
+export function useRevealsAnswer(arrivedNow: boolean): boolean {
   const reducedMotion = useReducedMotion();
   const screenReader = useScreenReader();
-  const many = useMemo(() => splitSentences(text).length > 1, [text]);
-  return arrivedNow && many && !reducedMotion && !screenReader;
+  return arrivedNow && !reducedMotion && !screenReader;
 }
 
 /**
- * An answer shown one sentence after another (spec 019 AC3): after a short fade in, the paragraph
- * grows by a sentence every 250 ms (faster for long answers, the whole within 1.5 s). A tap shows it
- * all. Without `animate` it shows whole at once. `onRevealed` runs once the whole text shows, so the
- * sources and buttons come after it.
+ * An answer shown one sentence after another (spec 019 AC3, AC7): after a short fade in, the paragraph
+ * grows by a sentence every 250 ms at most (faster for long answers, the whole within 1.5 s). The text
+ * may grow while it shows, as a streamed answer does: the new sentences follow at the same pace. A tap
+ * shows what has arrived. Without `animate` it shows whole at once. `onRevealed` runs with the text
+ * each time all of it shows, so the sources and buttons come after the last sentence.
  */
 export function RevealedAnswer({
   text,
@@ -35,7 +35,7 @@ export function RevealedAnswer({
 }: {
   text: string;
   animate: boolean;
-  onRevealed: () => void;
+  onRevealed: (text: string) => void;
   testID?: string;
 }) {
   const sentences = useMemo(() => splitSentences(text), [text]);
@@ -66,8 +66,8 @@ export function RevealedAnswer({
   }, [done, count, sentences.length]);
 
   useEffect(() => {
-    if (done) onRevealed();
-  }, [done, onRevealed]);
+    if (done) onRevealed(text);
+  }, [done, text, onRevealed]);
 
   return (
     <Pressable

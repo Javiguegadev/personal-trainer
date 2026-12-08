@@ -7,6 +7,8 @@
 import {
   AssistantAskRequestSchema,
   type AssistantAskRequest,
+  type AssistantAskRequestBody,
+  type AssistantAskResponse,
   type AssistantReading,
   BarcodeParamSchema,
   CHECKIN_LIMITS,
@@ -25,6 +27,8 @@ import {
   FEEDBACK_LIMITS,
   FOOD_LOG_LIMITS,
   FoodIdParamSchema,
+  RecipeIdParamSchema,
+  RecipeUpsertRequestSchema,
   FoodLocaleQuerySchema,
   FoodLogQuerySchema,
   FoodSearchQuerySchema,
@@ -58,6 +62,8 @@ import {
   ProgramUpsertRequestSchema,
   TrainingProfileUpdateSchema,
   WeekRequestSchema,
+  VoiceCommandRequestSchema,
+  VOICE_COMMAND_LIMITS,
   PLAN_LIMITS,
   PlanMealChangesRequestSchema,
   PlanQuerySchema,
@@ -82,12 +88,17 @@ import {
   type MealItem,
   type MeResponse,
   type Portion,
+  type Recipe,
+  type RecipeIngredient,
   type Profile,
   type RecentFood,
   type DailyCheckin,
   type SafetyEvent,
   type WeeklyReview,
   type WeightEntry,
+  type VoiceCommandResponse,
+  type VoiceOperation,
+  type VoiceWeek,
   type WeightSaveResponse,
 } from '@pt/contracts';
 import {
@@ -106,6 +117,7 @@ import {
   profileWithoutEdSoftStop,
   softStopStatus,
   skipsModel,
+  splitSentences,
   todayTraining,
   usualSleep,
   dailyObservations,
@@ -127,6 +139,11 @@ import {
   checkWeightWrite,
   checkCheckinWrite,
   customFoodAsFood,
+  buildRecipe,
+  checkRecipe,
+  recipeAsFood,
+  recipeInLocale,
+  recipeIsStale,
   daysBetween,
   evaluateProfileInput,
   isInStoreBarcode,
@@ -143,6 +160,9 @@ import {
   checkWorkoutRange,
   searchExercises,
   workoutDraft,
+  validateVoiceOperations,
+  voiceSafetyKind,
+  voiceSafetyRaisesSoftStop,
   checkWorkoutWrite,
   customExercise,
   exerciseHistory,
@@ -170,7 +190,14 @@ import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
 import { mockFeedbackReading } from './feedback';
-import { mockAssistantDelayMs, mockAssistantReading } from './assistant';
+import {
+  MOCK_STREAM_SENTENCE_MS,
+  isMockAssistantLab,
+  mockAssistantDelayMs,
+  mockAssistantReading,
+  mockStreamScript,
+} from './assistant';
+import { mockVoiceReading } from './voice';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
 
@@ -190,6 +217,8 @@ export interface MockApiClientOptions {
   now?: () => Date;
   /** Artificial delay per call, so loading states are visible. */
   latencyMs?: number;
+  /** The time between two streamed sentences of the assistant (spec 019 AC13); 0 in unit tests. */
+  sentenceMs?: number;
 }
 
 interface UserRecord {
@@ -205,8 +234,13 @@ interface UserRecord {
   /** The food log, deletes included as tombstones (`deleted`, spec 005 AC20). */
   mealItems: StoredMealItem[];
   favourites: { foodId: string; createdAt: string }[];
-  /** The user's own foods, most recently changed first (spec 006). One name for every locale. */
+  /**
+   * The user's own foods, most recently changed first (spec 006). One name for every locale; a recipe's
+   * servings are stored in Spanish and named in the request's locale (spec 020).
+   */
   customFoods: Food[];
+  /** The ingredients of each recipe, by recipe id, in order (spec 020). */
+  recipeIngredients: Record<string, RecipeIngredient[]>;
   /** The training log, deletes included as tombstones (spec 009 AC23). */
   workouts: StoredWorkout[];
   /** The user's own exercises, most recently changed first, deletes kept as tombstones (spec 009). */
@@ -242,8 +276,8 @@ interface StoredCustomExercise {
 
 type MockDb = Record<string, UserRecord>;
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v12: spec 017). */
-export const MOCK_DB_KEY = 'pt.mock-db.v12';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v13: spec 020). */
+export const MOCK_DB_KEY = 'pt.mock-db.v13';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -261,6 +295,18 @@ const newestWorkoutFirst = (a: Workout, b: Workout) =>
   b.localDate.localeCompare(a.localDate) || Date.parse(b.startedAt) - Date.parse(a.startedAt);
 
 const withoutDeleted = ({ deleted: _, ...workout }: StoredWorkout): Workout => workout;
+
+/** The typical week a voice command changes; null before "Mi semana" is set (spec 021). */
+function voiceWeekOf(profile: Profile): VoiceWeek | null {
+  const { workPattern } = profile.week;
+  if (workPattern === null) return null;
+  return {
+    workPattern,
+    workBlocks: profile.week.workBlocks,
+    dayStartMinute: profile.week.dayStartMinute,
+    plannedActivities: profile.plannedActivities.map((a) => ({ ...a, days: a.days ?? [] })),
+  };
+}
 
 const liveWorkouts = (record: UserRecord): Workout[] =>
   record.workouts.filter((w) => !w.deleted).map(withoutDeleted);
@@ -321,7 +367,8 @@ function lastPortion(item: MealItem, food: Food): Portion | null {
       return { kind: 'serving', servingId: item.servingId, servings: item.servings };
     }
   }
-  return item.grams !== null ? { kind: 'grams', grams: item.grams } : null;
+  // The unit says whether these grams can be reused: a drink logged in g before it moved to ml (spec 020).
+  return item.grams !== null ? { kind: 'grams', grams: item.grams, unit: item.unit } : null;
 }
 
 const withoutFlag = ({ deleted: _, ...item }: StoredMealItem): MealItem => item;
@@ -361,6 +408,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   invite_removed: 'The invitation to this beta has ended',
   misconfigured: 'The server is not configured',
   apple_unavailable: 'Apple did not accept the authorization code',
+  recipe_in_recipe: 'A recipe cannot be an ingredient of another recipe',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -389,6 +437,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   invite_removed: 403,
   misconfigured: 503,
   apple_unavailable: 502,
+  recipe_in_recipe: 400,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -421,6 +470,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   mealItems: [],
   favourites: [],
   customFoods: [],
+  recipeIngredients: {},
   workouts: [],
   customExercises: [],
   programs: [],
@@ -469,6 +519,7 @@ export function createMockApiClient({
   storage,
   now = () => new Date(),
   latencyMs = 0,
+  sentenceMs = MOCK_STREAM_SENTENCE_MS,
 }: MockApiClientOptions): ApiClient {
   const db: MockDb = (() => {
     try {
@@ -541,13 +592,35 @@ export function createMockApiClient({
   const findFood = (record: UserRecord, id: string, locale: Locale): Food | null => {
     const catalogFood = catalogById.get(id);
     if (catalogFood) return toMockFood(catalogFood, locale);
-    return record.customFoods.find((f) => f.id === id) ?? mockProductById(id, locale);
+    const own = record.customFoods.find((f) => f.id === id);
+    return own ? recipeInLocale(own, locale) : mockProductById(id, locale);
+  };
+
+  /** A stored recipe as the API returns it, with whether an ingredient changed (spec 020 AC17). */
+  const recipeOf = (
+    record: UserRecord,
+    food: Food,
+    ingredients: RecipeIngredient[],
+    locale: Locale,
+  ): Recipe => {
+    const foods = new Map<string, Food>();
+    for (const { foodId } of ingredients) {
+      const found = foodId ? findFood(record, foodId, locale) : null;
+      if (found) foods.set(found.id, found);
+    }
+    return {
+      food: recipeInLocale(food, locale),
+      servings: food.recipe?.servings ?? 1,
+      totalQuantity: food.recipe?.totalQuantity ?? null,
+      ingredients,
+      stale: recipeIsStale(ingredients, foods),
+    };
   };
 
   /** The daily cap of one AI feature (spec 006 AC18, spec 007 AC12), then its metering. */
   function useAi(
     record: UserRecord,
-    feature: 'meal_text' | 'meal_photo' | 'workout_text',
+    feature: 'meal_text' | 'meal_photo' | 'workout_text' | 'voice_command',
     perDay: number,
   ) {
     const today = now().toISOString().slice(0, 10);
@@ -878,6 +951,55 @@ export function createMockApiClient({
     return current ? targetsOnly(current) : null;
   };
 
+  /**
+   * Raises `ed_soft_stop` as the API's `updateSafety` (spec 015 AC11): every signal is recorded, also
+   * while the flag is set (it restarts the windows and closes the undo, spec 017 AC1); the profile
+   * changes only the first time. A voice command raises it the same way (spec 021 AC23).
+   */
+  function raiseEdSoftStop(record: UserRecord, profile: Profile, today: string) {
+    const at = now().toISOString();
+    const change = profileWithEdSoftStop(profile, currentTargets(record), today, record.weights);
+    if (change) {
+      record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
+      if (change.targets !== undefined) {
+        for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+        if (change.targets)
+          record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+      }
+    }
+    recordSafetyEvent(record, { action: 'raised', source: 'assistant' }, at);
+  }
+
+  /** A week change's targets before and after, as the API computes them (spec 021 AC10, AC22). */
+  function withVoiceWeekTargets(
+    record: UserRecord,
+    profile: Profile,
+    today: string,
+    response: Extract<VoiceCommandResponse, { status: 'draft' }>,
+  ): Extract<VoiceCommandResponse, { status: 'draft' }> {
+    const { jobActivity } = profile;
+    if (jobActivity === null) return response;
+    const hidden = profile.safetyFlags.includes('ed_soft_stop');
+    const before = currentTargets(record);
+    const dropped = [...response.dropped];
+    const operations = response.operations.flatMap((op): VoiceOperation[] => {
+      if (op.kind !== 'edit_week' || !op.targetsChange) return [op];
+      const evaluation = evaluateStoredProfile(
+        { ...profile, jobActivity, plannedActivities: op.after.plannedActivities },
+        profile.weightKg,
+        today,
+        record.weights,
+      );
+      if (evaluation.kind === 'blocked') {
+        dropped.push({ mention: op.mention, reason: 'rules' });
+        return [];
+      }
+      const after = evaluation.targets ? targetsOnly(evaluation.targets) : null;
+      return [{ ...op, targets: !hidden && before && after ? { before, after } : null }];
+    });
+    return { ...response, operations, dropped };
+  }
+
   function putWeight(record: UserRecord, entry: WeightEntry) {
     record.weights = [...record.weights.filter((w) => w.localDate !== entry.localDate), entry].sort(
       (a, b) => (a.localDate < b.localDate ? -1 : 1),
@@ -931,6 +1053,57 @@ export function createMockApiClient({
     if (evaluation.kind === 'invalid') throw fail('validation_error', evaluation.fields);
     if (evaluation.kind === 'blocked') throw fail('age_blocked');
     return { input, evaluation };
+  }
+
+  /** The questions whose stream "[corte]" has cut already (spec 019 AC13). */
+  const cutQuestions = new Set<string>();
+
+  /** `POST /me/assistant/ask` (spec 015), also the start of the streamed answer (spec 019). */
+  async function askMock(body: AssistantAskRequestBody): Promise<AssistantAskResponse> {
+    const { record } = await authenticateWithConsent();
+    const request = parse(AssistantAskRequestSchema, body);
+    const invalid = checkClientDates({ today: request.today }, now());
+    if (invalid) throw fail('validation_error', invalid);
+    const { profile } = record;
+    if (!profile) throw fail('validation_error', { profile: 'required' });
+
+    // The question's own safety terms come before the cap: a support, crisis or pregnancy reply is
+    // never held back (AC15). The mock records only answered calls, so every row counts.
+    const utcToday = now().toISOString().slice(0, 10);
+    const used = record.aiUsage.filter(
+      (u) => u.feature === 'assistant' && u.createdAt.slice(0, 10) === utcToday,
+    ).length;
+    const cap = canUse('beta', 'assistant', used);
+    const questionSignals = assistantSafetySignals(request.question);
+    const needsModel = !skipsModel(questionSignals);
+    if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
+
+    const context = assistantContextOf(record, profile, request);
+    const delay = mockAssistantDelayMs(request.question);
+    if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    let reading: AssistantReading | null = null;
+    if (needsModel) {
+      const read = mockAssistantReading(request.question, request.topic, context);
+      if (read === 'unavailable') throw fail('ai_unavailable');
+      reading = read;
+      record.aiUsage.push({
+        feature: 'assistant',
+        model: 'claude-haiku-5-5',
+        inputTokens: 9000,
+        outputTokens: 300,
+        createdAt: now().toISOString(),
+      });
+    }
+    const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
+
+    if (raisesEdSoftStop) raiseEdSoftStop(record, profile, request.today);
+    persist();
+    // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
+    return {
+      ...reply,
+      flagsChanged: raisesEdSoftStop,
+      remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
+    };
   }
 
   return {
@@ -1514,8 +1687,9 @@ export function createMockApiClient({
         request.kind === 'food' ? findFood(record, request.foodId, request.locale) : null;
       const item = mealItemFromRequest(id, request, food);
       if ('error' in item) {
-        throw item.error === 'food_not_found'
-          ? fail('not_found', { foodId: 'not_found' })
+        if (item.error === 'food_not_found') throw fail('not_found', { foodId: 'not_found' });
+        throw item.error === 'portion_too_large'
+          ? fail('validation_error', { 'portion.servings': 'too_big' })
           : fail('validation_error', { 'portion.servingId': 'not_found' });
       }
       if (item.plannedItemId !== null) {
@@ -1571,71 +1745,100 @@ export function createMockApiClient({
       return { recents: recentsOf(record, locale, FOOD_LOG_LIMITS.recentsMax) };
     },
 
-    askAssistant: async (body) => {
+    askAssistant: askMock,
+
+    /**
+     * The streamed answer (spec 019 AC13): the reply of `askAssistant`, its sentences sent one by one
+     * (`MOCK_STREAM_SENTENCE_MS` apart, after the wait of "[lento]"). "[incompleta]" / "[incomplete]"
+     * stops after the first sentence with the `incomplete` notice; "[corte]" / "[cut]" loses the
+     * connection after it, the first time the question is asked.
+     */
+    askAssistantStream: async (body, { onSentence, signal }) => {
+      const response = await askMock(body);
+      if (response.kind !== 'answer' || !response.text) return response;
+      const script = mockStreamScript(body.question);
+      // "[corte]" cuts a question once, so "Reintentar" gets it whole.
+      const cut = script === 'cut' && !cutQuestions.has(body.question);
+      if (cut) cutQuestions.add(body.question);
+      const sentences = splitSentences(response.text);
+      const sent = cut || script === 'incomplete' ? sentences.slice(0, 1) : sentences;
+      for (const sentence of sent) {
+        if (sentenceMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, sentenceMs));
+        if (signal?.aborted) throw new TypeError('aborted');
+        onSentence(sentence);
+      }
+      if (cut) throw new TypeError('/me/assistant/ask/stream ended before its answer');
+      if (script === 'incomplete') {
+        return { ...response, text: sent.join(''), notices: [...response.notices, 'incomplete'] };
+      }
+      return response;
+    },
+
+    assistantLabs: async () => {
+      const { user } = await authenticate();
+      return { thinkingSwitch: isMockAssistantLab(user.email) };
+    },
+
+    voiceCommand: async (body) => {
       const { record } = await authenticateWithConsent();
-      const request = parse(AssistantAskRequestSchema, body);
-      const invalid = checkClientDates({ today: request.today }, now());
-      if (invalid) throw fail('validation_error', invalid);
+      const request = parse(VoiceCommandRequestSchema, body);
+      if (checkClientDates({ today: request.localDate }, now())) {
+        throw fail('validation_error', { localDate: 'implausible' });
+      }
       const { profile } = record;
       if (!profile) throw fail('validation_error', { profile: 'required' });
+      const today = request.localDate;
 
-      // The question's own safety terms come before the cap: a support, crisis or pregnancy reply is
-      // never held back (AC15). The mock records only answered calls, so every row counts.
-      const utcToday = now().toISOString().slice(0, 10);
-      const used = record.aiUsage.filter(
-        (u) => u.feature === 'assistant' && u.createdAt.slice(0, 10) === utcToday,
-      ).length;
-      const cap = canUse('beta', 'assistant', used);
-      const questionSignals = assistantSafetySignals(request.question);
-      const needsModel = !skipsModel(questionSignals);
-      if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
-
-      const context = assistantContextOf(record, profile, request);
-      const delay = mockAssistantDelayMs(request.question);
-      if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
-      let reading: AssistantReading | null = null;
-      if (needsModel) {
-        const read = mockAssistantReading(request.question, request.topic, context);
-        if (read === 'unavailable') throw fail('ai_unavailable');
-        reading = read;
-        record.aiUsage.push({
-          feature: 'assistant',
-          model: 'claude-haiku-5-5',
-          inputTokens: 9000,
-          outputTokens: 300,
-          createdAt: now().toISOString(),
-        });
+      // A safety term gives the fixed reply without the model or a count (spec 021 D8).
+      const termKind = voiceSafetyKind(request.text);
+      if (termKind) {
+        const flagsChanged = voiceSafetyRaisesSoftStop(termKind);
+        if (flagsChanged) raiseEdSoftStop(record, profile, today);
+        persist();
+        return { status: 'safety', kind: termKind, flagsChanged };
       }
-      const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
-
-      // The soft stop (AC11), as the API's `updateSafety`: every signal is recorded, also while the
-      // flag is set (it restarts the windows and closes the undo, spec 017 AC1); the profile changes
-      // only the first time.
-      if (raisesEdSoftStop) {
-        const at = now().toISOString();
-        const change = profileWithEdSoftStop(
-          profile,
-          currentTargets(record),
-          request.today,
-          record.weights,
-        );
-        if (change) {
-          record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
-          if (change.targets !== undefined) {
-            for (const row of record.targets) if (row.validTo === null) row.validTo = at;
-            if (change.targets)
-              record.targets.push({ ...change.targets, validFrom: at, validTo: null });
-          }
-        }
-        recordSafetyEvent(record, { action: 'raised', source: 'assistant' }, at);
-      }
+      // A failed call counts too, as in the API (AC19).
+      useAi(record, 'voice_command', VOICE_COMMAND_LIMITS.perDay);
       persist();
-      // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
-      return {
-        ...reply,
-        flagsChanged: raisesEdSoftStop,
-        remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
-      };
+      const since = addDays(today, -VOICE_COMMAND_LIMITS.changeDaysBack);
+      const read = mockVoiceReading(request.text, {
+        findFood: (query) => {
+          const [id] = searchFoods(searchIndex, query, request.locale, 1, customIndex(record));
+          return id ? findFood(record, id, request.locale) : null;
+        },
+        foodOf: (foodId) => findFood(record, foodId, request.locale),
+        findExercise: (query) => {
+          const exercises = [...MOCK_EXERCISES, ...ownExercises(record)];
+          const [id] = searchExercises(exercises, query, request.locale, 1);
+          return exercises.find((e) => e.id === id) ?? null;
+        },
+        mealItems: live(record).filter((i) => i.localDate >= since && i.localDate <= today),
+        workouts: liveWorkouts(record).filter((w) => w.localDate >= since && w.localDate <= today),
+        today,
+      });
+      if (read === 'unavailable') throw fail('ai_unavailable');
+      const program = activeProgram(record);
+      const response = validateVoiceOperations({
+        reading: read.reading,
+        text: request.text,
+        today,
+        localTime: request.localTime,
+        locale: request.locale,
+        refs: read.refs,
+        program: program ? (({ recordedAt: _, ...p }) => p)(program) : null,
+        week: voiceWeekOf(profile),
+        heaviestKg: new Map(),
+        newId: () => globalThis.crypto.randomUUID(),
+      });
+      if (response.status === 'safety') {
+        const flagsChanged = voiceSafetyRaisesSoftStop(response.kind);
+        if (flagsChanged) raiseEdSoftStop(record, profile, today);
+        persist();
+        return { ...response, flagsChanged };
+      }
+      // The command is read and dropped: nothing of it is stored (AC20); the app writes on "Confirmar".
+      if (response.status !== 'draft') return response;
+      return withVoiceWeekTargets(record, profile, today, response);
     },
 
     favouriteFoods: async (locale) => {
@@ -1740,9 +1943,9 @@ export function createMockApiClient({
       return product;
     },
 
-    customFoods: async () => {
+    customFoods: async (locale) => {
       const { record } = await authenticateWithConsent();
-      return { foods: record.customFoods };
+      return { foods: record.customFoods.map((f) => recipeInLocale(f, locale)) };
     },
 
     saveCustomFood: async (id, body) => {
@@ -1758,9 +1961,11 @@ export function createMockApiClient({
       if (!mine && record.customFoods.length >= CUSTOM_FOOD_LIMITS.foodsMax) {
         throw fail('food_limit_reached');
       }
-      // The id of a catalog food, a product or another user's food is never overwritten (AC13).
+      // The id of a catalog food, a product, a recipe or another user's food is never overwritten
+      // (AC13; spec 020: a recipe's values come from its ingredients).
       const taken =
         catalogById.has(foodId) ||
+        record.customFoods.some((f) => f.id === foodId && f.origin === 'recipe') ||
         mockProductById(foodId, 'es') !== null ||
         Object.entries(db).some(
           ([owner, other]) =>
@@ -1784,6 +1989,13 @@ export function createMockApiClient({
       const { foodId } = parse(FoodIdParamSchema, { foodId: id });
       if (!record.customFoods.some((f) => f.id === foodId)) return;
       record.customFoods = record.customFoods.filter((f) => f.id !== foodId);
+      // A recipe loses its ingredients; an ingredient of this food keeps its snapshot (spec 020 AC16).
+      delete record.recipeIngredients[foodId];
+      for (const [recipeId, ingredients] of Object.entries(record.recipeIngredients)) {
+        record.recipeIngredients[recipeId] = ingredients.map((i) =>
+          i.foodId === foodId ? { ...i, foodId: null, servingId: null } : i,
+        );
+      }
       // The logged and planned items keep their snapshot without the food (AC12); the favourite goes.
       for (const item of [...record.mealItems, ...record.plannedMealItems]) {
         if (item.foodId === foodId) {
@@ -1793,6 +2005,74 @@ export function createMockApiClient({
       }
       record.favourites = record.favourites.filter((f) => f.foodId !== foodId);
       persist();
+    },
+
+    recipe: async (id, locale) => {
+      const { record } = await authenticateWithConsent();
+      const { id: recipeId } = parse(RecipeIdParamSchema, { id });
+      const food = record.customFoods.find((f) => f.id === recipeId && f.origin === 'recipe');
+      if (!food) throw fail('not_found', { id: 'not_found' });
+      return recipeOf(record, food, record.recipeIngredients[recipeId] ?? [], locale);
+    },
+
+    saveRecipe: async (id, body) => {
+      const { user, record } = await authenticateWithConsent();
+      const { id: recipeId } = parse(RecipeIdParamSchema, { id });
+      const request = parse(RecipeUpsertRequestSchema, body);
+      const existing = record.customFoods.find((f) => f.id === recipeId);
+      const isRecipe = existing?.origin === 'recipe';
+      // Any other food's id answers 404 (spec 020 AC14).
+      const taken =
+        (existing !== undefined && !isRecipe) ||
+        catalogById.has(recipeId) ||
+        mockProductById(recipeId, 'es') !== null ||
+        Object.entries(db).some(
+          ([owner, other]) =>
+            owner !== user.userId && other.customFoods.some((f) => f.id === recipeId),
+        );
+      if (taken) throw fail('not_found', { id: 'not_found' });
+      const stored = new Map(
+        (isRecipe ? (record.recipeIngredients[recipeId] ?? []) : []).map((i) => [i.id, i]),
+      );
+      const foods = new Map<string, Food>();
+      for (const input of request.ingredients) {
+        const foodId = input.kind === 'food' ? input.foodId : stored.get(input.id)?.foodId;
+        const food = foodId ? findFood(record, foodId, request.locale) : null;
+        if (food) foods.set(food.id, food);
+      }
+      const built = buildRecipe(recipeId, request, foods, stored);
+      if (!built.ok) {
+        const field = `ingredients.${built.index}`;
+        switch (built.error) {
+          case 'food_not_found':
+            throw fail('not_found', { [`${field}.foodId`]: 'not_found' });
+          case 'recipe_in_recipe':
+            throw fail('recipe_in_recipe');
+          case 'serving_not_found':
+            throw fail('validation_error', { [`${field}.portion`]: 'serving_not_found' });
+          case 'portion_too_large':
+            throw fail('validation_error', { [`${field}.portion`]: 'too_big' });
+          case 'kept_not_found':
+            throw fail('validation_error', { [`${field}.id`]: 'not_found' });
+        }
+      }
+      const { problems } = checkRecipe(built.computation);
+      if (problems.length > 0) {
+        const fields: Record<string, string> = {};
+        for (const problem of problems) {
+          if (problem === 'too_concentrated') fields.totalQuantity = problem;
+          else fields.servings = problem;
+        }
+        throw fail('validation_error', fields);
+      }
+      if (!isRecipe && record.customFoods.length >= CUSTOM_FOOD_LIMITS.foodsMax) {
+        throw fail('food_limit_reached');
+      }
+      const food = recipeAsFood(recipeId, request, built.computation, 'es');
+      record.customFoods = [food, ...record.customFoods.filter((f) => f.id !== recipeId)];
+      record.recipeIngredients[recipeId] = built.ingredients;
+      persist();
+      return recipeOf(record, food, built.ingredients, request.locale);
     },
 
     scanLabel: async (body) => {
@@ -1895,8 +2175,11 @@ export function createMockApiClient({
         const food = upsert.kind === 'food' ? findFood(record, upsert.foodId, locale) : null;
         const row = plannedMealItemFromUpsert(upsert, food);
         if ('error' in row) {
-          throw row.error === 'food_not_found'
-            ? fail('not_found', { [`upserts.${i}.foodId`]: 'not_found' })
+          if (row.error === 'food_not_found') {
+            throw fail('not_found', { [`upserts.${i}.foodId`]: 'not_found' });
+          }
+          throw row.error === 'portion_too_large'
+            ? fail('validation_error', { [`upserts.${i}.portion.servings`]: 'too_big' })
             : fail('validation_error', { [`upserts.${i}.portion.servingId`]: 'not_found' });
         }
         rows.push(row);
@@ -2108,6 +2391,9 @@ export function createMockApiClient({
         weights: record.weights,
         mealItems: live(record),
         customFoods: record.customFoods,
+        recipeIngredients: Object.entries(record.recipeIngredients).flatMap(([recipeId, list]) =>
+          list.map((ingredient) => ({ ...ingredient, recipeId })),
+        ),
         workouts: liveWorkouts(record).sort(newestWorkoutFirst).reverse(),
         // Deleted ones too, with `deletedAt`: the tombstone is still data we hold (spec 009 AC25).
         customExercises: record.customExercises.map((e) => ({

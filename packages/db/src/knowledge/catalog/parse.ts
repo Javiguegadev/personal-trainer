@@ -1,6 +1,9 @@
+import type { QuantityUnit } from '@pt/contracts';
+
 /**
  * The curated catalog (`foods.csv`, spec 005 AC1): which source records we use and the names,
- * synonyms and household servings we wrote for them. Values per 100 g always come from the source.
+ * synonyms and household servings we wrote for them. Values per 100 g always come from the source; a
+ * drink is stored in ml with the density we give it (spec 020 AC1).
  */
 
 export const CATALOG_COLUMNS = [
@@ -13,11 +16,14 @@ export const CATALOG_COLUMNS = [
   'servings_es',
   'name_en',
   'servings_en',
+  'unit',
+  'density',
 ] as const;
 
 export interface CatalogServing {
   labelEs: string;
   labelEn: string;
+  /** In the food's unit: grams, or millilitres for a drink. */
   grams: number;
 }
 
@@ -30,7 +36,14 @@ export interface CatalogEntry {
   nameEn: string;
   synonymsEs: string[];
   servings: CatalogServing[];
+  /** `ml` for a drink (spec 020 AC1); empty in the CSV means `g`. */
+  unit: QuantityUnit;
+  /** Grams per millilitre; set exactly for a food in ml. */
+  density: number | null;
 }
+
+const DENSITY_MIN = 0.5;
+const DENSITY_MAX = 2;
 
 /** RFC 4180 CSV: comma-separated, double quotes around fields that contain commas or quotes. */
 export function parseCsv(text: string): string[][] {
@@ -70,10 +83,16 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-const SERVING = /^(.+?)\s*\((\d+(?:[.,]\d+)?)\s*g\)$/;
+const SERVING = /^(.+?)\s*\((\d+(?:[.,]\d+)?)\s*(g|ml)\)$/;
 
-/** `1 huevo mediano (55 g) | 1 huevo grande (65 g)` → labels and grams. */
-function parseServings(text: string): { label: string; grams: number }[] | string {
+/**
+ * `1 huevo mediano (55 g) | 1 huevo grande (65 g)` → labels and grams; a drink's servings are in ml
+ * (`1 vaso (250 ml)`), and every serving must be in the food's unit.
+ */
+function parseServings(
+  text: string,
+  unit: QuantityUnit,
+): { label: string; grams: number }[] | string {
   const parts = text
     .split('|')
     .map((part) => part.trim())
@@ -81,12 +100,33 @@ function parseServings(text: string): { label: string; grams: number }[] | strin
   const servings: { label: string; grams: number }[] = [];
   for (const part of parts) {
     const match = SERVING.exec(part);
-    if (!match) return `serving without grams: "${part}"`;
+    if (!match) return `serving without grams or ml: "${part}"`;
+    if (match[3] !== unit) return `serving in ${match[3]}, but the food is in ${unit}: "${part}"`;
     const grams = Number(match[2]!.replace(',', '.'));
-    if (!(grams > 0 && grams <= 2000)) return `serving grams out of range: "${part}"`;
+    if (!(grams > 0 && grams <= 2000)) return `serving quantity out of range: "${part}"`;
     servings.push({ label: match[1]!.trim(), grams });
   }
   return servings;
+}
+
+/** The `unit` and `density` cells (spec 020 AC1): a drink in ml needs a density, nothing else has one. */
+function parseUnit(
+  unitCell: string,
+  densityCell: string,
+): { unit: QuantityUnit; density: number | null } | string {
+  if (unitCell !== '' && unitCell !== 'g' && unitCell !== 'ml') return 'unit must be g or ml';
+  const unit: QuantityUnit = unitCell === 'ml' ? 'ml' : 'g';
+  if (unit === 'g')
+    return densityCell === '' ? { unit, density: null } : 'only a food in ml has a density';
+  const density = Number(densityCell);
+  const valid =
+    densityCell !== '' &&
+    /^\d+(\.\d{1,3})?$/.test(densityCell) &&
+    density >= DENSITY_MIN &&
+    density <= DENSITY_MAX;
+  return valid
+    ? { unit, density }
+    : `a food in ml needs a density between ${DENSITY_MIN} and ${DENSITY_MAX} g/ml`;
 }
 
 export interface CatalogParseResult {
@@ -119,18 +159,31 @@ export function parseCatalog(text: string): CatalogParseResult {
       });
       return;
     }
-    const [key, source, sourceId, popularity, nameEs, synonymsEs, servingsEs, nameEn, servingsEn] =
-      cells.map((cell) => cell.trim()) as [
-        string,
-        string,
-        string,
-        string,
-        string,
-        string,
-        string,
-        string,
-        string,
-      ];
+    const [
+      key,
+      source,
+      sourceId,
+      popularity,
+      nameEs,
+      synonymsEs,
+      servingsEs,
+      nameEn,
+      servingsEn,
+      unitCell,
+      densityCell,
+    ] = cells.map((cell) => cell.trim()) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
     const fail = (reason: string) => errors.push({ line, reason: `${key || '?'}: ${reason}` });
     if (!KEY.test(key)) return fail('key must be kebab-case ASCII');
     if (keys.has(key)) return fail('duplicate key');
@@ -140,8 +193,10 @@ export function parseCatalog(text: string): CatalogParseResult {
     const pop = Number(popularity);
     if (!Number.isInteger(pop) || pop < 1 || pop > 9) return fail('popularity must be 1–9');
     if (!nameEs || !nameEn) return fail('name_es and name_en are required');
-    const es = parseServings(servingsEs);
-    const en = parseServings(servingsEn);
+    const quantity = parseUnit(unitCell, densityCell);
+    if (typeof quantity === 'string') return fail(quantity);
+    const es = parseServings(servingsEs, quantity.unit);
+    const en = parseServings(servingsEn, quantity.unit);
     if (typeof es === 'string') return fail(es);
     if (typeof en === 'string') return fail(en);
     if (es.length !== en.length || es.some((s, i) => s.grams !== en[i]!.grams)) {
@@ -161,6 +216,8 @@ export function parseCatalog(text: string): CatalogParseResult {
         .map((s) => s.trim())
         .filter(Boolean),
       servings: es.map((s, i) => ({ labelEs: s.label, labelEn: en[i]!.label, grams: s.grams })),
+      unit: quantity.unit,
+      density: quantity.density,
     });
   });
   return { entries, errors };

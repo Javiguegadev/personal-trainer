@@ -37,6 +37,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   invite_removed: 'The invitation to this beta has ended',
   misconfigured: 'The server is not configured',
   apple_unavailable: 'Apple did not accept the authorization code',
+  recipe_in_recipe: 'A recipe cannot be an ingredient of another recipe',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {
