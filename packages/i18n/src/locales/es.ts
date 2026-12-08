@@ -1270,6 +1270,10 @@ export const es = {
       stream_lost: 'Se ha perdido la conexión.',
       other: 'Algo ha fallado al enviar la pregunta.',
     },
+    labs: {
+      thinking: 'Razonar antes de responder',
+      thinkingHint: 'Solo para pruebas: apagado, la respuesta empieza antes pero puede ser peor.',
+    },
   },
   voice: {
     dictate: 'Dictar',

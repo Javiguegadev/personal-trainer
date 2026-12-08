@@ -1,3 +1,4 @@
+import { removeAssistantPrefs } from './assistantPrefs';
 import { auth } from './auth';
 import { removeBetaAccess } from './betaAccess';
 import { removeCheckinPrefs } from './checkinPrefs';
@@ -20,11 +21,13 @@ export async function signOut(): Promise<void> {
   await removeSavedCache();
   // The workout in progress and a draft are this user's too (spec 009 AC11), and so are "Hoy no" and
   // the preferred shift hours of the check-in (spec 011), the dismissed weekly review (spec 014) and
-  // the closed beta's refusal (spec 018: "Salir" lets the person sign in again once invited).
+  // the closed beta's refusal (spec 018: "Salir" lets the person sign in again once invited) and the
+  // assistant's thinking switch (spec 019 AC14).
   if (user) {
     removeSessions(user);
     removeCheckinPrefs(user);
     removeReviewPrefs(user);
     removeBetaAccess(user);
+    removeAssistantPrefs(user);
   }
 }

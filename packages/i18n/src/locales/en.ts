@@ -1260,6 +1260,10 @@ export const en: DeepStringRecord<typeof es> = {
       stream_lost: 'The connection was lost.',
       other: 'Something went wrong sending the question.',
     },
+    labs: {
+      thinking: 'Think before answering',
+      thinkingHint: 'For testing only: off, the answer starts sooner but may be worse.',
+    },
   },
   voice: {
     dictate: 'Dictate',
