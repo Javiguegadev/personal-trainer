@@ -38,6 +38,7 @@ Where each value lives. `EXPO_PUBLIC_*` values are inlined into the app bundles:
 | `AI_DAILY_BUDGET_USD`           |     ✓      |            |                  | `2`                                                          |
 | `BETA_INVITE_ONLY`              |     ✓      |            |                  | `true`                                                       |
 | `OFF_CONTACT_EMAIL`             |     ✓      |            |                  | a contact address for Open Food Facts                        |
+| `ASSISTANT_LAB_EMAILS`          |     ✓      |            |                  | optional: your account's email (spec 019 thinking switch)    |
 | `APPLE_CLIENT_ID`               |     ✓      |            |                  | `com.javiguegadev.personaltrainer`                           |
 | `APPLE_TEAM_ID`                 |     ✓      |            |                  | Apple Developer → Membership                                 |
 | `APPLE_KEY_ID`                  |     ✓      |            |                  | the Sign in with Apple key (step 6)                          |

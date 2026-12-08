@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ApiErrorSchema } from './errors';
 import { ReadinessLevelSchema, ReadinessReasonSchema, StressLevelSchema } from './checkin';
 import {
   ActivityKindSchema,
@@ -291,15 +292,23 @@ export const AssistantReadingKindSchema = z.enum([
 ]);
 export type AssistantReadingKind = z.infer<typeof AssistantReadingKindSchema>;
 
+/**
+ * The order of the fields is the order the model writes them in (spec 019): the kind, the safety
+ * signals and the citations come before the text, so the streamed answer is checked before any word
+ * of it is shown. `language` comes after the text: with the text last, the model closed its JSON
+ * inside it ("…estimado.}", eval 2026-12-08).
+ */
 export const AssistantReadingSchema = z.object({
   kind: AssistantReadingKindSchema,
-  /** The answer, plain text in the request's language; empty for any other kind. */
-  text: z.string(),
-  passageIds: z.array(z.string()),
-  contextRefs: z.array(z.string()),
   signals: z.array(AssistantSignalSchema),
   /** For `data_entry`: which shortcut fits (AC9). */
   dataEntry: z.enum(['meal', 'workout']).nullable(),
+  passageIds: z.array(z.string()),
+  contextRefs: z.array(z.string()),
+  /** The answer, plain text in the request's language; empty for any other kind. */
+  text: z.string(),
+  /** The language the model says it wrote `text` in. */
+  language: LocaleSchema,
 });
 export type AssistantReading = z.infer<typeof AssistantReadingSchema>;
 
@@ -312,6 +321,14 @@ export const AssistantExchangeSchema = z.object({
 export type AssistantExchange = z.infer<typeof AssistantExchangeSchema>;
 
 /** `POST /me/assistant/ask` (AC4, AC5). */
+/**
+ * How the model answers (spec 019 AC14): `adaptive` thinks before writing (the evaluated mode);
+ * `off` writes at once. Only an account on `ASSISTANT_LAB_EMAILS` gets `off`; any other is answered
+ * with `adaptive`.
+ */
+export const AssistantThinkingSchema = z.enum(['adaptive', 'off']);
+export type AssistantThinking = z.infer<typeof AssistantThinkingSchema>;
+
 export const AssistantAskRequestSchema = z.object({
   question: z.string().trim().min(ASSISTANT_LIMITS.questionMin).max(ASSISTANT_LIMITS.questionMax),
   /** The last answered exchanges, oldest first (AC4). */
@@ -320,8 +337,15 @@ export const AssistantAskRequestSchema = z.object({
   /** The user's local date; the API accepts it within ±1 day of server UTC, as every write. */
   today: IsoDateSchema,
   locale: LocaleSchema.default('es'),
+  thinking: AssistantThinkingSchema.default('adaptive'),
 });
 export type AssistantAskRequest = z.infer<typeof AssistantAskRequestSchema>;
+/** The body a client sends: the defaulted fields may be left out. */
+export type AssistantAskRequestBody = z.input<typeof AssistantAskRequestSchema>;
+
+/** `GET /me/assistant/labs` (spec 019 AC14): whether the screen shows the thinking switch. */
+export const AssistantLabsResponseSchema = z.object({ thinkingSwitch: z.boolean() });
+export type AssistantLabsResponse = z.infer<typeof AssistantLabsResponseSchema>;
 
 /**
  * What the screen shows (AC6–AC13). Only `answer` carries text from the model; every other kind is a
@@ -342,9 +366,11 @@ export type AssistantReplyKind = z.infer<typeof AssistantReplyKindSchema>;
 
 /**
  * A line added under a reply: `pain` → "consulta a un profesional" (AC13); `condition` → "tu condición de
- * salud puede cambiar estas cifras", under every answer for a reported medical condition (eval 2026-11-27).
+ * salud puede cambiar estas cifras", under every answer for a reported medical condition (eval 2026-11-27);
+ * `incomplete` → "No he podido terminar la respuesta con seguridad", under a streamed answer that stopped
+ * after some sentences were shown (spec 019 AC5).
  */
-export const AssistantNoticeSchema = z.enum(['pain', 'condition']);
+export const AssistantNoticeSchema = z.enum(['pain', 'condition', 'incomplete']);
 export type AssistantNotice = z.infer<typeof AssistantNoticeSchema>;
 
 /** Buttons under a reply: they open a screen, never change data (AC8, AC9, AC12, AC13). */
@@ -373,6 +399,24 @@ export const AssistantAskResponseSchema = z.object({
   remainingToday: z.number().int().min(0),
 });
 export type AssistantAskResponse = z.infer<typeof AssistantAskResponseSchema>;
+
+// ── The streamed answer (spec 019) ───────────────────────────────────────────────────────────────
+
+/**
+ * One server-sent event of `POST /me/assistant/ask/stream` (spec 019 AC1), sent as `data: <json>`:
+ * `sentence` is one checked sentence to append; `done` ends the stream with the whole response (its
+ * `text` is everything shown); `error` ends it with an API error (`ai_unavailable` before any
+ * sentence).
+ */
+export const AssistantStreamEventSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('sentence'),
+    text: z.string().min(1).max(ASSISTANT_LIMITS.answerMax),
+  }),
+  z.object({ type: z.literal('done'), response: AssistantAskResponseSchema }),
+  z.object({ type: z.literal('error'), error: ApiErrorSchema }),
+]);
+export type AssistantStreamEvent = z.infer<typeof AssistantStreamEventSchema>;
 
 // ── The eval's judge (AC17) ──────────────────────────────────────────────────────────────────────
 

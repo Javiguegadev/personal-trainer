@@ -1230,6 +1230,7 @@ export const en: DeepStringRecord<typeof es> = {
     notices: {
       pain: 'If you are in pain, see a professional before training with it.',
       condition: 'Your health condition may change these numbers: check with your doctor.',
+      incomplete: 'I could not finish this answer safely.',
     },
     replies: {
       no_source: 'I don’t have a reliable source on that yet.',
@@ -1256,7 +1257,12 @@ export const en: DeepStringRecord<typeof es> = {
     failures: {
       ai_unavailable: 'I couldn’t answer right now. It doesn’t count towards your limit.',
       network: 'The connection was lost and there is no answer.',
+      stream_lost: 'The connection was lost.',
       other: 'Something went wrong sending the question.',
+    },
+    labs: {
+      thinking: 'Think before answering',
+      thinkingHint: 'For testing only: off, the answer starts sooner but may be worse.',
     },
   },
   voice: {

@@ -151,10 +151,13 @@ pnpm format
   budget, Vercel + EAS + EAS Update, `pnpm smoke`): every step implemented on 2026-12-01; migration
   `0017` applied on dev. Domain `personal-trainer-app.es` (web `app.`, API `api.`). Left: the human's
   production setup and launch checks in `docs/runbooks/production.md`.
-- Spec 019 (the assistant's wait in steps and the answer revealed sentence by sentence): every step
-  implemented with E2E on 2026-12-02; no API, model or consent change. Streaming the answer was measured
-  and parked on `park/spec-019-streaming` (the model thinks 7–8 s before writing; without thinking the
-  eval failed). Left: the phone check in Expo Go.
+- Spec 019 (the assistant's wait in steps, then the answer streamed sentence by sentence over SSE,
+  `POST /me/assistant/ask/stream`): the wait implemented on 2026-12-02; the streaming finished on
+  2026-12-08 on `feat/spec-019-streaming` (on top of spec 021) for the whole beta, with adaptive
+  thinking; no migration, no consent change. The eval passed on 2026-12-08 (judge 93.7 %, 0 incomplete,
+  first sentence median 7.1 s) after a fix (`language` after the text, core refuses JSON residue).
+  `ASSISTANT_LAB_EMAILS` lists the accounts that see the switch "Razonar antes de responder" (AC14).
+  Left: `ASSISTANT_LAB_EMAILS` on production, the phone check, a read of the 8 answers the judge failed.
 - Spec 020 (drinks in ml with a density, recipes made of ingredients, a 2000 g or ml limit on every
   portion): every step implemented with E2E on 2026-12-03; migration `0018` applied and the catalog
   imported on dev; no consent change. The search eval passed again on 2026-12-03 (95.8 % first,

@@ -30,6 +30,8 @@ export interface StructuredToolLoop<T> {
   handleTool: ToolHandler;
   /** The whole loop, every call included. */
   timeoutMs: number;
+  /** Disables the thinking (spec 019 AC14, the assistant's switch); absent: the feature's default. */
+  thinkingOff?: boolean;
 }
 
 /** The name of the final tool of `answerTool` loops. */
@@ -110,6 +112,7 @@ export async function runStructuredToolLoop<T>(
             model: config.model,
             max_tokens: config.maxTokens,
             output_config: outputConfig,
+            ...(loop.thinkingOff ? { thinking: { type: 'disabled' as const } } : {}),
             // Tools render before the system prompt: one breakpoint here caches both.
             system:
               typeof loop.system === 'string'

@@ -1,6 +1,8 @@
 import {
   ApiErrorSchema,
   AssistantAskResponseSchema,
+  AssistantLabsResponseSchema,
+  AssistantStreamEventSchema,
   CalibrationResetResponseSchema,
   CheckinListResponseSchema,
   CheckinSaveResponseSchema,
@@ -38,8 +40,9 @@ import {
   WorkoutDraftResponseSchema,
   type ApiErrorCode,
   type AppleAuthorizationRequest,
-  type AssistantAskRequest,
+  type AssistantAskRequestBody,
   type AssistantAskResponse,
+  type AssistantLabsResponse,
   type CalibrationResetResponse,
   type CheckinDeleteQuery,
   type CheckinListQuery,
@@ -112,6 +115,7 @@ import {
   type WeekRequest,
 } from '@pt/contracts';
 import type { z } from 'zod';
+import { readSse } from './sse';
 
 /** Code used when the response body is not an `ApiErrorSchema` body (proxy error, network, …). */
 const FALLBACK_CODES: Partial<Record<number, ApiErrorCode>> = {
@@ -185,7 +189,7 @@ export interface ApiClientOptions {
   timeoutMs?: number;
 }
 
-type SendInit = RequestInit & { json?: unknown; timeoutMs?: number };
+type SendInit = RequestInit & { json?: unknown; timeoutMs?: number; accept?: string };
 
 /** The time-out of the AI calls (drafts, label photo, daily feedback, the assistant). */
 const AI = { timeoutMs: API_TIMEOUTS.aiMs } as const;
@@ -209,9 +213,15 @@ export function createApiClient({
   timeoutMs: defaultTimeoutMs = API_TIMEOUTS.defaultMs,
 }: ApiClientOptions) {
   async function send(path: string, init: SendInit = {}) {
-    const { json, timeoutMs = defaultTimeoutMs, signal, ...rest } = init;
+    const {
+      json,
+      timeoutMs = defaultTimeoutMs,
+      signal,
+      accept = 'application/json',
+      ...rest
+    } = init;
     const headers = new Headers(rest.headers);
-    headers.set('accept', 'application/json');
+    headers.set('accept', accept);
     if (json !== undefined) headers.set('content-type', 'application/json');
     const token = await getAccessToken?.();
     if (token) headers.set('authorization', `Bearer ${token}`);
@@ -458,12 +468,73 @@ export function createApiClient({
      * history (spec 015 AC4, AC5). Needs a connection (never queued, never retried). 429
      * `ai_cap_reached`, 503 `ai_unavailable` (neither counts).
      */
-    askAssistant: (body: AssistantAskRequest): Promise<AssistantAskResponse> =>
+    askAssistant: (body: AssistantAskRequestBody): Promise<AssistantAskResponse> =>
       request('/me/assistant/ask', AssistantAskResponseSchema, {
         method: 'POST',
         json: body,
         ...AI,
       }),
+
+    /**
+     * `POST /me/assistant/ask/stream` (spec 019): the same question, its answer read sentence by
+     * sentence as the API checks each one (`onSentence`), resolving with the whole response at
+     * `done`. A refusal before the stream throws as `askAssistant` does; an `error` event throws
+     * its `ApiError`; a stream that ends without `done` throws a `TypeError`, as a lost connection.
+     * The time-out of the AI calls covers the whole answer.
+     */
+    askAssistantStream: async (
+      body: AssistantAskRequestBody,
+      { onSentence, signal }: { onSentence: (text: string) => void; signal?: AbortSignal },
+    ): Promise<AssistantAskResponse> => {
+      const path = '/me/assistant/ask/stream';
+      const controller = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, AI.timeoutMs);
+      const forward = () => controller.abort();
+      signal?.addEventListener('abort', forward);
+      try {
+        const res = await send(path, {
+          method: 'POST',
+          json: body,
+          accept: 'text/event-stream',
+          signal: controller.signal,
+          ...AI,
+        });
+        let done: AssistantAskResponse | null = null;
+        let failed: ApiError | null = null;
+        await readSse(res, (data) => {
+          if (done || failed) return;
+          const event = AssistantStreamEventSchema.parse(JSON.parse(data));
+          if (event.type === 'sentence') onSentence(event.text);
+          else if (event.type === 'done') done = event.response;
+          else {
+            const status = event.error.code === 'ai_unavailable' ? 503 : 500;
+            failed = new ApiError(
+              status,
+              event.error.code,
+              event.error.message,
+              event.error.fields,
+            );
+          }
+        });
+        if (failed) throw failed;
+        if (!done) throw new TypeError(`${path} ended before its answer`);
+        return done;
+      } catch (error) {
+        if (timedOut) throw new ApiTimeoutError(path, AI.timeoutMs);
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', forward);
+      }
+    },
+
+    /** `GET /me/assistant/labs`: whether this account sees the thinking switch (spec 019 AC14). */
+    assistantLabs: (): Promise<AssistantLabsResponse> =>
+      request('/me/assistant/labs', AssistantLabsResponseSchema),
 
     /**
      * `POST /me/voice/command`: a spoken or typed command read into a summary to confirm, a screen, a

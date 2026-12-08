@@ -1240,6 +1240,7 @@ export const es = {
     notices: {
       pain: 'Si tienes dolor, consulta a un profesional antes de entrenar con él.',
       condition: 'Tu condición de salud puede cambiar estas cifras: compruébalo con tu médico.',
+      incomplete: 'No he podido terminar la respuesta con seguridad.',
     },
     replies: {
       no_source: 'Todavía no tengo una fuente fiable sobre eso.',
@@ -1266,7 +1267,12 @@ export const es = {
     failures: {
       ai_unavailable: 'No he podido responder ahora. No cuenta para tu límite.',
       network: 'Se ha perdido la conexión y no hay respuesta.',
+      stream_lost: 'Se ha perdido la conexión.',
       other: 'Algo ha fallado al enviar la pregunta.',
+    },
+    labs: {
+      thinking: 'Razonar antes de responder',
+      thinkingHint: 'Solo para pruebas: apagado, la respuesta empieza antes pero puede ser peor.',
     },
   },
   voice: {
