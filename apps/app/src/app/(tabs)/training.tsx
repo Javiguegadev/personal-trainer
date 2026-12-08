@@ -25,6 +25,8 @@ import { TrainingNotes } from '@/components/TrainingNotes';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
 import { UndoToast } from '@/components/UndoToast';
 import { WorkoutRow } from '@/components/WorkoutRow';
+import { VoiceButton } from '@/components/VoiceButton';
+import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
 import { useDraftGuard } from '@/hooks/useDraftGuard';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -58,6 +60,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
   const pendingIds = usePendingTrainingIds();
   const actions = useTrainingActions();
   const undo = useWorkoutUndo();
+  const voiceToast = useVoiceUndoToast();
   const text = useWorkoutText();
   const draftGuard = useDraftGuard();
   const [days, setDays] = useState(HISTORY_DAYS);
@@ -143,8 +146,10 @@ function TrainingTab({ profile }: { profile: Profile }) {
   return (
     <Screen
       testID="training-screen"
+      floating={<VoiceButton />}
       footer={
-        undo ? (
+        voiceToast ??
+        (undo ? (
           <UndoToast
             message={tr.deleted}
             onUndo={() => {
@@ -152,7 +157,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
               clearWorkoutUndo();
             }}
           />
-        ) : undefined
+        ) : undefined)
       }
     >
       <AppText variant="title">{tr.title}</AppText>

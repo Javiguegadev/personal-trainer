@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addRecognition,
   appendTranscript,
   dictationShouldStop,
+  EMPTY_HEARD,
+  heardText,
   recognitionLocale,
   voiceAvailability,
   VOICE_LIMITS,
+  type HeardWords,
   type LocaleInput,
   type VoiceSupport,
 } from './voice';
@@ -139,6 +143,108 @@ describe('appendTranscript (AC4)', () => {
       truncated: true,
     });
     expect(appendTranscript('abcdef', 'uno', 6)).toEqual({ text: 'abcdef', truncated: true });
+  });
+});
+
+describe('addRecognition (AC4)', () => {
+  type Result = [transcript: string, isFinal: boolean];
+  const run = (results: Result[]) =>
+    heardText(
+      results.reduce<HeardWords>(
+        (heard, [transcript, isFinal]) => addRecognition(heard, transcript, isFinal),
+        EMPTY_HEARD,
+      ),
+    );
+
+  it('joins the segments of Android, each closed once and then only the new words', () => {
+    expect(
+      run([
+        ['Dos', false],
+        ['Dos huevos', false],
+        ['Dos huevos', true],
+        ['y una', false],
+        ['y una tostada', false],
+        ['y una tostada', true],
+      ]),
+    ).toBe('Dos huevos y una tostada');
+  });
+
+  it('shows the open segment after the closed ones while listening', () => {
+    expect(
+      run([
+        ['Dos huevos', true],
+        ['y una', false],
+      ]),
+    ).toBe('Dos huevos y una');
+  });
+
+  it('writes a final result once when iOS sends it again as listening stops', () => {
+    expect(
+      run([
+        ['Comí arroz con pollo', false],
+        ['Comí arroz con pollo.', true],
+        ['Comí arroz con pollo.', true],
+      ]),
+    ).toBe('Comí arroz con pollo.');
+    expect(
+      run([
+        ['Comí arroz con pollo.', true],
+        ['comí arroz con pollo', true],
+      ]),
+    ).toBe('comí arroz con pollo');
+  });
+
+  it('drops a closed result that repeats only the start of the last segment', () => {
+    expect(
+      run([
+        ['Comí arroz con pollo.', true],
+        ['Comí arroz', true],
+      ]),
+    ).toBe('Comí arroz con pollo.');
+  });
+
+  it('replaces the closed segments when a result carries the whole take so far', () => {
+    expect(
+      run([
+        ['Comí arroz', false],
+        ['Comí arroz.', true],
+        ['Comí arroz, con pollo', false],
+        ['Comí arroz con pollo y una manzana.', true],
+      ]),
+    ).toBe('Comí arroz con pollo y una manzana.');
+    expect(
+      run([
+        ['Dos huevos', true],
+        ['y una tostada', true],
+        ['Dos huevos y una tostada con aceite', false],
+      ]),
+    ).toBe('Dos huevos y una tostada con aceite');
+  });
+
+  it('keeps the open words when listening ends with an empty final result', () => {
+    expect(
+      run([
+        ['Dos huevos', true],
+        ['y una tostada', false],
+        ['', true],
+      ]),
+    ).toBe('Dos huevos y una tostada');
+    expect(
+      run([
+        ['Dos huevos', true],
+        ['', true],
+      ]),
+    ).toBe('Dos huevos');
+  });
+
+  it('ignores empty open results and extra spaces', () => {
+    expect(
+      run([
+        ['  Dos   huevos ', true],
+        ['   ', false],
+      ]),
+    ).toBe('Dos huevos');
+    expect(run([])).toBe('');
   });
 });
 

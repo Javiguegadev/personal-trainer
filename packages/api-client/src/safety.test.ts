@@ -1,6 +1,6 @@
 import {
   CONSENT_VERSION,
-  type AssistantAskRequest,
+  type AssistantAskRequestBody,
   type MeResponse,
   type SoftStopLiftRequest,
 } from '@pt/contracts';
@@ -61,7 +61,7 @@ async function setup(
         topic: null,
         today: today(),
         locale: 'es',
-      } satisfies AssistantAskRequest),
+      } satisfies AssistantAskRequestBody),
     lift: (kind: SoftStopLiftRequest['kind']) => api.liftSoftStop({ kind, today: today() }),
     /** Changes the stored profile, as another device or an older build would have left it. */
     seed: (change: (profile: NonNullable<MeResponse['profile']>) => void) => {

@@ -59,6 +59,14 @@ export const FEATURES = {
    * 1500 the adaptive thinking hit `max_tokens` on 2 of 209 questions. Provisional until the eval passes.
    */
   assistant: { model: MODELS.haiku, effort: 'medium', maxTokens: 4096, maxToolRounds: 0 },
+  /**
+   * A voice or typed command (spec 021): the model reads the catalog and the user's own items with six
+   * tools (two rounds at most) and returns operations with refs; core checks them and computes every
+   * number. Low effort, as the meal sentence; 8192 tokens: a command may hold up to 10 operations.
+   * The reading comes through a non-strict `answer` tool (spec 021 D33). The voice command eval passed
+   * with these settings on 2026-12-08 (248 of 259 cases, `apps/api/evals/voice-command/`).
+   */
+  voice_command: { model: MODELS.haiku, effort: 'low', maxTokens: 8192, maxToolRounds: 2 },
 } as const satisfies Record<string, FeatureConfig>;
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;

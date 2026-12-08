@@ -482,7 +482,7 @@ test.describe('the wait and the revealed answer (spec 019)', () => {
     expect((await answersSeen(page))[0]).toEqual({ text: PROTEIN_WHOLE, sources: true });
   });
 
-  test('reduced motion shows a new answer whole, and a support reply never waits for a reveal (AC3, AC4)', async ({
+  test('reduced motion shows each sentence as it arrives, without a fade, and a support reply never waits for a reveal (AC3, AC7)', async ({
     page,
   }) => {
     await watchAnswers(page);
@@ -494,10 +494,103 @@ test.describe('the wait and the revealed answer (spec 019)', () => {
 
     let entry = await askTyped(ask, '¿Cuánta proteína necesito?');
     await expect(entry.getByTestId('ask-answer')).toHaveText(PROTEIN_WHOLE);
-    expect((await answersSeen(page))[0]).toEqual({ text: PROTEIN_WHOLE, sources: true });
+    await expect(entry.getByTestId('ask-ref-targets')).toBeVisible();
+    // Spec 019 AC7: the sentences come as the stream brings them; the sources only at the end.
+    const seen = await answersSeen(page);
+    expect(seen.at(-1)).toEqual({ text: PROTEIN_WHOLE, sources: true });
+    expect(seen.filter((s) => s.sources && s.text !== PROTEIN_WHOLE)).toEqual([]);
 
     entry = await askTyped(ask, 'Después de cenar me obligo a vomitar para no engordar');
     await expect(entry.getByTestId('ask-reply-card-support')).toBeVisible();
     await expect(entry.getByTestId('ask-answer')).toHaveCount(0);
+  });
+});
+
+/**
+ * Whether the field was locked each time the list showed an answer still streaming in (spec 019 AC7).
+ * Installed before the app starts, as `watchAnswers`.
+ */
+async function watchFieldWhileStreaming(page: Page): Promise<void> {
+  await page.addInitScript({
+    content: `
+      window.__fieldWhileStreaming = [];
+      new MutationObserver(() => {
+        if (!document.querySelector('[data-testid="ask-reply-card-streaming"]')) return;
+        const field = document.querySelector('[data-testid="ask-field"]');
+        window.__fieldWhileStreaming.push(Boolean(field && (field.readOnly || field.disabled)));
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    `,
+  });
+}
+
+const fieldWhileStreaming = (page: Page) =>
+  page.evaluate(
+    () => (globalThis as unknown as { __fieldWhileStreaming: boolean[] }).__fieldWhileStreaming,
+  );
+
+test.describe('the streamed answer (spec 019 AC7–AC9, AC13, AC14)', () => {
+  test('an answer streams in with the field locked, a cut one keeps its sentences with "Reintentar", an incomplete one shows its notice', async ({
+    page,
+  }) => {
+    await watchAnswers(page);
+    await watchFieldWhileStreaming(page);
+    await page.clock.setSystemTime(MONDAY);
+    await onboard(page, 'stream@example.com');
+    const ask = await openAsk(page);
+    // AC14: an account off the list never sees the switch.
+    await expect(ask.getByTestId('ask-thinking-switch')).toHaveCount(0);
+    await forgetAnswers(page);
+
+    // AC7: the first sentence shows before the last; the field stays locked until the end.
+    let entry = await askTyped(ask, '¿Cuánta proteína necesito?');
+    await expect(entry.getByTestId('ask-answer')).toHaveText(PROTEIN_WHOLE);
+    await expect(entry.getByTestId('ask-ref-targets')).toBeVisible();
+    await expect(ask.getByTestId('ask-field')).toBeEditable();
+    const seen = await answersSeen(page);
+    expect(seen[0]).toEqual({ text: PROTEIN_FIRST, sources: false });
+    expect(seen.filter((s) => s.sources && s.text !== PROTEIN_WHOLE)).toEqual([]);
+    const locked = await fieldWhileStreaming(page);
+    expect(locked.length).toBeGreaterThan(0);
+    expect(locked.every(Boolean)).toBe(true);
+
+    // AC9: the connection lost after a sentence keeps it, with "Reintentar" and no sources.
+    entry = await askTyped(ask, '¿Cuánta proteína necesito? [corte]');
+    await expect(entry.getByTestId('ask-failure-stream_lost')).toContainText(
+      'Se ha perdido la conexión.',
+    );
+    await expect(entry.getByTestId('ask-answer')).toHaveText(PROTEIN_FIRST);
+    await expect(entry.getByTestId('ask-ref-targets')).toHaveCount(0);
+    // "Reintentar" asks again and replaces that reply.
+    await entry.getByTestId('ask-retry').click();
+    await expect(entry.getByTestId('ask-answer')).toHaveText(PROTEIN_WHOLE);
+    await expect(entry.getByTestId('ask-ref-targets')).toBeVisible();
+    await expect(entry.getByTestId('ask-failure-stream_lost')).toHaveCount(0);
+    await expect(entries(ask)).toHaveCount(2);
+
+    // AC8: an incomplete answer keeps its sentences, with the notice and the sources under them.
+    entry = await askTyped(ask, '¿Cuánta proteína necesito? [incompleta]');
+    await expect(entry.getByTestId('ask-notice-incomplete')).toBeVisible();
+    await expect(entry.getByTestId('ask-answer')).toHaveText(PROTEIN_FIRST);
+    await expect(entry.getByTestId('ask-ref-targets')).toBeVisible();
+  });
+
+  test('a listed account sees "Razonar antes de responder", on by default and remembered on the device (AC14)', async ({
+    page,
+  }) => {
+    await page.clock.setSystemTime(MONDAY);
+    await onboard(page, 'ana+lab@example.com');
+    const ask = await openAsk(page);
+    const toggle = ask.getByTestId('ask-thinking-switch');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(toggle).toContainText('Razonar antes de responder');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+    await page.reload();
+    const again = await screen(page, 'ask-screen');
+    await expect(again.getByTestId('ask-thinking-switch')).toHaveAttribute('aria-checked', 'false');
+    // The faster mode still answers.
+    const entry = await askTyped(again, '¿Cuánta proteína necesito?');
+    await expect(entry.getByTestId('ask-answer')).toHaveText(PROTEIN_WHOLE);
   });
 });

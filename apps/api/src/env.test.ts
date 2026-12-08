@@ -94,6 +94,14 @@ describe('readEnv (spec 018 AC2)', () => {
     ).toBe('1.2.0');
     expect(readEnv({ VERCEL_GIT_COMMIT_SHA: 'abcdef123456' }).config.version).toBe('abcdef1');
   });
+
+  it('reads the assistant lab accounts in lower case, none when unset (spec 019 AC14)', () => {
+    expect(readEnv(PRODUCTION).config.assistantLabEmails).toEqual([]);
+    expect(
+      readEnv({ ASSISTANT_LAB_EMAILS: ' Ana@Example.com, ,bo@example.com ' }).config
+        .assistantLabEmails,
+    ).toEqual(['ana@example.com', 'bo@example.com']);
+  });
 });
 
 describe('a misconfigured production API (spec 018 AC2)', () => {

@@ -1,4 +1,12 @@
-import { appendTranscript, dictationShouldStop, type VoiceAvailability } from '@pt/core';
+import {
+  addRecognition,
+  appendTranscript,
+  dictationShouldStop,
+  EMPTY_HEARD,
+  heardText,
+  type HeardWords,
+  type VoiceAvailability,
+} from '@pt/core';
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Keyboard } from 'react-native';
@@ -17,6 +25,8 @@ export type DictationNotice =
 export interface Dictation {
   /** null while the phone is being asked. */
   availability: VoiceAvailability | null;
+  /** The BCP-47 locale the phone listens in; null while asked or when hidden. */
+  locale: string | null;
   listening: boolean;
   /** The voice level while listening, from 0 to 1. */
   level: number;
@@ -35,19 +45,17 @@ const STOP_GRACE_MS = 2_000;
 interface Take {
   /** The field's text when listening started: it stays as it is (AC4). */
   base: string;
-  finals: string[];
-  interim: string;
+  /** The closed segments and the open one, as the recognizer sent them. */
+  words: HeardWords;
   startedAt: number;
   lastWordsAt: number | null;
   heard: boolean;
+  /** The field's text with the words heard so far. */
+  text: string;
   unsubscribe: () => void;
   timer: ReturnType<typeof setInterval>;
   stopTimer: ReturnType<typeof setTimeout> | null;
 }
-
-/** Everything heard in this take: the closed segments, then the open one. */
-const heardOf = (take: { finals: readonly string[]; interim: string }) =>
-  [...take.finals, take.interim].filter(Boolean).join(' ');
 
 const haptic = () => {
   try {
@@ -63,6 +71,12 @@ interface Options {
   maxLength: number;
   /** The field cannot be edited (AC6): the button is disabled with it and listening stops. */
   disabled: boolean;
+  /**
+   * Listening ended by a tap, the silence, the time limit or an error: the field's text with the words
+   * heard, or null when nothing was heard. Not called when the screen goes. The voice commands of spec
+   * 021 send the text from here (AC2); the fields of spec 016 leave it for the user.
+   */
+  onFinish?: (text: string | null) => void;
 }
 
 /**
@@ -70,17 +84,23 @@ interface Options {
  * come (after what was typed), and a tap, the silence or the time limit stop it. The text stays in the
  * field for the user to review; nothing is ever sent from here (AC4).
  */
-export function useDictation({ value, onChange, maxLength, disabled }: Options): Dictation {
+export function useDictation({
+  value,
+  onChange,
+  maxLength,
+  disabled,
+  onFinish,
+}: Options): Dictation {
   const { t, locale } = useI18n();
   const [voice, setVoice] = useState<VoiceCheck | null>(null);
   const [listening, setListening] = useState(false);
   const [level, setLevel] = useState(0);
   const [notice, setNotice] = useState<DictationNotice | null>(null);
 
-  const latest = useRef({ value, onChange, maxLength, ready: t.voice.ready });
+  const latest = useRef({ value, onChange, maxLength, onFinish, ready: t.voice.ready });
   // Read by the recognizer's callbacks, which must see the latest values without restarting.
   useEffect(() => {
-    latest.current = { value, onChange, maxLength, ready: t.voice.ready };
+    latest.current = { value, onChange, maxLength, onFinish, ready: t.voice.ready };
   });
   const take = useRef<Take | null>(null);
 
@@ -107,17 +127,19 @@ export function useDictation({ value, onChange, maxLength, disabled }: Options):
     };
   }, [locale]);
 
-  const finish = useCallback(() => {
+  const finish = useCallback((notify: boolean = true) => {
     const current = take.current;
     if (!current) return;
     take.current = null;
     clearInterval(current.timer);
     if (current.stopTimer) clearTimeout(current.stopTimer);
     current.unsubscribe();
+    if (!notify) return;
     setListening(false);
     setLevel(0);
     haptic();
     if (current.heard) AccessibilityInfo.announceForAccessibility(latest.current.ready);
+    latest.current.onFinish?.(current.heard ? current.text : null);
   }, []);
 
   const stop = useCallback(() => {
@@ -133,11 +155,14 @@ export function useDictation({ value, onChange, maxLength, disabled }: Options):
     }, STOP_GRACE_MS);
   }, [finish]);
 
-  const abort = useCallback(() => {
-    if (!take.current) return;
-    recognizer.abort();
-    finish();
-  }, [finish]);
+  const abort = useCallback(
+    (notify: boolean = true) => {
+      if (!take.current) return;
+      recognizer.abort();
+      finish(notify);
+    },
+    [finish],
+  );
 
   const start = useCallback(async () => {
     if (!voice || take.current) return;
@@ -157,11 +182,11 @@ export function useDictation({ value, onChange, maxLength, disabled }: Options):
     const now = Date.now();
     const current: Take = {
       base: latest.current.value,
-      finals: [],
-      interim: '',
+      words: EMPTY_HEARD,
       startedAt: now,
       lastWordsAt: null,
       heard: false,
+      text: latest.current.value,
       unsubscribe: () => undefined,
       timer: setInterval(() => {
         const reason = dictationShouldStop({
@@ -183,19 +208,14 @@ export function useDictation({ value, onChange, maxLength, disabled }: Options):
     current.unsubscribe = recognizer.start(voice, {
       onWords: (transcript, isFinal) => {
         if (take.current !== current) return;
-        const words = transcript.trim();
-        const before = heardOf(current);
-        if (isFinal) {
-          if (words) current.finals.push(words);
-          current.interim = '';
-        } else {
-          current.interim = words;
-        }
-        const heard = heardOf(current);
+        const before = heardText(current.words);
+        current.words = addRecognition(current.words, transcript, isFinal);
+        const heard = heardText(current.words);
         if (heard === before || heard === '') return;
         current.lastWordsAt = Date.now();
         current.heard = true;
         const next = appendTranscript(current.base, heard, latest.current.maxLength);
+        current.text = next.text;
         latest.current.onChange(next.text);
         if (next.truncated) {
           setNotice('limit');
@@ -226,7 +246,7 @@ export function useDictation({ value, onChange, maxLength, disabled }: Options):
     });
     return () => subscription.remove();
   }, [stop]);
-  useEffect(() => abort, [abort]);
+  useEffect(() => () => abort(false), [abort]);
 
   const toggle = useCallback(() => {
     if (take.current) stop();
@@ -243,6 +263,7 @@ export function useDictation({ value, onChange, maxLength, disabled }: Options):
 
   return {
     availability: voice?.availability ?? null,
+    locale: voice?.locale ?? null,
     listening,
     level,
     notice,

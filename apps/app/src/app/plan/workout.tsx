@@ -4,11 +4,13 @@ import {
   WORKOUT_LIMITS,
   type PlannedWorkout,
   type Profile,
+  type VoiceOperation,
   type Program,
   type Workout,
 } from '@pt/contracts';
 import {
   activityChoices,
+  savedActivityChoice,
   canPlan,
   defaultGymMinutes,
   formatShortDate,
@@ -18,8 +20,11 @@ import {
   planTargetWeeks,
   plannedSessionFor,
   repeatShortcuts,
+  voicePlanFromSheet,
+  voicePlannedSession,
   type ActivityChoice,
   type PlanSessionChoice,
+  type VoiceEditResult,
 } from '@pt/core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -34,6 +39,7 @@ import { PlanNotices } from '@/components/PlanNotices';
 import { Screen } from '@/components/Screen';
 import { TextField } from '@/components/TextField';
 import { TimeField } from '@/components/TimeField';
+import { EditFailure, VoiceEditorGone } from '@/components/VoiceEditors';
 import { useCheckinList } from '@/hooks/useCheckin';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
@@ -42,7 +48,16 @@ import { useToday } from '@/hooks/useToday';
 import { useWorkoutText } from '@/hooks/useWorkoutText';
 import { useMe, usePlan, useProgram, useWorkouts } from '@/lib/api';
 import { newId } from '@/lib/id';
+import { readVoiceLine, replaceVoiceRow } from '@/lib/voiceDraft';
 import { profileActivities, profileWeek } from '@/lib/week';
+
+const VOICE_KINDS = ['plan_workout', 'plan_activity', 'edit_planned_workout'] as const;
+type VoicePlan = {
+  key: string;
+  op: Extract<VoiceOperation, { kind: (typeof VOICE_KINDS)[number] }>;
+  /** The session the sheet opens with. */
+  start: PlannedWorkout;
+};
 
 const MINUTE_CHIPS = ['30', '45', '60', '90'] as const;
 const DEFAULT_ACTIVITY_MINUTES = 60;
@@ -66,15 +81,23 @@ export default function PlanWorkoutRoute() {
   const plan = usePlan(today);
   const program = useProgram();
   const log = useWorkouts(today);
-  const params = useLocalSearchParams<{ date?: string; id?: string }>();
+  const params = useLocalSearchParams<{ date?: string; id?: string; voice?: string }>();
   const w = t.plan.workout;
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // A line of a voice command's summary (spec 021 D9): "Listo" puts the session back into it.
+  const [voice] = useState((): VoicePlan | null => {
+    const op = params.voice ? readVoiceLine(params.voice, VOICE_KINDS) : null;
+    return op && params.voice
+      ? { key: params.voice, op, start: voicePlannedSession(op, newId(), new Date().toISOString()) }
+      : null;
+  });
   const found = params.id ? plan.data?.workouts.find((p) => p.id === params.id) : undefined;
   // A removed session leaves the plan at once: keep showing it while the sheet closes.
   const [last, setLast] = useState(found);
   if (found && found !== last) setLast(found);
   const editing = found ?? last ?? null;
 
+  if (params.voice && !voice) return <VoiceEditorGone onClose={close} />;
   if (!me.data?.profile || plan.isPending || program.isPending) return <BlockingState />;
   const missing = (message: string, testID: string) => (
     <Screen testID="plan-workout-sheet">
@@ -84,7 +107,8 @@ export default function PlanWorkoutRoute() {
   );
   if (params.id && !editing) return missing(w.notFound, 'plan-workout-missing');
   const requested = IsoDateSchema.safeParse(params.date);
-  const date = editing?.localDate ?? (requested.success ? requested.data : today);
+  const date =
+    voice?.start.localDate ?? editing?.localDate ?? (requested.success ? requested.data : today);
   if (!canPlan(date, today)) return missing(w.pastDay, 'plan-workout-past');
 
   return (
@@ -93,10 +117,11 @@ export default function PlanWorkoutRoute() {
       program={program.data ?? null}
       workouts={log.data ?? []}
       planned={plan.data?.workouts ?? []}
-      editing={editing}
+      editing={voice?.start ?? editing}
       date={date}
       today={today}
       close={close}
+      voice={voice}
     />
   );
 }
@@ -140,7 +165,7 @@ function initialDraft(input: {
     return {
       ...shared,
       what: 'activity' as What,
-      activityKey: keyOf(editing),
+      activityKey: keyOf(savedActivityChoice(editing, choices) ?? editing),
       activityMinutes: String(editing.minutes ?? DEFAULT_ACTIVITY_MINUTES),
       isMatch: editing.isMatch,
       gymMinutes: base.gymMinutes,
@@ -165,6 +190,7 @@ function PlanWorkoutSheet({
   date,
   today,
   close,
+  voice,
 }: {
   profile: Profile;
   program: Program | null;
@@ -174,6 +200,7 @@ function PlanWorkoutSheet({
   date: string;
   today: string;
   close: () => void;
+  voice: VoicePlan | null;
 }) {
   const { t, format, locale } = useI18n();
   const actions = usePlanActions();
@@ -187,7 +214,7 @@ function PlanWorkoutSheet({
   const profileChoices = activityChoices(profile.plannedActivities);
   // A planned activity whose profile activity was removed keeps its own chip.
   const choices: ActivityChoice[] =
-    editing && editing.kind !== 'gym' && !profileChoices.some((c) => keyOf(c) === keyOf(editing))
+    editing && editing.kind !== 'gym' && !savedActivityChoice(editing, profileChoices)
       ? [{ kind: editing.kind, activity: editing.activity, name: editing.name }, ...profileChoices]
       : profileChoices;
   /** The minutes of the profile activity of that name, or an hour. */
@@ -211,6 +238,11 @@ function PlanWorkoutSheet({
   );
   const [day, setDay] = useState(date);
   const [showErrors, setShowErrors] = useState(false);
+  const [voiceFailure, setVoiceFailure] = useState<
+    Extract<VoiceEditResult<unknown>, { ok: false }>['reason'] | null
+  >(null);
+  // A planned session changed by voice stays what it is: only its day, time and minutes change.
+  const locked = voice?.op.kind === 'edit_planned_workout';
   const [id] = useState(() => editing?.id ?? newId());
   const set = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
 
@@ -309,6 +341,13 @@ function PlanWorkoutSheet({
       setShowErrors(true);
       return;
     }
+    if (voice) {
+      const edited = voicePlanFromSheet(voice.op, row, today);
+      if (!edited.ok) return setVoiceFailure(edited.reason);
+      replaceVoiceRow(voice.key, edited.value);
+      close();
+      return;
+    }
     actions.saveSession({ ...row, recordedAt: new Date().toISOString() });
     close();
   };
@@ -320,8 +359,12 @@ function PlanWorkoutSheet({
       testID="plan-workout-sheet"
       footer={
         <>
-          <Button label={w.save} onPress={save} testID="plan-workout-save" />
-          {editing ? (
+          <Button
+            label={voice ? t.voice.command.editor.done : w.save}
+            onPress={save}
+            testID="plan-workout-save"
+          />
+          {editing && !voice ? (
             <Button
               variant="secondary"
               label={w.remove}
@@ -339,15 +382,21 @@ function PlanWorkoutSheet({
         </>
       }
     >
-      <AppText variant="title">{editing ? w.editTitle : w.title}</AppText>
-      <ChoiceGroup
-        label={w.what}
-        options={whatOptions}
-        value={draft.what}
-        onChange={(what) => set({ what })}
-        testID="plan-workout-what"
-      />
-      {draft.what === 'program' ? (
+      <AppText variant="title">{(voice ? locked : editing) ? w.editTitle : w.title}</AppText>
+      {locked ? (
+        <AppText variant="label" testID="plan-workout-locked">
+          {planText.name(voice.start)}
+        </AppText>
+      ) : (
+        <ChoiceGroup
+          label={w.what}
+          options={whatOptions}
+          value={draft.what}
+          onChange={(what) => set({ what })}
+          testID="plan-workout-what"
+        />
+      )}
+      {draft.what === 'program' && !locked ? (
         <ChoiceGroup
           label={w.session}
           options={sessions.map((s) => ({ value: s.id, label: s.name }))}
@@ -356,7 +405,7 @@ function PlanWorkoutSheet({
           testID="plan-workout-session"
         />
       ) : null}
-      {draft.what === 'repeat' ? (
+      {draft.what === 'repeat' && !locked ? (
         <ChoiceGroup
           label={w.repeatPick}
           options={repeatOptions.map((o) => ({ value: o.id, label: o.label }))}
@@ -366,7 +415,7 @@ function PlanWorkoutSheet({
           testID="plan-workout-repeat"
         />
       ) : null}
-      {draft.what === 'free' ? (
+      {draft.what === 'free' && !locked ? (
         <TextField
           label={w.name}
           placeholder={w.namePlaceholder}
@@ -378,25 +427,27 @@ function PlanWorkoutSheet({
       ) : null}
       {draft.what === 'activity' ? (
         <>
-          <ChoiceGroup
-            label={w.activity}
-            options={choices.map((c) => ({
-              value: keyOf(c),
-              label: c.name ?? t.training.activities[c.activity ?? 'other'],
-            }))}
-            value={draft.activityKey}
-            onChange={(activityKey) =>
-              set({
-                activityKey,
-                activityMinutes: String(
-                  activityMinutes(choices.find((c) => keyOf(c) === activityKey)),
-                ),
-              })
-            }
-            error={showErrors && !activity ? t.training.activity.typeError : null}
-            testID="plan-workout-activity"
-          />
-          {activity?.kind === 'sport' ? (
+          {locked ? null : (
+            <ChoiceGroup
+              label={w.activity}
+              options={choices.map((c) => ({
+                value: keyOf(c),
+                label: c.name ?? t.training.activities[c.activity ?? 'other'],
+              }))}
+              value={draft.activityKey}
+              onChange={(activityKey) =>
+                set({
+                  activityKey,
+                  activityMinutes: String(
+                    activityMinutes(choices.find((c) => keyOf(c) === activityKey)),
+                  ),
+                })
+              }
+              error={showErrors && !activity ? t.training.activity.typeError : null}
+              testID="plan-workout-activity"
+            />
+          )}
+          {activity?.kind === 'sport' && !locked ? (
             <Checkbox
               label={w.match}
               checked={draft.isMatch}
@@ -453,6 +504,7 @@ function PlanWorkoutSheet({
         />
       ) : null}
       {row ? <PlanNotices notices={notices} planned={[row]} /> : null}
+      {voice ? <EditFailure failure={voiceFailure} /> : null}
     </Screen>
   );
 }

@@ -1,0 +1,299 @@
+# 022 — Professional accounts: nutritionists and trainers who propose plans, routines and targets
+
+- Status: approved (2026-12-04)
+- Phase: E11 Professionals, a new stage (BLUEPRINT §7), after the beta (backlog of 2026-12-04). Implemented in two parts: (a) accounts, links and the read-only client view; (b) proposals.
+- Tier: free in the beta (approved professionals, limited clients); a paid professional plan after
+  payments (E6), out of this spec.
+
+## Problem / user story
+
+As a dietitian-nutritionist or a personal trainer, I want to follow my clients' logs and propose their
+meal plan, their routine and their targets in the app they already use, so that I work with real data
+instead of screenshots. As a user, I want to give my professional access to exactly what they need,
+accept or reject each change they propose, and take the access back whenever I want.
+
+## Decisions taken with the human
+
+- 2026-12-04 (backlog): nutritionists, personal trainers or both can request a professional account;
+  with each user's prior consent, a new screen gives them control over that user's nutrition plan,
+  training plan or both.
+- 2026-12-04: **a professional's change is a proposal** that the client accepts or rejects, as the
+  weekly review's proposals (spec 014); nothing changes until the client accepts.
+- 2026-12-04: **scope: the plan, the routine and the targets** (kcal and macros), the targets always
+  within the safety rules of `@pt/core`.
+- 2026-12-04: **spec approved as written**: a professional is a user first, and no targets can be
+  proposed under `ed_soft_stop` or a pregnancy until the professional review says otherwise.
+
+## Assumptions (approved with the spec)
+
+- **A professional is a user first.** Any signed-in, onboarded user can request a professional account
+  from "Perfil"; the professional side is added to their account. Accounts with only the professional
+  side (no personal profile) are left out.
+- **Checked by hand.** The request names the profession (dietitian-nutritionist, personal trainer, or
+  both), the full name, the registering body and number when there is one (a dietitian-nutritionist in
+  Spain belongs to a regional college; trainers' qualifications vary) and the country (Spain in the
+  beta). The human checks it against the public registers and approves, rejects or suspends it with a
+  script (`pro:review`), as with beta invites. No document upload.
+- **The client starts the link.** The client creates a one-time code (8 characters, valid 24 hours)
+  and gives it to the professional; the professional enters it; the client then sees who asked (name,
+  profession, number, verified) and accepts with the scope (nutrition, training or both, within the
+  professional's professions) and an explicit consent. A code alone never grants access.
+- **One professional per scope.** A client has at most one active link for nutrition and one for
+  training (one professional may hold both), so two nutritionists never propose against each other.
+- **What each scope reads** (minimization, shown to the client before accepting):
+  - nutrition: sex, age, height, the weight series and trend, the goal, the diet, allergies and
+    dislikes, the targets and how they are computed, the food log, the plan's meals, the user's own
+    foods and recipes, the weekly review, the sleep and stress of the check-ins;
+  - training: sex, age, the training focus and experience, injuries, "Mi semana" (work and
+    activities), the routine, workouts, activities and records, the plan's sessions, the check-ins and
+    the day readiness;
+  - never: the email, the assistant's questions, the AI memory, the account and privacy settings, the
+    other scope's data.
+- **What each scope proposes:** nutrition proposes planned meals and the targets; training proposes
+  planned sessions and activities and the routine. "Mi semana" is the client's life and stays theirs.
+- **Beta limits:** 15 active clients per professional, 5 pending proposals per link, a note of up to
+  500 characters per proposal. Clients under 18 cannot link (open question for the lawyer).
+- **Consent changes:** the general consent text names professionals (version after spec 021's, e.g.
+  `2026-12-v13`), and each link records its own explicit consent with that version.
+
+## Acceptance criteria
+
+### Part (a): accounts and links
+
+- **AC1** — Given an onboarded user, when they open Perfil → "Soy nutricionista o entrenador" and send
+  the form (professions, full name, registering body and number, country), then `POST /me/professional`
+  stores a request `pending` and the screen says it will be checked by hand. A second request while one
+  is pending or approved answers 409. _(free)_
+- **AC2** — Given the human runs `pnpm --filter @pt/db pro:review approve <email>` (or `reject <email>
+<reason>`, `suspend <email>`), then the status changes; an approved professional sees "Panel
+  profesional" in Perfil; a rejected one sees the reason and can send a new request; a suspended one
+  loses access to every client at once (their API calls answer 403 `professional_suspended`). _(free)_
+- **AC3** — Given a client in Perfil → "Mis profesionales" → "Dar acceso a un profesional", then
+  `POST /me/pro-links/codes` gives a code of 8 characters (no confusable letters), single use, valid 24
+  hours, shown with "Compártelo solo con tu profesional"; creating a new code voids the previous one.
+  _(free)_
+- **AC4** — Given an approved professional in "Panel profesional" → "Añadir cliente", when they enter a
+  valid code and a private label for the client ("María L."), then `POST /pro/links` creates a link
+  `pending` and the professional sees "Esperando a que acepte". An unknown, used or expired code answers
+  404 alike; 10 wrong codes in an hour answer 429. _(free)_
+- **AC5** — Given a pending link, then the client sees on Today and in "Mis profesionales" who asked
+  (name, profession, registering body and number, "Verificado por Personal Trainer"), chooses the scope
+  within the professional's professions, reads what that scope can see and propose (the lists of the
+  Assumptions) and accepts with an explicit checkbox; `POST /me/pro-links/{id}/accept` stores the scope,
+  the consent version and the time. "Rechazar" deletes the link. A pending link expires after 7 days.
+  _(free)_
+- **AC6** — Given an active link, then the client can change the scope (`PUT /me/pro-links/{id}`) or
+  revoke it (`DELETE /me/pro-links/{id}`) at any time; revoking takes effect on the next request of the
+  professional (404), withdraws the pending proposals and keeps everything already accepted as the
+  client's own data. The professional can end the link too (`DELETE /pro/links/{id}`). _(free)_
+- **AC7** — Given a scope already held by another active link, then accepting a new link for it asks
+  the client to end the old one first. Given 15 active clients, then a professional's 16th link answers
+  409 `client_limit`. _(free)_
+- **AC8** — Given an active link, then "Panel profesional" lists the clients (label, scope, last log
+  day) and a client's screen shows, read only and within the scope: the week view of spec 010 with the
+  plan and the logs, each day's detail, the weight trend, the targets and how they are computed, the
+  routine and the records, and the check-ins. Data outside the scope is never sent by the API
+  (`GET /pro/clients/{clientId}/overview?from&to` and `GET /pro/clients/{clientId}/day/{date}`).
+  _(free)_
+- **AC9** — Given a professional's read, then the link's `last_viewed_at` is updated (at most once an
+  hour) and the client sees "Vio tus datos por última vez: hoy, 10:42" in "Mis profesionales", with the
+  history of the link (requested, accepted, scope changed, proposals sent and decided, revoked).
+  _(free)_
+- **AC10** — Given a client with `ed_soft_stop`, then the professional sees "Este cliente no ve cifras"
+  and every number keeps being hidden on the client's side; given a client who becomes 18 after a minor
+  profile, nothing changes (minors cannot link, AC22). _(free)_
+
+### Part (b): proposals
+
+- **AC11** — Given an active nutrition link, when the professional fills days of the plan horizon (spec
+  013: today to 3 weeks ahead) with meals, using the planner's own editors in "proposal mode" (search,
+  recents of the client's foods, portions), and sends with an optional note, then
+  `POST /pro/clients/{clientId}/proposals` stores a `plan` proposal `pending`. A training link does the
+  same with sessions (routine sessions, templates, exercises) and activities. _(free)_
+- **AC12** — Given an active training link, when the professional edits a copy of the client's routine
+  (spec 010 editor: sessions, exercises, sets, reps, rest, rotation) and sends it, then a `routine`
+  proposal is stored, checked by the routine rules of spec 010. _(free)_
+- **AC13** — Given an active nutrition link, when the professional sets kcal, protein, carbohydrates and
+  fat and sends them with a note, then a `targets` proposal is stored only if `core` accepts it: kcal
+  at or above the calorie floor and the BMR (as `targets-v4`), within the maximum deficit and surplus of
+  the client's goal, protein within the app's bounds, fat at or above the minimum share, and the macros'
+  energy within 5 % of the kcal. Otherwise 400 with the rule broken, shown next to the field. Given a
+  client with `ed_soft_stop`, pregnancy or no numeric targets, then targets cannot be proposed (400
+  `targets_not_allowed`; open question for the professional review). _(free)_
+- **AC14** — Given a pending proposal, then the client sees it on Today ("Ana, tu nutricionista, te
+  propone un plan para 5 días") and in "Mis profesionales", opens it and sees the note and the change:
+  the days with their meals or sessions (without numbers under `ed_soft_stop`), the routine before and
+  after, or the targets before and after. _(free)_
+- **AC15** — Given "Aceptar" on a `plan` proposal, then the API checks it again with `core` and applies
+  it through the planner's writes: when those days already have planned items, the client chooses
+  "Sustituir lo planificado" or "Añadir" (spec 013's replace confirmation); the new planned items carry
+  the proposal id ("Propuesto por Ana"). A proposal whose days have passed is `expired` and cannot be
+  accepted. _(free)_
+- **AC16** — Given "Aceptar" on a `routine` proposal, then it replaces the client's routine as "Mi
+  rutina" does (spec 010, the rotation kept when the sessions keep their ids); given a routine changed by
+  the client after the proposal was sent, then accepting answers 409 `stale` and the client sees
+  "Tu rutina ha cambiado desde la propuesta". _(free)_
+- **AC17** — Given "Aceptar" on a `targets` proposal, then the API checks it again and stores it as the
+  client's target override; Today, the Food tab and every feature use the override instead of the
+  computed targets, with "Objetivos de Ana (tu nutricionista)" and "Volver a mis objetivos calculados"
+  (`DELETE /me/target-override`). While an override is active, the weekly review (spec 014) proposes no
+  kcal change and says that the professional manages the targets. Revoking the link keeps the override
+  until the client removes it, and says so. _(free)_
+- **AC18** — Given "Rechazar", then the proposal is `rejected` with an optional reason the professional
+  sees. A professional can withdraw a pending proposal. Pending `routine` and `targets` proposals expire
+  after 14 days. Every decision is recorded in the link's history (AC9). _(free)_
+
+### Privacy, data and limits
+
+- **AC19** — Given "Descargar mis datos", then a client's export has their links (professional's name,
+  profession, scope, dates, consent version), the link history, the proposals with their content and
+  decision, and the target override; a professional's export has their professional profile, their
+  links (labels, scopes, dates) and the proposals they sent, and no client health data. _(free)_
+- **AC20** — Given "Borrar mi cuenta", then a client's links, codes, proposals and override are deleted;
+  a professional's profile, links and pending proposals are deleted, and the proposals their clients
+  accepted stay in the clients' data without the professional's id. The schema-driven tests cover the new
+  tables. _(free)_
+- **AC21** — Given any `/pro/*` route, then the API checks, on every request, that the caller is an
+  approved, not suspended professional, that the link is active and that the data or proposal is within
+  its scope; otherwise 403 (not a professional) or 404 (no such client for them), never a hint that the
+  client exists. Row-level security never gives a professional access to a client's tables. _(free)_
+- **AC22** — Given a client under 18 (`teen_limited`), then "Mis profesionales" says that linking a
+  professional needs to be an adult, and no code can be created. _(free)_
+
+## Data changes
+
+| Table                 | Column                                | Type                                                                      | Notes                                          |
+| --------------------- | ------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------- |
+| professional_profiles | user_id                               | uuid PK FK auth user `on delete cascade`                                  |                                                |
+|                       | professions                           | text[] (`nutrition`, `training`), 1–2                                     |                                                |
+|                       | full_name, registry_body, registry_no | text, text null, text null                                                |                                                |
+|                       | country                               | char(2)                                                                   | `ES` in the beta                               |
+|                       | status, status_reason                 | enum `pro_status` (`pending`, `approved`, `rejected`, `suspended`), text  |                                                |
+|                       | requested_at, reviewed_at             | timestamptz                                                               |                                                |
+| pro_link_codes        | client_id, code_hash, expires_at      | uuid PK FK, text, timestamptz                                             | one live code per client; the code is hashed   |
+| pro_links             | id                                    | uuid PK                                                                   |                                                |
+|                       | client_id, pro_id                     | uuid FK `on delete cascade`                                               | unique (client_id, pro_id)                     |
+|                       | scopes                                | text[] (`nutrition`, `training`)                                          | one active link per client and scope (trigger) |
+|                       | status                                | enum `pro_link_status` (`pending`, `active`, `ended`)                     |                                                |
+|                       | client_label                          | text (1–40)                                                               | the professional's private label               |
+|                       | consent_version, accepted_at          | text, timestamptz                                                         |                                                |
+|                       | last_viewed_at, ended_at, ended_by    | timestamptz, timestamptz, text (`client`, `pro`, `system`)                |                                                |
+| pro_link_events       | id, link_id, kind, at, detail         | uuid, uuid FK cascade, text, timestamptz, jsonb                           | the history of AC9                             |
+| pro_proposals         | id, link_id, client_id, pro_id        | uuid PK, uuid FK cascade, uuid FK cascade, uuid FK `on delete set null`   |                                                |
+|                       | kind                                  | enum (`plan`, `routine`, `targets`)                                       |                                                |
+|                       | payload                               | jsonb (validated by `ProProposalPayloadSchema`)                           |                                                |
+|                       | note, status, decided_at, reason      | text, enum (`pending`, `accepted`, `rejected`, `withdrawn`, `expired`), … |                                                |
+| target_overrides      | user_id                               | uuid PK FK cascade                                                        | the client                                     |
+|                       | kcal, protein_g, carbs_g, fat_g       | numeric                                                                   | checked by `core` when stored and when read    |
+|                       | proposal_id, set_at                   | uuid FK `on delete set null`, timestamptz                                 |                                                |
+| planned_meal_items    | proposal_id                           | uuid null FK `on delete set null`                                         | "Propuesto por …" (AC15)                       |
+| planned_workouts      | proposal_id                           | uuid null FK `on delete set null`                                         |                                                |
+
+RLS: every new table has RLS on, with read policies only (a professional reads their own profile, links
+and proposals; a client reads the links, proposals and override where they are the client); no write
+policies (every write goes through the API). No policy on the existing health tables changes: a
+professional reads a client's data only through the API, which checks the link and its scope.
+
+## API contracts
+
+- Schemas to add to `@pt/contracts` (`professional.ts`): `PRO_LIMITS` (codes, clients, pending
+  proposals, note, expiries, attempts), `ProfessionSchema`, `ProfessionalRequestSchema`,
+  `ProfessionalProfileSchema`, `ProLinkCodeResponseSchema`, `ProLinkRedeemRequestSchema`,
+  `ProLinkSchema` (client and professional views), `ProLinkAcceptRequestSchema`, `ProLinkEventSchema`,
+  `ProClientOverviewSchema` (scope-filtered: profile basics, targets, weight series, days with logs and
+  plan, routine, records, check-ins), `ProProposalPayloadSchema` (by `kind`: `plan` {meal items,
+  workouts, activities}, `routine` {the program}, `targets` {kcal, macros}), `ProProposalSchema`,
+  `ProposalDecisionRequestSchema` (`replacePlanned` for plans, an optional reason), `TargetOverrideSchema`;
+  `MeResponseSchema` gains the override and the professional status; error codes `professional_pending`,
+  `professional_suspended`, `client_limit`, `scope_taken`, `targets_not_allowed`, `stale`.
+- Client: `POST /me/professional` → 200 / 400 / 401 / 403 / 409 · `GET /me/professional` → 200 / 401 /
+  403 · `POST /me/pro-links/codes` → 200 / 401 / 403 (minor) · `GET /me/pro-links` → 200 / 401 / 403 ·
+  `POST /me/pro-links/{id}/accept` → 200 / 400 / 401 / 403 / 404 / 409 (`scope_taken`) ·
+  `PUT /me/pro-links/{id}` → 200 / 400 / 401 / 403 / 404 / 409 · `DELETE /me/pro-links/{id}` → 200 /
+  401 / 403 / 404 · `GET /me/proposals` → 200 / 401 / 403 · `POST /me/proposals/{id}/accept` → 200 /
+  400 / 401 / 403 / 404 / 409 (`stale`, not pending, expired) · `POST /me/proposals/{id}/reject` → 200 /
+  401 / 403 / 404 / 409 · `DELETE /me/target-override` → 200 / 401 / 403.
+- Professional: `POST /pro/links` → 200 / 400 / 401 / 403 / 404 / 409 (`client_limit`) / 429 ·
+  `GET /pro/clients` → 200 / 401 / 403 · `GET /pro/clients/{clientId}/overview?from&to` → 200 / 400 /
+  401 / 403 / 404 · `GET /pro/clients/{clientId}/day/{date}` → 200 / 401 / 403 / 404 ·
+  `POST /pro/clients/{clientId}/proposals` → 200 / 400 / 401 / 403 / 404 / 409 (too many pending) ·
+  `GET /pro/clients/{clientId}/proposals` → 200 / 401 / 403 / 404 · `DELETE /pro/proposals/{id}` → 200 /
+  401 / 403 / 404 / 409 · `PUT /pro/links/{id}` (label) and `DELETE /pro/links/{id}` → 200 / 401 / 403 / 404.
+- Every route needs the current consent. Every `/pro/*` route: happy path, 401, 403 (not a
+  professional, pending, suspended) and 404 (other professional's client, ended link, data out of scope)
+  tests.
+- `@pt/core`: `checkTargetOverride` (AC13), `scopeAllows(scopes, kind)`, `proposalExpired`,
+  `routineProposalStale`, `effectiveTargets(computed, override)` used everywhere targets are read.
+- `@pt/db`: migration with the tables above, the enums, the scope trigger and the RLS; script
+  `pro:review list | approve <email> | reject <email> <reason> | suspend <email>`.
+
+## UI
+
+- Client: Perfil → "Mis profesionales" (empty state with "Dar acceso a un profesional"; the code with
+  its expiry and "Compartir"; pending request with scope choice, the lists of what is shared and the
+  consent checkbox; active links with scope, last view, history, "Cambiar acceso" and "Quitar acceso");
+  a proposal card on Today; the proposal screen (note, before and after, "Aceptar" / "Rechazar", the
+  replace-or-add choice); the targets card's "Objetivos de Ana" line and "Volver a mis objetivos
+  calculados".
+- Professional: Perfil → "Soy nutricionista o entrenador" (form, pending, rejected with reason);
+  "Panel profesional" (clients list with empty state and "Añadir cliente", code entry with the label);
+  a client's screen (week view and day detail read only, weight, targets, routine, records, check-ins,
+  proposals and their status); the planner, routine and targets editors in proposal mode with "Enviar
+  propuesta" and the note.
+- Works on the phone and on the web; the professional's screens cap their width on large screens and
+  are checked at 1280 px too. Light and dark, touch targets of at least 44 px.
+- i18n (es reference + en): `pro.*` (request, review states, panel, codes, links, scopes and their
+  lists, history, proposals, targets override), the consent text, the new error codes.
+
+## Safety & edge cases
+
+- **The client decides.** Nothing a professional does changes the client's data until the client
+  accepts; every accepted change can be edited or undone afterwards with the existing screens, and the
+  override can be removed at once.
+- **Targets** proposed by a professional pass the same rules as computed ones (calorie floor, BMR,
+  maximum deficit and surplus, macro bounds), checked when proposed, when accepted and when read; a
+  later profile change that makes an override unsafe (a lower weight, pregnancy, `ed_soft_stop`)
+  suspends it and returns to the computed targets with a notice.
+- **`ed_soft_stop`:** the client still sees no numbers, plans without kcal; targets cannot be proposed
+  (open question). The professional is told, so that the care happens outside the app.
+- **Injuries:** the trainer sees them and a routine proposal is checked by spec 010's rules; the app
+  keeps its "see a professional" line for injuries.
+- **Minors:** cannot link (AC22). **Pregnancy:** no numeric targets, so no targets proposals (open
+  question); plans and routines can be proposed.
+- **Identity and abuse:** professionals are checked by hand; a suspension cuts every access at once;
+  codes are single use, short-lived, hashed and rate limited; reads are recorded on the link; 15 clients
+  per professional in the beta.
+- **Medical and legal:** the app shows the professional's verified identity; it does not vouch for
+  their advice. The professional terms say they act under their own professional duties.
+- **Dates:** proposals are dated in the client's days (day start of spec 010); a plan proposal for days
+  that have passed expires.
+
+## Out of scope
+
+- Messages or chat between client and professional (the proposal's note is the only text).
+- Push or email notifications of proposals (E8); payments and the professional plan (E6).
+- Clinics, teams, assistants of a professional, more than one professional per scope.
+- Accounts with only the professional side, document uploads, automatic register checks.
+- A professional editing the client's logs, "Mi semana", the profile or the safety flags; seeing the
+  assistant's questions or the AI memory.
+- AI help for professionals (drafting plans, E7), shared plan templates, a professional directory or
+  search.
+- Countries other than Spain.
+
+## Open questions
+
+- Lawyer: the professional's role under the GDPR (independent controller for their practice, the app as
+  processor or as controller of the link), the professional terms, and whether clients aged 16–17 could
+  link with parental consent.
+- Professional review: whether a dietitian treating a client with `ed_soft_stop` or a pregnancy may
+  propose targets (today: no); the minimum fat share and the protein bounds for overrides.
+- The registers the human checks for each profession (the colleges of dietitian-nutritionists; for
+  trainers, which qualifications count).
+- Pricing of the professional plan, and whether linked clients need anything (decided with E6).
+- Order against spec 021: both raise `CONSENT_VERSION`; whichever ships second takes the next version.
+
+## Progress
+
+- Part (a): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Decisions taken during implementation:

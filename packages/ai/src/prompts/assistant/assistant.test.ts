@@ -22,6 +22,7 @@ const reading: AssistantReading = {
   contextRefs: ['targets'],
   signals: [],
   dataEntry: null,
+  language: 'es',
 };
 
 const CONTEXT: AssistantContext = AssistantContextSchema.parse({

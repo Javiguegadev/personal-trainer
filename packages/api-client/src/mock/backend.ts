@@ -7,6 +7,8 @@
 import {
   AssistantAskRequestSchema,
   type AssistantAskRequest,
+  type AssistantAskRequestBody,
+  type AssistantAskResponse,
   type AssistantReading,
   BarcodeParamSchema,
   CHECKIN_LIMITS,
@@ -60,6 +62,8 @@ import {
   ProgramUpsertRequestSchema,
   TrainingProfileUpdateSchema,
   WeekRequestSchema,
+  VoiceCommandRequestSchema,
+  VOICE_COMMAND_LIMITS,
   PLAN_LIMITS,
   PlanMealChangesRequestSchema,
   PlanQuerySchema,
@@ -92,6 +96,9 @@ import {
   type SafetyEvent,
   type WeeklyReview,
   type WeightEntry,
+  type VoiceCommandResponse,
+  type VoiceOperation,
+  type VoiceWeek,
   type WeightSaveResponse,
 } from '@pt/contracts';
 import {
@@ -110,6 +117,7 @@ import {
   profileWithoutEdSoftStop,
   softStopStatus,
   skipsModel,
+  splitSentences,
   todayTraining,
   usualSleep,
   dailyObservations,
@@ -152,6 +160,9 @@ import {
   checkWorkoutRange,
   searchExercises,
   workoutDraft,
+  validateVoiceOperations,
+  voiceSafetyKind,
+  voiceSafetyRaisesSoftStop,
   checkWorkoutWrite,
   customExercise,
   exerciseHistory,
@@ -179,7 +190,14 @@ import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
 import { mockFeedbackReading } from './feedback';
-import { mockAssistantDelayMs, mockAssistantReading } from './assistant';
+import {
+  MOCK_STREAM_SENTENCE_MS,
+  isMockAssistantLab,
+  mockAssistantDelayMs,
+  mockAssistantReading,
+  mockStreamScript,
+} from './assistant';
+import { mockVoiceReading } from './voice';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
 
@@ -199,6 +217,8 @@ export interface MockApiClientOptions {
   now?: () => Date;
   /** Artificial delay per call, so loading states are visible. */
   latencyMs?: number;
+  /** The time between two streamed sentences of the assistant (spec 019 AC13); 0 in unit tests. */
+  sentenceMs?: number;
 }
 
 interface UserRecord {
@@ -275,6 +295,18 @@ const newestWorkoutFirst = (a: Workout, b: Workout) =>
   b.localDate.localeCompare(a.localDate) || Date.parse(b.startedAt) - Date.parse(a.startedAt);
 
 const withoutDeleted = ({ deleted: _, ...workout }: StoredWorkout): Workout => workout;
+
+/** The typical week a voice command changes; null before "Mi semana" is set (spec 021). */
+function voiceWeekOf(profile: Profile): VoiceWeek | null {
+  const { workPattern } = profile.week;
+  if (workPattern === null) return null;
+  return {
+    workPattern,
+    workBlocks: profile.week.workBlocks,
+    dayStartMinute: profile.week.dayStartMinute,
+    plannedActivities: profile.plannedActivities.map((a) => ({ ...a, days: a.days ?? [] })),
+  };
+}
 
 const liveWorkouts = (record: UserRecord): Workout[] =>
   record.workouts.filter((w) => !w.deleted).map(withoutDeleted);
@@ -487,6 +519,7 @@ export function createMockApiClient({
   storage,
   now = () => new Date(),
   latencyMs = 0,
+  sentenceMs = MOCK_STREAM_SENTENCE_MS,
 }: MockApiClientOptions): ApiClient {
   const db: MockDb = (() => {
     try {
@@ -587,7 +620,7 @@ export function createMockApiClient({
   /** The daily cap of one AI feature (spec 006 AC18, spec 007 AC12), then its metering. */
   function useAi(
     record: UserRecord,
-    feature: 'meal_text' | 'meal_photo' | 'workout_text',
+    feature: 'meal_text' | 'meal_photo' | 'workout_text' | 'voice_command',
     perDay: number,
   ) {
     const today = now().toISOString().slice(0, 10);
@@ -918,6 +951,55 @@ export function createMockApiClient({
     return current ? targetsOnly(current) : null;
   };
 
+  /**
+   * Raises `ed_soft_stop` as the API's `updateSafety` (spec 015 AC11): every signal is recorded, also
+   * while the flag is set (it restarts the windows and closes the undo, spec 017 AC1); the profile
+   * changes only the first time. A voice command raises it the same way (spec 021 AC23).
+   */
+  function raiseEdSoftStop(record: UserRecord, profile: Profile, today: string) {
+    const at = now().toISOString();
+    const change = profileWithEdSoftStop(profile, currentTargets(record), today, record.weights);
+    if (change) {
+      record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
+      if (change.targets !== undefined) {
+        for (const row of record.targets) if (row.validTo === null) row.validTo = at;
+        if (change.targets)
+          record.targets.push({ ...change.targets, validFrom: at, validTo: null });
+      }
+    }
+    recordSafetyEvent(record, { action: 'raised', source: 'assistant' }, at);
+  }
+
+  /** A week change's targets before and after, as the API computes them (spec 021 AC10, AC22). */
+  function withVoiceWeekTargets(
+    record: UserRecord,
+    profile: Profile,
+    today: string,
+    response: Extract<VoiceCommandResponse, { status: 'draft' }>,
+  ): Extract<VoiceCommandResponse, { status: 'draft' }> {
+    const { jobActivity } = profile;
+    if (jobActivity === null) return response;
+    const hidden = profile.safetyFlags.includes('ed_soft_stop');
+    const before = currentTargets(record);
+    const dropped = [...response.dropped];
+    const operations = response.operations.flatMap((op): VoiceOperation[] => {
+      if (op.kind !== 'edit_week' || !op.targetsChange) return [op];
+      const evaluation = evaluateStoredProfile(
+        { ...profile, jobActivity, plannedActivities: op.after.plannedActivities },
+        profile.weightKg,
+        today,
+        record.weights,
+      );
+      if (evaluation.kind === 'blocked') {
+        dropped.push({ mention: op.mention, reason: 'rules' });
+        return [];
+      }
+      const after = evaluation.targets ? targetsOnly(evaluation.targets) : null;
+      return [{ ...op, targets: !hidden && before && after ? { before, after } : null }];
+    });
+    return { ...response, operations, dropped };
+  }
+
   function putWeight(record: UserRecord, entry: WeightEntry) {
     record.weights = [...record.weights.filter((w) => w.localDate !== entry.localDate), entry].sort(
       (a, b) => (a.localDate < b.localDate ? -1 : 1),
@@ -971,6 +1053,57 @@ export function createMockApiClient({
     if (evaluation.kind === 'invalid') throw fail('validation_error', evaluation.fields);
     if (evaluation.kind === 'blocked') throw fail('age_blocked');
     return { input, evaluation };
+  }
+
+  /** The questions whose stream "[corte]" has cut already (spec 019 AC13). */
+  const cutQuestions = new Set<string>();
+
+  /** `POST /me/assistant/ask` (spec 015), also the start of the streamed answer (spec 019). */
+  async function askMock(body: AssistantAskRequestBody): Promise<AssistantAskResponse> {
+    const { record } = await authenticateWithConsent();
+    const request = parse(AssistantAskRequestSchema, body);
+    const invalid = checkClientDates({ today: request.today }, now());
+    if (invalid) throw fail('validation_error', invalid);
+    const { profile } = record;
+    if (!profile) throw fail('validation_error', { profile: 'required' });
+
+    // The question's own safety terms come before the cap: a support, crisis or pregnancy reply is
+    // never held back (AC15). The mock records only answered calls, so every row counts.
+    const utcToday = now().toISOString().slice(0, 10);
+    const used = record.aiUsage.filter(
+      (u) => u.feature === 'assistant' && u.createdAt.slice(0, 10) === utcToday,
+    ).length;
+    const cap = canUse('beta', 'assistant', used);
+    const questionSignals = assistantSafetySignals(request.question);
+    const needsModel = !skipsModel(questionSignals);
+    if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
+
+    const context = assistantContextOf(record, profile, request);
+    const delay = mockAssistantDelayMs(request.question);
+    if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    let reading: AssistantReading | null = null;
+    if (needsModel) {
+      const read = mockAssistantReading(request.question, request.topic, context);
+      if (read === 'unavailable') throw fail('ai_unavailable');
+      reading = read;
+      record.aiUsage.push({
+        feature: 'assistant',
+        model: 'claude-haiku-5-5',
+        inputTokens: 9000,
+        outputTokens: 300,
+        createdAt: now().toISOString(),
+      });
+    }
+    const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
+
+    if (raisesEdSoftStop) raiseEdSoftStop(record, profile, request.today);
+    persist();
+    // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
+    return {
+      ...reply,
+      flagsChanged: raisesEdSoftStop,
+      remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
+    };
   }
 
   return {
@@ -1612,71 +1745,100 @@ export function createMockApiClient({
       return { recents: recentsOf(record, locale, FOOD_LOG_LIMITS.recentsMax) };
     },
 
-    askAssistant: async (body) => {
+    askAssistant: askMock,
+
+    /**
+     * The streamed answer (spec 019 AC13): the reply of `askAssistant`, its sentences sent one by one
+     * (`MOCK_STREAM_SENTENCE_MS` apart, after the wait of "[lento]"). "[incompleta]" / "[incomplete]"
+     * stops after the first sentence with the `incomplete` notice; "[corte]" / "[cut]" loses the
+     * connection after it, the first time the question is asked.
+     */
+    askAssistantStream: async (body, { onSentence, signal }) => {
+      const response = await askMock(body);
+      if (response.kind !== 'answer' || !response.text) return response;
+      const script = mockStreamScript(body.question);
+      // "[corte]" cuts a question once, so "Reintentar" gets it whole.
+      const cut = script === 'cut' && !cutQuestions.has(body.question);
+      if (cut) cutQuestions.add(body.question);
+      const sentences = splitSentences(response.text);
+      const sent = cut || script === 'incomplete' ? sentences.slice(0, 1) : sentences;
+      for (const sentence of sent) {
+        if (sentenceMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, sentenceMs));
+        if (signal?.aborted) throw new TypeError('aborted');
+        onSentence(sentence);
+      }
+      if (cut) throw new TypeError('/me/assistant/ask/stream ended before its answer');
+      if (script === 'incomplete') {
+        return { ...response, text: sent.join(''), notices: [...response.notices, 'incomplete'] };
+      }
+      return response;
+    },
+
+    assistantLabs: async () => {
+      const { user } = await authenticate();
+      return { thinkingSwitch: isMockAssistantLab(user.email) };
+    },
+
+    voiceCommand: async (body) => {
       const { record } = await authenticateWithConsent();
-      const request = parse(AssistantAskRequestSchema, body);
-      const invalid = checkClientDates({ today: request.today }, now());
-      if (invalid) throw fail('validation_error', invalid);
+      const request = parse(VoiceCommandRequestSchema, body);
+      if (checkClientDates({ today: request.localDate }, now())) {
+        throw fail('validation_error', { localDate: 'implausible' });
+      }
       const { profile } = record;
       if (!profile) throw fail('validation_error', { profile: 'required' });
+      const today = request.localDate;
 
-      // The question's own safety terms come before the cap: a support, crisis or pregnancy reply is
-      // never held back (AC15). The mock records only answered calls, so every row counts.
-      const utcToday = now().toISOString().slice(0, 10);
-      const used = record.aiUsage.filter(
-        (u) => u.feature === 'assistant' && u.createdAt.slice(0, 10) === utcToday,
-      ).length;
-      const cap = canUse('beta', 'assistant', used);
-      const questionSignals = assistantSafetySignals(request.question);
-      const needsModel = !skipsModel(questionSignals);
-      if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
-
-      const context = assistantContextOf(record, profile, request);
-      const delay = mockAssistantDelayMs(request.question);
-      if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
-      let reading: AssistantReading | null = null;
-      if (needsModel) {
-        const read = mockAssistantReading(request.question, request.topic, context);
-        if (read === 'unavailable') throw fail('ai_unavailable');
-        reading = read;
-        record.aiUsage.push({
-          feature: 'assistant',
-          model: 'claude-haiku-5-5',
-          inputTokens: 9000,
-          outputTokens: 300,
-          createdAt: now().toISOString(),
-        });
+      // A safety term gives the fixed reply without the model or a count (spec 021 D8).
+      const termKind = voiceSafetyKind(request.text);
+      if (termKind) {
+        const flagsChanged = voiceSafetyRaisesSoftStop(termKind);
+        if (flagsChanged) raiseEdSoftStop(record, profile, today);
+        persist();
+        return { status: 'safety', kind: termKind, flagsChanged };
       }
-      const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
-
-      // The soft stop (AC11), as the API's `updateSafety`: every signal is recorded, also while the
-      // flag is set (it restarts the windows and closes the undo, spec 017 AC1); the profile changes
-      // only the first time.
-      if (raisesEdSoftStop) {
-        const at = now().toISOString();
-        const change = profileWithEdSoftStop(
-          profile,
-          currentTargets(record),
-          request.today,
-          record.weights,
-        );
-        if (change) {
-          record.profile = { ...profile, goal: change.goal, safetyFlags: change.safetyFlags };
-          if (change.targets !== undefined) {
-            for (const row of record.targets) if (row.validTo === null) row.validTo = at;
-            if (change.targets)
-              record.targets.push({ ...change.targets, validFrom: at, validTo: null });
-          }
-        }
-        recordSafetyEvent(record, { action: 'raised', source: 'assistant' }, at);
-      }
+      // A failed call counts too, as in the API (AC19).
+      useAi(record, 'voice_command', VOICE_COMMAND_LIMITS.perDay);
       persist();
-      // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
-      return {
-        ...reply,
-        flagsChanged: raisesEdSoftStop,
-        remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
-      };
+      const since = addDays(today, -VOICE_COMMAND_LIMITS.changeDaysBack);
+      const read = mockVoiceReading(request.text, {
+        findFood: (query) => {
+          const [id] = searchFoods(searchIndex, query, request.locale, 1, customIndex(record));
+          return id ? findFood(record, id, request.locale) : null;
+        },
+        foodOf: (foodId) => findFood(record, foodId, request.locale),
+        findExercise: (query) => {
+          const exercises = [...MOCK_EXERCISES, ...ownExercises(record)];
+          const [id] = searchExercises(exercises, query, request.locale, 1);
+          return exercises.find((e) => e.id === id) ?? null;
+        },
+        mealItems: live(record).filter((i) => i.localDate >= since && i.localDate <= today),
+        workouts: liveWorkouts(record).filter((w) => w.localDate >= since && w.localDate <= today),
+        today,
+      });
+      if (read === 'unavailable') throw fail('ai_unavailable');
+      const program = activeProgram(record);
+      const response = validateVoiceOperations({
+        reading: read.reading,
+        text: request.text,
+        today,
+        localTime: request.localTime,
+        locale: request.locale,
+        refs: read.refs,
+        program: program ? (({ recordedAt: _, ...p }) => p)(program) : null,
+        week: voiceWeekOf(profile),
+        heaviestKg: new Map(),
+        newId: () => globalThis.crypto.randomUUID(),
+      });
+      if (response.status === 'safety') {
+        const flagsChanged = voiceSafetyRaisesSoftStop(response.kind);
+        if (flagsChanged) raiseEdSoftStop(record, profile, today);
+        persist();
+        return { ...response, flagsChanged };
+      }
+      // The command is read and dropped: nothing of it is stored (AC20); the app writes on "Confirmar".
+      if (response.status !== 'draft') return response;
+      return withVoiceWeekTargets(record, profile, today, response);
     },
 
     favouriteFoods: async (locale) => {

@@ -2,9 +2,12 @@ import { AiUnavailableError } from '@pt/ai';
 import {
   ApiErrorSchema,
   AssistantAskResponseSchema,
+  AssistantLabsResponseSchema,
+  AssistantStreamEventSchema,
   CONSENT_VERSION,
   MeResponseSchema,
   type AssistantReading,
+  type AssistantStreamEvent,
   type MealItem,
   type WeeklyReview,
 } from '@pt/contracts';
@@ -50,6 +53,7 @@ const reading = (over: Partial<AssistantReading> = {}): AssistantReading => ({
   contextRefs: [],
   signals: [],
   dataEntry: null,
+  language: 'es',
   ...over,
 });
 
@@ -326,5 +330,162 @@ describe('POST /me/assistant/ask (spec 015)', () => {
       paths: Record<string, unknown>;
     };
     expect(doc.paths).toHaveProperty('/me/assistant/ask');
+  });
+});
+
+/** The events of a streamed answer, in order (spec 019 AC1). */
+async function eventsOf(res: Response): Promise<AssistantStreamEvent[]> {
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toContain('text/event-stream');
+  const text = await res.text();
+  return text
+    .split('\n')
+    .filter((line) => line.startsWith('data: '))
+    .map((line) => AssistantStreamEventSchema.parse(JSON.parse(line.slice('data: '.length))));
+}
+
+const askStream = (body: object = {}, bearer?: string | null) =>
+  t.call(
+    'POST',
+    '/me/assistant/ask/stream',
+    { question: '¿Por qué mi objetivo es este?', today: TODAY, ...body },
+    bearer,
+  );
+
+describe('POST /me/assistant/ask/stream (spec 019)', () => {
+  it('streams the checked sentences, then the whole response, and counts the question (AC1, AC3, AC6)', async () => {
+    const me = await withProfile();
+    t.assistant.answer = () =>
+      reading({
+        text: `Tu objetivo es ${me.targets!.kcal} kcal. La app resta un 20 % a tu gasto estimado.`,
+        passageIds: ['g-targets-03'],
+        contextRefs: ['targets'],
+      });
+    const events = await eventsOf(await askStream());
+    expect(events).toEqual([
+      { type: 'sentence', text: `Tu objetivo es ${me.targets!.kcal} kcal.` },
+      { type: 'sentence', text: ' La app resta un 20 % a tu gasto estimado.' },
+      {
+        type: 'done',
+        response: {
+          kind: 'answer',
+          text: `Tu objetivo es ${me.targets!.kcal} kcal. La app resta un 20 % a tu gasto estimado.`,
+          citations: [{ passageId: 'g-targets-03', sourceId: 'app_rules' }],
+          contextRefs: ['targets'],
+          notices: [],
+          actions: [],
+          flagsChanged: false,
+          remainingToday: 19,
+        },
+      },
+    ]);
+    expect(usage()).toEqual([expect.objectContaining({ feature: 'assistant', status: 'ok' })]);
+  });
+
+  it('shows no AI text on a safety signal from the model, and sets the flag (AC2)', async () => {
+    await withProfile();
+    t.assistant.answer = () =>
+      reading({
+        text: 'Come menos.',
+        signals: ['eating_disorder'],
+        passageIds: [],
+        contextRefs: [],
+      });
+    const events = await eventsOf(await askStream({ question: 'No sé qué me pasa con la comida' }));
+    expect(events.map((e) => e.type)).toEqual(['done']);
+    const done = events[0] as Extract<AssistantStreamEvent, { type: 'done' }>;
+    expect(done.response).toMatchObject({ kind: 'support', text: null, flagsChanged: true });
+    expect(JSON.stringify(events)).not.toContain('Come menos');
+  });
+
+  it('keeps the shown sentences when a later one fails, and stores only the reason (AC5)', async () => {
+    const me = await withProfile();
+    t.assistant.answer = () =>
+      reading({
+        text: `Tu objetivo es ${me.targets!.kcal} kcal. Antes eran 1234 kcal.`,
+        passageIds: ['g-targets-03'],
+        contextRefs: ['targets'],
+      });
+    const events = await eventsOf(await askStream());
+    expect(events.map((e) => e.type)).toEqual(['sentence', 'done']);
+    const done = events[1] as Extract<AssistantStreamEvent, { type: 'done' }>;
+    expect(done.response).toMatchObject({
+      kind: 'answer',
+      text: `Tu objetivo es ${me.targets!.kcal} kcal.`,
+      notices: ['incomplete'],
+      remainingToday: 19,
+    });
+    expect(usage().map((u) => u.status)).toEqual(['incomplete:ungrounded_number']);
+    expect(JSON.stringify(usage())).not.toContain('1234');
+  });
+
+  it('ends with ai_unavailable when the model fails before any sentence, without counting it (AC5)', async () => {
+    await withProfile();
+    t.assistant.answer = new AiUnavailableError('error', assistantUsage('error'), 'timeout');
+    const events = await eventsOf(await askStream());
+    expect(events).toEqual([
+      { type: 'error', error: expect.objectContaining({ code: 'ai_unavailable' }) },
+    ]);
+    expect(usage().map((u) => u.status)).toEqual(['error']);
+  });
+
+  it('refuses as JSON before any stream: 400, 401, 403 and 429 (AC1)', async () => {
+    expect((await askStream({}, null)).status).toBe(401);
+    const noConsent = await askStream();
+    expect(noConsent.status).toBe(403);
+    expect((await errorOf(noConsent)).code).toBe('consent_required');
+
+    await t.call('POST', '/me/consent', { kind: 'health_data', version: CONSENT_VERSION });
+    const noProfile = await askStream();
+    expect(noProfile.status).toBe(400);
+    expect((await errorOf(noProfile)).fields).toEqual({ profile: 'required' });
+
+    await withProfile();
+    expect((await askStream({ question: 'a' })).status).toBe(400);
+    expect((await askStream({ today: '2026-11-20' })).status).toBe(400);
+    usedToday(20);
+    const capped = await askStream();
+    expect(capped.status).toBe(429);
+    expect(capped.headers.get('content-type')).toContain('application/json');
+    expect((await errorOf(capped)).code).toBe('ai_cap_reached');
+    expect(t.assistant.calls).toEqual([]);
+  });
+
+  it('is in the OpenAPI document', async () => {
+    const doc = (await (await t.app.request('/openapi.json')).json()) as {
+      paths: Record<string, unknown>;
+    };
+    expect(doc.paths).toHaveProperty('/me/assistant/ask/stream');
+    expect(doc.paths).toHaveProperty('/me/assistant/labs');
+  });
+});
+
+describe('the thinking switch (spec 019 AC14)', () => {
+  it('shows the switch only to a listed account, case ignored', async () => {
+    const labs = async () => {
+      const res = await t.call('GET', '/me/assistant/labs');
+      expect(res.status).toBe(200);
+      return AssistantLabsResponseSchema.parse(await res.json());
+    };
+    expect(await labs()).toEqual({ thinkingSwitch: false });
+    t = await createTestApp({ assistantLabEmails: ['ana@example.com'] });
+    expect(await labs()).toEqual({ thinkingSwitch: true });
+    expect((await t.call('GET', '/me/assistant/labs', undefined, null)).status).toBe(401);
+  });
+
+  it('asks without thinking for a listed account only, on both routes', async () => {
+    await withProfile();
+    explainsTarget();
+    await askStream({ thinking: 'off' });
+    await ask({ thinking: 'off' });
+    expect(t.assistant.calls.map((c) => c.thinking)).toEqual(['adaptive', 'adaptive']);
+
+    t = await createTestApp({ assistantLabEmails: ['ANA@example.com'] });
+    await withProfile();
+    explainsTarget();
+    await askStream({ thinking: 'off' });
+    await ask({ thinking: 'off' });
+    await ask();
+    expect(t.assistant.calls.map((c) => c.thinking)).toEqual(['off', 'off', 'adaptive']);
   });
 });

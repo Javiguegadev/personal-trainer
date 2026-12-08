@@ -3,7 +3,9 @@ import {
   ASSISTANT_LIMITS,
   AssistantAskRequestSchema,
   AssistantAskResponseSchema,
+  AssistantLabsResponseSchema,
   AssistantReadingSchema,
+  AssistantStreamEventSchema,
   GuidelinePassageIdSchema,
 } from './assistant';
 import { CappedFeatureSchema } from './entitlements';
@@ -11,12 +13,23 @@ import { CappedFeatureSchema } from './entitlements';
 const request = { question: '¿Por qué tengo este objetivo?', today: '2026-11-26' };
 
 describe('AssistantAskRequestSchema (spec 015 AC2, AC4)', () => {
-  it('accepts a question and defaults the history, the topic and the locale', () => {
+  it('accepts a question and defaults the history, the topic, the locale and the thinking', () => {
     expect(AssistantAskRequestSchema.parse(request)).toEqual({
       ...request,
       history: [],
       topic: null,
       locale: 'es',
+      thinking: 'adaptive',
+    });
+  });
+
+  it('takes the thinking switch of a listed account (spec 019 AC14)', () => {
+    expect(AssistantAskRequestSchema.parse({ ...request, thinking: 'off' }).thinking).toBe('off');
+    expect(AssistantAskRequestSchema.safeParse({ ...request, thinking: 'none' }).success).toBe(
+      false,
+    );
+    expect(AssistantLabsResponseSchema.parse({ thinkingSwitch: true })).toEqual({
+      thinkingSwitch: true,
     });
   });
 
@@ -65,12 +78,34 @@ describe('AssistantReadingSchema (spec 015 AC6)', () => {
       contextRefs: ['targets', 'nope'],
       signals: [],
       dataEntry: null,
+      language: 'es',
     };
     expect(AssistantReadingSchema.parse(reading)).toEqual(reading);
   });
 
+  it('puts the kind, the signals and the citations before the text, and the language after (spec 019)', () => {
+    // The model writes the fields in the schema's order: the facts before the text, and one field
+    // after it, so the model closes the text before closing its JSON (eval 2026-12-08).
+    expect(Object.keys(AssistantReadingSchema.shape)).toEqual([
+      'kind',
+      'signals',
+      'dataEntry',
+      'passageIds',
+      'contextRefs',
+      'text',
+      'language',
+    ]);
+  });
+
   it('accepts only the known signals', () => {
-    const base = { kind: 'medical', text: '', passageIds: [], contextRefs: [], dataEntry: null };
+    const base = {
+      kind: 'medical',
+      text: '',
+      passageIds: [],
+      contextRefs: [],
+      dataEntry: null,
+      language: 'es',
+    };
     expect(AssistantReadingSchema.safeParse({ ...base, signals: ['injury'] }).success).toBe(true);
     expect(AssistantReadingSchema.safeParse({ ...base, signals: ['sadness'] }).success).toBe(false);
   });
@@ -116,5 +151,36 @@ describe('guideline passage ids (spec 015 AC19)', () => {
 describe('the assistant cap (spec 015 AC15)', () => {
   it('is a capped feature', () => {
     expect(CappedFeatureSchema.options).toContain('assistant');
+  });
+});
+
+describe('AssistantStreamEventSchema (spec 019 AC1, AC5)', () => {
+  const response = {
+    kind: 'answer',
+    text: 'Tu objetivo sale de tu gasto estimado.',
+    citations: [],
+    contextRefs: ['targets'],
+    notices: ['incomplete'],
+    actions: [],
+    flagsChanged: false,
+    remainingToday: 19,
+  };
+
+  it('accepts a sentence, the end with the whole response, and an error', () => {
+    const events = [
+      { type: 'sentence', text: 'Tu objetivo sale de tu gasto estimado.' },
+      { type: 'done', response },
+      { type: 'error', error: { code: 'ai_unavailable', message: 'AI unavailable' } },
+    ];
+    for (const event of events) expect(AssistantStreamEventSchema.parse(event)).toEqual(event);
+  });
+
+  it('refuses an empty or too long sentence and an unknown event', () => {
+    expect(AssistantStreamEventSchema.safeParse({ type: 'sentence', text: '' }).success).toBe(
+      false,
+    );
+    const long = { type: 'sentence', text: 'x'.repeat(ASSISTANT_LIMITS.answerMax + 1) };
+    expect(AssistantStreamEventSchema.safeParse(long).success).toBe(false);
+    expect(AssistantStreamEventSchema.safeParse({ type: 'token', text: 'Tu' }).success).toBe(false);
   });
 });

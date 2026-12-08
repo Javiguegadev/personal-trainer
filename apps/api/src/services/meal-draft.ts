@@ -20,14 +20,20 @@ export interface MealDraftResult {
 }
 
 /** What the model may refer to: the foods and servings the tool showed it in this request. */
-interface Refs {
+export interface FoodRefs {
   foods: Map<string, Food>;
   /** Ref of a serving → the serving id and the id of its food. */
   servings: Map<string, { foodId: string; servingId: string }>;
   byFoodId: Map<string, string>;
 }
 
-function refer(refs: Refs, food: Food): string {
+export const emptyFoodRefs = (): FoodRefs => ({
+  foods: new Map(),
+  servings: new Map(),
+  byFoodId: new Map(),
+});
+
+function refer(refs: FoodRefs, food: Food): string {
   const known = refs.byFoodId.get(food.id);
   if (known) return known;
   const ref = `f${refs.foods.size + 1}`;
@@ -40,7 +46,7 @@ function refer(refs: Refs, food: Food): string {
 }
 
 /** The reading with our ids instead of the short refs; an unknown ref becomes null (AC9). */
-function resolveRefs(reading: MealReading, refs: Refs): MealReading {
+function resolveRefs(reading: MealReading, refs: FoodRefs): MealReading {
   return {
     ...reading,
     items: reading.items.map((item) => {
@@ -56,11 +62,71 @@ function resolveRefs(reading: MealReading, refs: Refs): MealReading {
 }
 
 /**
- * A meal draft from a sentence or a plate photo (spec 007 AC4–AC6, AC9). The model searches the same
- * catalog as `GET /foods/search` (curated foods, the user's own foods and logged products), with the
- * foods the user logged in the last 60 days first among equal matches. The tool shows short refs
- * (`f1`, `f1s1`) instead of ids: fewer tokens, and an id the tool never showed cannot come back.
- * `@pt/core` then checks every item and portion. Nothing is stored: the user saves the draft.
+ * The `search_foods` tool of a request (specs 007 and 021): the same catalog as `GET /foods/search`
+ * (curated foods, the user's own foods and logged products), with the foods the user logged in the
+ * last 60 days first among equal matches. It shows short refs (`f1`, `f1s1`) instead of ids, kept in
+ * `refs`: fewer tokens, and an id the tool never showed cannot come back.
+ */
+export async function createFoodSearchTool(
+  deps: Pick<Deps, 'store' | 'now'>,
+  getCatalog: () => Promise<Catalog>,
+  userId: string,
+  locale: Locale,
+  refs: FoodRefs,
+): Promise<(queries: string[]) => Promise<string>> {
+  const since = addDays(deps.now().toISOString().slice(0, 10), -FOOD_LOG_LIMITS.recentsDays);
+  const [catalog, mine, recentItems] = await Promise.all([
+    getCatalog(),
+    userSearchFoods(deps.store, userId),
+    deps.store.listRecentFoodItems(userId, since, RECENT_FOODS_MAX),
+  ]);
+  const recent = new Set(recentItems.flatMap((item) => (item.foodId ? [item.foodId] : [])));
+  const findFood = (id: string): CatalogFood | undefined =>
+    mine.byId.get(id) ?? catalog.byId.get(id);
+
+  return async (queries) => {
+    const results = queries
+      .map((query) => query.trim().slice(0, FOOD_LOG_LIMITS.searchMaxLength))
+      .filter((query) => query.length >= FOOD_LOG_LIMITS.searchMinLength)
+      .slice(0, MEAL_DRAFT_LIMITS.toolQueriesMax)
+      .map((query) => {
+        const ids = searchFoods(
+          catalog.index,
+          query,
+          locale,
+          MEAL_DRAFT_LIMITS.toolResultsPerQuery,
+          mine.index,
+          recent,
+        );
+        const foods = ids.flatMap((id) => {
+          const food = findFood(id);
+          if (!food) return [];
+          const shown = toFood(food, locale);
+          const ref = refer(refs, shown);
+          return [
+            {
+              ref,
+              name: shown.brand ? `${shown.name} (${shown.brand})` : shown.name,
+              unit: shown.unit,
+              kcalPer100: Math.round(shown.per100g.kcal),
+              servings: shown.servings.map((s, i) => ({
+                ref: `${ref}s${i + 1}`,
+                label: s.label,
+                grams: s.grams,
+              })),
+            },
+          ];
+        });
+        return { query, foods };
+      });
+    return JSON.stringify({ results });
+  };
+}
+
+/**
+ * A meal draft from a sentence or a plate photo (spec 007 AC4–AC6, AC9): the model searches with
+ * `search_foods`, and `@pt/core` then checks every item and portion. Nothing is stored: the user saves
+ * the draft.
  */
 export function createMealDrafter(
   deps: Pick<Deps, 'store' | 'readMeal' | 'now'>,
@@ -71,60 +137,13 @@ export function createMealDrafter(
     input: MealInput,
     locale: Locale,
   ): Promise<MealDraftResult> {
-    const since = addDays(deps.now().toISOString().slice(0, 10), -FOOD_LOG_LIMITS.recentsDays);
-    const [catalog, mine, recentItems] = await Promise.all([
-      getCatalog(),
-      userSearchFoods(deps.store, userId),
-      deps.store.listRecentFoodItems(userId, since, RECENT_FOODS_MAX),
-    ]);
-    const recent = new Set(recentItems.flatMap((item) => (item.foodId ? [item.foodId] : [])));
-    const refs: Refs = { foods: new Map(), servings: new Map(), byFoodId: new Map() };
-    const findFood = (id: string): CatalogFood | undefined =>
-      mine.byId.get(id) ?? catalog.byId.get(id);
-
-    const search = async (queries: string[]) => {
-      const results = queries
-        .map((query) => query.trim().slice(0, FOOD_LOG_LIMITS.searchMaxLength))
-        .filter((query) => query.length >= FOOD_LOG_LIMITS.searchMinLength)
-        .slice(0, MEAL_DRAFT_LIMITS.toolQueriesMax)
-        .map((query) => {
-          const ids = searchFoods(
-            catalog.index,
-            query,
-            locale,
-            MEAL_DRAFT_LIMITS.toolResultsPerQuery,
-            mine.index,
-            recent,
-          );
-          const foods = ids.flatMap((id) => {
-            const food = findFood(id);
-            if (!food) return [];
-            const shown = toFood(food, locale);
-            const ref = refer(refs, shown);
-            return [
-              {
-                ref,
-                name: shown.brand ? `${shown.name} (${shown.brand})` : shown.name,
-                unit: shown.unit,
-                kcalPer100: Math.round(shown.per100g.kcal),
-                servings: shown.servings.map((s, i) => ({
-                  ref: `${ref}s${i + 1}`,
-                  label: s.label,
-                  grams: s.grams,
-                })),
-              },
-            ];
-          });
-          return { query, foods };
-        });
-      return JSON.stringify({ results });
-    };
-
+    const refs = emptyFoodRefs();
+    const search = await createFoodSearchTool(deps, getCatalog, userId, locale, refs);
     const { reading, usage } = await deps.readMeal(input, search);
     return { draft: mealDraft(resolveRefs(reading, refs), byId(refs), input.kind), usage };
   };
 }
 
-function byId(refs: Refs): Map<string, Food> {
+function byId(refs: FoodRefs): Map<string, Food> {
   return new Map([...refs.foods.values()].map((food) => [food.id, food]));
 }

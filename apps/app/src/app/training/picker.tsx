@@ -22,7 +22,7 @@ import { useExerciseSections } from '@/hooks/useExerciseSections';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useExerciseLookups, useTrainingActions, type PickedExercise } from '@/hooks/useTraining';
-import { useSession, type SessionSlot } from '@/lib/liveSession';
+import { slotParam, useSession } from '@/lib/liveSession';
 import { dispatchRoutineDraft } from '@/lib/routineDraft';
 
 const FILTERS = Object.keys(MUSCLE_FILTERS) as MuscleFilter[];
@@ -49,7 +49,7 @@ export default function PickerRoute() {
     create?: string;
     tracking?: string;
   }>();
-  const slot: SessionSlot = params.slot === 'draft' ? 'draft' : 'live';
+  const slot = slotParam(params.slot);
   const session = useSession(slot);
   const { catalog, exerciseById } = useExerciseLookups();
   const actions = useTrainingActions();

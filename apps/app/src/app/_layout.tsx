@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useMe } from '@/lib/api';
+import { setAssistantPrefsUser } from '@/lib/assistantPrefs';
 import { setBetaAccessUser, useBetaRefusal } from '@/lib/betaAccess';
 import { setCheckinPrefsUser } from '@/lib/checkinPrefs';
 import { errorMessage } from '@/lib/errors';
@@ -30,6 +31,7 @@ function RootLayout() {
     setSessionUser(userId);
     setCheckinPrefsUser(userId);
     setReviewPrefsUser(userId);
+    setAssistantPrefsUser(userId);
     setBetaAccessUser(userId);
     setMonitorUser(userId);
   }, [userId]);
@@ -127,6 +129,7 @@ function RootNavigator() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="review" />
           <Stack.Screen name="ask" />
+          <Stack.Screen name="voice" options={{ presentation: 'modal' }} />
           <Stack.Screen name="day/[date]" />
           <Stack.Screen name="checkin/[date]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/item/[id]" options={{ presentation: 'modal' }} />

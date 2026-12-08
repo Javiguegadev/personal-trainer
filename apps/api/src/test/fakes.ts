@@ -3,6 +3,8 @@ import {
   type AiFeature,
   type AiUsage,
   type AskAssistant,
+  partialAssistantReading,
+  type StreamAssistant,
   type AssistantAskInput,
   type FeedbackPromptInput,
   type MealInput,
@@ -10,7 +12,10 @@ import {
   type ReadMeal,
   type WordFeedback,
   type ReadWorkout,
+  type ReadVoiceCommand,
+  type VoiceCommandInput,
   type WorkoutReadInput,
+  handleVoiceTool,
 } from '@pt/ai';
 import { EMPTY_WEEK } from '@pt/contracts';
 import type {
@@ -22,6 +27,7 @@ import type {
   FeedbackReading,
   LabelReading,
   MealReading,
+  VoiceReading,
   WorkoutReading,
   MealItem,
   ProfileInput,
@@ -1207,10 +1213,40 @@ export function workoutUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/**
+ * The voice command model (spec 021): the tool calls it makes first, in order, then its answer, built
+ * from the parsed tool results; and the inputs it received.
+ */
+export interface FakeVoiceModel {
+  tools: [name: string, input: unknown][];
+  toolResults: unknown[];
+  answer: ((results: unknown[]) => VoiceReading) | AiUnavailableError | null;
+  calls: VoiceCommandInput[];
+}
+
+export function voiceUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'voice_command',
+    model: 'claude-haiku-5-5',
+    inputTokens: status === 'error' ? 0 : 9000,
+    outputTokens: status === 'error' ? 0 : 600,
+    costUsd: status === 'error' ? 0 : 0.0012,
+    latencyMs: 2500,
+    status,
+  };
+}
+
 /** The assistant model (spec 015): its answer, built from the input, and the inputs it received. */
 export interface FakeAssistantModel {
   answer: ((input: AssistantAskInput) => AssistantReading) | AiUnavailableError | null;
   calls: AssistantAskInput[];
+  /**
+   * The streamed call (spec 019) fails as AI unavailable after this many characters of the answer's
+   * text; null: it does not fail.
+   */
+  failAfterText: number | null;
+  /** The streamed call was stopped by the API (a reply decided from the facts, a refused sentence). */
+  stopped: boolean;
 }
 
 export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
@@ -1232,6 +1268,8 @@ export interface TestAppOptions {
   aiDailyBudgetUsd?: number;
   /** Whether the Sign in with Apple key is configured (spec 018 AC11). Yes by default. */
   apple?: boolean;
+  /** `ASSISTANT_LAB_EMAILS` (spec 019 AC14). Nobody by default. */
+  assistantLabEmails?: string[];
 }
 
 /** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
@@ -1303,12 +1341,62 @@ export async function createTestApp(options: TestAppOptions = {}) {
     return { reading: workout.answer(input), usage: workoutUsage() };
   };
   /** The assistant model: what it answers next and the inputs it received (spec 015). */
-  const assistant: FakeAssistantModel = { answer: null, calls: [] };
+  const assistant: FakeAssistantModel = {
+    answer: null,
+    calls: [],
+    failAfterText: null,
+    stopped: false,
+  };
   const askAssistant: AskAssistant = async (input) => {
     assistant.calls.push(input);
     if (assistant.answer === null) throw new Error('no fake assistant answer set');
     if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
     return { reading: assistant.answer(input), usage: assistantUsage() };
+  };
+  const voice: FakeVoiceModel = { tools: [], toolResults: [], answer: null, calls: [] };
+  const readVoiceCommand: ReadVoiceCommand = async (input, handlers) => {
+    voice.calls.push(input);
+    const results: unknown[] = [];
+    for (const [name, toolInput] of voice.tools) {
+      const result: unknown = JSON.parse(await handleVoiceTool(handlers, name, toolInput));
+      voice.toolResults.push(result);
+      results.push(result);
+    }
+    if (voice.answer === null) throw new Error('no fake voice answer set');
+    if (voice.answer instanceof AiUnavailableError) throw voice.answer;
+    return { reading: voice.answer(results), usage: voiceUsage() };
+  };
+  /**
+   * The same model, streamed (spec 019): its reading as JSON in the schema's order (the facts first),
+   * reported in chunks of 8 characters.
+   */
+  const streamAssistant: StreamAssistant = async (input, { onPartial, signal }) => {
+    assistant.calls.push(input);
+    if (assistant.answer === null) throw new Error('no fake assistant answer set');
+    if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
+    const reading = assistant.answer(input);
+    const { text, ...facts } = reading;
+    const json = JSON.stringify({
+      kind: facts.kind,
+      signals: facts.signals,
+      dataEntry: facts.dataEntry,
+      passageIds: facts.passageIds,
+      contextRefs: facts.contextRefs,
+      text,
+      language: facts.language,
+    });
+    const textStart = json.indexOf('"text":"') + '"text":"'.length;
+    for (let end = 8; end < json.length + 8; end += 8) {
+      if (signal?.aborted) {
+        assistant.stopped = true;
+        return { reading: null, usage: assistantUsage() };
+      }
+      if (assistant.failAfterText !== null && end > textStart + assistant.failAfterText) {
+        throw new AiUnavailableError('error', assistantUsage('error'), 'assistant: time-out');
+      }
+      onPartial(partialAssistantReading(json.slice(0, Math.min(end, json.length))));
+    }
+    return { reading, usage: assistantUsage() };
   };
   const clock = { now: NOW };
   const monitor = createRecordingMonitor();
@@ -1331,6 +1419,8 @@ export async function createTestApp(options: TestAppOptions = {}) {
     wordFeedback,
     readWorkout,
     askAssistant,
+    readVoiceCommand,
+    streamAssistant,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
     aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,
@@ -1347,6 +1437,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
               if (apple.revokeFails) throw new Error('Apple token revoke failed with HTTP 500');
             },
           },
+    assistantLabEmails: options.assistantLabEmails ?? [],
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });
@@ -1376,6 +1467,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     feedback,
     workout,
     assistant,
+    voice,
     clock,
     monitor,
     apple,

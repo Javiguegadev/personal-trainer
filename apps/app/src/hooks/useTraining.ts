@@ -7,6 +7,7 @@ import type {
   PlannedWorkout,
   Program,
   ProgramSession,
+  VoiceOperation,
   Workout,
   WorkoutDraft,
 } from '@pt/contracts';
@@ -23,6 +24,7 @@ import {
   sessionFromProgram,
   sessionToRequest,
   startSession,
+  voiceWorkoutSession,
   workoutToRequest,
   type LiveSession,
 } from '@pt/core';
@@ -30,6 +32,7 @@ import { useMemo } from 'react';
 import { useDeleteWorkout, useExerciseCatalog, useExerciseStats, useSaveWorkout } from '@/lib/api';
 import { newId } from '@/lib/id';
 import { dispatchSession, readSession, setSession, type SessionSlot } from '@/lib/liveSession';
+import { draftStart } from '@/lib/trainingTime';
 import { offerWorkoutUndo } from '@/lib/workoutUndo';
 import { useTodayReadiness } from './useCheckin';
 import { useI18n } from './useI18n';
@@ -58,6 +61,27 @@ export function useExerciseLookups() {
     [exercises, statsList],
   );
   return { catalog, stats, ...lookups };
+}
+
+/**
+ * "Editar" on a gym workout of a voice command (spec 021 D26): the session editor's `voice` slot, filled
+ * from the command, at the time said or the default start of a past session.
+ */
+export function useStartVoiceWorkout() {
+  const { locale } = useI18n();
+  const today = useToday();
+  const { statsById } = useExerciseLookups();
+  return (op: Extract<VoiceOperation, { kind: 'log_workout' }>) =>
+    setSession(
+      'voice',
+      voiceWorkoutSession(op, {
+        id: newId(),
+        startedAt: draftStart(op.localDate, op.startTime, today, new Date()),
+        stats: statsById,
+        newId,
+        locale,
+      }),
+    );
 }
 
 /**

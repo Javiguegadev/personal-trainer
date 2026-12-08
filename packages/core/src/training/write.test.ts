@@ -7,6 +7,7 @@ import {
   checkWorkoutWrite,
   customExercise,
   repeatShortcuts,
+  savedActivityChoice,
   workoutFromRequest,
   workoutSetCount,
   workoutsOfDay,
@@ -167,6 +168,30 @@ describe('activityChoices (AC16)', () => {
       'other',
     ]);
     expect(choices.find((c) => c.activity === 'running')?.kind).toBe('cardio');
+  });
+});
+
+describe('savedActivityChoice (spec 021 D34)', () => {
+  const choices = activityChoices([{ kind: 'sport', label: 'Fútbol 7' }]);
+
+  it('opens on the profile activity of the name, even with a type', () => {
+    expect(savedActivityChoice({ activity: 'football', name: 'fútbol 7 ' }, choices)).toEqual({
+      kind: 'sport',
+      activity: null,
+      name: 'Fútbol 7',
+    });
+    expect(savedActivityChoice({ activity: null, name: 'Fútbol 7' }, choices)?.name).toBe(
+      'Fútbol 7',
+    );
+  });
+
+  it('else on the chip of the type, else on none', () => {
+    expect(savedActivityChoice({ activity: 'football', name: 'Pachanga' }, choices)).toEqual({
+      kind: 'sport',
+      activity: 'football',
+      name: null,
+    });
+    expect(savedActivityChoice({ activity: null, name: 'Pachanga' }, choices)).toBeNull();
   });
 });
 

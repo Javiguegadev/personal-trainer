@@ -98,7 +98,7 @@ function checkPortion(item: MealReadingItem, food: Food): CheckedPortion {
 }
 
 /** More than a person eats of that food at one meal (domain review): worth a second look. */
-function implausible(food: Food, portion: Portion): boolean {
+export function implausiblePortion(food: Food, portion: Portion): boolean {
   const grams = portionGrams(portion, food);
   if (grams === null) return false;
   const largest = Math.max(0, ...food.servings.map((s) => s.grams));
@@ -152,7 +152,7 @@ export function mealDraft(
       food,
       portion,
       mention: mention || food.name,
-      confidence: doubtful || implausible(food, portion) ? 'low' : entry.confidence,
+      confidence: doubtful || implausiblePortion(food, portion) ? 'low' : entry.confidence,
       quantityAssumed,
       inferred: entry.inferred,
     });

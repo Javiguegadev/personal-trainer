@@ -183,6 +183,21 @@ export async function setOffline(page: Page, offline: boolean): Promise<void> {
   }, offline);
 }
 
+/**
+ * True once the offline cache has saved the onboarded account (about a second after the summary). A
+ * cold navigation (`page.goto`, a reload) before that starts from the saved account of the onboarding,
+ * and the root guard sends a deep link to the onboarding and then to Today.
+ */
+export async function hasSavedAccount(page: Page): Promise<boolean> {
+  return page.evaluate(() =>
+    Object.keys(localStorage).some(
+      (key) =>
+        key.startsWith('pt.query-cache.') &&
+        (localStorage.getItem(key) ?? '').includes('"onboardingCompleted":true'),
+    ),
+  );
+}
+
 /** True once the queue of offline writes is saved on the device (about a second after a change). */
 export async function hasSavedWrites(page: Page): Promise<boolean> {
   return page.evaluate(() =>

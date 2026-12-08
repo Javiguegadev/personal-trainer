@@ -1,15 +1,23 @@
 import { isApiError, weekTargetsChange, type WeekSaveResult } from '@pt/api-client';
-import { WEEK_LIMITS, type PlannedActivity, type Profile, type WorkPattern } from '@pt/contracts';
+import {
+  WEEK_LIMITS,
+  type PlannedActivity,
+  type Profile,
+  type VoiceOperation,
+  type WorkPattern,
+} from '@pt/contracts';
 import {
   formatMinuteOfDay,
   formatNumber,
   isValidWorkBlock,
   timeOfDayOptions,
+  voiceWeekFromEditor,
   weekNotices,
   weekToRequest,
+  type VoiceEditResult,
 } from '@pt/core';
 import { tokens } from '@pt/ui';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityDaysRow } from '@/components/ActivityDaysRow';
@@ -21,6 +29,7 @@ import { Card } from '@/components/Card';
 import { ChoiceGroup } from '@/components/ChoiceGroup';
 import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
+import { EditFailure, VoiceEditorGone } from '@/components/VoiceEditors';
 import { WeekNotices } from '@/components/WeekNotices';
 import { WorkRow } from '@/components/WorkRow';
 import { useI18n } from '@/hooks/useI18n';
@@ -29,37 +38,64 @@ import { useToday } from '@/hooks/useToday';
 import { useWeekText } from '@/hooks/useWeekText';
 import { useMe, useSaveWeek } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
+import { readVoiceLine, replaceVoiceRow } from '@/lib/voiceDraft';
 import { profileActivities, profileWeek } from '@/lib/week';
 
 /** "Mi semana" (spec 010 AC1–AC6, AC21): work hours, training days and when the day starts. */
 export default function WeekSettingsScreen() {
   const me = useMe();
+  const router = useRouter();
+  // A line of a voice command's summary (spec 021 D27): its week is the draft, "Listo" puts it back.
+  const params = useLocalSearchParams<{ voice?: string }>();
+  const [voiceOp] = useState(() =>
+    params.voice ? readVoiceLine(params.voice, ['edit_week']) : null,
+  );
+  if (params.voice && !voiceOp) {
+    return (
+      <VoiceEditorGone
+        onClose={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+      />
+    );
+  }
   const profile = me.data?.profile;
   if (!profile) return <BlockingState />;
-  return <WeekSettings profile={profile} />;
+  return (
+    <WeekSettings
+      profile={profile}
+      voice={params.voice && voiceOp ? { key: params.voice, op: voiceOp } : null}
+    />
+  );
 }
+
+type VoiceWeekLine = { key: string; op: Extract<VoiceOperation, { kind: 'edit_week' }> };
+type VoiceEditFailure = Extract<VoiceEditResult<unknown>, { ok: false }>['reason'];
 
 const DAY_START_OPTIONS = timeOfDayOptions(WEEK_LIMITS.dayStartStep, WEEK_LIMITS.dayStartMinuteMax);
 
-function WeekSettings({ profile }: { profile: Profile }) {
+function WeekSettings({ profile, voice }: { profile: Profile; voice: VoiceWeekLine | null }) {
   const { t, format, locale } = useI18n();
   const router = useRouter();
   const today = useToday();
   const online = useOnline();
   const text = useWeekText();
   const save = useSaveWeek();
-  const week = profileWeek(profile);
+  // In voice mode the screen opens on the command's week, not the one saved.
+  const week = voice?.op.after ?? profileWeek(profile);
   const w = t.week;
 
   const [pattern, setPattern] = useState<WorkPattern | null>(week.workPattern);
   const [blocks, setBlocks] = useState(week.workBlocks);
   const [dayStart, setDayStart] = useState(week.dayStartMinute);
-  const [activities, setActivities] = useState<PlannedActivity[]>(() => profileActivities(profile));
+  const [activities, setActivities] = useState<PlannedActivity[]>(
+    () => voice?.op.after.plannedActivities ?? profileActivities(profile),
+  );
   const [showErrors, setShowErrors] = useState(false);
   const [result, setResult] = useState<WeekSaveResult | null>(null);
+  const [voiceFailure, setVoiceFailure] = useState<VoiceEditFailure | null>(null);
 
   const edited = () => {
     setResult(null);
+    setVoiceFailure(null);
     save.reset();
   };
   const workBlocks = pattern === 'fixed' ? blocks : [];
@@ -81,6 +117,26 @@ function WeekSettings({ profile }: { profile: Profile }) {
     );
   };
 
+  // "Listo" puts the week back into the command's summary; nothing is saved here (D27).
+  const onDone = (line: VoiceWeekLine) => {
+    setShowErrors(true);
+    if (pattern === null || !blocksValid) return;
+    const next = voiceWeekFromEditor(
+      line.op,
+      {
+        workPattern: pattern,
+        workBlocks: blocks,
+        dayStartMinute: dayStart,
+        plannedActivities: activities,
+      },
+      today,
+    );
+    if (!next.ok) return setVoiceFailure(next.reason);
+    replaceVoiceRow(line.key, next.value);
+    if (router.canGoBack()) router.back();
+    else router.replace('/profile');
+  };
+
   let saveError: string | null = null;
   if (save.isError) {
     saveError =
@@ -94,18 +150,29 @@ function WeekSettings({ profile }: { profile: Profile }) {
       dense
       testID="week-settings-screen"
       footer={
-        <>
-          {result ? <SavedNotice result={result} /> : null}
-          {!online ? <Notice tone="warning" message={w.offline} testID="week-offline" /> : null}
-          {saveError ? <Notice tone="danger" message={saveError} testID="week-error" /> : null}
-          <Button
-            label={w.save}
-            onPress={onSave}
-            loading={save.isPending}
-            disabled={!online}
-            testID="week-save"
-          />
-        </>
+        voice ? (
+          <>
+            <EditFailure failure={voiceFailure} />
+            <Button
+              label={t.voice.command.editor.done}
+              onPress={() => onDone(voice)}
+              testID="week-save"
+            />
+          </>
+        ) : (
+          <>
+            {result ? <SavedNotice result={result} /> : null}
+            {!online ? <Notice tone="warning" message={w.offline} testID="week-offline" /> : null}
+            {saveError ? <Notice tone="danger" message={saveError} testID="week-error" /> : null}
+            <Button
+              label={w.save}
+              onPress={onSave}
+              loading={save.isPending}
+              disabled={!online}
+              testID="week-save"
+            />
+          </>
+        )
       }
     >
       <View style={styles.inset}>
@@ -155,12 +222,15 @@ function WeekSettings({ profile }: { profile: Profile }) {
           <AppText tone="muted" testID="week-no-activities">
             {w.noActivities}
           </AppText>
-          <Button
-            variant="secondary"
-            label={w.addActivities}
-            onPress={() => router.push('/settings/profile')}
-            testID="week-add-activities"
-          />
+          {/* Adding activities leaves the editor: not an edit of a voice command (D27). */}
+          {voice ? null : (
+            <Button
+              variant="secondary"
+              label={w.addActivities}
+              onPress={() => router.push('/settings/profile')}
+              testID="week-add-activities"
+            />
+          )}
         </View>
       ) : null}
 

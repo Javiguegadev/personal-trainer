@@ -4,6 +4,7 @@ import {
   confirmSummary,
   emulateOnlineState,
   fillForm,
+  hasSavedAccount,
   mockRecord,
   openTab,
   screen,
@@ -239,6 +240,7 @@ test.describe('voice dictation (spec 016)', () => {
     await setOffline(page, false);
     await expect(ask.getByTestId('dictate')).toBeEnabled();
 
+    await expect.poll(() => hasSavedAccount(page)).toBe(true);
     await page.goto('/food/add?describe=1');
     const meal = await screen(page, 'meal-describe');
     await expect(meal.getByTestId('meal-describe-text')).toBeVisible();

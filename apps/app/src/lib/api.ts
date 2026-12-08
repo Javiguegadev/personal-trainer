@@ -114,6 +114,9 @@ export const {
   useLiftSoftStop,
   useAssistantConversation,
   useAskAssistant,
+  useAssistantLabs,
+  useVoiceCommand,
+  useApplyVoiceCommand,
   useExportData,
   useDeleteAccount,
 } = createApiHooks(api);

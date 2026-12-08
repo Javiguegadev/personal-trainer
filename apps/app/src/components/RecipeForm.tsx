@@ -2,6 +2,7 @@ import {
   RECIPE_LIMITS,
   type Food,
   type Portion,
+  type QuantityUnit,
   type Recipe,
   type RecipeIngredient,
   type RecipeUpsertRequest,
@@ -28,6 +29,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useFavouriteFoods, useFoods, useSaveRecipe, useSetFavouriteFood } from '@/lib/api';
 import { newId } from '@/lib/id';
 import { setRecipeIngredients, useRecipeIngredients } from '@/lib/recipeDraft';
+import type { VoiceRecipeConfirmation } from '@/lib/voiceDraft';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
@@ -38,6 +40,24 @@ import { Screen } from './Screen';
 import { Stepper } from './Stepper';
 import { TextField } from './TextField';
 
+/** A recipe's values as the form edits them. */
+export interface RecipeFormValues {
+  name: string;
+  unit: QuantityUnit;
+  servings: number;
+  totalQuantity: number | null;
+  ingredients: readonly RecipeDraftIngredient[];
+}
+
+/**
+ * The form opened from a voice command's summary (spec 021 D9): the command's recipe fills it, and
+ * "Listo" gives it back with the questions answered here instead of saving it.
+ */
+export interface RecipeFormVoice extends RecipeFormValues {
+  /** False when the values cannot become the command's recipe. */
+  onDone: (values: RecipeFormValues, answered: VoiceRecipeConfirmation[]) => boolean;
+}
+
 interface RecipeFormProps {
   /** The client id of a new recipe, or the id of the one being edited. */
   recipeId: string;
@@ -47,6 +67,7 @@ interface RecipeFormProps {
   showNumbers: boolean;
   onSaved: (food: Food, created: boolean) => void;
   onCancel: () => void;
+  voice?: RecipeFormVoice;
 }
 
 type Errors = Partial<Record<'name' | 'ingredients' | 'servings' | 'total', string>>;
@@ -56,7 +77,14 @@ type Errors = Partial<Record<'name' | 'ingredients' | 'servings' | 'total', stri
  * (picked in the add screen, AC9), the servings and an optional final weight, with a preview of one
  * serving computed as the API will compute it. Saving is optimistic and queued like an own food.
  */
-export function RecipeForm({ recipeId, recipe, showNumbers, onSaved, onCancel }: RecipeFormProps) {
+export function RecipeForm({
+  recipeId,
+  recipe,
+  showNumbers,
+  onSaved,
+  onCancel,
+  voice,
+}: RecipeFormProps) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
@@ -66,11 +94,14 @@ export function RecipeForm({ recipeId, recipe, showNumbers, onSaved, onCancel }:
   const r = t.food.recipe;
   const formErrors: Record<string, string> = t.onboarding.form.errors;
 
-  const [name, setName] = useState(recipe?.food.name ?? '');
-  const [drink, setDrink] = useState(recipe?.food.unit === 'ml');
-  const [servings, setServings] = useState(recipe?.servings ?? RECIPE_LIMITS.servingsMin);
+  const [name, setName] = useState(recipe?.food.name ?? voice?.name ?? '');
+  const [drink, setDrink] = useState((recipe?.food.unit ?? voice?.unit) === 'ml');
+  const [servings, setServings] = useState(
+    recipe?.servings ?? voice?.servings ?? RECIPE_LIMITS.servingsMin,
+  );
+  const startTotal = recipe ? recipe.totalQuantity : (voice?.totalQuantity ?? null);
   const [totalText, setTotalText] = useState(
-    recipe?.totalQuantity != null ? formatDecimal(recipe.totalQuantity, locale, 1) : '',
+    startTotal != null ? formatDecimal(startTotal, locale, 1) : '',
   );
   // The servings keep their ids, so logged items keep pointing to "1 ración" (spec 006 AC12).
   const [servingIds] = useState(() => ({
@@ -85,7 +116,9 @@ export function RecipeForm({ recipeId, recipe, showNumbers, onSaved, onCancel }:
   // The ingredients live in a store the picker writes to; this screen owns them while it is open.
   useEffect(() => {
     setRecipeIngredients(
-      (recipe?.ingredients ?? []).map((stored) => ({ kind: 'stored', id: stored.id, stored })),
+      voice
+        ? voice.ingredients
+        : (recipe?.ingredients ?? []).map((stored) => ({ kind: 'stored', id: stored.id, stored })),
     );
     return () => setRecipeIngredients([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with the recipe the screen opened
@@ -97,7 +130,7 @@ export function RecipeForm({ recipeId, recipe, showNumbers, onSaved, onCancel }:
     locale,
   );
 
-  const unit = drink ? 'ml' : 'g';
+  const unit: QuantityUnit = drink ? 'ml' : 'g';
   const total = parseRecipeTotalField(totalText);
   const request: RecipeUpsertRequest = {
     name: name.trim(),
@@ -167,6 +200,17 @@ export function RecipeForm({ recipeId, recipe, showNumbers, onSaved, onCancel }:
     // Asked, not blocked (AC12); the oil question pushes calorie accuracy, so not under AC20.
     if (check.confirmTotal && !confirmed.total) return setConfirm('total');
     if (showNumbers && check.confirmOil && !confirmed.oil) return setConfirm('oil');
+    if (voice) {
+      const answered: VoiceRecipeConfirmation[] = [
+        ...(check.confirmTotal && confirmed.total ? (['total_quantity'] as const) : []),
+        ...(check.confirmOil && confirmed.oil ? (['oil'] as const) : []),
+      ];
+      const values = { name: request.name, unit, servings, totalQuantity: request.totalQuantity };
+      if (!voice.onDone({ ...values, ingredients }, answered)) {
+        setErrors({ ingredients: t.errors.validation_error });
+      }
+      return;
+    }
     const preview: Recipe = {
       food: recipeAsFood(recipeId, request, built.computation, locale),
       servings,
@@ -248,7 +292,11 @@ export function RecipeForm({ recipeId, recipe, showNumbers, onSaved, onCancel }:
               <Button variant="ghost" label={r.confirmNo} onPress={() => setConfirm(null)} />
             </Notice>
           ) : (
-            <Button label={r.save} onPress={() => submit({})} testID="recipe-submit" />
+            <Button
+              label={voice ? t.voice.command.editor.done : r.save}
+              onPress={() => submit({})}
+              testID="recipe-submit"
+            />
           )}
           <Button
             variant="ghost"

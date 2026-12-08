@@ -38,6 +38,8 @@ export interface ApiConfig {
   /** The closed beta's invite list (AC7). Off in dev, tests and E2E. */
   betaInviteOnly: boolean;
   offContactEmail: string | null;
+  /** `ASSISTANT_LAB_EMAILS` (spec 019 AC14): who sees the thinking switch, in lower case. */
+  assistantLabEmails: string[];
   /**
    * The Sign in with Apple key (AC11): all four variables or none. Without it the API cannot exchange
    * or revoke Apple tokens (dev; Apple sign-in itself still works).
@@ -86,6 +88,14 @@ type Env = Record<string, string | undefined>;
 function value(env: Env, name: string): string | null {
   const raw = env[name]?.trim();
   return raw ? raw : null;
+}
+
+/** A comma-separated list of emails, in lower case; none when unset (spec 019 AC14). */
+function parseEmails(raw: string | null): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
 }
 
 function parseOrigins(raw: string): string[] | null {
@@ -162,6 +172,7 @@ export function readEnv(env: Env): EnvResult {
       aiDailyBudgetUsd,
       betaInviteOnly: inviteRaw === 'true',
       offContactEmail: value(env, 'OFF_CONTACT_EMAIL'),
+      assistantLabEmails: parseEmails(value(env, 'ASSISTANT_LAB_EMAILS')),
       apple: readApple(env, problems),
     },
     problems,
