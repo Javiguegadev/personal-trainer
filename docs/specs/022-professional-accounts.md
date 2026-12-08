@@ -294,7 +294,7 @@ professional reads a client's data only through the API, which checks the link a
 
 ## Progress
 
-- Part (a): [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
@@ -319,3 +319,9 @@ professional reads a client's data only through the API, which checks the link a
     nutritionist or trainer the user gives access sees only the scope allowed, never the email, the
     assistant's questions or what the app knows, and only proposes changes. `CONSENT_VERSION` moved to
     `consent-version.ts` so that `professional.ts` can use it without an import cycle.
+  - D9. One open link per client and professional (a partial unique index where the status is not
+    `ended`) instead of a plain unique pair: an ended link stays for the history and the export, and
+    the same two people can link again later.
+  - D10. `pro:review` moves only from the statuses that make sense: approve a pending or suspended
+    request, reject a pending one (with a reason, required), suspend a pending or approved one. A
+    rejected professional sends a new request.

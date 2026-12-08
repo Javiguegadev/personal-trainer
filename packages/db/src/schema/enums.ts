@@ -29,6 +29,8 @@ import {
   WorkoutKindSchema,
   WorkPatternSchema,
   WorkShiftSchema,
+  ProLinkStatusSchema,
+  ProStatusSchema,
 } from '@pt/contracts';
 import { pgEnum } from 'drizzle-orm/pg-core';
 
@@ -74,3 +76,6 @@ export const stressLevelEnum = pgEnum('stress_level', values(StressLevelSchema))
 export const workShiftEnum = pgEnum('work_shift', values(WorkShiftSchema));
 export const checkinSourceEnum = pgEnum('checkin_source', values(CheckinSourceSchema));
 export const reviewStatusEnum = pgEnum('review_status', values(ReviewStatusSchema));
+/** Professional accounts (spec 022). */
+export const proStatusEnum = pgEnum('pro_status', values(ProStatusSchema));
+export const proLinkStatusEnum = pgEnum('pro_link_status', values(ProLinkStatusSchema));

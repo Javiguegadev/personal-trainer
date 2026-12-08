@@ -15,3 +15,4 @@ export * from './training';
 export * from './privacy';
 export * from './ai';
 export * from './beta';
+export * from './professional';
