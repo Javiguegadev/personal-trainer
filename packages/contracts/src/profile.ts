@@ -418,6 +418,10 @@ export const StoredTargetsSchema = TargetsSchema.extend({
 });
 export type StoredTargets = z.infer<typeof StoredTargetsSchema>;
 
+/** The professional side of an account (spec 022 AC1, AC2), checked by hand. */
+export const ProStatusSchema = z.enum(['pending', 'approved', 'rejected', 'suspended']);
+export type ProStatus = z.infer<typeof ProStatusSchema>;
+
 export const MeResponseSchema = z.object({
   userId: z.uuid(),
   consent: z.object({

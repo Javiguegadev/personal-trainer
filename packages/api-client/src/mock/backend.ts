@@ -409,6 +409,15 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   misconfigured: 'The server is not configured',
   apple_unavailable: 'Apple did not accept the authorization code',
   recipe_in_recipe: 'A recipe cannot be an ingredient of another recipe',
+  not_professional: 'Only verified professionals can do this',
+  professional_pending: 'The professional request is being checked',
+  professional_suspended: 'The professional account is suspended',
+  professional_exists: 'A professional request was already sent',
+  adult_only: 'Linking a professional needs an adult account',
+  client_limit: 'The client limit of the beta is reached',
+  scope_taken: 'Another professional holds this scope',
+  targets_not_allowed: 'Targets cannot be proposed to this client',
+  stale: 'It changed since the proposal',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -438,6 +447,15 @@ const STATUS: Record<ApiErrorCode, number> = {
   misconfigured: 503,
   apple_unavailable: 502,
   recipe_in_recipe: 400,
+  not_professional: 403,
+  professional_pending: 403,
+  professional_suspended: 403,
+  professional_exists: 409,
+  adult_only: 403,
+  client_limit: 409,
+  scope_taken: 409,
+  targets_not_allowed: 400,
+  stale: 409,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>

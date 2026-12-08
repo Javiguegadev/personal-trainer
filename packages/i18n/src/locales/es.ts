@@ -60,7 +60,8 @@ export const es = {
       'Para calcular tus objetivos necesitamos algunos datos de salud. Antes de seguir, esto es lo que hacemos con ellos:',
     points: {
       what: 'Guardamos tu perfil (sexo, fecha de nacimiento, altura, peso, objetivo, dieta, alergias y lesiones), cómo es tu trabajo, tu horario de trabajo y de entrenamiento, tu entrenamiento semanal y tu rutina, tu registro de peso, lo que comes (tu registro de comidas y los alimentos que creas), los entrenamientos y actividades que registras (con los ejercicios que creas), las comidas y entrenamientos que planificas y, si los rellenas, tus registros de sueño y estrés.',
-      where: 'Se guardan en servidores de la Unión Europea y solo tú puedes verlos.',
+      where:
+        'Se guardan en servidores de la Unión Europea y solo tú puedes verlos. Si das acceso a un nutricionista o a un entrenador verificado, ve solo los datos de la parte que le permitas (nutrición, entrenamiento o ambas), nunca tu email, tus preguntas al asistente ni lo que la app sabe de ti, y solo te propone cambios: nada cambia hasta que tú lo aceptas. Puedes quitarle el acceso cuando quieras.',
       use: 'Los usamos para calcular tus objetivos y adaptar tus recomendaciones. Si haces una foto a la etiqueta de un producto o a tu plato, o describes una comida o un entreno con una frase, la lee un proveedor de IA (Anthropic), junto con los nombres de los ejercicios que hayas creado: la foto y la frase no se guardan y viajan sin tu perfil ni tus objetivos. Si pides las notas de tu día, el mismo proveedor recibe un resumen de ese día (lo que te falta o te sobra frente a tus objetivos), los nombres de los alimentos que sueles comer, tu tipo de dieta, tus alergias y lo que no te gusta, para redactarlas; no recibe tu nombre, edad, peso ni objetivo, y no se guarda nada. Si haces una pregunta al asistente, el mismo proveedor recibe tu pregunta, las anteriores de la conversación y un resumen de tus datos para responderla: sexo, edad, altura, peso, objetivo, actividad, dieta, alergias y lo que no te gusta, si tienes lesiones (no cuáles), tus objetivos y cómo se calculan, lo que has registrado hoy, tu sesión y tu check-in de hoy, tu última revisión semanal y la tendencia de tu peso; no recibe tu nombre ni tu email, y no se guarda nada. Si dices con el micrófono lo que has hecho o harás, o lo escribes («he cenado salmón», «pasa la pierna al jueves»), tu voz se transcribe en tu móvil y no se envía; el mismo proveedor recibe el texto, la fecha y la hora de tu móvil y lo que necesita para entenderlo: nombres de alimentos y ejercicios, lo que has registrado en los últimos días y lo que tienes planificado (nombres y cantidades), y un resumen de tu rutina y de tu semana; no recibe tu nombre, email, edad, peso ni objetivos, y no se guarda nada. Ningún proveedor de IA procesa el resto de tus datos; si eso cambia, te pediremos de nuevo el consentimiento.',
       control: 'Puedes descargar o borrar todos tus datos cuando quieras en Ajustes → Privacidad.',
       advice:
@@ -2186,6 +2187,15 @@ export const es = {
     misconfigured: 'El servidor no está disponible ahora mismo. Vuelve a intentarlo más tarde.',
     apple_unavailable: 'No hemos podido completar el acceso con Apple.',
     recipe_in_recipe: 'Una receta no puede ser ingrediente de otra receta.',
+    not_professional: 'Esta parte es solo para profesionales verificados.',
+    professional_pending: 'Tu solicitud de profesional aún se está revisando.',
+    professional_suspended: 'Tu cuenta de profesional está suspendida.',
+    professional_exists: 'Ya has enviado una solicitud de profesional.',
+    adult_only: 'Para dar acceso a un profesional tienes que ser mayor de edad.',
+    client_limit: 'Has llegado al máximo de clientes de la beta.',
+    scope_taken: 'Ya tienes otro profesional para esa parte. Quítale el acceso antes.',
+    targets_not_allowed: 'No se pueden proponer objetivos a este cliente.',
+    stale: 'Ha cambiado desde la propuesta.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',
     unknown: 'Algo ha fallado. Vuelve a intentarlo.',

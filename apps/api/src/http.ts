@@ -38,6 +38,15 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   misconfigured: 'The server is not configured',
   apple_unavailable: 'Apple did not accept the authorization code',
   recipe_in_recipe: 'A recipe cannot be an ingredient of another recipe',
+  not_professional: 'Only verified professionals can do this',
+  professional_pending: 'The professional request is being checked',
+  professional_suspended: 'The professional account is suspended',
+  professional_exists: 'A professional request was already sent',
+  adult_only: 'Linking a professional needs an adult account',
+  client_limit: 'The client limit of the beta is reached',
+  scope_taken: 'Another professional holds this scope: end that link first',
+  targets_not_allowed: 'Targets cannot be proposed to this client',
+  stale: 'It changed since the proposal',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

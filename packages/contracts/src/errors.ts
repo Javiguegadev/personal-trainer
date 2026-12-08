@@ -37,6 +37,18 @@ export const ApiErrorCodeSchema = z.enum([
   'apple_unavailable',
   // Recipes (spec 020): a recipe cannot be an ingredient of another
   'recipe_in_recipe',
+  // Professional accounts (spec 022): not a professional, waiting for the check, suspended; a request
+  // already sent; a client under 18; the client limit; a scope held by another link; the targets a
+  // professional cannot propose; a routine changed since its proposal
+  'not_professional',
+  'professional_pending',
+  'professional_suspended',
+  'professional_exists',
+  'adult_only',
+  'client_limit',
+  'scope_taken',
+  'targets_not_allowed',
+  'stale',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

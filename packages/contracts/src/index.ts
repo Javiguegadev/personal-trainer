@@ -15,6 +15,7 @@ export * from './meal-draft';
 export * from './onboarding';
 export * from './plan';
 export * from './privacy';
+export * from './professional';
 export * from './profile';
 export * from './review';
 export * from './safety';

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CONSENT_VERSION } from './consent-version';
 import { ExportedCheckinSchema } from './checkin';
 import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profile';
 import { WeightEntrySchema } from './weight';
@@ -8,11 +9,7 @@ import { ExportedPlanSchema } from './plan';
 import { WeeklyReviewSchema } from './review';
 import { SafetyEventSchema } from './safety';
 
-/**
- * Version of the consent text shown to the user. Bump it when the text changes: a consent given to an
- * older version no longer counts, so the app asks again (spec 002 AC13, AC14).
- */
-export const CONSENT_VERSION = '2026-12-v12';
+export { CONSENT_VERSION };
 
 export const ConsentKindSchema = z.enum(['health_data']);
 export type ConsentKind = z.infer<typeof ConsentKindSchema>;
