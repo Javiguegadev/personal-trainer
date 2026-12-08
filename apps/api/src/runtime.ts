@@ -145,6 +145,7 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     streamAssistant: createStreamAssistant(anthropicApiKey),
     monitor,
     betaInviteOnly: config.betaInviteOnly,
+    assistantLabEmails: config.assistantLabEmails,
     aiDailyBudgetUsd: config.aiDailyBudgetUsd,
     apple: config.apple ? createAppleClient(config.apple) : null,
     now: () => new Date(),

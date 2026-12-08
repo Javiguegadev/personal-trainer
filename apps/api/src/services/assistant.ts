@@ -35,7 +35,7 @@ import {
   type AssistantReplyStart,
   type AssistantReplyResult,
 } from '@pt/core';
-import type { AiUsageRecord, Deps, MeRecord } from '../deps';
+import type { AiUsageRecord, AuthUser, Deps, MeRecord } from '../deps';
 import { recordAiCall, recordAiFailure } from './ai-budget';
 import { raiseEdSoftStop } from './safety';
 import { dailyCap } from './entitlements';
@@ -327,6 +327,22 @@ async function finishQuestion(
   };
 }
 
+/** Whether an account sees the thinking switch (spec 019 AC14): its email is on `ASSISTANT_LAB_EMAILS`. */
+export function isAssistantLab(deps: Pick<Deps, 'assistantLabEmails'>, user: AuthUser): boolean {
+  const email = user.email?.trim().toLowerCase();
+  return Boolean(email) && deps.assistantLabEmails.some((lab) => lab.toLowerCase() === email);
+}
+
+/** The question as the model gets it: `off` only for a lab account, else the evaluated mode (AC14). */
+function questionFor(
+  deps: Pick<Deps, 'assistantLabEmails'>,
+  user: AuthUser,
+  request: AssistantAskRequest,
+): AssistantAskRequest {
+  const thinking = request.thinking === 'off' && isAssistantLab(deps, user) ? 'off' : 'adaptive';
+  return { ...request, thinking };
+}
+
 /**
  * `POST /me/assistant/ask` (spec 015 AC5–AC16). The question's own safety terms come first, so a
  * support or crisis reply is never stopped by the cap; only a question the model answered counts
@@ -336,48 +352,62 @@ async function finishQuestion(
  */
 export async function askAssistant(
   deps: Deps,
-  userId: string,
+  user: AuthUser,
   request: AssistantAskRequest,
 ): Promise<AskAssistantResult> {
-  const prepared = await prepareQuestion(deps, userId, request);
+  const prepared = await prepareQuestion(deps, user.userId, request);
   if (typeof prepared === 'string') return prepared;
   let answer: AssistantAnswer;
   try {
-    answer = await answerAssistantQuestion(deps.askAssistant, prepared.context, request);
-  } catch (failure) {
-    if (!(failure instanceof AiUnavailableError)) throw failure;
-    await recordAiFailure(deps, userId, failure);
-    return 'ai_unavailable';
-  }
-  return finishQuestion(deps, userId, request, prepared, answer);
-}
-
-/**
- * `POST /me/assistant/ask/stream` (spec 019): the same question as `askAssistant`, with the answer
- * sent sentence by sentence through `onSentence` as each one is checked. The model failing before any
- * sentence is `ai_unavailable` (503, not counted), exactly as the JSON route.
- */
-export async function askAssistantStream(
-  deps: Deps,
-  userId: string,
-  request: AssistantAskRequest,
-  onSentence: (sentence: string) => void,
-): Promise<AskAssistantResult> {
-  const prepared = await prepareQuestion(deps, userId, request);
-  if (typeof prepared === 'string') return prepared;
-  let answer: AssistantAnswer;
-  try {
-    answer = await streamAssistantQuestion(
-      deps.streamAssistant,
+    answer = await answerAssistantQuestion(
+      deps.askAssistant,
       prepared.context,
-      request,
-      onSentence,
-      () => deps.now().getTime(),
+      questionFor(deps, user, request),
     );
   } catch (failure) {
     if (!(failure instanceof AiUnavailableError)) throw failure;
-    await recordAiFailure(deps, userId, failure);
+    await recordAiFailure(deps, user.userId, failure);
     return 'ai_unavailable';
   }
-  return finishQuestion(deps, userId, request, prepared, answer);
+  return finishQuestion(deps, user.userId, request, prepared, answer);
+}
+
+/**
+ * The model's part of a streamed question: sends each checked sentence through `onSentence`, then
+ * resolves with the whole response, or `ai_unavailable` when the model failed before any sentence
+ * (recorded, not counted: spec 019 AC5).
+ */
+export type AssistantStreamRun = (
+  onSentence: (sentence: string) => void,
+) => Promise<AssistantAskResponse | 'ai_unavailable'>;
+
+/**
+ * `POST /me/assistant/ask/stream` (spec 019 AC1): the checks of `askAssistant` before the model, so a
+ * refusal answers as JSON before any stream starts; then the run that streams the answer.
+ */
+export async function startAssistantStream(
+  deps: Deps,
+  user: AuthUser,
+  request: AssistantAskRequest,
+): Promise<'no_profile' | 'cap_reached' | AssistantStreamRun> {
+  const prepared = await prepareQuestion(deps, user.userId, request);
+  if (typeof prepared === 'string') return prepared;
+  const question = questionFor(deps, user, request);
+  return async (onSentence) => {
+    let answer: AssistantAnswer;
+    try {
+      answer = await streamAssistantQuestion(
+        deps.streamAssistant,
+        prepared.context,
+        question,
+        onSentence,
+        () => deps.now().getTime(),
+      );
+    } catch (failure) {
+      if (!(failure instanceof AiUnavailableError)) throw failure;
+      await recordAiFailure(deps, user.userId, failure);
+      return 'ai_unavailable';
+    }
+    return finishQuestion(deps, user.userId, request, prepared, answer);
+  };
 }

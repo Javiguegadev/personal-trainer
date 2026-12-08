@@ -1268,6 +1268,8 @@ export interface TestAppOptions {
   aiDailyBudgetUsd?: number;
   /** Whether the Sign in with Apple key is configured (spec 018 AC11). Yes by default. */
   apple?: boolean;
+  /** `ASSISTANT_LAB_EMAILS` (spec 019 AC14). Nobody by default. */
+  assistantLabEmails?: string[];
 }
 
 /** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
@@ -1434,6 +1436,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
               if (apple.revokeFails) throw new Error('Apple token revoke failed with HTTP 500');
             },
           },
+    assistantLabEmails: options.assistantLabEmails ?? [],
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });

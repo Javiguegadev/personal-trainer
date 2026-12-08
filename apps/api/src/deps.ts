@@ -592,5 +592,10 @@ export interface Deps {
   aiDailyBudgetUsd: number | null;
   /** Apple's token endpoints (spec 018 AC11). Null without the Sign in with Apple key. */
   apple: AppleAuth | null;
+  /**
+   * The accounts that see the assistant's thinking switch (spec 019 AC14, `ASSISTANT_LAB_EMAILS`),
+   * emails in lower case. Empty: nobody.
+   */
+  assistantLabEmails: readonly string[];
   now: () => Date;
 }
