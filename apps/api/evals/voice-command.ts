@@ -213,7 +213,11 @@ const ExpectedOpSchema = z.discriminatedUnion('kind', [
     changes: z
       .array(
         z.strictObject({
-          action: VoiceReadingWeekActionSchema.shape.action,
+          /** One action, or the actions that leave the same week (a match day's time, D35). */
+          action: z.union([
+            VoiceReadingWeekActionSchema.shape.action,
+            z.array(VoiceReadingWeekActionSchema.shape.action).min(2),
+          ]),
           /** Words the activity's name holds; omit for the work hours. */
           activity: z.string().optional(),
           weekday: z.number().int().min(1).max(7).nullable().optional(),
@@ -545,7 +549,7 @@ function compare(want: ExpectedOp, got: VoiceOperation, labels: Labels): Diffs {
         want.changes,
         g.changes,
         (w, c) =>
-          w.action === c.action &&
+          ([w.action].flat() as string[]).includes(c.action) &&
           (w.activity === undefined || holds(c.activityLabel, w.activity)) &&
           (w.weekday === undefined || w.weekday === c.weekday) &&
           (w.toWeekday === undefined || w.toWeekday === c.toWeekday) &&
