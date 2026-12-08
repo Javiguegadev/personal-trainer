@@ -1,6 +1,6 @@
 # 023 — Water: a daily target in litres and a counter
 
-- Status: draft (2026-12-08)
+- Status: approved (2026-12-08, with the human's answers to the draft)
 - Phase: after the beta opened (request of 2026-12-08); the human sets its place against E7 and E6.
 - Tier: free (no AI)
 
@@ -13,8 +13,10 @@ day, and to count what I drink with one tap, so that I drink enough without gues
 
 - 2026-12-08: a personalised daily water recommendation in litres that takes into account the weight,
   the goals, the activity and the rest of the profile, plus a counter of the water drunk.
+- 2026-12-08 (review of the draft): **the drinks of the food log count** (alcohol excluded), and **the
+  weight goal does not change the target**.
 
-## Assumptions (to confirm in the review)
+## Assumptions (approved with the spec)
 
 - **The target is for drinks, not total water.** EFSA (2010) sets the adequate intake of _total_ water
   at 2.0 L a day for women and 2.5 L for men (from 14 years of age, in a moderate climate and with
@@ -35,7 +37,7 @@ day, and to count what I drink with one tap, so that I drink enough without gues
      takes the rounding difference, so the parts always add up to the total.
 - **The weight goal does not change the target.** Drinking more is not a weight-loss or appetite tool
   and the app never presents it so; "the goals" act through the training they bring (part 2). Recorded
-  here because the request named the goals (see Open questions).
+  here because the request named the goals (confirmed by the human).
 - **What counts.** Water entries from the counter, plus the drinks of the food log measured in ml
   (spec 020: milk, coffee, juice, a smoothie recipe), shown apart as "de otras bebidas". Alcoholic
   drinks do not count: the importer marks them (`contains_alcohol`) in the curated drinks CSV. A
@@ -199,9 +201,6 @@ sets `contains_alcohol`.
   hot-day +0.5 L, the cautions (1 L within 60 min, 5 L a day) and the 10 L cap, the `ed_soft_stop`
   wording (AC11), and whether pregnancy and breastfeeding could get a computed target (+0.3 / +0.7 L)
   instead of the own target (AC3).
-- The request named "the goals": should the weight goal or the training focus change the target? The
-  spec says no (no evidence that more water helps weight loss); a high-protein focus could add a little.
-- Should the drinks of the food log count (AC6)? The spec says yes (they are drinks), alcohol excluded.
 - Spec 021: add `log_water` to the voice commands in a later change?
 
 ## Progress

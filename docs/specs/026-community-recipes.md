@@ -1,6 +1,6 @@
 # 026 — Community recipes: publish, save, rate with stars and filter by benefits
 
-- Status: draft (2026-12-08)
+- Status: approved (2026-12-08, with the human's answers to the draft)
 - Phase: after the beta opened (request of 2026-12-08); the first user-generated content of the app
   (BLUEPRINT §7 lists social for E10). The human sets its place against E7 and E6.
 - Tier: free (no AI)
@@ -19,8 +19,10 @@ calories…), so that eating to my targets is easier and more varied.
 - 2026-12-08: **alias and reports.** The author picks a public alias (never the real name or the
   email); anyone can report a recipe; three reports hide it automatically until the human reviews it
   by hand; publishing is optional and can be withdrawn.
+- 2026-12-08 (review of the draft): the filter is **"Hasta 400 kcal por ración"** instead of "Baja en
+  calorías", and **16–17-year-olds can publish** with an alias.
 
-## Assumptions (to confirm in the review)
+## Assumptions (approved with the spec)
 
 - **What is published is a recipe of spec 020**, with what the community needs on top: an optional
   description (≤ 500 characters), optional steps (≤ 2,000), the meals it suits and, optionally, a diet
@@ -220,7 +222,8 @@ write policies (every write goes through the API). One new migration.
 - **False values:** values are always computed from the ingredients, never typed by the author, so a
   recipe cannot claim numbers it does not have; "false nutritional data" is a report reason for
   ingredients that do not match the name.
-- **Minors:** 16–17-year-olds can browse, save, rate and publish with an alias (Open questions).
+- **Minors:** 16–17-year-olds can browse, save, rate and publish with an alias (the human's choice;
+  the age of digital consent in Spain is 14).
 - **Abuse:** daily limits, one report and one rating per user, Bayesian ordering, screening of texts,
   and three distinct reporters to hide.
 - **Privacy:** alias only; no author id in any response (AC15); deletion cascades (AC16).
@@ -241,7 +244,6 @@ write policies (every write goes through the API). One new migration.
   the benefit labels (the EU rules on nutrition claims apply to food marketing; here they are filters).
 - Professional review: the benefit thresholds (especially "Hasta 400 kcal por ración"), the
   disordered-eating word list, the report reasons.
-- Should 16–17-year-olds publish? (The age of digital consent in Spain is 14; the app's minimum is 16.)
 - Should a report from a very new account (under 24 h) count towards the three?
 
 ## Progress

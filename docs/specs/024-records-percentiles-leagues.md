@@ -1,6 +1,6 @@
 # 024 — Records celebrated, a percentile among users and strength leagues
 
-- Status: draft (2026-12-08)
+- Status: approved (2026-12-08, with the human's answers to the draft)
 - Phase: after the beta opened (request of 2026-12-08). Brings the leagues of E10 forward, without
   leaderboards (BLUEPRINT §7); the human sets its place against E7 and E6.
 - Tier: free (no AI)
@@ -20,8 +20,10 @@ that progress feels visible and motivating, without anyone seeing my numbers.
   with more weight on the app's users as their number grows. It compares with **all** users (nobody
   sees who lifts what). For now, **synthetic test users** stand in for real ones. **Men and women are
   compared separately.**
+- 2026-12-08 (review of the draft): **as many exercises as possible**, even with approximate data;
+  a reference for two lifts only is not enough.
 
-## Assumptions (to confirm in the review)
+## Assumptions (approved with the spec)
 
 - **Records already exist** (spec 009 AC10, AC14): heaviest weight and best estimated 1RM (Epley, sets
   of 1–12 reps) per exercise, computed from the logged sets, detected offline. This spec adds the
@@ -31,19 +33,32 @@ that progress feels visible and motivating, without anyone seeing my numbers.
   keep 1–12), divided by their body weight on that day (the weight log entry closest to
   the date within ±30 days, else the profile weight). Published standards are expressed per body
   weight and sex, and the ratio makes a 60 kg and a 100 kg lifter comparable.
-- **Only the lifts the chosen source covers, at first.** Published population norms exist for few
-  lifts: the likely licensable ones (ACSM / Cooper Institute) cover the bench press and the leg press,
-  by sex and age decade, from a largely untrained population; there are none for the row or the hip
-  thrust. So v1 has a reference only for the lifts of the source picked after the license check (Open
-  questions), each mapped to its catalog exercise. Any other weight exercise gets a percentile only from
-  the app's users, once enough of them have done it (AC9). Reps-only, time and distance exercises get
-  no percentile.
-- **The reference distribution.** Per lift, sex and the source's age band, the ratio at each
-  percentile the source publishes (any set of points, such as deciles), imported by
-  `knowledge-import` into `strength_references` with source, license and version. The user's age band
-  picks the row. The percentile of a ratio is interpolated between those points on a log scale; below
-  the lowest point it shows "menos del 10 %" (the point's value), above the highest "más del 90 %". The
-  wording says "de referencia", never "que entrenan", because the population is the source's.
+- **As many weight exercises as possible, in two layers.** Published population norms exist for few
+  lifts, so the reference is a model, marked "aproximado" wherever it is not measured:
+  1. **Anchor lifts, from data.** Per sex, a distribution of the ratio for adults who train, built
+     offline by `knowledge-import` and reviewed by the professional: the lower and middle percentiles
+     from general-population norms (ACSM / Cooper Institute: bench press and leg press, by sex and age
+     decade), the upper percentiles from OpenPowerlifting (public domain: raw squat, bench press and
+     deadlift by sex, a trained and competitive population, so it fills only the top of the curve).
+     Anchors: bench press, back squat, deadlift and leg press.
+  2. **Derived lifts, from ratios.** A curated table gives, for each other common weight exercise of
+     the catalog (about 40 for v1: incline and close-grip bench, dumbbell bench and shoulder press,
+     overhead press, front squat, hack squat, Romanian deadlift, hip thrust, barbell and dumbbell row,
+     lat pulldown, curls, extensions, lunges…), its typical 1RM as a ratio of an anchor lift ("press
+     militar ≈ 0,62 × press banca", "mancuerna en press inclinado ≈ 0,32 × press banca, por
+     mancuerna"), with its source (published prediction equations where they exist, coaching
+     references otherwise) and a confidence. A derived lift's reference is its anchor's distribution
+     times the ratio. Strength Level and similar sites are not copied (their terms forbid reuse).
+     Cable, machine and bodyweight-plus-load exercises vary by equipment: they are in the table only when
+     the professional accepts a ratio. Any other weight exercise gets a percentile only from the app's
+     users, once enough of them have done it (AC9). Reps-only, time and distance exercises get no
+     percentile.
+- **The reference distribution.** Per lift, sex and age band (from the general-population norms;
+  derived lifts take their anchor's), the ratio at each percentile point (any set of points), stored in
+  `strength_references` with source, license, version and `approximate`. The user's age band picks the
+  row. The percentile of a ratio is interpolated between those points on a log scale; outside them it
+  shows "menos del 5 %" or "más del 95 %". The wording says "de referencia", never "que entrenan", and
+  a derived lift's percentile carries "aproximado".
 - **The app's distribution.** Per lift and sex, the quantiles of each eligible user's ratio
   (`strength_cohorts`), recomputed when older than 24 hours on the first read (no cron needed at the
   beta's size), by sex (no age bands: the cohort would be too small). Eligible: 18 or older, no
@@ -106,7 +121,12 @@ that progress feels visible and motivating, without anyone seeing my numbers.
   extreme points outside them; given the app's
   quantiles and `n`, then `blendedPercentile` returns the blend of the assumptions, rounded to a whole
   percent. Tests: `n = 0` → the reference alone; `n = 49` → the reference alone; `n = 500` → half and
-  half; no reference and `n ≥ 50` → the app alone; no reference and `n < 50` → none. _(free)_
+  half; no reference and `n ≥ 50` → the app alone; no reference and `n < 50` → none. Given a derived
+  lift, then its reference is its anchor's table times its ratio, and the result is marked
+  `approximate`. _(free)_
+- **AC7b** — Given the import, then every anchor and derived lift has a reference row per sex and age
+  band, each derived lift points to an existing anchor with a ratio between 0.05 and 2.5, and a test
+  lists the catalog's weight exercises left without a reference (so the gaps are visible). _(free)_
 - **AC8** — Given the cohort job, then only eligible users count (assumptions): a 17-year-old, a user
   with `ed_soft_stop`, a user with `low_bmi`, a user with comparisons off, a user with one session of the lift and a ratio
   above the plausibility bound are each left out (a test each); synthetic users count only with
@@ -118,7 +138,9 @@ that progress feels visible and motivating, without anyone seeing my numbers.
   card shows the percentile in words ("Superas al 68 % de los hombres de referencia"), the league badge, the ratio
   ("1,25 × tu peso corporal"), the date and weight of the best set, and "Cómo se calcula", which
   explains the estimated 1RM, the ratio, the blend ("comparado con estándares publicados y con 320
-  hombres de la app") and that no one sees anyone's numbers. _(free)_
+  hombres de la app") and that no one sees anyone's numbers. A derived lift shows "Aproximado" next to
+  the percentile, and the explanation says it is estimated from its relation with the anchor lift
+  ("calculado a partir del press banca"). _(free)_
 
 ### Leagues
 
@@ -158,6 +180,8 @@ that progress feels visible and motivating, without anyone seeing my numbers.
 | strength_references | exercise_id, sex, age_band | uuid FK exercises `on delete cascade`, `sex`; PK | one row per lift and sex      |
 |                     | quantiles                  | jsonb (`{ "10": 0.55, …, "90": 1.3 }`)           | ratio at each percentile      |
 |                     | source_id, version         | uuid FK knowledge_sources, text                  | from `knowledge-import`       |
+|                     | anchor_exercise_id, ratio  | uuid FK exercises null, numeric(4,3) null        | a derived lift                |
+|                     | approximate                | boolean not null                                 | true for derived lifts        |
 | strength_cohorts    | exercise_id, sex           | uuid FK exercises `on delete cascade`, `sex`; PK |                               |
 |                     | n                          | integer                                          | eligible users                |
 |                     | quantiles                  | jsonb (percentiles 1–99)                         | null when `n < 50`            |
@@ -177,7 +201,7 @@ only, no user ids); no write policies. One new migration. The references are imp
   cohort age 24 h, league thresholds), `LeagueSchema` (`bronze`, `silver`, `gold`, `platinum`,
   `diamond`, `elite`), `PercentileTableSchema` (ratio → percentile points), `StrengthLiftStandingSchema`
   (`exerciseId`, `name`, `bestE1rmKg`, `bestDate`, `bodyWeightKg`, `ratio`, `percentile` nullable with
-  `below` / `above` the extreme points, `league` nullable, `cohort` `{ n, appWeight }`, `table` nullable,
+  `below` / `above` the extreme points, `approximate`, `league` nullable, `cohort` `{ n, appWeight }`, `table` nullable,
   `reason` when null: `not_enough_data` | `no_reference`), `StrengthStandingResponseSchema` (`status`:
   `on` | `off` | `teen` | `ed_soft_stop` | `low_bmi`, `overall` `{ league, percentile, exerciseIds }` nullable,
   `lifts`, `computedAt`), `StrengthComparisonRequestSchema` (`enabled`). `ExportResponseSchema`: the
@@ -230,23 +254,27 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
 
 ## Open questions
 
-- **License of the standards** (before importing): candidates are the ACSM / Cooper Institute norms of
-  1RM per body weight by sex (bench press, leg press; a book, quotation of a few numbers), OpenPowerlifting
-  (open data, but competitive lifters: only the upper tail), and community datasets such as
-  strengthlevel.com (terms forbid reuse unless licensed). The human picks one with the license
-  check; the professional reviews the numbers.
-- Professional review: the blend constants (50, 500), the league thresholds, the 12-month window, the
+- **Sources, checked on 2026-12-08:** OpenPowerlifting's data is in the public domain (its repository
+  waives every right; attribution is suggested, not required) and covers the squat, the bench press
+  and the deadlift of competitors. The ACSM / Cooper Institute norms (bench press, leg press) are in a
+  book: quoting a few percentile values with the citation needs the license check. Published
+  prediction equations between lifts (for example, bench press loads predicting assistance lifts,
+  Journal of Human Kinetics 2017) are facts with a citation. Strength Level's tables are not used
+  (their terms forbid reuse). The professional reviews every number and ratio.
+- Professional review: the ratio table of the derived lifts and which machine or cable exercises get
+  one, how the anchors join the general-population and the powerlifting curves, the blend constants (50, 500), the league thresholds, the 12-month window, the
   plausibility bound, the 1–10 reps range for the ranking, whether leagues are
   motivating or harmful for beginners (most start in Bronce).
 - Legal check: the anonymous aggregate use under the existing consent (the spec changes the text and
   the version, with an opt-out); is an opt-in better for special-category data?
-- Should the overall league use the best three lifts, or every lift with a percentile? With a v1 source
-  of one or two lifts, "Tu liga" may rest on the bench press alone until app cohorts grow.
+- Should the overall league use the best three lifts, or every lift with a percentile?
 - Should the app's cohorts use age bands once they are large enough, as the reference does?
 
 ## Progress
 
 - [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
+  general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the
   reference limited to the lifts and age bands the source publishes, worded "de referencia"; the
   ranking from sets of 1–10 reps; tables cut to the 5th–95th percentiles below 200 users.

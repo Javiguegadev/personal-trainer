@@ -1,6 +1,6 @@
 # 025 — Meal plans: a menu that meets the targets, from dishes with variants by goal
 
-- Status: draft (2026-12-08)
+- Status: approved (2026-12-08, with the human's answers to the draft)
 - Phase: parts (a) and (b) after the beta opened (request of 2026-12-08); part (c) is the meal plans of
   E7 (BLUEPRINT §3: Opus, premium). The human sets their place against E7 and E6.
 - Tier: mixed. (a) the dish catalog and (b) the plan built by `@pt/core` are free; (c) the plan chosen by
@@ -18,11 +18,16 @@ menu myself. As a paying user, I want that menu to be chosen with my tastes and 
   dishes and recipes with different variants by goal.
 - 2026-12-08: **both**: a free plan built by `@pt/core` from the dish catalog, and an AI plan (Claude
   Opus 5.5, E7) for premium; later, the more a user pays, the more weight the AI has.
+- 2026-12-08 (review of the draft): **Claude writes the dishes**: simple to cook, but good for the
+  energy and macros each goal needs; the human and the professional review them.
 
-## Assumptions (to confirm in the review)
+## Assumptions (approved with the spec)
 
 - **The dish catalog is our own content.** About 60 Spanish dishes for v1 (breakfasts, lunches,
-  dinners, snacks), written for the app from catalog foods, so there is no license to clear. Each dish
+  dinners, snacks), written by Claude for the app from catalog foods, so there is no license to clear.
+  Simple: most in 30 minutes or less, at most 8 ingredients, common supermarket foods and basic
+  techniques (plancha, horno, salteado, cocido, crudo); each built so its variants meet their intents
+  (AC1) with whole foods. Each dish
   has a name and short steps in es and en, the meals it suits, the diets it fits (`omnivore`,
   `pescatarian`, `vegetarian`, `vegan`), its allergens (the 14 EU allergens), the preparation time
   and a `pregnancy_avoid` mark (following AESAN's advice: raw or undercooked meat, fish or eggs; raw
@@ -239,8 +244,6 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   the variant intents of AC1, the `pregnancy_avoid` list, the curated allergen tags and origins, and
   whether proposed menus could be offered with `ed_soft_stop` or `pregnancy` in some form (for
   example `balanced` variants without numbers).
-- Who writes the first dishes: the human, Claude with the human's review, or a dietitian? (The catalog
-  values are always computed from the ingredients.)
 - Part (c): the job runner (inline with a 60 s wait, or a queue: BLUEPRINT §10), the beta cap (1 a day
   is assumed), and whether the free plan should use the AI on a few days as a preview (BLUEPRINT §3
   says "Preview" for free).
