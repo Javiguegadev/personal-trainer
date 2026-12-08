@@ -70,6 +70,8 @@ export function createAssistantStreamer(
           model: config.model,
           max_tokens: config.maxTokens,
           output_config: { effort: config.effort, format },
+          // The switch of a listed account (AC14); otherwise the evaluated mode, thinking first.
+          ...(input.thinking === 'off' ? { thinking: { type: 'disabled' as const } } : {}),
           // The same blocks as `createAssistantAsker`, so both share the cached prefix.
           system: [
             { type: 'text', text: ASSISTANT_SYSTEM_PROMPT },

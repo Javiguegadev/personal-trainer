@@ -154,6 +154,31 @@ describe('createAssistantStreamer (spec 019 AC2, AC5)', () => {
     expect(strip(calls[0]!)).toEqual(strip(asked[0]!));
   });
 
+  it('keeps the thinking by default and disables it on both calls for `off` (AC14)', async () => {
+    const asked: Anthropic.MessageCreateParamsNonStreaming[] = [];
+    const createMessage: CreateMessage = async (params) => {
+      asked.push(params);
+      return message(JSON.stringify(reading));
+    };
+    const streamed = fakeStream(JSON.stringify(reading));
+    await createAssistantStreamer(streamed.stream)(INPUT, { onPartial: () => undefined });
+    await createAssistantAsker(createMessage)(INPUT);
+    expect(streamed.calls[0]).not.toHaveProperty('thinking');
+    expect(asked[0]).not.toHaveProperty('thinking');
+
+    const off = { ...INPUT, thinking: 'off' as const };
+    await createAssistantStreamer(streamed.stream)(off, { onPartial: () => undefined });
+    await createAssistantAsker(createMessage)(off);
+    expect(streamed.calls[1]?.thinking).toEqual({ type: 'disabled' });
+    expect(asked[1]?.thinking).toEqual({ type: 'disabled' });
+    // Nothing else changes: the same effort, prompt and cached prefix (the data sent, not the
+    // format's parse function, which is a new one for each call).
+    const sent = (params: Anthropic.MessageCreateParamsNonStreaming) =>
+      JSON.parse(JSON.stringify({ ...params, thinking: undefined })) as unknown;
+    expect(sent(streamed.calls[1]!)).toEqual(sent(streamed.calls[0]!));
+    expect(sent(asked[1]!)).toEqual(sent(asked[0]!));
+  });
+
   it('stops when the caller has what it needs, and still returns the usage', async () => {
     const { stream } = fakeStream(JSON.stringify(reading), { size: 5 });
     const controller = new AbortController();

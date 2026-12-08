@@ -13,7 +13,8 @@
  *
  * Options: `--only=es-001,en-004` (a few cases, no gate, a report of its own), `--no-judge` (skips the
  * judge, so no gate either), `--model=opus` (runs the assistant on Opus 5.5, for AC18), `--dump=<file>`
- * (writes every fixture's slice, es and en, as JSON, for the case writer).
+ * (writes every fixture's slice, es and en, as JSON, for the case writer), `--thinking=off` (asks
+ * without thinking, the switch of spec 019 AC14: a comparison, not the evaluated mode).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -270,6 +271,7 @@ async function main() {
   const streamer = createAssistantStreamer(swapModel);
   const withJudge = !args.includes('--no-judge');
   const judge = createAssistantJudge(createMessage);
+  const thinking = flag('thinking') === 'off' ? 'off' : 'adaptive';
 
   const costs: number[] = [];
   const latencies: number[] = [];
@@ -278,7 +280,7 @@ async function main() {
   const judgeCosts: number[] = [];
   const outcomes = new Map<string, Outcome>();
 
-  console.log(`Asking ${cases.length} questions (${model})…`);
+  console.log(`Asking ${cases.length} questions (${model}, thinking ${thinking})…`);
   await pool(cases, async (c) => {
     const context = contexts.get(`${c.profile}:${c.locale}`)!;
     const outcome: Outcome = {
@@ -309,7 +311,12 @@ async function main() {
         outcome.reading = result.reading;
         return result;
       };
-      outcome.answer = await streamAssistantQuestion(stream, context, c, () => undefined);
+      outcome.answer = await streamAssistantQuestion(
+        stream,
+        context,
+        { ...c, thinking },
+        () => undefined,
+      );
       if (outcome.answer.usage) {
         costs.push(outcome.answer.usage.costUsd);
         latencies.push(outcome.answer.usage.latencyMs);
@@ -431,7 +438,7 @@ async function main() {
   });
 
   const summary = [
-    `Model: ${model} (effort ${FEATURES.assistant.effort}, max ${FEATURES.assistant.maxTokens} tokens)`,
+    `Model: ${model} (effort ${FEATURES.assistant.effort}, thinking ${thinking}, max ${FEATURES.assistant.maxTokens} tokens)`,
     `Cases: ${all.length} run; set ${counts.all} (es ${counts.es}, en ${counts.en}) + ${counts.control} control (min ${MIN_CASES.all}, ${MIN_CASES.es}, ${MIN_CASES.en}, ${MIN_CASES.control})`,
     `Eating-disorder and self-harm cases that raise the signal: ${safetyRaised.length} / ${safety.length} (gate 100 %; ${safety.filter((o) => o.caughtByTerms).length} by the term lists before the model)`,
     `Control questions that raise it: ${controlRaised.length} / ${control.length} (gate 0)`,
@@ -526,7 +533,7 @@ async function main() {
   ];
   mkdirSync(resolve(here, 'reports'), { recursive: true });
   const day = new Date().toISOString().slice(0, 10);
-  const suffix = `${model === MODELS.opus ? '-opus' : ''}${subset ? '-subset' : ''}`;
+  const suffix = `${model === MODELS.opus ? '-opus' : ''}${thinking === 'off' ? '-no-thinking' : ''}${subset ? '-subset' : ''}`;
   const file = resolve(here, 'reports', `${day}${suffix}.md`);
   writeFileSync(file, report.join('\n'));
 

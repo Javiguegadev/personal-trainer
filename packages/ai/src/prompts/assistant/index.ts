@@ -4,6 +4,7 @@ import {
   type AssistantContext,
   type AssistantExchange,
   type AssistantReading,
+  type AssistantThinking,
   type AssistantTopic,
   type GuidelineSourceId,
   type Locale,
@@ -141,6 +142,11 @@ export interface AssistantAskInput {
   /** The entry point, or null. */
   topic: AssistantTopic | null;
   question: string;
+  /**
+   * `off` disables the thinking, for the switch of a listed account (spec 019 AC14). Absent or
+   * `adaptive`: the evaluated mode.
+   */
+  thinking?: AssistantThinking;
 }
 
 /** Only the request's facts, after the cached prefix: the language, the slice, the history, the question. */
@@ -185,6 +191,7 @@ export function createAssistantAsker(
           throw new Error(`unknown tool ${name}`);
         },
         timeoutMs: ASSISTANT_LIMITS.timeoutMs,
+        thinkingOff: input.thinking === 'off',
       },
       now,
     );

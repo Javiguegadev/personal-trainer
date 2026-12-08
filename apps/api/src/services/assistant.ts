@@ -10,6 +10,7 @@ import {
   type AssistantAskRequest,
   type AssistantAskResponse,
   type AssistantContext,
+  type AssistantThinking,
   type Profile,
 } from '@pt/contracts';
 import {
@@ -54,6 +55,14 @@ export interface AssistantAnswer {
 }
 
 /**
+ * What the model is asked. `thinking` is `off` only for an account on `ASSISTANT_LAB_EMAILS` (spec 019
+ * AC14: the route decides); absent, the evaluated mode.
+ */
+export type QuestionInput = Pick<AssistantAskRequest, 'question' | 'history' | 'topic'> & {
+  thinking?: AssistantThinking;
+};
+
+/**
  * The questions pipeline (spec 015 AC5–AC14): the question's own safety terms first (eating disorder,
  * self-harm and pregnancy skip the model), then the model's reading, then `assistantReply` in @pt/core,
  * which validates an answer and turns every other kind into a fixed reply. Throws `AiUnavailableError`
@@ -62,7 +71,7 @@ export interface AssistantAnswer {
 export async function answerAssistantQuestion(
   ask: AskAssistant,
   context: AssistantContext,
-  request: Pick<AssistantAskRequest, 'question' | 'history' | 'topic'>,
+  request: QuestionInput,
 ): Promise<AssistantAnswer> {
   const questionSignals = assistantSafetySignals(request.question);
   if (skipsModel(questionSignals)) {
@@ -74,6 +83,7 @@ export async function answerAssistantQuestion(
     history: request.history,
     topic: request.topic,
     question: request.question,
+    thinking: request.thinking,
   });
   return { ...assistantReply({ questionSignals, reading, context }), usage };
 }
@@ -105,7 +115,7 @@ interface StreamState {
 export async function streamAssistantQuestion(
   stream: StreamAssistant,
   context: AssistantContext,
-  request: Pick<AssistantAskRequest, 'question' | 'history' | 'topic'>,
+  request: QuestionInput,
   onSentence: (sentence: string) => void,
   now: () => number = Date.now,
 ): Promise<AssistantStreamedAnswer> {
@@ -164,7 +174,13 @@ export async function streamAssistantQuestion(
   let result: AssistantStreamResult;
   try {
     result = await stream(
-      { context, history: request.history, topic: request.topic, question: request.question },
+      {
+        context,
+        history: request.history,
+        topic: request.topic,
+        question: request.question,
+        thinking: request.thinking,
+      },
       {
         signal: controller.signal,
         onPartial: (partial) => {
