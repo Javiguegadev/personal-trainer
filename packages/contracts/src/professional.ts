@@ -326,6 +326,51 @@ export const ProClientOverviewSchema = z.object({
 });
 export type ProClientOverview = z.infer<typeof ProClientOverviewSchema>;
 
+// ── Export (AC19) ─────────────────────────────────────────────────────────────────────────────────
+
+/** A link where the user is the client, ended ones included. */
+export const ExportedClientProLinkSchema = z.object({
+  id: z.uuid(),
+  status: ProLinkStatusSchema,
+  scopes: z.array(ProScopeSchema),
+  professional: LinkedProfessionalSchema.omit({ verified: true }),
+  requestedAt: datetime,
+  acceptedAt: datetime.nullable(),
+  /** The consent text the client accepted the link with. */
+  consentVersion: z.string().nullable(),
+  lastViewedAt: datetime.nullable(),
+  endedAt: datetime.nullable(),
+  endedBy: ProLinkEndedBySchema.nullable(),
+  history: z.array(ProLinkEventSchema),
+});
+export type ExportedClientProLink = z.infer<typeof ExportedClientProLinkSchema>;
+
+/** A link where the user is the professional: no client health data, only the link itself. */
+export const ExportedProClientSchema = z.object({
+  id: z.uuid(),
+  status: ProLinkStatusSchema,
+  clientLabel: z.string(),
+  scopes: z.array(ProScopeSchema),
+  requestedAt: datetime,
+  acceptedAt: datetime.nullable(),
+  endedAt: datetime.nullable(),
+  endedBy: ProLinkEndedBySchema.nullable(),
+});
+export type ExportedProClient = z.infer<typeof ExportedProClientSchema>;
+
+/** Both sides of the user's professional data in "Descargar mis datos". Part (b) adds proposals. */
+export const ProfessionalExportSchema = z.object({
+  /** The user's own professional side, if they asked for one. */
+  profile: ProfessionalProfileSchema.nullable(),
+  /** The live code's expiry (its hash is not exported: it is not personal data of use). */
+  linkCodeExpiresAt: datetime.nullable(),
+  /** As a client, oldest first. */
+  links: z.array(ExportedClientProLinkSchema),
+  /** As a professional, oldest first. */
+  clients: z.array(ExportedProClientSchema),
+});
+export type ProfessionalExport = z.infer<typeof ProfessionalExportSchema>;
+
 /** `GET /pro/clients/{clientId}/day/{date}`: one day's detail, the same parts as the overview. */
 export const ProClientDaySchema = z.object({
   client: ProClientBasicsSchema,

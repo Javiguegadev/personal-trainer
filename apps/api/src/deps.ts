@@ -43,8 +43,23 @@ import type {
   Week,
   WeeklyReview,
   WorkPattern,
+  LinkedProfessional,
+  Profession,
+  ProfessionalProfile,
+  ProfessionalRequest,
+  ProLinkEndedBy,
+  ProLinkEvent,
+  ProLinkStatus,
+  ProScope,
+  ProStatus,
 } from '@pt/contracts';
-import type { AnswerRefusal, ExerciseSetRow, LoggableExercise, ReviewDraft } from '@pt/core';
+import type {
+  AnswerRefusal,
+  ExerciseSetRow,
+  LoggableExercise,
+  ReviewDraft,
+  WrongCodes,
+} from '@pt/core';
 import type { AppleAuth } from './apple/client';
 import type { Monitor } from './monitor';
 import type { LookupProduct } from './off/client';
@@ -532,7 +547,123 @@ export interface Store {
   saveAppleToken(userId: string, refreshToken: string, at: Date): Promise<void>;
   /** The account's Apple refresh token, read only to revoke it (AC11). */
   getAppleToken(userId: string): Promise<string | null>;
+
+  // Professional accounts (spec 022 part a)
+  /** The user's professional side with its wrong-codes window, or null. */
+  getProfessional(userId: string): Promise<ProfessionalRecord | null>;
+  /**
+   * Stores the request `pending` (AC1): a new row, or in place of a rejected one. `exists`: a request
+   * is pending, approved or suspended, and nothing is written. `no_profile`: the user has no profile.
+   */
+  requestProfessional(
+    userId: string,
+    request: ProfessionalRequest,
+    at: Date,
+  ): Promise<'ok' | 'exists' | 'no_profile'>;
+  /**
+   * The client's one live code (AC3): replaces the previous one. `collision`: another client's code has
+   * the same hash (the caller draws again). `no_profile`: the user has no profile.
+   */
+  saveLinkCode(
+    clientId: string,
+    codeHash: string,
+    expiresAt: Date,
+    at: Date,
+  ): Promise<'ok' | 'collision' | 'no_profile'>;
+  /** When the client's code expires, or null without one (expired or not). */
+  getLinkCodeExpiry(clientId: string): Promise<Date | null>;
+  /**
+   * In one transaction (AC4, AC7, D2): the professional's wrong codes first (429 after 10 in an
+   * hour); an unknown, expired or own code counts as wrong; then the professional's open links (15 at
+   * most, the live code kept); then the code is used once and the link stored `pending`. An open link
+   * of the same pair is returned as it is.
+   */
+  redeemLinkCode(
+    proId: string,
+    codeHash: string,
+    clientLabel: string,
+    at: Date,
+  ): Promise<RedeemResult>;
+  /** The client's links that are not ended, with who asked and the history, oldest first (AC5). */
+  listClientLinks(clientId: string): Promise<ClientLinkRecord[]>;
+  /**
+   * In one transaction (AC5–AC7): locks the client's link, asks `decide` the scopes and applies them:
+   * a pending link becomes active with the consent version and the time (`accepted`), an active one
+   * changes its scopes (`scope_changed`). The other active links are read inside the transaction; a
+   * race on a scope also answers `scope_taken`.
+   */
+  setLinkScopes(
+    clientId: string,
+    linkId: string,
+    decide: (state: LinkScopeState) => LinkScopeDecision,
+    at: Date,
+  ): Promise<StoredProLink | LinkScopeRefusal>;
+  /**
+   * Ends a link by one of its sides (AC5, AC6): a pending one is deleted (refused or withdrawn), an
+   * active one is `ended` with who ended it. False when that side has no open link of that id.
+   */
+  endLink(side: 'client' | 'pro', userId: string, linkId: string, at: Date): Promise<boolean>;
+  /** The professional's links that are not ended, with the client's last log day in scope (AC8). */
+  listProLinks(proId: string): Promise<ProLinkRecord[]>;
+  /** The active link between this professional and this client, or null (AC21). */
+  getActiveProLink(proId: string, clientId: string): Promise<StoredProLink | null>;
+  /** The professional's private label of an open link; null when it is not theirs or is ended. */
+  setLinkLabel(proId: string, linkId: string, clientLabel: string): Promise<StoredProLink | null>;
+  /** `last_viewed_at` of a link (AC9). */
+  recordLinkView(linkId: string, at: Date): Promise<void>;
 }
+
+/** The professional side of an account as stored (spec 022). */
+export interface ProfessionalRecord extends ProfessionalProfile {
+  wrongCodes: WrongCodes;
+}
+
+/** A link as stored (spec 022). `requestedAt` is when the professional entered the code. */
+export interface StoredProLink {
+  id: string;
+  clientId: string;
+  proId: string;
+  status: ProLinkStatus;
+  /** Nutrition first, then training. Empty while pending. */
+  scopes: ProScope[];
+  clientLabel: string;
+  consentVersion: string | null;
+  requestedAt: string;
+  acceptedAt: string | null;
+  lastViewedAt: string | null;
+  endedAt: string | null;
+  endedBy: ProLinkEndedBy | null;
+}
+
+/** A client's link with who asked (AC5) and its history (AC9). */
+export interface ClientLinkRecord {
+  link: StoredProLink;
+  professional: Omit<LinkedProfessional, 'verified'> & { status: ProStatus };
+  history: ProLinkEvent[];
+}
+
+/** A professional's link with the client's last day logged within the scopes (AC8). */
+export interface ProLinkRecord {
+  link: StoredProLink;
+  lastLogDate: string | null;
+}
+
+export type RedeemResult =
+  { kind: 'linked'; link: StoredProLink } | 'not_found' | 'rate_limited' | 'client_limit';
+
+/** What `setLinkScopes` shows its `decide` callback, read inside the transaction. */
+export interface LinkScopeState {
+  link: StoredProLink;
+  professional: { professions: Profession[]; status: ProStatus };
+  /** The client's other active links. */
+  otherActive: { id: string; scopes: ProScope[] }[];
+}
+
+export type LinkScopeRefusal = 'not_found' | 'scope_taken' | 'not_allowed';
+
+/** The scopes to store; for a pending link also the consent it is accepted with. */
+export type LinkScopeDecision =
+  { scopes: ProScope[]; consentVersion: string | null } | LinkScopeRefusal;
 
 /** A calibration change (spec 014): the value and the profile evaluated again with it. */
 export interface CalibrationWrite {

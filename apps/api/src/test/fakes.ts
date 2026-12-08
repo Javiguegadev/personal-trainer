@@ -69,6 +69,7 @@ import { createJwtVerifier } from '../middleware/auth';
 import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
+import { FakeProStore } from './fake-pro-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
 export const TODAY = '2026-11-11';
@@ -130,6 +131,28 @@ export class FakeStore implements Store {
   customExercises: StoredCustomExercise[] = [];
   /** The closed beta's invite list (spec 018), emails in lower case. */
   invites = new Set<string>();
+  /** Professional accounts and links (spec 022). */
+  readonly pro = new FakeProStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+    lastMealDate: (userId) => {
+      const rows = this.users.get(userId);
+      return rows
+        ? (this.live(rows)
+            .map((i) => i.localDate)
+            .sort()
+            .at(-1) ?? null)
+        : null;
+    },
+    lastWorkoutDate: (userId) => {
+      const rows = this.users.get(userId);
+      return rows
+        ? (this.liveWorkouts(rows)
+            .map((w) => w.localDate)
+            .sort()
+            .at(-1) ?? null)
+        : null;
+    },
+  });
 
   rows(userId: string): UserRows {
     let rows = this.users.get(userId);
@@ -1059,6 +1082,7 @@ export class FakeStore implements Store {
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
       safetyEvents: structuredClone(rows.safetyEvents),
+      professionals: this.pro.export(userId),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
@@ -1095,6 +1119,22 @@ export class FakeStore implements Store {
   async getAppleToken(userId: string) {
     return this.appleTokens.get(userId) ?? null;
   }
+
+  // Professional accounts (spec 022), in `fake-pro-store.ts`.
+
+  getProfessional: Store['getProfessional'] = (...args) => this.pro.getProfessional(...args);
+  requestProfessional: Store['requestProfessional'] = (...args) =>
+    this.pro.requestProfessional(...args);
+  saveLinkCode: Store['saveLinkCode'] = (...args) => this.pro.saveLinkCode(...args);
+  getLinkCodeExpiry: Store['getLinkCodeExpiry'] = (...args) => this.pro.getLinkCodeExpiry(...args);
+  redeemLinkCode: Store['redeemLinkCode'] = (...args) => this.pro.redeemLinkCode(...args);
+  listClientLinks: Store['listClientLinks'] = (...args) => this.pro.listClientLinks(...args);
+  setLinkScopes: Store['setLinkScopes'] = (...args) => this.pro.setLinkScopes(...args);
+  endLink: Store['endLink'] = (...args) => this.pro.endLink(...args);
+  listProLinks: Store['listProLinks'] = (...args) => this.pro.listProLinks(...args);
+  getActiveProLink: Store['getActiveProLink'] = (...args) => this.pro.getActiveProLink(...args);
+  setLinkLabel: Store['setLinkLabel'] = (...args) => this.pro.setLinkLabel(...args);
+  recordLinkView: Store['recordLinkView'] = (...args) => this.pro.recordLinkView(...args);
 }
 
 export async function createTestTokens() {
@@ -1292,6 +1332,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
       store.users.delete(userId);
       store.appleTokens.delete(userId);
+      store.pro.deleteUser(userId);
       for (const f of store.extraFoods) {
         if (f.ownerId === userId) store.recipeIngredients.delete(f.id);
       }

@@ -294,7 +294,7 @@ professional reads a client's data only through the API, which checks the link a
 
 ## Progress
 
-- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [ ] client · [ ] ui · [ ] e2e
 - Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
@@ -331,3 +331,20 @@ professional reads a client's data only through the API, which checks the link a
     (the 403 code of every `/pro/*` route), `canLinkProfessional` (adults only), the view record and
     the weight series' first day. A client's day for the professional is read in `Europe/Madrid` with
     the client's day start (Spain only in the beta). `numbersHidden` reuses `showsFoodNumbers`.
+  - D12. Perfil reads the professional side with `GET /me/professional`; `MeResponse` gains only the
+    target override, in part (b).
+  - D13. A code of a client who already has an open link with the same professional returns that link
+    (the code is used). A pending link past its 7 days is ended by the system when the pair links
+    again; otherwise it is only hidden when read (D3).
+  - D14. At the client limit (409) the code is kept, so the professional can free a place and enter it
+    again. A malformed code counts as a wrong code, like every other 404 of AC4.
+  - D15. "Rechazar" and the professional withdrawing a pending request delete the link (nothing was
+    shared); an active link is ended with who ended it. A pending link of a professional no longer
+    approved is hidden and cannot be accepted; an active one shows as not verified and the client can
+    end it.
+  - D16. Accepting, changing and ending a link answer the client's whole list (`GET /me/pro-links`);
+    the label and the end on the professional's side answer the clients list.
+  - D17. The export (AC19) gains `professionals`: the professional side, the live code's expiry, the
+    links as a client (with the professional, the consent version and the history) and as a
+    professional (label, scopes, dates, no client data). Part (b) adds the proposals and the override.
+  - D18. Events of the same instant are listed in the order of a link's life (found by the dev-DB test).

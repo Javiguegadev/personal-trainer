@@ -11,6 +11,7 @@ import type { Deps } from '../../deps';
 import { appleRoutes } from './apple';
 import { assistantRoutes } from './assistant';
 import { voiceRoutes } from './voice';
+import { professionalRoutes } from './professional';
 import { checkinRoutes } from './checkins';
 import { reviewRoutes } from './review';
 import { safetyRoutes } from './safety';
@@ -158,5 +159,6 @@ export function meRoutes(deps: Deps) {
     .route('/', assistantRoutes(deps))
     .route('/', voiceRoutes(deps))
     .route('/', safetyRoutes(deps))
-    .route('/', appleRoutes(deps));
+    .route('/', appleRoutes(deps))
+    .route('/', professionalRoutes(deps));
 }

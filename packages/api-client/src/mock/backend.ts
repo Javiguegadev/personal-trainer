@@ -2436,6 +2436,8 @@ export function createMockApiClient({
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
+        // Spec 022 AC19: the mock gains professionals with the client step.
+        professionals: { profile: null, linkCodeExpiresAt: null, links: [], clients: [] },
         consents: record.consents,
         aiUsage: record.aiUsage,
       };

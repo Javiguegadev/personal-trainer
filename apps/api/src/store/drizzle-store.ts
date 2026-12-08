@@ -27,6 +27,7 @@ import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
+import { createProStore, exportProfessionals } from './pro-store';
 import { createTrainingStore, exportTrainingLog } from './training-store';
 
 /** The user's raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
@@ -237,6 +238,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createPlanStore(db),
     ...createReviewStore(db),
     ...createBetaStore(db),
+    ...createProStore(db),
 
     async getMe(userId) {
       const [[consent], [profile], profileRows, [prefs], [targets], events] = await Promise.all([
@@ -672,6 +674,7 @@ export function createDrizzleStore(db: Db): Store {
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
         safetyEvents: await loadSafetyEvents(db, userId),
+        professionals: await exportProfessionals(db, userId),
         consents: consentRows.map((c) => ({
           kind: c.kind,
           version: c.version,

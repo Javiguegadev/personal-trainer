@@ -8,6 +8,7 @@ import { ExerciseSchema, ProgramSchema, WorkoutSchema } from './training';
 import { ExportedPlanSchema } from './plan';
 import { WeeklyReviewSchema } from './review';
 import { SafetyEventSchema } from './safety';
+import { ProfessionalExportSchema } from './professional';
 
 export { CONSENT_VERSION };
 
@@ -54,6 +55,8 @@ export const ExportResponseSchema = z.object({
   weeklyReviews: z.array(WeeklyReviewSchema),
   /** When the numbers-hidden mode was raised and lifted, oldest first (spec 017 AC10). */
   safetyEvents: z.array(SafetyEventSchema),
+  /** The professional side and the links, as a client and as a professional (spec 022 AC19). */
+  professionals: ProfessionalExportSchema,
   consents: z.array(
     z.object({
       kind: ConsentKindSchema,

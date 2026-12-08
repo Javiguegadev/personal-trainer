@@ -9,7 +9,7 @@
  */
 import { CONSENT_VERSION } from '@pt/contracts';
 import { addDays, targetsOnly } from '@pt/core';
-import { createDb, eq, schema, sql } from '@pt/db';
+import { createDb, eq, inArray, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
 import { silentMonitor } from '../monitor';
 import { deleteAccount } from '../services/account';
@@ -57,11 +57,17 @@ const COVERED_USER_TABLES = [
   'safety_events',
   // Spec 018: the Apple refresh token (revoked by the API before the deletion).
   'apple_tokens',
+  // Spec 022: the professional side, the client's code and the links of both sides.
+  'professional_profiles',
+  'pro_link_codes',
+  'pro_links',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
   const db = enabled ? createDb(DATABASE_URL as string) : (null as never);
   let userId: string | null = null;
+  /** The other side of the links of spec 022. */
+  let otherId: string | null = null;
   const email = `ac24-${crypto.randomUUID()}@example.test`;
 
   afterAll(async () => {
@@ -70,6 +76,12 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         supabaseUrl: supabaseUrl as string,
         serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY as string,
       }).deleteUser(userId);
+    }
+    if (otherId) {
+      await createSupabaseAuthAdmin({
+        supabaseUrl: supabaseUrl as string,
+        serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY as string,
+      }).deleteUser(otherId);
     }
     await db?.delete(schema.betaInvites).where(eq(schema.betaInvites.email, email));
     await db?.$client.end();
@@ -959,6 +971,162 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(await store.updateSafety(id, () => null, new Date())).toBe(false);
     expect(await store.updateSafety(crypto.randomUUID(), () => null, new Date())).toBe(false);
 
+    // Spec 022 part (a): the professional side, the codes and the links of both sides, with a second
+    // account as the other side (the user is a client of it and its professional at once).
+    const other = await fetch(`${base}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `ac24-pro-${crypto.randomUUID()}@example.test`,
+        email_confirm: true,
+      }),
+    });
+    expect(other.status).toBe(200);
+    otherId = ((await other.json()) as { id: string }).id;
+    const otherUser = otherId;
+    await store.saveProfile(
+      otherUser,
+      {
+        profile: {
+          sex: 'male',
+          birthDate: '1985-03-02',
+          heightCm: 180,
+          weightKg: 80,
+          targetWeightKg: null,
+          jobActivity: 'sedentary',
+          plannedActivities: [],
+          requestedGoal: 'maintain',
+          goal: 'maintain',
+          trainingFocus: 'hypertrophy',
+          safetyFlags: [],
+          injuries: null,
+          units: input.units,
+          locale: input.locale,
+        },
+        dietaryPrefs: input.dietaryPrefs,
+        targets: null,
+        today: TODAY,
+      },
+      now,
+    );
+    const request = {
+      professions: ['training', 'nutrition'] as ('nutrition' | 'training')[],
+      fullName: 'Ana López García',
+      registryBody: 'CODINMA',
+      registryNumber: 'AND-00123',
+      country: 'ES' as const,
+    };
+    expect(await store.requestProfessional(id, request, now)).toBe('ok');
+    expect(await store.requestProfessional(id, request, now)).toBe('exists');
+    expect(await store.requestProfessional(crypto.randomUUID(), request, now)).toBe('no_profile');
+    expect(await store.requestProfessional(otherUser, request, now)).toBe('ok');
+    await db
+      .update(schema.professionalProfiles)
+      .set({ status: 'rejected', statusReason: 'Número no encontrado' })
+      .where(eq(schema.professionalProfiles.userId, id));
+    // A rejected request is replaced by a new one (AC2).
+    expect(await store.requestProfessional(id, request, now)).toBe('ok');
+    expect((await store.getProfessional(id))?.professions).toEqual(['nutrition', 'training']);
+    await db
+      .update(schema.professionalProfiles)
+      .set({ status: 'approved' })
+      .where(inArray(schema.professionalProfiles.userId, [id, otherUser]));
+
+    // The user's code, redeemed by the other account (AC3, AC4): wrong codes are counted (D2).
+    const expiresAt = new Date(now.getTime() + 86_400_000);
+    expect(await store.saveLinkCode(id, 'a'.repeat(64), expiresAt, now)).toBe('ok');
+    expect(await store.saveLinkCode(otherUser, 'a'.repeat(64), expiresAt, now)).toBe('collision');
+    expect(await store.saveLinkCode(id, 'b'.repeat(64), expiresAt, now)).toBe('ok');
+    expect(await store.getLinkCodeExpiry(id)).toEqual(expiresAt);
+    expect(await store.redeemLinkCode(otherUser, 'a'.repeat(64), 'María', now)).toBe('not_found');
+    expect((await store.getProfessional(otherUser))?.wrongCodes.count).toBe(1);
+    const redeemed = await store.redeemLinkCode(otherUser, 'b'.repeat(64), 'María', now);
+    if (typeof redeemed === 'string') throw new Error(`redeem: ${redeemed}`);
+    expect(redeemed.link).toMatchObject({ clientId: id, proId: otherUser, status: 'pending' });
+    expect(await store.getLinkCodeExpiry(id)).toBeNull();
+    const asClient = redeemed.link.id;
+    // And the other account's code, redeemed by the user: two links, one each way.
+    expect(await store.saveLinkCode(otherUser, 'c'.repeat(64), expiresAt, now)).toBe('ok');
+    const reverse = await store.redeemLinkCode(id, 'c'.repeat(64), 'Luis', now);
+    if (typeof reverse === 'string') throw new Error(`redeem: ${reverse}`);
+    const asPro = reverse.link.id;
+    const take = (scopes: ('nutrition' | 'training')[]) => () => ({
+      scopes,
+      consentVersion: CONSENT_VERSION,
+    });
+    expect(await store.setLinkScopes(id, asClient, take(['nutrition']), now)).toMatchObject({
+      status: 'active',
+      scopes: ['nutrition'],
+      consentVersion: CONSENT_VERSION,
+    });
+    expect(await store.setLinkScopes(otherUser, asPro, take(['training']), now)).toMatchObject({
+      status: 'active',
+    });
+    expect(
+      await store.setLinkScopes(id, asClient, take(['nutrition', 'training']), now),
+    ).toMatchObject({
+      scopes: ['nutrition', 'training'],
+    });
+    expect(await store.setLinkScopes(id, asPro, take(['nutrition']), now)).toBe('not_found');
+    const [clientView] = await store.listClientLinks(id);
+    expect(clientView?.professional).toMatchObject({
+      fullName: 'Ana López García',
+      status: 'approved',
+    });
+    expect(clientView?.history.map((e) => e.kind)).toEqual([
+      'requested',
+      'accepted',
+      'scope_changed',
+    ]);
+
+    // The professional's side: the client's last log day within the scopes, the label, the view.
+    await store.upsertMealItem(id, {
+      id: crypto.randomUUID(),
+      localDate: '2026-11-20',
+      mealType: 'lunch',
+      foodId: null,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      grams: null,
+      unit: 'g',
+      label: 'Lentejas',
+      nutrients: { kcal: 450, proteinG: 25, carbsG: 60, fatG: 9, fiberG: null },
+      inputMethod: 'quick_add',
+      plannedItemId: null,
+      recordedAt: new Date().toISOString(),
+    });
+    const [proView] = await store.listProLinks(otherUser);
+    expect(proView?.link.id).toBe(asClient);
+    expect((proView?.lastLogDate ?? '') >= '2026-11-20').toBe(true);
+    expect((await store.getActiveProLink(otherUser, id))?.id).toBe(asClient);
+    expect(await store.getActiveProLink(id, id)).toBeNull();
+    expect((await store.setLinkLabel(otherUser, asClient, 'María L.'))?.clientLabel).toBe(
+      'María L.',
+    );
+    expect(await store.setLinkLabel(id, asClient, 'X')).toBeNull();
+    await store.recordLinkView(asClient, now);
+    expect((await store.getActiveProLink(otherUser, id))?.lastViewedAt).toBe(now.toISOString());
+
+    // AC19: both sides in the export, no client health data on the professional's side.
+    const exportedPro = (await store.exportUser(id)).professionals;
+    expect(exportedPro.profile?.status).toBe('approved');
+    expect(exportedPro.links.map((l) => [l.id, l.status, l.history.length])).toEqual([
+      [asClient, 'active', 3],
+    ]);
+    expect(exportedPro.clients.map((l) => [l.id, l.clientLabel, l.scopes])).toEqual([
+      [asPro, 'Luis', ['training']],
+    ]);
+    // The client ends the link it holds with the other account (AC6); it stays for the history.
+    expect(await store.endLink('client', id, asClient, now)).toBe(true);
+    expect(await store.endLink('client', id, asClient, now)).toBe(false);
+    expect(await store.listClientLinks(id)).toEqual([]);
+    expect((await store.exportUser(id)).professionals.links[0]).toMatchObject({
+      status: 'ended',
+      endedBy: 'client',
+    });
+    const linkIds = [asClient, asPro];
+
     // Spec 002 AC16: the list of user tables comes from the database, so a new table with a user
     // column that is not covered below fails this test.
     const userTables = await db.execute<{ table_name: string; column_name: string }>(sql`
@@ -967,10 +1135,12 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       join information_schema.tables t
         on t.table_schema = c.table_schema and t.table_name = c.table_name
       where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
-        and (c.column_name in ('user_id', 'owner_id')
+        and (c.column_name in ('user_id', 'owner_id', 'client_id', 'pro_id')
           or (c.table_name = 'profiles' and c.column_name = 'id'))
       order by c.table_name`);
-    expect(userTables.map((t) => t.table_name)).toEqual([...COVERED_USER_TABLES].sort());
+    expect([...new Set(userTables.map((t) => t.table_name))]).toEqual(
+      [...COVERED_USER_TABLES].sort(),
+    );
 
     // "Borrar mi cuenta" as the API runs it: the Apple token revoked first (Apple itself is not
     // called here), then the auth user, then the invite (spec 018 AC9, AC11).
@@ -1004,6 +1174,16 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       );
       expect(left?.n, `rows left in ${table_name}`).toBe(0);
     }
+    // Spec 022 AC20: the links' history has no user column; it goes with the links, and the other
+    // account keeps its own professional side.
+    const [eventsLeft] = await db.execute<{ n: number }>(
+      sql`select count(*)::int as n from pro_link_events where link_id in (${sql.join(
+        linkIds.map((linkId) => sql`${linkId}`),
+        sql`, `,
+      )})`,
+    );
+    expect(eventsLeft?.n).toBe(0);
+    expect((await store.getProfessional(otherUser))?.status).toBe('approved');
     // Spec 020 AC19: recipe ingredients have no user column; they go with the recipe.
     const [ingredientsLeft] = await db.execute<{ n: number }>(
       sql`select count(*)::int as n from recipe_ingredients where recipe_id = ${recipeId}`,
@@ -1016,5 +1196,5 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
     expect(kept).toEqual({ userId: null });
     await db.delete(schema.aiUsage).where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
-  }, 120_000); // About 55 s on the dev pooler since spec 020.
+  }, 120_000); // About 65 s on the dev pooler since spec 022.
 });

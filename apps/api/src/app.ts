@@ -16,6 +16,7 @@ import { recipeRoutes } from './routes/foods/recipes';
 import { meRoutes } from './routes/me';
 import { onboardingRoutes } from './routes/onboarding';
 import { planRoutes } from './routes/plan';
+import { proRoutes } from './routes/pro';
 import { trainingRoutes } from './routes/training';
 
 export interface AppConfig {
@@ -71,6 +72,7 @@ export function createApp(config: AppConfig) {
     app.route('/', foodRoutes(deps));
     app.route('/', trainingRoutes(deps));
     app.route('/', planRoutes(deps));
+    app.route('/', proRoutes(deps));
   }
 
   app.doc('/openapi.json', {
