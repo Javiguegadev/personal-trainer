@@ -294,7 +294,7 @@ professional reads a client's data only through the API, which checks the link a
 
 ## Progress
 
-- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
@@ -325,3 +325,9 @@ professional reads a client's data only through the API, which checks the link a
   - D10. `pro:review` moves only from the statuses that make sense: approve a pending or suspended
     request, reject a pending one (with a reason, required), suspend a pending or approved one. A
     rejected professional sends a new request.
+  - D11. Core of part (a) in `packages/core/src/professional/professional.ts`: the code (drawn from an
+    injected secure randomness, normalized as typed, shown as `ABCD-EFGH`), the expiries, the wrong
+    codes window, the scopes (`scopeAllows`, `scopesWithinProfessions`, `scopesTaken`), `proAccess`
+    (the 403 code of every `/pro/*` route), `canLinkProfessional` (adults only), the view record and
+    the weight series' first day. A client's day for the professional is read in `Europe/Madrid` with
+    the client's day start (Spain only in the beta). `numbersHidden` reuses `showsFoodNumbers`.
