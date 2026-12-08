@@ -7,6 +7,8 @@
 import {
   AssistantAskRequestSchema,
   type AssistantAskRequest,
+  type AssistantAskRequestBody,
+  type AssistantAskResponse,
   type AssistantReading,
   BarcodeParamSchema,
   CHECKIN_LIMITS,
@@ -115,6 +117,7 @@ import {
   profileWithoutEdSoftStop,
   softStopStatus,
   skipsModel,
+  splitSentences,
   todayTraining,
   usualSleep,
   dailyObservations,
@@ -187,7 +190,13 @@ import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
 import { mockFeedbackReading } from './feedback';
-import { mockAssistantDelayMs, mockAssistantReading } from './assistant';
+import {
+  MOCK_STREAM_SENTENCE_MS,
+  isMockAssistantLab,
+  mockAssistantDelayMs,
+  mockAssistantReading,
+  mockStreamScript,
+} from './assistant';
 import { mockVoiceReading } from './voice';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
@@ -208,6 +217,8 @@ export interface MockApiClientOptions {
   now?: () => Date;
   /** Artificial delay per call, so loading states are visible. */
   latencyMs?: number;
+  /** The time between two streamed sentences of the assistant (spec 019 AC13); 0 in unit tests. */
+  sentenceMs?: number;
 }
 
 interface UserRecord {
@@ -508,6 +519,7 @@ export function createMockApiClient({
   storage,
   now = () => new Date(),
   latencyMs = 0,
+  sentenceMs = MOCK_STREAM_SENTENCE_MS,
 }: MockApiClientOptions): ApiClient {
   const db: MockDb = (() => {
     try {
@@ -1041,6 +1053,54 @@ export function createMockApiClient({
     if (evaluation.kind === 'invalid') throw fail('validation_error', evaluation.fields);
     if (evaluation.kind === 'blocked') throw fail('age_blocked');
     return { input, evaluation };
+  }
+
+  /** `POST /me/assistant/ask` (spec 015), also the start of the streamed answer (spec 019). */
+  async function askMock(body: AssistantAskRequestBody): Promise<AssistantAskResponse> {
+    const { record } = await authenticateWithConsent();
+    const request = parse(AssistantAskRequestSchema, body);
+    const invalid = checkClientDates({ today: request.today }, now());
+    if (invalid) throw fail('validation_error', invalid);
+    const { profile } = record;
+    if (!profile) throw fail('validation_error', { profile: 'required' });
+
+    // The question's own safety terms come before the cap: a support, crisis or pregnancy reply is
+    // never held back (AC15). The mock records only answered calls, so every row counts.
+    const utcToday = now().toISOString().slice(0, 10);
+    const used = record.aiUsage.filter(
+      (u) => u.feature === 'assistant' && u.createdAt.slice(0, 10) === utcToday,
+    ).length;
+    const cap = canUse('beta', 'assistant', used);
+    const questionSignals = assistantSafetySignals(request.question);
+    const needsModel = !skipsModel(questionSignals);
+    if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
+
+    const context = assistantContextOf(record, profile, request);
+    const delay = mockAssistantDelayMs(request.question);
+    if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    let reading: AssistantReading | null = null;
+    if (needsModel) {
+      const read = mockAssistantReading(request.question, request.topic, context);
+      if (read === 'unavailable') throw fail('ai_unavailable');
+      reading = read;
+      record.aiUsage.push({
+        feature: 'assistant',
+        model: 'claude-haiku-5-5',
+        inputTokens: 9000,
+        outputTokens: 300,
+        createdAt: now().toISOString(),
+      });
+    }
+    const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
+
+    if (raisesEdSoftStop) raiseEdSoftStop(record, profile, request.today);
+    persist();
+    // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
+    return {
+      ...reply,
+      flagsChanged: raisesEdSoftStop,
+      remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
+    };
   }
 
   return {
@@ -1682,51 +1742,35 @@ export function createMockApiClient({
       return { recents: recentsOf(record, locale, FOOD_LOG_LIMITS.recentsMax) };
     },
 
-    askAssistant: async (body) => {
-      const { record } = await authenticateWithConsent();
-      const request = parse(AssistantAskRequestSchema, body);
-      const invalid = checkClientDates({ today: request.today }, now());
-      if (invalid) throw fail('validation_error', invalid);
-      const { profile } = record;
-      if (!profile) throw fail('validation_error', { profile: 'required' });
+    askAssistant: askMock,
 
-      // The question's own safety terms come before the cap: a support, crisis or pregnancy reply is
-      // never held back (AC15). The mock records only answered calls, so every row counts.
-      const utcToday = now().toISOString().slice(0, 10);
-      const used = record.aiUsage.filter(
-        (u) => u.feature === 'assistant' && u.createdAt.slice(0, 10) === utcToday,
-      ).length;
-      const cap = canUse('beta', 'assistant', used);
-      const questionSignals = assistantSafetySignals(request.question);
-      const needsModel = !skipsModel(questionSignals);
-      if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
-
-      const context = assistantContextOf(record, profile, request);
-      const delay = mockAssistantDelayMs(request.question);
-      if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
-      let reading: AssistantReading | null = null;
-      if (needsModel) {
-        const read = mockAssistantReading(request.question, request.topic, context);
-        if (read === 'unavailable') throw fail('ai_unavailable');
-        reading = read;
-        record.aiUsage.push({
-          feature: 'assistant',
-          model: 'claude-haiku-5-5',
-          inputTokens: 9000,
-          outputTokens: 300,
-          createdAt: now().toISOString(),
-        });
+    /**
+     * The streamed answer (spec 019 AC13): the reply of `askAssistant`, its sentences sent one by one
+     * (`MOCK_STREAM_SENTENCE_MS` apart, after the wait of "[lento]"). "[incompleta]" / "[incomplete]"
+     * stops after the first sentence with the `incomplete` notice; "[corte]" / "[cut]" loses the
+     * connection after it.
+     */
+    askAssistantStream: async (body, { onSentence, signal }) => {
+      const response = await askMock(body);
+      if (response.kind !== 'answer' || !response.text) return response;
+      const script = mockStreamScript(body.question);
+      const sentences = splitSentences(response.text);
+      const sent = script === 'full' ? sentences : sentences.slice(0, 1);
+      for (const sentence of sent) {
+        if (sentenceMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, sentenceMs));
+        if (signal?.aborted) throw new TypeError('aborted');
+        onSentence(sentence);
       }
-      const { reply, raisesEdSoftStop } = assistantReply({ questionSignals, reading, context });
+      if (script === 'cut') throw new TypeError('/me/assistant/ask/stream ended before its answer');
+      if (script === 'incomplete') {
+        return { ...response, text: sent.join(''), notices: [...response.notices, 'incomplete'] };
+      }
+      return response;
+    },
 
-      if (raisesEdSoftStop) raiseEdSoftStop(record, profile, request.today);
-      persist();
-      // The question, the history and the answer are read and dropped: nothing of them is stored (AC20).
-      return {
-        ...reply,
-        flagsChanged: raisesEdSoftStop,
-        remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
-      };
+    assistantLabs: async () => {
+      const { user } = await authenticate();
+      return { thinkingSwitch: isMockAssistantLab(user.email) };
     },
 
     voiceCommand: async (body) => {

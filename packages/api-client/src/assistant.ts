@@ -11,6 +11,7 @@ import {
   ASSISTANT_LIMITS,
   type AssistantAskResponse,
   type AssistantExchange,
+  type AssistantThinking,
   type AssistantTopic,
   type Locale,
 } from '@pt/contracts';
@@ -23,6 +24,8 @@ export const assistantKeys = {
   conversation: ['assistant', 'conversation'] as const,
   /** The mutation of one question. */
   ask: ['assistant', 'ask'] as const,
+  /** Whether this account sees the thinking switch (spec 019 AC14). */
+  labs: ['assistant', 'labs'] as const,
 };
 
 /** A reply as the device keeps it: the response without the count and the flag change. */
@@ -31,9 +34,11 @@ export type AssistantReply = Omit<AssistantAskResponse, 'flagsChanged' | 'remain
 /**
  * Why a question got no reply. `ai_cap_reached` disables the field until the next UTC day (AC15);
  * every other one offers "Reintentar" (AC16): `network` also covers a time-out and a question left
- * sending when the app closed.
+ * sending when the app closed; `stream_lost` is any of them after some sentences of a streamed answer
+ * arrived, which stay on the screen (spec 019 AC9).
  */
-export type AssistantFailure = 'ai_unavailable' | 'ai_cap_reached' | 'network' | 'other';
+export type AssistantFailure =
+  'ai_unavailable' | 'ai_cap_reached' | 'network' | 'stream_lost' | 'other';
 
 /** One question and its reply. Neither a reply nor a failure: still sending. */
 export interface AssistantConversationEntry {
@@ -44,6 +49,11 @@ export interface AssistantConversationEntry {
   askedAt: string;
   reply: AssistantReply | null;
   failure: AssistantFailure | null;
+  /**
+   * The sentences of the answer received so far (spec 019 AC7), shown before the reply; after it, the
+   * reply's text. Absent in a conversation saved before spec 019.
+   */
+  partial?: string;
 }
 
 export interface AssistantConversation {
@@ -64,6 +74,8 @@ export interface AskAssistantVariables {
   today: string;
   locale: Locale;
   askedAt: string;
+  /** The thinking switch of a listed account (spec 019 AC14); absent, the evaluated mode. */
+  thinking?: AssistantThinking;
 }
 
 const utcDay = (now: Date) => now.toISOString().slice(0, 10);
@@ -118,6 +130,7 @@ export function withQuestion(
     askedAt,
     reply: null,
     failure: null,
+    partial: '',
   };
   const exists = conversation.entries.some((e) => e.id === id);
   const entries = exists
@@ -150,15 +163,37 @@ export function withReply(
   };
 }
 
-/** A failed question stays with its failure; a 429 means none is left today (AC15). */
+/** One more sentence of a streamed answer (spec 019 AC7). */
+export function withSentence(
+  conversation: AssistantConversation,
+  id: string,
+  sentence: string,
+): AssistantConversation {
+  if (!conversation.entries.some((entry) => entry.id === id)) return conversation;
+  return {
+    ...conversation,
+    entries: conversation.entries.map((entry) =>
+      entry.id === id ? { ...entry, partial: (entry.partial ?? '') + sentence } : entry,
+    ),
+  };
+}
+
+/**
+ * A failed question stays with its failure; a 429 means none is left today (AC15). After some
+ * sentences of a streamed answer, any failure but the cap is the lost connection (spec 019 AC9).
+ */
 export function withFailure(
   conversation: AssistantConversation,
   id: string,
   failure: AssistantFailure,
   now: Date,
 ): AssistantConversation {
+  const failed = (entry: AssistantConversationEntry): AssistantFailure =>
+    entry.partial && failure !== 'ai_cap_reached' ? 'stream_lost' : failure;
   return {
-    entries: conversation.entries.map((entry) => (entry.id === id ? { ...entry, failure } : entry)),
+    entries: conversation.entries.map((entry) =>
+      entry.id === id ? { ...entry, failure: failed(entry) } : entry,
+    ),
     remaining:
       failure === 'ai_cap_reached' ? { utcDay: utcDay(now), count: 0 } : conversation.remaining,
   };
@@ -192,7 +227,7 @@ export function settledConversation(
   return {
     ...conversation,
     entries: conversation.entries.map((entry) =>
-      stale(entry) ? { ...entry, failure: 'network' } : entry,
+      stale(entry) ? { ...entry, failure: entry.partial ? 'stream_lost' : 'network' } : entry,
     ),
   };
 }
@@ -216,8 +251,9 @@ export function clearConversation(queryClient: QueryClient): void {
 
 /**
  * One question (AC3, AC4, AC11, AC15, AC16): shown at once, sent with the last answered exchanges
- * before it, never paused and replayed later (`networkMode: 'always'`) and never retried. A reply that
- * set `ed_soft_stop` fetches `/me` and the review again, so the numbers hide everywhere (AC11).
+ * before it, never paused and replayed later (`networkMode: 'always'`) and never retried. Its answer
+ * streams in sentence by sentence (spec 019). A reply that set `ed_soft_stop` fetches `/me` and the
+ * review again, so the numbers hide everywhere (AC11).
  */
 export function askAssistantMutationOptions(
   api: ApiClient,
@@ -231,14 +267,23 @@ export function askAssistantMutationOptions(
     onMutate: (variables: AskAssistantVariables) => {
       updateConversation(queryClient, (conversation) => withQuestion(conversation, variables));
     },
-    mutationFn: ({ id, question, topic, today, locale }: AskAssistantVariables) =>
-      api.askAssistant({
-        question,
-        history: assistantHistory(readConversation(queryClient).entries, id),
-        topic,
-        today,
-        locale,
-      }),
+    mutationFn: ({ id, question, topic, today, locale, thinking }: AskAssistantVariables) =>
+      api.askAssistantStream(
+        {
+          question,
+          history: assistantHistory(readConversation(queryClient).entries, id),
+          topic,
+          today,
+          locale,
+          thinking: thinking ?? 'adaptive',
+        },
+        {
+          onSentence: (sentence) =>
+            updateConversation(queryClient, (conversation) =>
+              withSentence(conversation, id, sentence),
+            ),
+        },
+      ),
     onSuccess: async (response: AssistantAskResponse, { id }: AskAssistantVariables) => {
       updateConversation(queryClient, (conversation) =>
         withReply(conversation, id, response, now()),

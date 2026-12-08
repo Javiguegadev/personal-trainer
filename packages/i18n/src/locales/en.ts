@@ -1257,6 +1257,7 @@ export const en: DeepStringRecord<typeof es> = {
     failures: {
       ai_unavailable: 'I couldn’t answer right now. It doesn’t count towards your limit.',
       network: 'The connection was lost and there is no answer.',
+      stream_lost: 'The connection was lost.',
       other: 'Something went wrong sending the question.',
     },
   },

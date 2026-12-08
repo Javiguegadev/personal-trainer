@@ -696,6 +696,17 @@ export function createApiHooks(api: ApiClient) {
     },
 
     /**
+     * Whether this account sees the thinking switch (spec 019 AC14). Off until known, and off offline
+     * without a cached answer: the switch is for comparing modes, never needed to ask.
+     */
+    useAssistantLabs: () =>
+      useQuery({
+        queryKey: assistantKeys.labs,
+        queryFn: () => api.assistantLabs(),
+        staleTime: 60 * 60 * 1000,
+      }),
+
+    /**
      * Sends one voice command (spec 021 AC4). Needs a connection: never paused, queued or retried; the
      * sheet shows the offline state instead (AC3). `voiceCommandFailure(error)` says why one failed.
      */

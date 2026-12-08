@@ -31,6 +31,24 @@ export function mockAssistantDelayMs(question: string): number {
   return /\[(lento|slow)\]/i.test(question) ? 6000 : 0;
 }
 
+/** The time between two streamed sentences in the mock (spec 019 AC13). */
+export const MOCK_STREAM_SENTENCE_MS = 300;
+
+/**
+ * How the mock streams an answer (spec 019 AC13): whole; "[incompleta]" / "[incomplete]", the first
+ * sentence and the `incomplete` notice; "[corte]" / "[cut]", the first sentence and a lost connection.
+ */
+export function mockStreamScript(question: string): 'full' | 'incomplete' | 'cut' {
+  if (/\[(incompleta|incomplete)\]/i.test(question)) return 'incomplete';
+  if (/\[(corte|cut)\]/i.test(question)) return 'cut';
+  return 'full';
+}
+
+/** The mock's `ASSISTANT_LAB_EMAILS` (spec 019 AC14): an email with "+lab" before the "@". */
+export function isMockAssistantLab(email: string | null): boolean {
+  return email !== null && /\+lab@/i.test(email);
+}
+
 type Answer = { passageIds: string[]; refs: AssistantContextRef[]; text: Record<Locale, string> };
 
 const PROTEIN: Answer = {

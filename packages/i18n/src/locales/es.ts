@@ -1267,6 +1267,7 @@ export const es = {
     failures: {
       ai_unavailable: 'No he podido responder ahora. No cuenta para tu límite.',
       network: 'Se ha perdido la conexión y no hay respuesta.',
+      stream_lost: 'Se ha perdido la conexión.',
       other: 'Algo ha fallado al enviar la pregunta.',
     },
   },
