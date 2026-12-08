@@ -1,0 +1,258 @@
+# 025 — Meal plans: a menu that meets the targets, from dishes with variants by goal
+
+- Status: draft (2026-12-08)
+- Phase: parts (a) and (b) after the beta opened (request of 2026-12-08); part (c) is the meal plans of
+  E7 (BLUEPRINT §3: Opus, premium). The human sets their place against E7 and E6.
+- Tier: mixed. (a) the dish catalog and (b) the plan built by `@pt/core` are free; (c) the plan chosen by
+  the AI is premium, with more AI on higher tiers later.
+
+## Problem / user story
+
+As a user, I want the app to propose what to eat in the coming days, with real dishes in the version
+that fits my goal, in amounts that meet my calories and macros, so that I do not have to work out a
+menu myself. As a paying user, I want that menu to be chosen with my tastes and habits in mind.
+
+## Decisions taken with the human
+
+- 2026-12-08 (request): recommendations of a meal plan that meets each person's targets, and predefined
+  dishes and recipes with different variants by goal.
+- 2026-12-08: **both**: a free plan built by `@pt/core` from the dish catalog, and an AI plan (Claude
+  Opus 5.5, E7) for premium; later, the more a user pays, the more weight the AI has.
+
+## Assumptions (to confirm in the review)
+
+- **The dish catalog is our own content.** About 60 Spanish dishes for v1 (breakfasts, lunches,
+  dinners, snacks), written for the app from catalog foods, so there is no license to clear. Each dish
+  has a name and short steps in es and en, the meals it suits, the diets it fits (`omnivore`,
+  `pescatarian`, `vegetarian`, `vegan`), its allergens (the 14 EU allergens), the preparation time
+  and a `pregnancy_avoid` mark (following AESAN's advice: raw or undercooked meat, fish or eggs; raw
+  cured meats such as jamón, chorizo or lomo unless frozen first; cold-smoked fish; pâtés and liver;
+  unpasteurised cheese; raw sprouts; swordfish, shark, bluefin tuna and pike; alcohol). The
+  professional reviews it before it ships.
+- **Curated ingredients.** Catalog foods carry no allergen data today (empty means "no data", and spec
+  020 shows none on purpose), so every catalog food used in a dish gets curated EU-14 allergen tags and
+  an origin (`plant`, `dairy_egg`, `fish`, `meat`) in the foods CSV, with a mark that its tags are
+  complete. A dish's allergens and diets are then checked against those tags and against the allergy
+  dictionary run on the ingredient names (AC1).
+- **Variants by goal.** Each dish has 1–4 variants: `balanced` (the base), `high_protein`, `light`
+  (fewer kcal, same volume) and `energy` (more carbohydrate, for gain and performance). A variant is a
+  catalog recipe: a `foods` row with origin `dish` and no owner, with `recipe_ingredients` (spec 020),
+  so its values are computed by the code, and it can be searched, logged and planned like any food.
+- **Preferred variant.** From the **applied** goal (spec 001: `low_bmi`, `low_target_bmi` or
+  `teen_limited` turn a requested `lose` into `maintain`): `lose` → `light`; `gain` → `energy`; a
+  `hypertrophy` or `strength` focus → `high_protein` (before the goal's variant when both apply); else
+  `balanced`. `teen_limited` users never get `light` preferred, and `medical_condition` prefers
+  `balanced` over `high_protein` (kidney disease may need less protein). The plan may use another variant of the same dish when it fits the day
+  better.
+- **The free plan is deterministic.** `buildMealPlan` in `@pt/core` fills the empty meal slots of the
+  chosen days: it picks dishes by meal, diet, allergies, dislikes, time and variety, then scales each
+  portion (0.5–2 servings, steps of 0.25) so the day lands within ±5 % of the kcal target and never
+  below the calorie floor (`max(target × 0.95, floor)`), with protein between 90 % and 130 % of its
+  target, carbohydrates within ±20 % and fat within ±20 % but never below the fat minimum of the
+  targets (0.6 g/kg). The same inputs and seed
+  always give the same plan. A day that cannot fit says by how much it misses.
+- **Meal structure.** The form offers 3, 4 or 5 meals (default 4). The kcal split: 3 meals, breakfast
+  30 / lunch 40 / dinner 30 %; 4 meals, breakfast 25 / lunch 35 / afternoon snack 10 / dinner 30 %; 5
+  meals, breakfast 20 / mid-morning 10 / lunch 30 / afternoon snack 10 / dinner 30 %. A day that already has logged or planned food keeps it, and the plan fills only the other
+  slots with what is left of the day's targets.
+- **Variety.** A dish at most twice in the plan's days and never on two days in a row (breakfasts and
+  snacks up to four times); a lunch and the dinner of the same day never share the main protein food.
+- **Allergies are hard rules.** The profile's allergies are mapped to the 14 EU allergens by a
+  dictionary in `@pt/core` (es and en synonyms: "lactosa" → milk, "frutos secos" → tree nuts and
+  peanuts, "marisco" → crustaceans and molluscs…); a dish
+  with a mapped allergen is never used. An allergy the dictionary does not know ("kiwi") excludes every
+  dish whose ingredient names contain it, and the preview says it could only be checked by name. Diets
+  are hard rules too; dislikes exclude dishes whose name or ingredients contain them.
+- **Accepting writes the planner.** The plan becomes planned meal items of spec 013 (one bulk write,
+  with "Deshacer"), each a dish variant with its servings; from there each is logged in one tap.
+- **The AI plan (part c)** asks Claude Opus 5.5 to choose a dish variant for each slot, from the
+  catalog through a `search_dishes` tool, with the user's tastes: the foods they log most, the dishes
+  they rated (spec 026), dislikes, the time they have and a short preference text. The AI chooses, the
+  code computes: `@pt/core` scales every portion and checks every hard rule; a pick that breaks one is
+  replaced by the free plan's pick for that slot. The job runner for long AI tasks is decided in E7
+  (BLUEPRINT §10).
+- **More AI on higher tiers.** `PLANS` gains `mealPlanMode`: `core` (free), `ai` (the AI chooses dishes,
+  part c). A later `ai_plus` (the AI may also compose a new dish from catalog foods, checked by the
+  code) is out of scope; the field lets E6 map tiers without a new contract. In the beta every user has
+  `core`, and `ai` once part (c) ships, with a cap of 1 plan a day.
+
+## Acceptance criteria
+
+### Part (a): the dish catalog
+
+- **AC1** — Given the importer (`pnpm --filter @pt/db import:dishes`) and the curated dish CSVs, then
+  each dish and its variants are stored, each variant as a `dish` food with its ingredients and values
+  computed by `@pt/core` (spec 020), idempotently; a test fails when an ingredient of a dish has no
+  curated tags, when a dish's allergens miss one of its ingredients' tags or one the allergy dictionary
+  finds in an ingredient name, when a dish's diets do not match its ingredients' origins (`vegan` only
+  `plant`; `vegetarian` no `fish` or `meat`; `pescatarian` no `meat`), or when a variant is
+  not within its intent (`high_protein` ≥ 25 % of kcal from protein; `light` ≥ 20 % fewer kcal per
+  serving than `balanced`; `energy` ≥ 50 % of kcal from carbohydrate). _(free)_
+- **AC2** — Given the food search, then dish variants appear with their dish name and variant ("Pollo al
+  curry · alto en proteína"), and can be logged and planned like any food. _(free)_
+- **AC3** — Given a dish screen (`food/dishes/[id]`), then it shows the variants side by side (kcal and
+  macros per serving), the ingredients of the chosen one, the steps, the time, the allergens, the diets,
+  and "Añadir al registro" / "Planificar". _(free)_
+
+### Part (b): the free plan
+
+- **AC4** — Given the planner (spec 013) or the Food tab, when the user taps "Proponer menú", then a
+  form asks for the days (the rest of this week, next week, or days picked from the plan horizon), the
+  meals per day (3, 4 or 5), the time per meal (any, ≤ 15, ≤ 30, ≤ 45 min) and whether to use their own
+  recipes too (spec 020), with the profile's diet and allergies shown read-only and a link to change
+  them. _(free)_
+- **AC5** — Given the form, when the user taps "Proponer", then `buildMealPlan` returns the plan in
+  under a second on the device and the preview shows each day: its meals with dish, variant, servings
+  and kcal, the day's totals against its targets (kcal, protein, carbs, fat), and any day that misses
+  the tolerance with by how much. _(free)_
+- **AC6** — Given the core function, then: the same inputs and seed give the same plan; every day
+  within tolerance when the catalog allows it (fixtures of 10 profiles: 1,500–3,500 kcal, every diet,
+  with and without allergies); no dish breaks a diet, an allergy or a dislike; variety rules hold;
+  logged and planned food of those days is kept and counted. _(free)_
+- **AC7** — Given the preview, then each meal offers "Cambiar" (three alternatives for that slot that
+  keep the day within tolerance, best first) and "Quitar", and each day "Otra propuesta" (a new seed
+  for that day only). Totals update at once. _(free)_
+- **AC8** — Given "Añadir al plan", then the plan's meals become planned meal items in one bulk write
+  (spec 013), the planner shows them, and "Deshacer" for 10 s removes exactly those items; offline the
+  write is queued (ADR 005). Nothing is written before that tap. _(free)_
+- **AC9** — Given a profile allergy the dictionary does not map, then the preview shows "Hemos
+  comprobado «kiwi» solo por el nombre de los ingredientes" before "Añadir al plan". _(free)_
+
+### Part (c): the AI plan (E7)
+
+- **AC10** — Given a user whose plan has `mealPlanMode: ai`, when they tap "Proponer menú", then the
+  form adds an optional preference text (≤ 200 characters, "cenas rápidas entre semana"), and the
+  request goes to the AI with the minimal slice of the assumptions (no name, email, age or weight);
+  the preview is the same as AC5, with a short reason per day ("Platos que repites a menudo"). _(premium)_
+- **AC11** — Given the AI's picks, then `@pt/core` scales the portions and replaces every pick that
+  breaks a hard rule or an unknown ref with the free plan's pick for that slot; the preview never shows
+  a pick that breaks one. _(premium)_
+- **AC12** — Given an AI failure (time-out, refusal, invalid output, the daily cap or the global AI
+  budget of spec 018), then the free plan is shown with a line saying so, and the usage is recorded in
+  `ai_usage` (`meal_plan`). _(premium)_
+- **AC13** — Given the eval (`apps/api/evals/meal-plan/`, 50 profiles reviewed by the professional),
+  then: 0 hard-rule violations after core, ≥ 95 % valid outputs, ≥ 90 % of days within tolerance, and an
+  LLM judge scores variety and fit to the stated tastes ≥ 4 of 5 on average; the cost per plan is
+  ≤ 0.10 USD. _(premium)_
+
+### Safety
+
+- **AC14** — Given the `ed_soft_stop` flag, then "Proponer menú" is not offered; the planner shows "Los
+  menús propuestos no están disponibles ahora. Si quieres un plan, un dietista-nutricionista puede
+  hacerlo contigo." _(free)_
+- **AC15** — Given the `pregnancy` flag (pregnancy or breastfeeding), the app shows no targets (spec
+  001), so "Proponer menú" is not offered; the planner says "Con embarazo o lactancia, las necesidades
+  cambian: tu matrona o tu médico pueden ayudarte con un menú." Dishes marked `pregnancy_avoid` show "No
+  recomendado en el embarazo" on their screen for everyone. Given `teen_limited`, then the plan uses the
+  user's targets (never a deficit: spec 001) and prefers `balanced` variants. Given
+  `medical_condition`, then it prefers `balanced` variants and the preview says to check the menu with
+  the doctor or dietitian. _(free)_
+- **AC16** — Given any plan, then no day's planned kcal is below `max(target × 0.95, floor)` and no
+  day's fat below the targets' fat minimum, unless the day already has food that leaves less, and the
+  preview never states a weight-loss promise. _(free)_
+
+## Data changes
+
+| Table         | Column             | Type                                                        | Notes                           |
+| ------------- | ------------------ | ----------------------------------------------------------- | ------------------------------- |
+| dishes        | id                 | uuid PK                                                     |                                 |
+|               | key                | text unique                                                 | stable key from the CSV         |
+|               | name_es, name_en   | text                                                        |                                 |
+|               | steps_es, steps_en | text                                                        | short, numbered                 |
+|               | meal_types         | `meal_type`[]                                               |                                 |
+|               | diets              | text[] (omnivore, pescatarian, vegetarian, vegan)           | curated                         |
+|               | allergens          | text[] (EU 14 tags, `en:milk`…)                             | curated; checked by AC1         |
+|               | prep_minutes       | smallint, check 1–240                                       |                                 |
+|               | pregnancy_avoid    | boolean not null default false                              |                                 |
+|               | source_id, version | uuid FK knowledge_sources, text                             | "own content"                   |
+| dish_variants | dish_id            | uuid FK dishes `on delete cascade`                          | PK (dish_id, variant)           |
+|               | variant            | enum `dish_variant` (balanced, high_protein, light, energy) |                                 |
+|               | food_id            | uuid FK foods `on delete cascade`, unique                   | the variant's `dish` recipe     |
+| foods         | origin             | enum `food_origin` gains `dish`                             | no owner; `recipe_servings` set |
+|               | diet_origin        | enum `diet_origin` (plant, dairy_egg, fish, meat) null      | curated for dish ingredients    |
+|               | allergens_curated  | boolean not null default false                              | true: `allergens` is complete   |
+
+RLS: `dishes` and `dish_variants` are readable by any authenticated user; no write policies. `foods`
+keeps its policy (a `dish` has no owner, so it is readable like the catalog). No table for plans: an
+accepted plan is planned meal items (spec 013), and a preview lives on the device. One new migration;
+the dishes come with the importer.
+
+## API contracts
+
+- Schemas to add to `@pt/contracts` (`meal-plan.ts`): `MEAL_PLAN_LIMITS` (days 1–7, meals 3–5, kcal
+  split, servings 0.5–2 step 0.25, tolerances, variety, preference text 200, AI cap), `DishVariantSchema`,
+  `DishSchema` (with its variants as foods), `DishListResponseSchema`, `MealPlanRequestSchema` (`days`,
+  `mealsPerDay`, `maxPrepMinutes`, `useOwnRecipes`, `seed`, `preference` for the AI),
+  `MealPlanSchema` (days → slots → `{ mealType, foodId, dishId, variant, servings, portion,
+snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `MealPlanModeSchema`
+  (`core` | `ai`); `PLANS` gains `mealPlanMode`; `CappedFeature` gains `meal_plan`.
+- `GET /dishes?locale&mealType&diet` → 200 / 401 / 403 (the catalog for the device, cached offline)
+- `GET /dishes/{id}?locale` → 200 / 401 / 403 / 404
+- Part (b) needs no route: the plan is built on the device from the cached dishes, targets and plan,
+  and written with `POST /me/plan/meal-items` (spec 013).
+- `POST /me/meal-plans/ai` → 200 (`MealPlanAiResponseSchema`) / 400 / 401 / 403 (not entitled) / 429
+  (daily cap) / 503 (AI unavailable: the app falls back to part b) — part (c).
+- `@pt/core` (`plan/meal-plan`): `preferredVariant`, `eligibleDishes`, `buildMealPlan(input, seed)`,
+  `alternativesFor(slot, plan)`, `scalePortions(day)`, `allergyTags(allergies)`, `validateAiPlan`.
+- `@pt/ai` (part c): `meal_plan` feature (Opus 5.5, effort decided by the eval), `search_dishes` tool,
+  output schema with dish variant refs only.
+
+## UI
+
+- `food/dishes/[id]` (AC3) and dish results in the food search (AC2).
+- "Proponer menú" from the planner and the Food tab → `plan/menu` form (AC4) → preview (AC5, AC7, AC9)
+  with loading (part c: a wait in steps, as spec 019), error and offline states (part b works offline
+  from the cache; part c needs coverage).
+- i18n (es reference + en): `dishes.*` (variants, diets, allergens, steps, time), `mealPlan.*` (form,
+  preview, misses, alternatives, accept, undo, unknown allergy, safety lines, AI fallback),
+  `consent.points.use` (part c sends a summary to the AI provider).
+
+## Safety & edge cases
+
+- **Calorie floor and deficits:** the plan follows the user's targets, which already respect the floor
+  and the maximum deficit (spec 001); AC16 keeps every day at or above the floor and the fat minimum.
+- **Eating disorders:** no proposed menus with `ed_soft_stop` (AC14).
+- **Allergies:** curated allergen tags on every dish ingredient, a dictionary for the profile's
+  allergies and for ingredient names, a name check for unknown allergies with a visible line (AC9);
+  traces are treated as allergens.
+- **Pregnancy and breastfeeding:** no proposed menus (no targets with the flag); `pregnancy_avoid`
+  dishes are marked (AC15).
+- **Minors:** no `light` preference and never a deficit (AC15).
+- **Medical conditions:** `balanced` before `high_protein` and a line to check with a professional
+  (AC15).
+- **AI:** the AI never computes a number and never bypasses a hard rule (AC11); the consent text is
+  updated for part (c) and `CONSENT_VERSION` changes then.
+- **Units:** portions in servings and grams or ml; imperial users see oz.
+
+## Out of scope
+
+- A shopping list (its own spec).
+- `ai_plus` (the AI composing new dishes) and the tier prices (E6).
+- Dish photos.
+- Community recipes in the plan (spec 026 may add them later).
+- Planning sessions or training together with meals (spec 013 already lets the user plan sessions).
+- Cost per meal, seasonality, leftovers and batch cooking.
+
+## Open questions
+
+- Professional review: the 60 dishes and their variants, the kcal split per meal, the tolerances,
+  the variant intents of AC1, the `pregnancy_avoid` list, the curated allergen tags and origins, and
+  whether proposed menus could be offered with `ed_soft_stop` or `pregnancy` in some form (for
+  example `balanced` variants without numbers).
+- Who writes the first dishes: the human, Claude with the human's review, or a dietitian? (The catalog
+  values are always computed from the ingredients.)
+- Part (c): the job runner (inline with a 60 s wait, or a queue: BLUEPRINT §10), the beta cap (1 a day
+  is assumed), and whether the free plan should use the AI on a few days as a preview (BLUEPRINT §3
+  says "Preview" for free).
+- Should the allergy dictionary become chips in the profile (the 14 EU allergens plus "otra"), so
+  nothing is checked only by name?
+
+## Progress
+
+- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
+      [ ] eval (part c)
+- Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
+  (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
+  `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
+  the 3- and 5-meal splits, `balanced` first with `medical_condition`.
+- Decisions taken during implementation:

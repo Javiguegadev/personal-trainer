@@ -1,0 +1,254 @@
+# 026 — Community recipes: publish, save, rate with stars and filter by benefits
+
+- Status: draft (2026-12-08)
+- Phase: after the beta opened (request of 2026-12-08); the first user-generated content of the app
+  (BLUEPRINT §7 lists social for E10). The human sets its place against E7 and E6.
+- Tier: free (no AI)
+
+## Problem / user story
+
+As a user who cooks, I want to publish my recipes so that others can use them, and to find good recipes
+from other people, saved for later and filtered by stars or by what they bring (high in protein, low in
+calories…), so that eating to my targets is easier and more varied.
+
+## Decisions taken with the human
+
+- 2026-12-08 (request): users can publish their own recipes for the others to see; the others can save
+  them and rate them, and the app's dishes, with stars; a filter finds community recipes by number of
+  stars or by benefits, such as high in protein, carbohydrates or fat, or low in calories.
+- 2026-12-08: **alias and reports.** The author picks a public alias (never the real name or the
+  email); anyone can report a recipe; three reports hide it automatically until the human reviews it
+  by hand; publishing is optional and can be withdrawn.
+
+## Assumptions (to confirm in the review)
+
+- **What is published is a recipe of spec 020**, with what the community needs on top: an optional
+  description (≤ 500 characters), optional steps (≤ 2,000), the meals it suits and, optionally, a diet
+  the author declares (vegetarian or vegan). The declaration is refused when a catalog ingredient's
+  curated origin does not fit it (spec 025: `meat` or `fish` for vegetarian, anything but `plant` for
+  vegan), and is shown as "según su autor" when a custom food could not be checked. Its values are
+  computed by the code from the ingredients, as for any recipe.
+- **Visible to signed-in users only**, never on the open web, and only with the author's alias. A custom
+  food used as an ingredient is shown inside the recipe (its name and its share of the values), never
+  as a food of its own.
+- **Edits follow the recipe.** An edit of a published recipe changes it for everyone from then on and
+  keeps its ratings; what others logged keeps its snapshot. Withdrawing removes it from the community
+  at once; it stays in the author's recipes.
+- **Saving is the favourite of spec 005.** "Guardar" marks the recipe as a favourite, so it appears in
+  the favourites of the food search and logs in one tap. "Hacer una copia" adds an independent copy to
+  the user's own recipes ("Basada en una receta de @alias"), to change it freely.
+- **Stars.** One rating per user and recipe or dish (1–5, changeable, removable), never on one's own
+  recipe. The card shows the mean to one decimal and the count; ordering uses a Bayesian mean
+  (`(5 × 3.5 + sum) / (5 + n)`), so one 5-star rating does not top the list.
+- **Benefits are computed by `@pt/core`** from the values per serving: "Alta en proteína" ≥ 20 % of
+  kcal from protein (the EU threshold for "high protein", Regulation 1924/2006) and ≥ 15 g a serving;
+  "Alta en hidratos" ≥ 55 % of kcal from carbohydrate; "Alta en grasas" ≥ 40 % of kcal from fat; "Hasta
+  400 kcal por ración" for a light dish. The user asked for "bajas en calorías"; that name is not used
+  because "low energy" is a regulated EU claim (≤ 40 kcal / 100 g) that almost no dish meets. They are
+  labels for filtering, not health claims.
+- **Allergens come from curated tags and names.** Catalog foods carry no allergen data, so a recipe's
+  allergens are the curated EU-14 tags of its ingredients (spec 025) plus what the allergy dictionary
+  finds in every ingredient name. An ingredient without curated tags (a custom food, or a catalog food
+  not yet curated) makes the recipe's allergens unchecked.
+- **The app's dishes** (spec 025) are browsed on the same screen with the same filters and can be rated
+  and saved; they are not reported (they are our content). If this spec ships before spec 025, the
+  "De la app" segment and the dish ratings wait for it, and the allergy dictionary of spec 025 comes
+  with this spec.
+- **Reports and review.** A report has a reason (inappropriate, spam or advertising, dangerous for
+  health, false nutritional data, other) and an optional note (≤ 300). One report per user and recipe.
+  At 3 reports from different users the recipe goes to `in_review`: hidden from the community, shown
+  to its author as "En revisión" and to those who saved it as "No disponible". The human reviews with a
+  script (`pnpm --filter @pt/api community:review`): restore (the reports are closed) or remove with a
+  reason the author sees. A removed recipe can be published again only after an edit, and goes
+  straight to `in_review`.
+- **Screening before publishing.** `@pt/core` rejects an alias or a text with contact details (emails,
+  phone numbers, URLs, social handles), slurs from a word list, or terms that promote disordered eating
+  (word list reviewed by the professional); the field says what to change.
+- **Limits.** 10 publications and 10 reports a day per user; 200 ratings a day; an alias changes at
+  most once every 30 days and is unique (case and accents ignored).
+
+## Acceptance criteria
+
+### Alias and publishing
+
+- **AC1** — Given one of the user's recipes (spec 020) with at least 2 ingredients and no deleted
+  ingredient, when they tap "Publicar en la comunidad", then a sheet asks for the alias if they have
+  none (3–24 letters, digits, `.`, `_` or `-`), the optional description, steps, meals and declared
+  diet, and states what will be visible ("el nombre, los ingredientes y cantidades, los pasos y tu
+  alias; nunca tu nombre ni tu email") and that it can be withdrawn; "Publicar" publishes it. _(free)_
+- **AC2** — Given an alias or a text that breaks the screening, or an alias taken, then the field says
+  what to change and nothing is published (400 `text_rejected`, 409 `alias_taken`). _(free)_
+- **AC3** — Given a published recipe, then its screen shows "Publicada" with "Retirar de la
+  comunidad"; withdrawing asks for confirmation and removes it at once from the community, the search
+  results and others' saved lists ("No disponible"); what others logged or planned keeps its snapshot.
+  _(free)_
+- **AC4** — Given an edit of a published recipe, then the community shows the new version, its ratings
+  stay, and the texts are screened again. _(free)_
+
+### Browsing, filters and saving
+
+- **AC5** — Given the Food tab, when the user taps "Recetas", then a screen with "Comunidad", "De la
+  app" (the dishes of spec 025) and "Guardadas" lists cards with name, alias (community), stars and
+  count, kcal and protein per serving, benefit chips and time; it searches by name and pages by 20.
+  _(free)_
+- **AC6** — Given the filters, then the user combines benefits (any of the four, all must hold), a
+  minimum of stars (any, 3, 4, 4.5: the mean, with at least 3 ratings), the meal, and a diet (set to
+  the profile's diet by default), and sorts by "Mejor valoradas" (Bayesian mean), "Más recientes" or "Más guardadas"; the count of
+  results updates with each change. `recipeBenefits` is tested at each threshold. _(free)_
+- **AC7** — Given a user with allergies (spec 025's dictionary), then recipes with one of the user's
+  allergens (curated tags or ingredient names) and recipes with an unchecked ingredient are hidden by
+  default; "Mostrar también las que pueden tener tus alérgenos" shows them, marked "Contiene: …" or
+  "Alérgenos sin comprobar". For any user, a recipe with an unchecked ingredient shows "Alérgenos sin
+  comprobar". _(free)_
+- **AC8** — Given a recipe or dish screen, then it shows the ingredients with quantities, the steps, the
+  values per serving and per 100 g, the benefits, the stars, "Guardar" / "Guardada", "Añadir al
+  registro", "Planificar", "Hacer una copia" (community only) and "Denunciar" (community, not one's
+  own). "Guardar" toggles the favourite (spec 005) and works offline (queued). _(free)_
+
+### Stars
+
+- **AC9** — Given a recipe or dish that is not the user's own, when they tap 1–5 stars, then the rating
+  is saved (replacing an earlier one) and the mean and count update; "Quitar mi valoración" removes it;
+  rating one's own recipe answers 400. _(free)_
+- **AC10** — Given `bayesianRating`, then it returns `(5 × 3.5 + sum) / (5 + n)`, and the "Mejor
+  valoradas" order follows it (a recipe with one 5 is below one with twenty ratings averaging 4.6).
+  _(free)_
+
+### Reports and review
+
+- **AC11** — Given "Denunciar", then the user picks a reason and an optional note and sends it once
+  (409 the second time, 429 past the daily limit); the recipe is hidden for them at once. _(free)_
+- **AC12** — Given a third report from a different user, then the recipe is `in_review` in the same
+  request: hidden from the community and others' saved lists, "En revisión" for its author, who can
+  still withdraw it. _(free)_
+- **AC13** — Given the review script, then it lists the recipes in review with their reports (reasons
+  and notes, never the reporters' ids or emails), and restores or removes each one; a removed recipe
+  shows its author "Retirada por moderación: <motivo>", and publishing it again needs an edit and goes
+  to `in_review`. _(free)_
+
+### Safety and privacy
+
+- **AC14** — Given the `ed_soft_stop` flag, then the "Hasta 400 kcal por ración" filter and any kcal sort are not
+  offered, and the values on cards follow the food log's rules for that flag. _(free)_
+- **AC15** — Given any community response, then it holds the alias and never the author's id, name or
+  email; counts of saves and ratings are aggregates; another user's reports or ratings are never
+  returned. _(free)_
+- **AC16** — Given the export, then it includes the alias, the publications, the ratings given and the
+  reports made; given the account deletion, then the user's published recipes, ratings and reports are
+  deleted, and others' logs keep their snapshots. The consent text says that published recipes are
+  seen by other users with the alias, and `CONSENT_VERSION` changes. _(free)_
+
+## Data changes
+
+| Table             | Column                               | Type                                                        | Notes                                         |
+| ----------------- | ------------------------------------ | ----------------------------------------------------------- | --------------------------------------------- |
+| profiles          | public_alias                         | text null                                                   | unique on its normalised form                 |
+|                   | alias_changed_at                     | timestamptz null                                            | 30-day rule                                   |
+| published_recipes | food_id                              | uuid PK FK foods `on delete cascade`                        | a recipe of its author                        |
+|                   | description, steps                   | text null, text null                                        |                                               |
+|                   | meal_types                           | `meal_type`[]                                               |                                               |
+|                   | declared_diet                        | text null (vegetarian, vegan)                               | "según su autor"                              |
+|                   | status                               | enum `community_status` (published, in_review, removed)     | index (status, published_at)                  |
+|                   | removed_reason                       | text null                                                   | shown to the author                           |
+|                   | rating_count, rating_sum, save_count | integer not null default 0                                  | kept in the same transaction as the write     |
+|                   | report_count                         | smallint not null default 0                                 | open reports                                  |
+|                   | published_at, updated_at             | timestamptz                                                 |                                               |
+| recipe_ratings    | user_id                              | uuid FK profiles `on delete cascade`                        |                                               |
+|                   | food_id / dish_id                    | uuid FK foods / dishes `on delete cascade`, exactly one set | unique (user_id, food_id), (user_id, dish_id) |
+|                   | stars                                | smallint, check 1–5                                         |                                               |
+|                   | updated_at                           | timestamptz                                                 |                                               |
+| recipe_reports    | id                                   | uuid PK                                                     |                                               |
+|                   | reporter_id                          | uuid FK profiles `on delete cascade`                        | unique (reporter_id, food_id)                 |
+|                   | food_id                              | uuid FK foods `on delete cascade`                           |                                               |
+|                   | reason                               | enum `report_reason`                                        |                                               |
+|                   | note                                 | text null (≤ 300)                                           |                                               |
+|                   | created_at, resolved_at              | timestamptz, timestamptz null                               |                                               |
+|                   | resolution                           | enum (restored, removed) null                               |                                               |
+
+RLS: `published_recipes` is readable by authenticated users where `status = 'published'` or the recipe's
+owner is `auth.uid()`; `foods`, `food_servings` and `recipe_ingredients` become readable for a recipe
+published that way too; `recipe_ratings` and `recipe_reports` are readable by their own user only. No
+write policies (every write goes through the API). One new migration.
+
+## API contracts
+
+- Schemas to add to `@pt/contracts` (`community.ts`): `COMMUNITY_LIMITS` (alias 3–24 and pattern,
+  description 500, steps 2000, note 300, report threshold 3, daily limits, alias change 30 days, page
+  20, Bayesian prior 3.5 and weight 5, minimum ratings for the star filter 3, benefit thresholds),
+  `RecipeBenefitSchema` (`high_protein`, `high_carb`, `high_fat`, `up_to_400_kcal`),
+  `AliasRequestSchema`, `PublicationRequestSchema`, `PublicationSchema` (status, removed reason),
+  `CommunityRecipeCardSchema`, `CommunityRecipeSchema`, `CommunityListQuerySchema` (`source`:
+  `community` | `dishes` | `saved`, `query`, `benefits`, `minStars`, `mealType`, `diet`, `sort`,
+  `cursor`, `locale`), `CommunityListResponseSchema`, `RatingRequestSchema`, `ReportRequestSchema`.
+  Error codes: `text_rejected`, `diet_mismatch`, `alias_taken`, `alias_change_too_soon`, `not_publishable`,
+  `own_recipe`, `already_reported`, `daily_limit`. `ExportResponseSchema`: the new data.
+- `PUT /me/alias` → 200 / 400 / 401 / 403 / 409
+- `PUT /me/recipes/{id}/publication` → 200 / 400 / 401 / 403 / 404 / 409 (no alias) / 429
+- `DELETE /me/recipes/{id}/publication` → 200 / 401 / 403 / 404
+- `GET /community/recipes?…` → 200 / 400 / 401 / 403
+- `GET /community/recipes/{id}?locale` → 200 / 401 / 403 / 404 (in review or removed, for others)
+- `PUT /community/recipes/{id}/rating`, `DELETE …/rating` → 200 / 400 (own recipe) / 401 / 403 / 404 /
+  429; the same for `/dishes/{id}/rating`
+- `POST /community/recipes/{id}/reports` → 201 / 400 / 401 / 403 / 404 / 409 / 429
+- `POST /community/recipes/{id}/copy` (`newId`) → 200 (`RecipeResponseSchema`) / 400
+  (`food_limit_reached`) / 401 / 403 / 404
+- Saving uses `PUT` / `DELETE /me/foods/favourites/{foodId}` (spec 005), allowed for published recipes
+  and dish variants.
+- `@pt/core` (`food/community`): `recipeBenefits(values, unit)`, `bayesianRating(sum, count)`,
+  `aliasProblems(alias)`, `communityTextProblems(text)`, `statusAfterReport(openReports)`.
+
+## UI
+
+- Recipe screen (spec 020): "Publicar en la comunidad" sheet, "Publicada" / "En revisión" / "Retirada
+  por moderación" states, "Retirar de la comunidad" (AC1–AC4, AC13).
+- Food tab → `food/recipes` (AC5–AC7): segments, search, filter sheet with chips, sort, cards,
+  empty states ("Aún no hay recetas con estos filtros"), loading, error, offline (saved ones work from
+  the cache).
+- `food/recipes/[id]` (AC8, AC9, AC11): detail with stars, save, copy, report sheet.
+- Profile: the alias, with its change rule.
+- i18n (es reference + en): `community.*` (publish, alias, visibility text, states, filters, benefits,
+  sort, stars, report reasons, moderation), `consent.points.where`, `export.*`.
+- Stars are buttons with labels ("4 estrellas de 5"), 44 pt each; benefit chips use text, never colour
+  alone.
+
+## Safety & edge cases
+
+- **Eating disorders:** disordered-eating terms are blocked (word list), "dangerous for health" is a
+  report reason, and `ed_soft_stop` hides calorie filters and sorts (AC14).
+- **Allergies:** curated tags plus the dictionary on ingredient names; for users with allergies,
+  recipes with their allergens or unchecked ingredients are hidden by default and marked (AC7).
+- **False values:** values are always computed from the ingredients, never typed by the author, so a
+  recipe cannot claim numbers it does not have; "false nutritional data" is a report reason for
+  ingredients that do not match the name.
+- **Minors:** 16–17-year-olds can browse, save, rate and publish with an alias (Open questions).
+- **Abuse:** daily limits, one report and one rating per user, Bayesian ordering, screening of texts,
+  and three distinct reporters to hide.
+- **Privacy:** alias only; no author id in any response (AC15); deletion cascades (AC16).
+
+## Out of scope
+
+- Photos of recipes (storage, moderation and the privacy terms of the backlog item "photos on meals").
+- Comments, follows, profiles of authors, messages or notifications.
+- Automatic moderation by AI.
+- Community recipes inside the proposed menus of spec 025.
+- A public web page for a recipe or sharing links outside the app.
+- Verified diets for custom foods.
+
+## Open questions
+
+- Legal check: obligations as a host of user content under the EU Digital Services Act (notice and
+  action, statement of reasons, a contact point), the terms of use for publishing, and the wording of
+  the benefit labels (the EU rules on nutrition claims apply to food marketing; here they are filters).
+- Professional review: the benefit thresholds (especially "Hasta 400 kcal por ración"), the
+  disordered-eating word list, the report reasons.
+- Should 16–17-year-olds publish? (The age of digital consent in Spain is 14; the app's minimum is 16.)
+- Should a report from a very new account (under 24 h) count towards the three?
+
+## Progress
+
+- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
+  ingredient names, unchecked recipes hidden for users with allergies; "Hasta 400 kcal por ración"
+  instead of "Baja en calorías" (a regulated claim); declared diets checked against the ingredients'
+  origins; the diet filter defaults to the profile's diet.
+- Decisions taken during implementation:

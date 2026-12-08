@@ -167,6 +167,10 @@ pnpm format
   95.8 %) after moving the reading to a non-strict `answer` tool (D33: the strict schema was past the
   structured-output limits). Left: the iPhone development build of spec 016 and the phone check, a
   read of the summary and spoken sentences, the professional review (Open questions).
+- Specs 023–026 drafted on 2026-12-08 from the human's requests, waiting for review: 023 water target
+  and counter, 024 record celebration with a percentile among users and strength leagues, 025 meal
+  plans (dish catalog with goal variants, a free plan from `core`, an AI plan for premium in E7), 026
+  community recipes (alias, stars, reports, benefit filters).
 - Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
   targets; stage E11) approved on 2026-12-04, not started.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
