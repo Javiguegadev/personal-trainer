@@ -515,7 +515,11 @@ describe('workouts and activities done (AC7)', () => {
     });
     expect(
       only([activity({ activity: 'football', activityRef: 'a2', minutes: null })], 'log_activity'),
-    ).toMatchObject({ activityKind: 'sport', activity: null, name: 'Fútbol', minutes: 90 });
+    ).toMatchObject({ activityKind: 'sport', activity: 'football', name: 'Fútbol', minutes: 90 });
+    // D34: a type of another kind than the week activity is not kept.
+    expect(
+      only([activity({ activity: 'running', activityRef: 'a2', minutes: null })], 'log_activity'),
+    ).toMatchObject({ activityKind: 'sport', activity: null, name: 'Fútbol' });
   });
 
   it('drops an activity without minutes, or with minutes out of range', () => {
@@ -612,6 +616,12 @@ describe('sessions and activities planned (AC6)', () => {
     expect(
       only([planActivity({ activity: null, activityRef: 'a2', minutes: null })], 'plan_activity'),
     ).toMatchObject({ activityKind: 'sport', activity: null, name: 'Fútbol', minutes: 90 });
+    expect(
+      only(
+        [planActivity({ activity: 'football', activityRef: 'a2', minutes: null })],
+        'plan_activity',
+      ),
+    ).toMatchObject({ activityKind: 'sport', activity: 'football', name: 'Fútbol' });
     expect(
       only(
         [planActivity({ activity: null, activityRef: 'a1', minutes: null, isMatch: false })],

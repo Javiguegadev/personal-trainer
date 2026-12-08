@@ -165,6 +165,25 @@ export function activityChoices(
   return [...fromProfile, ...defaults];
 }
 
+/**
+ * The chip a saved activity opens with: the profile activity of its name first (a voice command keeps
+ * both the week activity's name and the type said, spec 021 D34), else the chip of its type, else none.
+ */
+export function savedActivityChoice(
+  saved: Pick<ActivityChoice, 'activity' | 'name'>,
+  choices: readonly ActivityChoice[],
+): ActivityChoice | null {
+  const name = saved.name?.trim().toLowerCase();
+  const byName = name
+    ? choices.find((c) => c.activity === null && c.name?.trim().toLowerCase() === name)
+    : undefined;
+  if (byName) return byName;
+  if (saved.activity !== null) {
+    return choices.find((c) => c.activity === saved.activity && c.name === null) ?? null;
+  }
+  return null;
+}
+
 /** Workouts of one day, oldest first (AC21). */
 export function workoutsOfDay(log: WorkoutLogResponse['workouts'], localDate: string): Workout[] {
   return log

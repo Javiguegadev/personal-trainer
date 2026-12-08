@@ -10,6 +10,7 @@ import {
 } from '@pt/contracts';
 import {
   activityChoices,
+  savedActivityChoice,
   canPlan,
   defaultGymMinutes,
   formatShortDate,
@@ -164,7 +165,7 @@ function initialDraft(input: {
     return {
       ...shared,
       what: 'activity' as What,
-      activityKey: keyOf(editing),
+      activityKey: keyOf(savedActivityChoice(editing, choices) ?? editing),
       activityMinutes: String(editing.minutes ?? DEFAULT_ACTIVITY_MINUTES),
       isMatch: editing.isMatch,
       gymMinutes: base.gymMinutes,
@@ -213,7 +214,7 @@ function PlanWorkoutSheet({
   const profileChoices = activityChoices(profile.plannedActivities);
   // A planned activity whose profile activity was removed keeps its own chip.
   const choices: ActivityChoice[] =
-    editing && editing.kind !== 'gym' && !profileChoices.some((c) => keyOf(c) === keyOf(editing))
+    editing && editing.kind !== 'gym' && !savedActivityChoice(editing, profileChoices)
       ? [{ kind: editing.kind, activity: editing.activity, name: editing.name }, ...profileChoices]
       : profileChoices;
   /** The minutes of the profile activity of that name, or an hour. */

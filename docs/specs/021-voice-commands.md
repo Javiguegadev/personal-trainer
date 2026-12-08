@@ -412,6 +412,10 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     written as text is still taken. The other features keep their structured outputs. A 400 now
     keeps the API's message (never the user's words) in the reader's error, and the eval report
     shows it per case.
+  - D34 (user's choice 2026-12-08, after the eval). An activity read with a week activity keeps the
+    type said too when it is of the same kind ("Fútbol" and `football`), instead of the name alone;
+    a type of another kind is dropped. The edit screens open such an activity on the week activity's
+    chip (`savedActivityChoice` in core), so the name is never lost.
 - Acceptance criteria and where they are proven (E2E: `apps/e2e/tests/voice-commands.spec.ts`; the
   rest in the Vitest suites of `core/voice`, `ai`, the API route and the mock):
   - E2E: AC1 (on the five tabs with its label, covered by a stacked screen), AC2 (the field without a

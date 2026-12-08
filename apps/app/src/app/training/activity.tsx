@@ -8,6 +8,7 @@ import {
 } from '@pt/contracts';
 import {
   activityChoices,
+  savedActivityChoice,
   dayAccess,
   lastDays,
   toLocalTime,
@@ -125,10 +126,12 @@ function ActivitySheet({
   const saidType = ActivityTypeSchema.safeParse(params.type);
   // A planned activity, or the activity of a voice command, opens with its own type.
   const startFrom = voice?.op ?? planned;
-  const plannedType = startFrom
-    ? startFrom.activity
-      ? `a:${startFrom.activity}`
-      : `p:${startFrom.name ?? ''}`
+  // The week activity of its name first: a voice command keeps the name and the type (spec 021 D34).
+  const startChoice = startFrom ? (savedActivityChoice(startFrom, choices) ?? startFrom) : null;
+  const plannedType = startChoice
+    ? startChoice.activity
+      ? `a:${startChoice.activity}`
+      : `p:${startChoice.name ?? ''}`
     : null;
   const [type, setType] = useState<string | null>(
     plannedType ??

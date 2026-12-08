@@ -379,13 +379,17 @@ interface ActivityPick {
   name: string | null;
 }
 
-/** As the activity chips (spec 009 AC16): a named activity of the week, else the type said. */
+/**
+ * As the activity chips (spec 009 AC16): a named activity of the week, else the type said. A named
+ * week activity keeps the type said too when it is of the same kind ("Fútbol" and `football`, D34).
+ */
 function activityPick(
   planned: PlannedActivity | undefined,
   said: ActivityType | null,
 ): ActivityPick | null {
   if (planned && planned.kind !== 'strength' && planned.label) {
-    return { activityKind: planned.kind, activity: null, name: planned.label };
+    const activity = said !== null && ACTIVITY_TYPES[said] === planned.kind ? said : null;
+    return { activityKind: planned.kind, activity, name: planned.label };
   }
   if (said) return { activityKind: ACTIVITY_TYPES[said], activity: said, name: null };
   if (planned && planned.kind !== 'strength') {
