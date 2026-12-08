@@ -63,7 +63,8 @@ export const FEATURES = {
    * A voice or typed command (spec 021): the model reads the catalog and the user's own items with six
    * tools (two rounds at most) and returns operations with refs; core checks them and computes every
    * number. Low effort, as the meal sentence; 8192 tokens: a command may hold up to 10 operations.
-   * Provisional until the voice command eval runs.
+   * The reading comes through a non-strict `answer` tool (spec 021 D33). The voice command eval passed
+   * with these settings on 2026-12-08 (248 of 259 cases, `apps/api/evals/voice-command/`).
    */
   voice_command: { model: MODELS.haiku, effort: 'low', maxTokens: 8192, maxToolRounds: 2 },
 } as const satisfies Record<string, FeatureConfig>;

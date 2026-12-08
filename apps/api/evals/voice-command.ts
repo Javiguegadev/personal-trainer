@@ -874,6 +874,8 @@ interface Trace {
   reading: VoiceReading | null;
   usage: AiUsage | null;
   tools: string[];
+  /** Why the model call failed, as the reader says it (the API answers only `ai_unavailable`). */
+  error: string | null;
 }
 
 async function main() {
@@ -942,7 +944,7 @@ async function main() {
   const reader = createVoiceCommandReader(createMessageFn(apiKey));
   const traces = new Map<string, Trace>();
   async function run(c: Case): Promise<Outcome> {
-    const trace: Trace = { reading: null, usage: null, tools: [] };
+    const trace: Trace = { reading: null, usage: null, tools: [], error: null };
     traces.set(c.id, trace);
     const readVoiceCommand: ReadVoiceCommand = async (input, handlers) => {
       const logged = Object.fromEntries(
@@ -961,6 +963,7 @@ async function main() {
         return result;
       } catch (error) {
         if (error instanceof AiUnavailableError) trace.usage = error.usage;
+        trace.error = error instanceof Error ? error.message : String(error);
         throw error;
       }
     };
@@ -1099,6 +1102,7 @@ async function main() {
         ...failures.map((f) => `  - ${f.kind}: ${f.detail}`),
         `  - tools: ${trace?.tools.join(' ') || 'none'}`,
         `  - reading: \`${JSON.stringify(trace?.reading ?? null)}\``,
+        ...(trace?.error ? [`  - error: ${trace.error}`] : []),
       ];
     }),
   ];

@@ -54,11 +54,12 @@ function message(over: Partial<Anthropic.Message>): Anthropic.Message {
 }
 
 const text = (value: string) => ({ type: 'text', text: value, citations: null }) as const;
-const answer = (value: unknown = reading) => message({ content: [text(JSON.stringify(value))] });
 const toolUse = (id: string, name: string, input: unknown) =>
   ({ type: 'tool_use', id, name, input, caller: { type: 'direct' } }) as Anthropic.ToolUseBlock;
 const toolTurn = (...blocks: Anthropic.ToolUseBlock[]) =>
   message({ stop_reason: 'tool_use', content: blocks });
+/** The reading comes as the input of the `answer` tool (D33). */
+const answer = (value: unknown = reading) => toolTurn(toolUse('ta', 'answer', value));
 
 const INPUT: VoiceCommandInput = {
   text: 'he desayunado dos huevos',
@@ -143,14 +144,26 @@ describe('createVoiceCommandReader (spec 021)', () => {
     const [first, second] = calls;
     expect(first?.system).toEqual(second?.system);
     expect(first?.tools).toEqual(second?.tools);
-    expect((first?.tools ?? []).map((t) => (t as Anthropic.Tool).name)).toEqual([
+    const sent = (first?.tools ?? []) as Anthropic.Tool[];
+    expect(sent.map((t) => t.name)).toEqual([
       'search_foods',
       'search_exercises',
       'find_logged_items',
       'find_planned_items',
       'get_routine',
       'get_week',
+      'answer',
     ]);
+    // D33: the reading is past the limits of structured outputs, so neither a format nor a strict
+    // answer tool: Zod checks it.
+    expect(first?.output_config).toEqual({ effort: 'low' });
+    const answerTool = sent.at(-1)!;
+    expect(answerTool.strict).toBeUndefined();
+    expect(answerTool.input_schema).toMatchObject({ type: 'object' });
+    expect(answerTool.input_schema).not.toHaveProperty('$schema');
+    expect(Object.keys(answerTool.input_schema.properties ?? {})).toEqual(
+      expect.arrayContaining(['kind', 'screen', 'unclearReason', 'operations']),
+    );
     const system = first?.system as Anthropic.TextBlockParam[];
     expect(system).toEqual([
       { type: 'text', text: VOICE_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
@@ -184,13 +197,50 @@ describe('createVoiceCommandReader (spec 021)', () => {
     });
   });
 
+  it('gives a wrong answer back once with what is wrong, then takes the fixed one', async () => {
+    const { read, calls } = setup(answer({ kind: 'operations' }), answer());
+    const result = await read(INPUT, handlers());
+    expect(result.reading).toEqual(reading);
+    const turn = calls[1]!.messages.at(-1)!.content as Anthropic.ToolResultBlockParam[];
+    expect(turn).toHaveLength(1);
+    expect(turn[0]).toMatchObject({ tool_use_id: 'ta', is_error: true });
+    expect(turn[0]!.content).toMatch(/does not match the input schema/);
+    expect(turn[0]!.content).toMatch(/operations/);
+    expect(result.usage).toMatchObject({ status: 'ok', outputTokens: 400 });
+  });
+
+  it('answers the other tool calls of a wrong answer turn without running them', async () => {
+    const tools = handlers();
+    const { read, calls } = setup(
+      toolTurn(toolUse('t1', 'get_routine', {}), toolUse('ta', 'answer', { kind: 'question' })),
+      answer(),
+    );
+    await read(INPUT, tools);
+    expect(tools.getRoutine).not.toHaveBeenCalled();
+    const turn = calls[1]!.messages.at(-1)!.content as Anthropic.ToolResultBlockParam[];
+    expect(turn.map((r) => [r.tool_use_id, r.is_error])).toEqual([
+      ['t1', true],
+      ['ta', true],
+    ]);
+  });
+
+  it('still takes a reading written as JSON text', async () => {
+    const { read } = setup(message({ content: [text(JSON.stringify(reading))] }));
+    expect((await read(INPUT, handlers())).reading).toEqual(reading);
+  });
+
   it.each([
-    ['a refusal', message({ stop_reason: 'refusal', content: [] }), 'refusal'],
-    ['max_tokens', message({ stop_reason: 'max_tokens', content: [] }), 'max_tokens'],
-    ['an invalid output', answer({ kind: 'operations' }), 'invalid_output'],
-    ['an API error', new Error('boom'), 'error'],
-  ] as const)('fails with the usage to record on %s (AC19)', async (_, outcome, status) => {
-    const { read } = setup(outcome);
+    ['a refusal', [message({ stop_reason: 'refusal', content: [] })], 'refusal'],
+    ['max_tokens', [message({ stop_reason: 'max_tokens', content: [] })], 'max_tokens'],
+    [
+      'an answer wrong twice',
+      [answer({ kind: 'operations' }), answer({ kind: 'navigate' })],
+      'invalid_output',
+    ],
+    ['invalid text', [message({ content: [text('{"kind":"operations"}')] })], 'invalid_output'],
+    ['an API error', [new Error('boom')], 'error'],
+  ] as const)('fails with the usage to record on %s (AC19)', async (_, outcomes, status) => {
+    const { read } = setup(...outcomes);
     const failure = await read(INPUT, handlers()).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(AiUnavailableError);
     expect((failure as AiUnavailableError).usage).toMatchObject({
