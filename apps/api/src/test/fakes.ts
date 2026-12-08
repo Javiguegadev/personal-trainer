@@ -1383,6 +1383,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       passageIds: facts.passageIds,
       contextRefs: facts.contextRefs,
       text,
+      language: facts.language,
     });
     const textStart = json.indexOf('"text":"') + '"text":"'.length;
     for (let end = 8; end < json.length + 8; end += 8) {

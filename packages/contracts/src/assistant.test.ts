@@ -78,12 +78,14 @@ describe('AssistantReadingSchema (spec 015 AC6)', () => {
       contextRefs: ['targets', 'nope'],
       signals: [],
       dataEntry: null,
+      language: 'es',
     };
     expect(AssistantReadingSchema.parse(reading)).toEqual(reading);
   });
 
-  it('puts the kind, the signals and the citations before the text (spec 019)', () => {
-    // The model writes the fields in the schema's order: the text must come last.
+  it('puts the kind, the signals and the citations before the text, and the language after (spec 019)', () => {
+    // The model writes the fields in the schema's order: the facts before the text, and one field
+    // after it, so the model closes the text before closing its JSON (eval 2026-12-08).
     expect(Object.keys(AssistantReadingSchema.shape)).toEqual([
       'kind',
       'signals',
@@ -91,11 +93,19 @@ describe('AssistantReadingSchema (spec 015 AC6)', () => {
       'passageIds',
       'contextRefs',
       'text',
+      'language',
     ]);
   });
 
   it('accepts only the known signals', () => {
-    const base = { kind: 'medical', text: '', passageIds: [], contextRefs: [], dataEntry: null };
+    const base = {
+      kind: 'medical',
+      text: '',
+      passageIds: [],
+      contextRefs: [],
+      dataEntry: null,
+      language: 'es',
+    };
     expect(AssistantReadingSchema.safeParse({ ...base, signals: ['injury'] }).success).toBe(true);
     expect(AssistantReadingSchema.safeParse({ ...base, signals: ['sadness'] }).success).toBe(false);
   });

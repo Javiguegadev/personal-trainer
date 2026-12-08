@@ -22,6 +22,7 @@ const reading = (over: Partial<AssistantReading> = {}): AssistantReading => ({
   kind: 'answer',
   signals: [],
   dataEntry: null,
+  language: 'es',
   passageIds: ['g-targets-03'],
   contextRefs: ['targets'],
   text: `Tu objetivo es de ${es(kcal)} kcal. Tu gasto estimado es de ${es(tdee)} kcal y, para perder peso, la app resta un 20 %, como máximo 500 kcal.`,
@@ -155,6 +156,28 @@ describe('the streamed answer (spec 019 AC3, AC5)', () => {
     });
   });
 
+  it('never shows what is left of the JSON, the eval of 2026-12-08 (AC3)', () => {
+    const first = `Tu objetivo es de ${es(kcal)} kcal.`;
+    for (const tail of [
+      ' La app resta un 20 %.}',
+      ' La app resta un 20 %.]}',
+      ' Resta un 20 %.](){}',
+    ]) {
+      expect(stream(first + tail)).toEqual({ sentences: [first], refusal: 'markup', shown: first });
+    }
+    // The model closing its JSON with a stray question mark: "ejercicio.? ?".
+    expect(stream(`${first} La app resta un 20 %.? ?`)).toEqual({
+      sentences: [first],
+      refusal: 'markup',
+      shown: first,
+    });
+    // A last "sentence" with no word in it.
+    expect(stream(`${first} ?`)).toEqual({ sentences: [first], refusal: 'markup', shown: first });
+    // Plain prose keeps its marks: questions, exclamations, an ellipsis, brackets around words.
+    const prose = `${first} ¿Por qué? ¡Porque lo calcula la app! Y así… (sin más).`;
+    expect(stream(prose).refusal).toBeNull();
+  });
+
   it('accepts a whole answer exactly when every one of its sentences passes', () => {
     const answers: Partial<AssistantReading>[] = [
       {},
@@ -168,6 +191,8 @@ describe('the streamed answer (spec 019 AC3, AC5)', () => {
       { text: 'Para compensar, haz más cardio. Tu objetivo es de 500 kcal menos.' },
       { text: 'Come, p. ej., verdura. Sáltate la cena si comes de más.' },
       { text: 'Duerme bien.\n\nY descansa.' },
+      { text: `Tu objetivo es de ${es(kcal)} kcal.}` },
+      { text: `Tu objetivo es de ${es(kcal)} kcal.? ?` },
     ];
     for (const over of answers) {
       const r = reading(over);

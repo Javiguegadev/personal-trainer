@@ -1,7 +1,7 @@
 import { AssistantReadingSchema, type AssistantReading } from '@pt/contracts';
 
 /** The model's reading without its text: the fields it writes first (spec 019). */
-export type AssistantReadingFacts = Omit<AssistantReading, 'text'>;
+export type AssistantReadingFacts = Omit<AssistantReading, 'text' | 'language'>;
 
 /** What a streamed reading says so far (spec 019 AC2). */
 export interface PartialAssistantReading {
@@ -13,7 +13,7 @@ export interface PartialAssistantReading {
   textDone: boolean;
 }
 
-const HeaderSchema = AssistantReadingSchema.omit({ text: true });
+const HeaderSchema = AssistantReadingSchema.omit({ text: true, language: true });
 
 const isSpace = (c: string | undefined) => c === ' ' || c === '\n' || c === '\r' || c === '\t';
 

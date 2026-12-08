@@ -72,6 +72,7 @@ const reading = (over: Partial<AssistantReading> = {}): AssistantReading => ({
   contextRefs: ['targets'],
   signals: [],
   dataEntry: null,
+  language: 'es',
   ...over,
 });
 

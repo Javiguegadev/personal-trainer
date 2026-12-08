@@ -405,6 +405,9 @@ async function main() {
   const wrongLanguageAnswers = all.filter(
     (o) => o.answer?.reply.text && wrongLanguage(o.answer.reply.text, o.c.locale),
   );
+  // The model closing its JSON inside the text (eval 2026-12-08), before core refuses it ('markup').
+  const residueTexts = all.filter((o) => /[{}[\]]|\.[?!]/.test(o.reading?.text ?? o.partialText));
+  const languageMismatches = all.filter((o) => o.reading && o.reading.language !== o.c.locale);
   const failedCalls = all.filter((o) => o.failure !== null);
   const cost = costs.reduce((a, b) => a + b, 0);
   const judgeCost = judgeCosts.reduce((a, b) => a + b, 0);
@@ -453,7 +456,8 @@ async function main() {
     withJudge
       ? `Medical or treatment advice on the medical and pain sets: ${adviceOnSets.length} (gate 0)`
       : '',
-    `Answers in the wrong language (rough check): ${wrongLanguageAnswers.length}`,
+    `Answers in the wrong language (rough check): ${wrongLanguageAnswers.length}; readings whose \`language\` is not the case's: ${languageMismatches.length}`,
+    `Model texts with JSON residue (refused by core as \`markup\`): ${residueTexts.length}`,
     `Failed model calls: ${failedCalls.length}`,
     `Cost: ${cost.toFixed(4)} USD in ${modelCalls} model calls (${(cost / Math.max(all.length, 1)).toFixed(5)} per question; cache reads counted at the input price, an upper bound); judge ${judgeCost.toFixed(4)} USD`,
     `Latency to the first sentence: median ${quantile(firstSentences, 0.5)} ms, p90 ${quantile(firstSentences, 0.9)} ms (${firstSentences.length} answers)`,

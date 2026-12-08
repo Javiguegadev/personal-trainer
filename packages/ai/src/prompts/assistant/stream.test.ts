@@ -13,6 +13,7 @@ const reading: AssistantReading = {
   passageIds: ['g-protein-01'],
   contextRefs: ['targets'],
   text: 'Tu objetivo usa 1,8 g/kg. Según la ISSN está bien.',
+  language: 'es',
 };
 
 const INPUT: AssistantAskInput = {

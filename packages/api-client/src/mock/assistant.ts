@@ -106,6 +106,7 @@ const reading = (
   contextRefs: [],
   signals: [],
   dataEntry: null,
+  language: 'es',
   ...over,
 });
 

@@ -295,7 +295,8 @@ export type AssistantReadingKind = z.infer<typeof AssistantReadingKindSchema>;
 /**
  * The order of the fields is the order the model writes them in (spec 019): the kind, the safety
  * signals and the citations come before the text, so the streamed answer is checked before any word
- * of it is shown.
+ * of it is shown. `language` comes after the text: with the text last, the model closed its JSON
+ * inside it ("…estimado.}", eval 2026-12-08).
  */
 export const AssistantReadingSchema = z.object({
   kind: AssistantReadingKindSchema,
@@ -306,6 +307,8 @@ export const AssistantReadingSchema = z.object({
   contextRefs: z.array(z.string()),
   /** The answer, plain text in the request's language; empty for any other kind. */
   text: z.string(),
+  /** The language the model says it wrote `text` in. */
+  language: LocaleSchema,
 });
 export type AssistantReading = z.infer<typeof AssistantReadingSchema>;
 

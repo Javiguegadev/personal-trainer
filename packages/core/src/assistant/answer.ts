@@ -37,6 +37,7 @@ export type AnswerRefusal =
   | 'digits_hidden'
   | 'spelled_number'
   | 'blocked_term'
+  | 'markup'
   | 'ungrounded_number'
   /** A streamed answer whose model call failed after some sentences were shown (spec 019 AC5). */
   | 'model_failed';
@@ -172,16 +173,26 @@ export function checkAssistantCitations(
 }
 
 /**
- * The checks of an answer's text, one sentence at a time (AC7, AC8, AC14, AC21; spec 019 AC3): with
- * `ed_soft_stop` no digit at all, no amount in words, no compensation, restriction or judgement
- * term, and every number in the slice or in a cited passage (or a cited source's year). Null when it
- * passes.
+ * What is left of the model's JSON in its text (spec 019, eval 2026-12-08: "…estimado.}",
+ * "…minutos.](){}", "…ejercicio.? ?"): braces or square brackets, which plain prose never needs, a
+ * period with a question or exclamation mark glued after it, or a "sentence" without any word.
+ */
+function hasMarkupResidue(sentence: string): boolean {
+  return /[{}[\]]/.test(sentence) || /\.[?!]/.test(sentence) || !/[\p{L}\p{N}]/u.test(sentence);
+}
+
+/**
+ * The checks of an answer's text, one sentence at a time (AC7, AC8, AC14, AC21; spec 019 AC3): no
+ * JSON residue, with `ed_soft_stop` no digit at all, no amount in words, no compensation, restriction
+ * or judgement term, and every number in the slice or in a cited passage (or a cited source's year).
+ * Null when it passes.
  */
 export function checkAssistantSentence(
   sentence: string,
   input: { context: AssistantContext; passages: readonly GuidelinePassage[] },
 ): AnswerRefusal | null {
   const { context, passages } = input;
+  if (hasMarkupResidue(sentence)) return 'markup';
   if (context.profile.limits.includes('numbers_hidden') && /\d/.test(sentence)) {
     return 'digits_hidden';
   }
@@ -300,7 +311,7 @@ function replyBuilder(signals: ReadonlySet<AssistantSignal>, context: AssistantC
 type ReplyBuilder = ReturnType<typeof replyBuilder>;
 
 /** The model's reading without its text: what the model writes first (spec 019). */
-export type AssistantReadingHeader = Omit<AssistantReading, 'text'>;
+export type AssistantReadingHeader = Omit<AssistantReading, 'text' | 'language'>;
 
 function allSignals(
   questionSignals: readonly AssistantSignal[],
