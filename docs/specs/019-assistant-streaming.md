@@ -214,8 +214,8 @@ AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
 
 - [x] contracts (07f0ce8, switch 0cd078b) · [x] db (none) · [x] core (fe8dbaa) · [x] ai + eval
       (the streamer ae2ee35, switch 5001a3d, residue fix 24c08a5; eval PASS 2026-12-08) · [x] api
-      (the pipeline e0dac9c, routes 3bbedfb) · [x] client (69c83e7) · [ ] ui · [ ] e2e · [ ] AC14
-      switch (contracts, ai, api and client done; the screen's switch is left)
+      (the pipeline e0dac9c, routes 3bbedfb) · [x] client (69c83e7) · [x] ui (79473d4) · [x] e2e
+      (b1cf755) · [x] AC14 switch. Every step implemented with E2E on 2026-12-08.
 - 2026-12-08: merged onto `feat/spec-021-voice-commands` (68ec2d2) on branch
   `feat/spec-019-streaming`; `sentences.ts` keeps `splitSentences` (the reveal) and adds
   `splitStreamedSentences` (the stream), both on one cutter.
@@ -245,3 +245,16 @@ AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
     one request and one count.
   - i18n: the lost connection is `assistant.failures.stream_lost` (next to the failures of spec 015)
     rather than `assistant.errors.streamLost`.
+  - UI: with reduced motion each sentence shows as it arrives, without the fade or the pace; with a
+    screen reader the sentences wait for `done` (the waiting steps stay), so the live region
+    announces the answer once (AC11); a cut answer then shows what arrived.
+  - The mock (AC13): "[incompleta]" stops after the first sentence with the notice; "[corte]" cuts a
+    question once, so "Reintentar" gets it whole; an email with "+lab@" is on the lab list. The JSON
+    fallback of AC10 has no mock (the mock does not use HTTP): `readSse`'s whole-text path is unit
+    tested.
+  - The switch is drawn with views (a row 48 px high is the whole target, the thumb's side shows the
+    state), not React Native's `Switch`, whose hidden input on the web took focus apart from its row.
+- Left for the human: set `ASSISTANT_LAB_EMAILS` on the production API (runbook) and deploy; the phone
+  check in Expo Go and on the TestFlight build (the answer growing with `expo/fetch`, the cut answer
+  with flight mode, the switch); a read of the 8 answers the judge failed in the report of
+  2026-12-08 (`apps/api/evals/assistant/reports/2026-12-08.md`, not in git).
