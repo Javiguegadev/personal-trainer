@@ -1,7 +1,9 @@
 # 019 — The assistant's answer appears sentence by sentence
 
-- Status: approved (2026-12-02)
-- Phase: the beta without paywall (after spec 018; refines spec 015)
+- Status: approved (2026-12-02); parked 2026-12-02; resumed 2026-12-08 (see the decisions)
+- Phase: the beta without paywall (after spec 018; refines spec 015). The second half of spec 019:
+  `019-assistant-waiting.md` (the steps while waiting and the answer revealed sentence by sentence on
+  the device) shipped first; this half streams the answer from the API.
 - Tier: free
 
 ## Problem / user story
@@ -19,6 +21,16 @@ spec 015 AC7) and only then the app shows it at once.
   a typewriter effect after the whole answer, and never unchecked words.
 - 2026-12-02: **when a later sentence fails a check, the sentences already shown stay** and the answer
   ends with "No he podido terminar la respuesta con seguridad." (instead of replacing it all).
+- 2026-12-08: **resume the parked work and ship it to the whole beta**, with the thinking kept
+  (adaptive, effort `medium`, the mode whose eval passed), after the eval through the streaming path
+  (AC12, about 5 USD, approved).
+- 2026-12-08: **a thinking switch for the human only** (AC14): the accounts listed in
+  `ASSISTANT_LAB_EMAILS` see a switch on the assistant screen to ask without thinking, so both modes
+  can be compared on the phone. Every other account always gets the evaluated mode: the mode without
+  thinking failed its eval on 2026-12-02.
+- 2026-12-08: the file keeps the number 019 (the code already cites "spec 019"); the wait of
+  `019-assistant-waiting.md` stays until the first sentence, and its pace of one sentence every 250 ms
+  applies to the sentences as they arrive.
 
 ## Assumptions (to confirm in the review)
 
@@ -87,9 +99,10 @@ spec 015 AC7) and only then the app shows it at once.
 
 ### The screen
 
-- **AC7** — Given a sent question, then "Pensando…" shows until the first sentence; each sentence then
-  appends to the reply bubble as it arrives (a short fade, none with reduced motion); the sources, the
-  chips, the notices and the actions appear at `done`. The field and the suggestions stay disabled
+- **AC7** — Given a sent question, then the waiting steps of `019-assistant-waiting.md` ("Pensando…")
+  show until the first sentence; each sentence then appends to the reply bubble as it arrives, at most
+  one every 250 ms (the reveal's pace; a short fade, none with reduced motion); the sources, the
+  chips, the notices and the actions appear at `done`, after the last sentence shows. The field and the suggestions stay disabled
   until `done`. The list follows the growing answer unless the person has scrolled up. _(free)_
 - **AC8** — Given `incomplete`, then the shown sentences stay and the notice shows under them with the
   answer's sources. Given `not_grounded` or a fixed reply, then it shows as in spec 015. _(free)_
@@ -114,6 +127,16 @@ spec 015 AC7) and only then the app shows it at once.
   the tests see the first sentence before the last, the sources at the end, an `incomplete` answer, a
   stream cut mid-way and the JSON fallback. _(free)_
 
+### The thinking switch (decided 2026-12-08)
+
+- **AC14** — Given `ASSISTANT_LAB_EMAILS` (a comma-separated list of emails, case ignored) and a
+  signed-in account whose email is on it, then `GET /me/assistant/labs` answers
+  `{ thinkingSwitch: true }` and the assistant screen shows "Razonar antes de responder" (on by
+  default, remembered on the device). Off, the request carries `thinking: 'off'` and the API calls the
+  model with thinking disabled, on both routes. Given any other account, then `thinkingSwitch` is false,
+  no switch shows, and a request with `thinking: 'off'` is answered with thinking (the evaluated mode).
+  The eval takes `--thinking=off` to measure that mode. _(free)_
+
 ## Data changes
 
 None. No table and no migration.
@@ -134,6 +157,9 @@ AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
 - `POST /me/assistant/ask/stream` → 200 `text/event-stream` / 400 / 401 / 403 (`consent_required`,
   `not_invited`, `invite_removed`) / 429 `ai_cap_reached` / 503 `ai_unavailable` (before the stream).
   `POST /me/assistant/ask` stays as the JSON fallback.
+- AC14: `AssistantThinkingSchema` (`adaptive` | `off`); `AssistantAskRequestSchema` gains `thinking`
+  (default `adaptive`); `GET /me/assistant/labs` → `AssistantLabsResponseSchema`
+  (`{ thinkingSwitch: boolean }`, 200 / 401 / 403).
 - `@pt/core` (test-first): `assistant/stream.ts` with `splitSentences`, `checkAssistantCitations`,
   `checkAssistantSentence`; `validateAssistantAnswer` composed from them (its tests unchanged).
 - `@pt/ai`: `createAssistantStreamer` (the streaming call with the same system prompt, cache and
@@ -150,7 +176,9 @@ AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
   conexión." with "Reintentar" for a cut stream.
 - States: sending (no sentence yet); streaming (sentences, input disabled); done; incomplete; cut
   stream; and every state of spec 015 unchanged.
-- i18n (es reference + en): `assistant.notices.incomplete`, `assistant.errors.streamLost`.
+- i18n (es reference + en): `assistant.notices.incomplete`, `assistant.errors.streamLost`, and the
+  switch of AC14 (`assistant.labs.thinking`, `assistant.labs.thinkingHint`).
+- AC14: for a listed account only, a switch row above the field ("Razonar antes de responder").
 - Mobile-first (360–430 px), light and dark, the field above the keyboard, touch targets ≥ 48 px.
 
 ## Safety & edge cases
@@ -184,7 +212,12 @@ AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts (07f0ce8) · [x] db (none) · [x] core (fe8dbaa) · [ ] ai + eval (the streamer
+      ae2ee35; the eval through the stream with thinking is pending) · [ ] api (the pipeline e0dac9c, no
+      route yet) · [ ] client · [ ] ui · [ ] e2e · [ ] AC14 switch
+- 2026-12-08: merged onto `feat/spec-021-voice-commands` (68ec2d2) on branch
+  `feat/spec-019-streaming`; `sentences.ts` keeps `splitSentences` (the reveal) and adds
+  `splitStreamedSentences` (the stream), both on one cutter.
 - Decisions taken during implementation:
   - 2026-12-02, measured with the real model (`apps/api/evals/stream-timing.ts`): with adaptive
     thinking at effort `medium` the model writes nothing for about 7–8 s, then the whole reading in
