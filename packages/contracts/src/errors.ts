@@ -10,6 +10,8 @@ export const ApiErrorCodeSchema = z.enum([
   'ai_unavailable',
   'not_found',
   'internal_error',
+  // The database has no free connection (a 503 the app retries)
+  'server_busy',
   // Scanned products, custom foods and the label photo (spec 006)
   'product_not_found',
   'product_incomplete',

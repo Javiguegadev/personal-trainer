@@ -85,6 +85,11 @@ Add the new names (no values) to `.env.example` by hand (the file is hook-protec
    pooler** connection string (Connect → port 5432; put the password in it). Not the transaction pooler
    (6543): it lost the pipelined queries of postgres.js, and requests hung until the 300 s function
    timeout (2026-12-02). Not the direct connection either (IPv6 only on the Free plan).
+   Then Database Settings → Connection pooling → **Pool Size: 40** (the Free plan's default is 15).
+   On the session pooler every API connection holds a server connection, each API instance opens up
+   to 3, and a full pool refuses the next one at once (`EMAXCONNSESSION`; the API answers 503
+   `server_busy` and Sentry shows the warning "Database busy"). The app reads no data through
+   PostgREST, so 40 leaves room for Auth, Storage and the dashboard.
 4. Migrations and knowledge base, from your computer, against production (the environment variable
    wins over `.env`):
 
@@ -288,7 +293,7 @@ before the first invite and before the store reviews.
 1. Invite testers (lower-cased, idempotent; AC9):
 
    ```powershell
-   $env:DATABASE_URL = "<production transaction pooler URL>"
+   $env:DATABASE_URL = "<production session pooler URL>"
    pnpm --filter @pt/db beta:invite add persona@example.com
    pnpm --filter @pt/db beta:invite list
    Remove-Item Env:DATABASE_URL
@@ -321,3 +326,7 @@ before the first invite and before the store reviews.
   of a new account received the default "Confirm signup" link until that template showed
   `{{ .Token }}`. The code arrives (inbox or spam not checked yet) and an invited account signs in on
   `app.personal-trainer-app.es`.
+- 2026-12-08: Sentry error `EMAXCONNSESSION` on `GET /me/foods/favourites` (release `82ed432`): the
+  session pooler's 15 connections were full. `pg_stat_activity` showed no API connection left open
+  (load bursts, not a leak). Pool Size raised to 40 in the dashboard; the API now answers 503
+  `server_busy` with `Retry-After`, and Sentry records a warning instead of an error.

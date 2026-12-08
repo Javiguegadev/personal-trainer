@@ -17,6 +17,10 @@ import { meRoutes } from './routes/me';
 import { onboardingRoutes } from './routes/onboarding';
 import { planRoutes } from './routes/plan';
 import { trainingRoutes } from './routes/training';
+import { isDbBusy } from './store/db-busy';
+
+/** Seconds a client should wait before it retries a `server_busy` answer. */
+const DB_BUSY_RETRY_AFTER_SECONDS = 2;
 
 export interface AppConfig {
   /** Browser origins allowed by CORS (Expo web, landing). Native apps send no Origin header. */
@@ -86,6 +90,15 @@ export function createApp(config: AppConfig) {
       return c.json(errorBody('validation_error'), 400);
     }
     const requestId = c.get('requestId');
+    // The database had no free connection: the app retries a 5xx, so the account sees a delay, not
+    // an error. One warning issue counts how often it happens, instead of an error per route.
+    if (isDbBusy(err)) {
+      console.warn(`[${requestId}] ${c.req.method} ${c.req.routePath}: database busy`);
+      monitor.warning('Database busy: no free connection in the pool', ['db-busy']);
+      await monitor.flush();
+      c.header('Retry-After', String(DB_BUSY_RETRY_AFTER_SECONDS));
+      return c.json({ ...errorBody('server_busy'), requestId }, 503);
+    }
     console.error(`[${requestId}] ${c.req.method} ${c.req.routePath}`, err);
     monitor.exception(err, {
       route: c.req.routePath,

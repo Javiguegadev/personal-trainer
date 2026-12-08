@@ -2187,6 +2187,7 @@ export const es = {
     apple_unavailable: 'No hemos podido completar el acceso con Apple.',
     recipe_in_recipe: 'Una receta no puede ser ingrediente de otra receta.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
+    server_busy: 'El servidor está muy ocupado ahora mismo. Vuelve a intentarlo en unos segundos.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',
     unknown: 'Algo ha fallado. Vuelve a intentarlo.',
     loadAccount: 'No hemos podido cargar tu cuenta.',
