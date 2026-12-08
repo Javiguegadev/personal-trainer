@@ -162,9 +162,12 @@ pnpm format
   sentence eval of spec 007 run again (AC6, it spends API money), the phone check in Expo Go (recipe
   screen, picker, keyboard), the professional review (Open questions).
 - Spec 021 (voice commands: a microphone button on the tab screens, a summary to confirm by voice or
-  tap, sensitive actions only open their screen; ADR 008) and spec 022 (professional accounts: links
-  with consent and scopes, proposals of plans, routines and targets; stage E11) approved on
-  2026-12-04, not started.
+  tap, sensitive actions only open their screen; ADR 008): every step implemented with E2E on
+  2026-12-08; no migration; consent `2026-12-v12`. The eval is built (259 cases) and not run. Left: the
+  go-ahead to run the eval (it spends API money), the iPhone development build of spec 016 and the
+  phone check, a read of the summary and spoken sentences, the professional review (Open questions).
+- Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
+  targets; stage E11) approved on 2026-12-04, not started.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).

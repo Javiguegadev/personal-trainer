@@ -277,7 +277,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 - [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [x] ui ([x] 1 sheet
       and states, [x] 2 summary (lines, Quitar, "¿Cuál?", dropped, recipe questions; Editar on every kind), [x] 3
-      confirm, spoken summary, yes or no, undo and setting) · [ ] e2e
+      confirm, spoken summary, yes or no, undo and setting) · [x] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
   only with the human's OK (it spends API money).
 - Decisions taken during implementation:
@@ -404,3 +404,25 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     earpiece. "Leer el resumen en voz alta" is a device setting (as the appearance) in the Profile tab,
     shown only where the phone can recognize on the device. The undo toast sits in the footer of the
     five tabs. Spec 015 AC9's reply names the microphone button (copy only).
+- Acceptance criteria and where they are proven (E2E: `apps/e2e/tests/voice-commands.spec.ts`; the
+  rest in the Vitest suites of `core/voice`, `ai`, the API route and the mock):
+  - E2E: AC1 (on the five tabs with its label, covered by a stacked screen), AC2 (the field without a
+    recognizer; with the scripted one it listens at once and sends after the silence), AC3, AC4, AC5,
+    AC6, AC7, AC8, AC9 ("¿Cuál?", before and after, nothing that fits), AC10 (routine, week, new
+    targets), AC11, AC12, AC13, AC14 (a dropped line), AC15 ("Editar" on a portion, "Quitar"), AC16
+    (read without numbers; never for a typed command or a corrected one), AC17 (yes, no, anything
+    else, once), AC18 ("Confirmar", the toast, "Deshacer", a week change offline), AC19, AC20 (no text
+    kept), AC21 (the consent text; the re-ask is spec 002's journey), AC22, AC23 (the reply, the flag,
+    the way out of spec 017, no count).
+  - Not on the web, for the phone check: AC1 hidden with the keyboard, AC16 skipped with VoiceOver or
+    TalkBack, the real recognizer and voice (spec 016 AC12), the rejected notices of AC18 (existing).
+- Verification (2026-12-08): `pnpm check` green; E2E 92/92 (`voice-commands.spec.ts` 7 journeys; 3
+  older journeys failed under 4 workers and passed on rerun: planner AC11, recipes AC18, dictation
+  AC7); web check at 390 px in light and dark. The spec 016 dictation journey (AC6) opened
+  `/food/add?describe=1` less than a second after the onboarding, before the offline cache had saved
+  the onboarded account, and bounced to Today; it now waits for that save (`hasSavedAccount`).
+- Left for the human: the go-ahead to run the eval (259 cases, it spends API money; the feature is
+  not done until it passes); the bundle id and the iPhone development build of spec 016, then the phone
+  check (listening at once, the spoken summary through the speaker, the yes or no, the button hidden
+  with the keyboard, VoiceOver, every "Editar", the undo toast) and an Android phone's Spanish voice; a
+  read of the summary lines and the spoken sentences; the professional review (Open questions).
