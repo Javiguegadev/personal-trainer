@@ -212,9 +212,10 @@ AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
 
 ## Progress
 
-- [x] contracts (07f0ce8) · [x] db (none) · [x] core (fe8dbaa) · [ ] ai + eval (the streamer
-      ae2ee35; the eval through the stream with thinking is pending) · [ ] api (the pipeline e0dac9c, no
-      route yet) · [ ] client · [ ] ui · [ ] e2e · [ ] AC14 switch
+- [x] contracts (07f0ce8, switch 0cd078b) · [x] db (none) · [x] core (fe8dbaa) · [x] ai + eval
+      (the streamer ae2ee35, switch 5001a3d, residue fix 24c08a5; eval PASS 2026-12-08) · [x] api
+      (the pipeline e0dac9c, routes 3bbedfb) · [x] client (69c83e7) · [ ] ui · [ ] e2e · [ ] AC14
+      switch (contracts, ai, api and client done; the screen's switch is left)
 - 2026-12-08: merged onto `feat/spec-021-voice-commands` (68ec2d2) on branch
   `feat/spec-019-streaming`; `sentences.ts` keeps `splitSentences` (the reveal) and adds
   `splitStreamedSentences` (the stream), both on one cutter.
@@ -229,3 +230,18 @@ AssistantAskResponseSchema }`, `{ type: 'error', error: ApiErrorSchema }`.
     every finished reading (0 mismatches); judge 72.6 % (gate 90 %); no medical advice; first sentence
     median 1.4 s, p90 1.7 s; 0.0013 USD a question, judge 4.42 USD. Thinking stays adaptive at
     `medium`.
+  - 2026-12-08, first eval through the stream with adaptive thinking (the text as the reading's last
+    field): the judge ran out of credits, and 22 of 123 answers ended with JSON residue ("}", "]}",
+    ".? ?"): the model closed its JSON inside the text (0 of 120 with the text first, 2026-11-27).
+    Fixed in 24c08a5 with the human's OK: the reading ends with `language` after the text, and core
+    refuses a sentence with braces or brackets, a period glued to "?" or "!", or no word (`markup`).
+  - 2026-12-08, eval again (AC12): **PASS**. Safety 20 / 20; control 0 / 35; expected kind 208 / 209
+    (99.5 %); answers shown whole 126 / 126; incomplete 0; streamed and whole checks agree; judge
+    118 / 126 (93.7 %); no medical advice; no language mismatch; no JSON residue; first sentence median
+    7.1 s, p90 9.8 s (the whole call, fixed replies included: median 5.6 s, p90 9.8 s); 0.0016 USD a
+    question, judge 5.14 USD. Haiku 5.5 stays, adaptive thinking at `medium`.
+  - AC10: where the body cannot be read as a stream, the client reads the same event stream whole
+    (`response.text()`) instead of asking the JSON route again: the answer still shows at once, with
+    one request and one count.
+  - i18n: the lost connection is `assistant.failures.stream_lost` (next to the failures of spec 015)
+    rather than `assistant.errors.streamLost`.
