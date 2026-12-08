@@ -4,6 +4,7 @@ import {
   AssistantAskRequestSchema,
   AssistantAskResponseSchema,
   AssistantReadingSchema,
+  AssistantStreamEventSchema,
   GuidelinePassageIdSchema,
 } from './assistant';
 import { CappedFeatureSchema } from './entitlements';
@@ -69,6 +70,18 @@ describe('AssistantReadingSchema (spec 015 AC6)', () => {
     expect(AssistantReadingSchema.parse(reading)).toEqual(reading);
   });
 
+  it('puts the kind, the signals and the citations before the text (spec 019)', () => {
+    // The model writes the fields in the schema's order: the text must come last.
+    expect(Object.keys(AssistantReadingSchema.shape)).toEqual([
+      'kind',
+      'signals',
+      'dataEntry',
+      'passageIds',
+      'contextRefs',
+      'text',
+    ]);
+  });
+
   it('accepts only the known signals', () => {
     const base = { kind: 'medical', text: '', passageIds: [], contextRefs: [], dataEntry: null };
     expect(AssistantReadingSchema.safeParse({ ...base, signals: ['injury'] }).success).toBe(true);
@@ -116,5 +129,36 @@ describe('guideline passage ids (spec 015 AC19)', () => {
 describe('the assistant cap (spec 015 AC15)', () => {
   it('is a capped feature', () => {
     expect(CappedFeatureSchema.options).toContain('assistant');
+  });
+});
+
+describe('AssistantStreamEventSchema (spec 019 AC1, AC5)', () => {
+  const response = {
+    kind: 'answer',
+    text: 'Tu objetivo sale de tu gasto estimado.',
+    citations: [],
+    contextRefs: ['targets'],
+    notices: ['incomplete'],
+    actions: [],
+    flagsChanged: false,
+    remainingToday: 19,
+  };
+
+  it('accepts a sentence, the end with the whole response, and an error', () => {
+    const events = [
+      { type: 'sentence', text: 'Tu objetivo sale de tu gasto estimado.' },
+      { type: 'done', response },
+      { type: 'error', error: { code: 'ai_unavailable', message: 'AI unavailable' } },
+    ];
+    for (const event of events) expect(AssistantStreamEventSchema.parse(event)).toEqual(event);
+  });
+
+  it('refuses an empty or too long sentence and an unknown event', () => {
+    expect(AssistantStreamEventSchema.safeParse({ type: 'sentence', text: '' }).success).toBe(
+      false,
+    );
+    const long = { type: 'sentence', text: 'x'.repeat(ASSISTANT_LIMITS.answerMax + 1) };
+    expect(AssistantStreamEventSchema.safeParse(long).success).toBe(false);
+    expect(AssistantStreamEventSchema.safeParse({ type: 'token', text: 'Tu' }).success).toBe(false);
   });
 });

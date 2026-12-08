@@ -1230,6 +1230,7 @@ export const en: DeepStringRecord<typeof es> = {
     notices: {
       pain: 'If you are in pain, see a professional before training with it.',
       condition: 'Your health condition may change these numbers: check with your doctor.',
+      incomplete: 'I could not finish this answer safely.',
     },
     replies: {
       no_source: 'I don’t have a reliable source on that yet.',

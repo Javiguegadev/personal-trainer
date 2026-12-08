@@ -1,8 +1,18 @@
 /**
- * The sentences of an assistant answer (spec 019 AC3), so the app can reveal it one sentence after
- * another. Joining them gives the text back: each sentence keeps the whitespace before it, so line
- * breaks keep their shape.
+ * The sentences of an assistant answer (spec 019): the app reveals a whole answer one sentence after
+ * another (AC3 of the wait), and the API releases a streamed answer sentence by sentence, each checked
+ * before it is sent (AC4 of the stream). Both cut at the same places.
  */
+
+export interface SentenceSplit {
+  /**
+   * The complete sentences, each with the whitespace that came before it, so that joining them gives
+   * the text back (line breaks and lists keep their shape).
+   */
+  sentences: string[];
+  /** What may still go on; empty with `final`. */
+  rest: string;
+}
 
 const TERMINATORS = new Set(['.', '!', '?', '…']);
 /** Closing marks that stay with the sentence they close. */
@@ -39,16 +49,16 @@ function periodContinues(text: string, index: number): boolean {
 }
 
 /**
- * Cuts a text into sentences. A sentence ends at `.`, `!`, `?` or `…` (with any closing quote or
- * bracket) followed by whitespace, or at a line break; never inside a number ("1.6", "2.000"), after
- * a common abbreviation or after a list number at the start of a line. Opening `¿` and `¡` stay with
- * their sentence. Whitespace-only text has no sentence.
+ * The complete sentences of a text and the rest after them. A sentence ends at `.`, `!`, `?` or `…`
+ * (with any closing quote or bracket) followed by whitespace, or at a line break; never inside a number
+ * ("1.6", "2.000"), after a common abbreviation or after a list number at the start of a line. A mark
+ * at the very end is not an end yet ("1." may become "1.6"). Opening `¿` and `¡` stay with their
+ * sentence; a stretch of whitespace only is never a sentence.
  */
-export function splitSentences(text: string): string[] {
+function cutSentences(text: string): SentenceSplit {
   const sentences: string[] = [];
   let start = 0;
   const cut = (end: number) => {
-    // Never a sentence of whitespace only: it joins the next words.
     if (text.slice(start, end).trim() === '') return;
     sentences.push(text.slice(start, end));
     start = end;
@@ -68,9 +78,27 @@ export function splitSentences(text: string): string[] {
     cut(end);
     i = end - 1;
   }
+  return { sentences, rest: text.slice(start) };
+}
 
-  const rest = text.slice(start);
+/**
+ * Cuts a whole text into sentences (spec 019 AC3 of the wait). Joining them gives the text back:
+ * trailing whitespace stays with the last sentence. Whitespace-only text has no sentence.
+ */
+export function splitSentences(text: string): string[] {
+  const { sentences, rest } = cutSentences(text);
   if (rest.trim() !== '') sentences.push(rest);
   else if (sentences.length > 0) sentences[sentences.length - 1] += rest;
   return sentences;
+}
+
+/**
+ * Cuts a streamed text into its complete sentences (spec 019 AC4 of the stream). Without `final`, the
+ * rest waits for more text; with `final`, the rest is the last sentence, without trailing whitespace.
+ */
+export function splitStreamedSentences(buffer: string, final: boolean): SentenceSplit {
+  const { sentences, rest } = cutSentences(buffer);
+  if (!final) return { sentences, rest };
+  if (rest.trim() !== '') sentences.push(rest.replace(/\s+$/, ''));
+  return { sentences, rest: '' };
 }
