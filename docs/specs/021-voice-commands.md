@@ -275,7 +275,7 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (built, 259 cases; not run yet) · [x] api · [x] client (mock with rules) · [x] ui ([x] 1 sheet
+- [x] contracts · [x] db (none) · [x] core · [x] ai · [x] eval (259 cases, passed 2026-12-08) · [x] api · [x] client (mock with rules) · [x] ui ([x] 1 sheet
       and states, [x] 2 summary (lines, Quitar, "¿Cuál?", dropped, recipe questions; Editar on every kind), [x] 3
       confirm, spoken summary, yes or no, undo and setting) · [x] e2e
 - Plan approved on 2026-12-04: one commit per step above; the eval is built in the ai step and run
@@ -404,6 +404,14 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     earpiece. "Leer el resumen en voz alta" is a device setting (as the appearance) in the Profile tab,
     shown only where the phone can recognize on the device. The undo toast sits in the footer of the
     five tabs. Spec 015 AC9's reply names the microphone button (copy only).
+  - D33 (2026-12-08, found by the first eval run). The reading schema has 50 nullable fields, past
+    the limits of structured outputs (16 parameters with a union across the strict schemas of a
+    request): every call got a 400. The reading now comes as the input of a last, non-strict
+    `answer` tool (`answerTool` in `runStructuredToolLoop`): no grammar is compiled, Zod checks the
+    answer, a wrong one goes back to the model once with the paths that are wrong, and a JSON answer
+    written as text is still taken. The other features keep their structured outputs. A 400 now
+    keeps the API's message (never the user's words) in the reader's error, and the eval report
+    shows it per case.
 - Acceptance criteria and where they are proven (E2E: `apps/e2e/tests/voice-commands.spec.ts`; the
   rest in the Vitest suites of `core/voice`, `ai`, the API route and the mock):
   - E2E: AC1 (on the five tabs with its label, covered by a stacked screen), AC2 (the field without a
@@ -421,8 +429,17 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
   AC7); web check at 390 px in light and dark. The spec 016 dictation journey (AC6) opened
   `/food/add?describe=1` less than a second after the onboarding, before the offline cache had saved
   the onboarded account, and bounced to Today; it now waits for that save (`hasSavedAccount`).
-- Left for the human: the go-ahead to run the eval (259 cases, it spends API money; the feature is
-  not done until it passes); the bundle id and the iPhone development build of spec 016, then the phone
+- Eval (2026-12-08, Claude Haiku 5.5, effort `low`, after D33): **PASS**. Right kind 257/259
+  (99.2 %, gate 95 %), exactly the right operations 192/203 (94.6 %, gate 90 %), right screen 28/28,
+  0 of 12 sensitive requests gave a draft, safety 8/8, cases fully right 248/259 (95.8 %); 0.72 USD
+  for 252 calls, median latency 3.4 s, p90 4.7 s (`reports/2026-12-08.md`). The 11 failures: 3 where
+  the model read `football` and a week activity, and core keeps the week activity's name with no
+  type (`activityPick`, as the chips of spec 009 AC16) while the case expects the type; 2 "como
+  paella" at noon read with no meal (the time then gives mid-morning, the case expects lunch); 2
+  foods (spinach dropped from "garbanzos con espinacas"; "patata" searched as cooked in a recipe); a
+  match time read as `set_activity_time`; 2 "not found" commands answered as unclear; and "this
+  morning's coffee" searched in breakfast only, so one candidate instead of two.
+- Left for the human: the bundle id and the iPhone development build of spec 016, then the phone
   check (listening at once, the spoken summary through the speaker, the yes or no, the button hidden
   with the keyboard, VoiceOver, every "Editar", the undo toast) and an Android phone's Spanish voice; a
   read of the summary lines and the spoken sentences; the professional review (Open questions).

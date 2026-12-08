@@ -163,9 +163,10 @@ pnpm format
   screen, picker, keyboard), the professional review (Open questions).
 - Spec 021 (voice commands: a microphone button on the tab screens, a summary to confirm by voice or
   tap, sensitive actions only open their screen; ADR 008): every step implemented with E2E on
-  2026-12-08; no migration; consent `2026-12-v12`. The eval is built (259 cases) and not run. Left: the
-  go-ahead to run the eval (it spends API money), the iPhone development build of spec 016 and the
-  phone check, a read of the summary and spoken sentences, the professional review (Open questions).
+  2026-12-08; no migration; consent `2026-12-v12`. The eval passed on 2026-12-08 (248 of 259 cases,
+  95.8 %) after moving the reading to a non-strict `answer` tool (D33: the strict schema was past the
+  structured-output limits). Left: the iPhone development build of spec 016 and the phone check, a
+  read of the summary and spoken sentences, the professional review (Open questions).
 - Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
   targets; stage E11) approved on 2026-12-04, not started.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
