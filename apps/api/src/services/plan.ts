@@ -24,9 +24,12 @@ export interface PlanWriteFailure {
   fields: Record<string, string>;
 }
 
-type Result<T> = { ok: true; value: T } | { ok: false; failure: PlanWriteFailure };
+export type Result<T> = { ok: true; value: T } | { ok: false; failure: PlanWriteFailure };
 
-const fail = (
+/** The field of the i-th row in the request, e.g. `upserts.3`. */
+export type RowField = (i: number) => string;
+
+export const fail = (
   status: PlanWriteFailure['status'],
   code: PlanWriteFailure['code'],
   fields: Record<string, string>,
@@ -70,7 +73,7 @@ function checkDates(
  * The day limits after the write (150 items, 4 sessions): the live rows of the days written to, minus
  * the rows the request changes, plus its rows. Returns the index of the first row over the limit.
  */
-function overDayLimit(
+export function overDayLimit(
   existing: readonly { id: string; localDate: string }[],
   changes: { rows: readonly { id: string; localDate: string }[]; deletes: readonly PlanDelete[] },
   max: number,
@@ -93,6 +96,41 @@ function datesOf(rows: readonly { localDate: string }[]): { from: string; to: st
   return { from: dates[0]!, to: dates.at(-1)! };
 }
 
+/**
+ * The planned items of these upserts, with the foods' snapshots in `locale`. Another user's own food is
+ * not found: a planned item cannot point to it (spec 006 AC13).
+ */
+export async function plannedMealRows(
+  deps: Deps,
+  catalog: Catalog,
+  userId: string,
+  upserts: readonly PlannedMealItemUpsert[],
+  locale: Locale,
+  field: RowField,
+): Promise<Result<PlannedMealItem[]>> {
+  const foods = await resolveFoods(
+    deps.store,
+    catalog,
+    userId,
+    upserts.flatMap((u) => (u.kind === 'food' ? [u.foodId] : [])),
+  );
+  const rows: PlannedMealItem[] = [];
+  for (const [i, upsert] of upserts.entries()) {
+    const food = upsert.kind === 'food' ? foods.get(upsert.foodId) : undefined;
+    const row = plannedMealItemFromUpsert(upsert, food ? toFood(food, locale) : null);
+    if ('error' in row) {
+      if (row.error === 'food_not_found') {
+        return fail(404, 'not_found', { [`${field(i)}.foodId`]: 'not_found' });
+      }
+      return row.error === 'portion_too_large'
+        ? fail(400, 'validation_error', { [`${field(i)}.portion.servings`]: 'too_big' })
+        : fail(400, 'validation_error', { [`${field(i)}.portion.servingId`]: 'not_found' });
+    }
+    rows.push(row);
+  }
+  return { ok: true, value: rows };
+}
+
 /** `POST /me/plan/meal-items` (AC5, AC6, AC20, AC22, AC23). */
 export async function savePlanMealChanges(
   deps: Deps,
@@ -103,27 +141,16 @@ export async function savePlanMealChanges(
   const invalid = checkDates(changes, deps.now());
   if (invalid) return { ok: false, failure: invalid };
 
-  // Another user's own food is not found: a planned item cannot point to it (spec 006 AC13).
-  const foods = await resolveFoods(
-    deps.store,
+  const prepared = await plannedMealRows(
+    deps,
     catalog,
     userId,
-    changes.upserts.flatMap((u) => (u.kind === 'food' ? [u.foodId] : [])),
+    changes.upserts,
+    changes.locale,
+    (i) => `upserts.${i}`,
   );
-  const rows: PlannedMealItem[] = [];
-  for (const [i, upsert] of changes.upserts.entries()) {
-    const food = upsert.kind === 'food' ? foods.get(upsert.foodId) : undefined;
-    const row = plannedMealItemFromUpsert(upsert, food ? toFood(food, changes.locale) : null);
-    if ('error' in row) {
-      if (row.error === 'food_not_found') {
-        return fail(404, 'not_found', { [`upserts.${i}.foodId`]: 'not_found' });
-      }
-      return row.error === 'portion_too_large'
-        ? fail(400, 'validation_error', { [`upserts.${i}.portion.servings`]: 'too_big' })
-        : fail(400, 'validation_error', { [`upserts.${i}.portion.servingId`]: 'not_found' });
-    }
-    rows.push(row);
-  }
+  if (!prepared.ok) return prepared;
+  const rows = prepared.value;
 
   if (rows.length > 0) {
     const { from, to } = datesOf(rows);
@@ -143,6 +170,47 @@ export async function savePlanMealChanges(
   return { ok: true, value: stored };
 }
 
+/**
+ * The links of planned gym sessions checked: another user's routine session or workout is not found;
+ * one gone since (a session removed from the routine, a queued plan, a proposal accepted later) leaves
+ * a free gym session with its name, as when the session is removed later.
+ */
+export async function linkPlannedWorkouts(
+  deps: Deps,
+  userId: string,
+  planned: readonly PlannedWorkout[],
+  field: RowField,
+): Promise<Result<PlannedWorkout[]>> {
+  // Each id read once.
+  const owners = new Map<string, Promise<Ownership>>();
+  const ownerOf = (key: string, read: () => Promise<Ownership>) => {
+    if (!owners.has(key)) owners.set(key, read());
+    return owners.get(key)!;
+  };
+  const rows: PlannedWorkout[] = [];
+  for (const [i, original] of planned.entries()) {
+    let row = original;
+    if (row.programSessionId !== null) {
+      const id = row.programSessionId;
+      const owner = await ownerOf(`s:${id}`, () => deps.store.programSessionOwner(userId, id));
+      if (owner === 'other') {
+        return fail(404, 'not_found', { [`${field(i)}.programSessionId`]: 'not_found' });
+      }
+      if (owner === 'missing') row = { ...row, programSessionId: null };
+    }
+    if (row.repeatWorkoutId !== null) {
+      const id = row.repeatWorkoutId;
+      const owner = await ownerOf(`w:${id}`, () => deps.store.workoutOwner(userId, id));
+      if (owner === 'other') {
+        return fail(404, 'not_found', { [`${field(i)}.repeatWorkoutId`]: 'not_found' });
+      }
+      if (owner === 'missing') row = { ...row, repeatWorkoutId: null };
+    }
+    rows.push(row);
+  }
+  return { ok: true, value: rows };
+}
+
 /** `POST /me/plan/workouts` (AC10–AC12, AC20–AC23). */
 export async function savePlanWorkoutChanges(
   deps: Deps,
@@ -152,35 +220,14 @@ export async function savePlanWorkoutChanges(
   const invalid = checkDates(changes, deps.now());
   if (invalid) return { ok: false, failure: invalid };
 
-  // The links of each planned gym session, each id read once.
-  const owners = new Map<string, Promise<Ownership>>();
-  const ownerOf = (key: string, read: () => Promise<Ownership>) => {
-    if (!owners.has(key)) owners.set(key, read());
-    return owners.get(key)!;
-  };
-  const rows: PlannedWorkout[] = [];
-  for (const [i, upsert] of changes.upserts.entries()) {
-    let row = plannedWorkoutFromUpsert(upsert);
-    if (row.programSessionId !== null) {
-      const id = row.programSessionId;
-      const owner = await ownerOf(`s:${id}`, () => deps.store.programSessionOwner(userId, id));
-      if (owner === 'other') {
-        return fail(404, 'not_found', { [`upserts.${i}.programSessionId`]: 'not_found' });
-      }
-      // A session removed from the routine before this write arrived (a queued plan): the planned
-      // session keeps its name as a free gym session, as when the session is removed later.
-      if (owner === 'missing') row = { ...row, programSessionId: null };
-    }
-    if (row.repeatWorkoutId !== null) {
-      const id = row.repeatWorkoutId;
-      const owner = await ownerOf(`w:${id}`, () => deps.store.workoutOwner(userId, id));
-      if (owner === 'other') {
-        return fail(404, 'not_found', { [`upserts.${i}.repeatWorkoutId`]: 'not_found' });
-      }
-      if (owner === 'missing') row = { ...row, repeatWorkoutId: null };
-    }
-    rows.push(row);
-  }
+  const linked = await linkPlannedWorkouts(
+    deps,
+    userId,
+    changes.upserts.map(plannedWorkoutFromUpsert),
+    (i) => `upserts.${i}`,
+  );
+  if (!linked.ok) return linked;
+  const rows = linked.value;
 
   if (rows.length > 0) {
     const { from, to } = datesOf(rows);

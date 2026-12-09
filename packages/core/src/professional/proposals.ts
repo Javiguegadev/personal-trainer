@@ -236,6 +236,8 @@ export function proposalDecision(
   today: string,
   now: Date,
 ): Extract<ApiErrorCode, 'proposal_decided' | 'proposal_expired'> | null {
+  // An expiry already written when read (D3) answers as one found now.
+  if (proposal.status === 'expired') return 'proposal_expired';
   if (proposal.status !== 'pending') return 'proposal_decided';
   const expired =
     proposal.kind === 'plan'

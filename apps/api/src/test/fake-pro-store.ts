@@ -4,17 +4,31 @@ import {
   type ProfessionalRequest,
   type ProLinkEvent,
   type ProLinkEventKind,
+  type Program,
+  type ProposalKind,
+  type ProposedTargets,
+  type ProScope,
 } from '@pt/contracts';
 import {
   isLinkCodeLive,
   isPendingLinkLive,
+  pendingProposalsLeft,
+  proposalScopes,
   recordWrongCode,
+  routineProposalStale,
   sortScopes,
   wrongCodesLeft,
+  type PlanChanges,
 } from '@pt/core';
 import { randomUUID } from 'node:crypto';
 import type {
   ClientLinkRecord,
+  ClientProposalRecord,
+  ProgramWriteConflict,
+  ProposalAcceptRefusal,
+  ProposalApplication,
+  ProposalWrite,
+  StoredProposal,
   LinkScopeDecision,
   LinkScopeRefusal,
   LinkScopeState,
@@ -30,6 +44,18 @@ export interface FakeProHost {
   /** The last live meal item's and workout's day of a user, or null. */
   lastMealDate(userId: string): string | null;
   lastWorkoutDate(userId: string): string | null;
+  /** The plan's bulk writes of an accepted proposal (spec 022 AC15). */
+  writePlan(userId: string, changes: PlanChanges): 'id_taken' | null;
+  /** The user's live routine, its id and time of write, or null. */
+  liveProgram(userId: string): { id: string; recordedAt: string } | null;
+  writeProgram(userId: string, program: Program): Promise<Program | null | ProgramWriteConflict>;
+}
+
+/** A client's override as stored (spec 022 AC17). */
+export interface FakeTargetOverride extends ProposedTargets {
+  proposalId: string | null;
+  setAt: string;
+  suspendedAt: string | null;
 }
 
 /** In-memory professional accounts (spec 022), same semantics as `store/pro-store.ts`. */
@@ -39,6 +65,8 @@ export class FakeProStore {
   readonly codes = new Map<string, { codeHash: string; expiresAt: Date }>();
   links: StoredProLink[] = [];
   events: (ProLinkEvent & { linkId: string })[] = [];
+  proposals: StoredProposal[] = [];
+  readonly overrides = new Map<string, FakeTargetOverride>();
 
   constructor(private readonly host: FakeProHost) {}
 
@@ -51,6 +79,13 @@ export class FakeProStore {
     );
     this.links = this.links.filter((l) => !gone.has(l.id));
     this.events = this.events.filter((e) => !gone.has(e.linkId));
+    // The client's proposals and override go; a professional's keep only the client's side (D30).
+    this.proposals = this.proposals.filter((p) => p.clientId !== userId);
+    for (const p of this.proposals) {
+      if (p.linkId && gone.has(p.linkId)) p.linkId = null;
+      if (p.proId === userId) p.proId = null;
+    }
+    this.overrides.delete(userId);
   }
 
   /** `pro:review` as the human runs it, for tests. */
@@ -221,6 +256,7 @@ export class FakeProStore {
     } else if (link.scopes.join() !== scopes.join()) {
       link.scopes = scopes;
       this.addEvent(linkId, 'scope_changed', at, { scopes, endedBy: null });
+      this.withdrawOutOfScope(linkId, scopes, at);
     }
     return structuredClone(link);
   }
@@ -238,6 +274,7 @@ export class FakeProStore {
     link.status = 'ended';
     link.endedAt = at.toISOString();
     link.endedBy = side;
+    this.withdrawOutOfScope(linkId, [], at);
     this.addEvent(linkId, 'ended', at, { scopes: null, endedBy: side });
     return true;
   }
@@ -270,6 +307,200 @@ export class FakeProStore {
   async recordLinkView(linkId: string, at: Date) {
     const link = this.links.find((l) => l.id === linkId);
     if (link) link.lastViewedAt = at.toISOString();
+  }
+
+  // ── Proposals (spec 022 part b) ───────────────────────────────────────────────────────────────
+
+  private stored(p: StoredProposal): StoredProposal {
+    return structuredClone(p);
+  }
+
+  /** The pending proposals matching `match` past their days or time are expired, with their event. */
+  private expireWhere(match: (p: StoredProposal) => boolean, today: string, at: Date) {
+    for (const p of this.proposals) {
+      if (p.status !== 'pending' || !match(p)) continue;
+      const kind = p.content.kind;
+      const past =
+        kind === 'plan'
+          ? p.lastDate !== null && p.lastDate < today
+          : p.expiresAt !== null && Date.parse(p.expiresAt) <= at.getTime();
+      if (!past) continue;
+      p.status = 'expired';
+      p.decidedAt = p.expiresAt ?? at.toISOString();
+      if (p.linkId)
+        this.addProposalEvent(p.linkId, 'proposal_expired', new Date(p.decidedAt), kind);
+    }
+  }
+
+  private addProposalEvent(
+    linkId: string,
+    kind: ProLinkEventKind,
+    at: Date,
+    proposalKind: ProposalKind,
+  ) {
+    this.events.push({
+      linkId,
+      kind,
+      at: at.toISOString(),
+      scopes: null,
+      endedBy: null,
+      proposalKind,
+    });
+  }
+
+  /** The pending proposals of a link needing a scope it no longer holds are withdrawn. */
+  private withdrawOutOfScope(linkId: string, scopes: readonly ProScope[], at: Date) {
+    for (const p of this.proposals) {
+      if (p.linkId !== linkId || p.status !== 'pending') continue;
+      if (proposalScopes(p.content).every((s) => scopes.includes(s))) continue;
+      p.status = 'withdrawn';
+      p.decidedAt = at.toISOString();
+      this.addProposalEvent(linkId, 'proposal_withdrawn', at, p.content.kind);
+    }
+  }
+
+  private clientRecord(p: StoredProposal): ClientProposalRecord {
+    const pro = p.proId ? this.professionals.get(p.proId) : undefined;
+    return {
+      proposal: this.stored(p),
+      professional: pro
+        ? { fullName: pro.fullName, professions: [...pro.professions], status: pro.status }
+        : null,
+    };
+  }
+
+  private newestFirst(list: StoredProposal[]) {
+    return [...list].sort((a, b) => b.sentAt.localeCompare(a.sentAt));
+  }
+
+  async createProposal(
+    write: ProposalWrite,
+    at: Date,
+  ): Promise<StoredProposal | 'not_found' | 'proposals_limit'> {
+    const link = this.links.find(
+      (l) =>
+        l.id === write.linkId &&
+        l.proId === write.proId &&
+        l.clientId === write.clientId &&
+        l.status === 'active',
+    );
+    if (!link || !write.scopes.every((s) => link.scopes.includes(s))) return 'not_found';
+    this.expireWhere((p) => p.linkId === link.id, write.today, at);
+    const pending = this.proposals.filter((p) => p.linkId === link.id && p.status === 'pending');
+    if (pendingProposalsLeft(pending.length) === 0) return 'proposals_limit';
+    const proposal: StoredProposal = {
+      id: randomUUID(),
+      linkId: link.id,
+      clientId: write.clientId,
+      proId: write.proId,
+      status: 'pending',
+      note: write.note,
+      content: structuredClone(write.content),
+      lastDate: write.lastDate,
+      sentAt: at.toISOString(),
+      expiresAt: write.expiresAt?.toISOString() ?? null,
+      decidedAt: null,
+      reason: null,
+    };
+    this.proposals.push(proposal);
+    this.addProposalEvent(link.id, 'proposal_sent', at, write.content.kind);
+    return this.stored(proposal);
+  }
+
+  async expireProposals(clientId: string, today: string, at: Date) {
+    this.expireWhere((p) => p.clientId === clientId, today, at);
+  }
+
+  async listClientProposals(clientId: string, since: Date) {
+    const listed = this.proposals.filter(
+      (p) =>
+        p.clientId === clientId &&
+        (Date.parse(p.sentAt) >= since.getTime() || p.status === 'pending'),
+    );
+    return this.newestFirst(listed).map((p) => this.clientRecord(p));
+  }
+
+  async listProProposals(proId: string, clientId: string, since: Date) {
+    const listed = this.proposals.filter(
+      (p) =>
+        p.proId === proId &&
+        p.clientId === clientId &&
+        (Date.parse(p.sentAt) >= since.getTime() || p.status === 'pending'),
+    );
+    return this.newestFirst(listed).map((p) => this.stored(p));
+  }
+
+  async getClientProposal(clientId: string, id: string) {
+    const p = this.proposals.find((q) => q.id === id && q.clientId === clientId);
+    return p ? this.clientRecord(p) : null;
+  }
+
+  async getProProposal(proId: string, id: string) {
+    const p = this.proposals.find((q) => q.id === id && q.proId === proId);
+    return p ? this.stored(p) : null;
+  }
+
+  async acceptProposal(
+    clientId: string,
+    id: string,
+    application: ProposalApplication,
+    at: Date,
+  ): Promise<StoredProposal | ProposalAcceptRefusal> {
+    const p = this.proposals.find((q) => q.id === id && q.clientId === clientId);
+    if (!p) return 'not_found';
+    if (p.status !== 'pending') return 'proposal_decided';
+    if (p.content.kind !== application.kind) throw new Error('a proposal applied as another kind');
+    switch (application.kind) {
+      case 'plan': {
+        if (this.host.writePlan(clientId, application.changes) === 'id_taken') return 'id_taken';
+        break;
+      }
+      case 'routine': {
+        const current = this.host.liveProgram(clientId);
+        if (routineProposalStale(application.base, current)) return 'stale';
+        const after = Math.max(at.getTime(), current ? Date.parse(current.recordedAt) + 1 : 0);
+        const program = { ...application.program, recordedAt: new Date(after).toISOString() };
+        const written = await this.host.writeProgram(clientId, program);
+        if (written === 'id_taken' || written === 'program_exists') return written;
+        break;
+      }
+      case 'targets': {
+        this.overrides.set(clientId, {
+          ...application.targets,
+          proposalId: id,
+          setAt: at.toISOString(),
+          suspendedAt: null,
+        });
+        break;
+      }
+    }
+    p.status = 'accepted';
+    p.decidedAt = at.toISOString();
+    if (p.linkId) this.addProposalEvent(p.linkId, 'proposal_accepted', at, p.content.kind);
+    return this.stored(p);
+  }
+
+  async closeProposal(
+    side: 'client' | 'pro',
+    userId: string,
+    id: string,
+    reason: string | null,
+    at: Date,
+  ): Promise<StoredProposal | 'not_found' | 'proposal_decided'> {
+    const p = this.proposals.find(
+      (q) => q.id === id && (side === 'client' ? q.clientId : q.proId) === userId,
+    );
+    if (!p) return 'not_found';
+    if (p.status !== 'pending') return 'proposal_decided';
+    const byClient = side === 'client';
+    p.status = byClient ? 'rejected' : 'withdrawn';
+    p.decidedAt = at.toISOString();
+    p.reason = byClient ? reason : null;
+    if (p.linkId) {
+      const kind = byClient ? 'proposal_rejected' : 'proposal_withdrawn';
+      this.addProposalEvent(p.linkId, kind, at, p.content.kind);
+    }
+    return this.stored(p);
   }
 
   export(userId: string): ProfessionalExport {

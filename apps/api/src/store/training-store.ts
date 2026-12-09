@@ -18,7 +18,7 @@ import {
   type Db,
   type SQL,
 } from '@pt/db';
-import type { Store } from '../deps';
+import type { ProgramWriteConflict, Store } from '../deps';
 
 const { exercises, programExercises, programSessions, workoutPrograms, workouts, workoutSets } =
   schema;
@@ -28,6 +28,8 @@ type WorkoutRow = typeof workouts.$inferSelect;
 type SetRow = typeof workoutSets.$inferSelect;
 type ProgramExerciseRow = typeof programExercises.$inferSelect;
 type Reader = Pick<Db, 'select'>;
+/** The database or a transaction already open. */
+export type ProgramWriter = Pick<Db, 'select' | 'insert' | 'delete'>;
 
 type StoredProgram = Program & { deletedAt: string | null };
 
@@ -91,6 +93,93 @@ async function loadPrograms(db: Reader, where: SQL | undefined): Promise<StoredP
 }
 
 const withoutTombstone = ({ deletedAt: _, ...program }: StoredProgram): Program => program;
+
+/**
+ * The routine written inside a transaction already open (spec 010 AC22; a proposal accepted writes it
+ * inside its own, spec 022 AC16). Null when written or when a later write or delete already won.
+ */
+export async function writeProgramIn(
+  tx: ProgramWriter,
+  userId: string,
+  program: Program,
+): Promise<ProgramWriteConflict | null> {
+  const recordedAt = new Date(program.recordedAt);
+  const sessionIds = program.sessions.map((s) => s.id);
+  const [existing] = await tx
+    .select({ userId: workoutPrograms.userId, recordedAt: workoutPrograms.recordedAt })
+    .from(workoutPrograms)
+    .where(eq(workoutPrograms.id, program.id))
+    .for('update');
+  if (existing && existing.userId !== userId) return 'id_taken' as const;
+  // AC22: a later write or delete already won; the caller reads what is stored.
+  if (existing && existing.recordedAt > recordedAt) return null;
+  const [takenSession] = await tx
+    .select({ id: programSessions.id })
+    .from(programSessions)
+    .where(and(inArray(programSessions.id, sessionIds), ne(programSessions.programId, program.id)))
+    .limit(1);
+  if (takenSession) return 'id_taken' as const;
+  const [other] = await tx
+    .select({ id: workoutPrograms.id })
+    .from(workoutPrograms)
+    .where(
+      and(
+        eq(workoutPrograms.userId, userId),
+        isNull(workoutPrograms.deletedAt),
+        ne(workoutPrograms.id, program.id),
+      ),
+    )
+    .limit(1);
+  if (other) return 'program_exists' as const;
+
+  const update = {
+    name: program.name,
+    origin: program.origin,
+    templateKey: program.templateKey,
+    recordedAt,
+    deletedAt: null,
+  };
+  await tx
+    .insert(workoutPrograms)
+    .values({ id: program.id, userId, ...update })
+    .onConflictDoUpdate({
+      target: workoutPrograms.id,
+      set: { ...update, updatedAt: sql`now()` },
+    });
+  // A session left out is deleted: its workouts keep their sets and lose the link (AC22).
+  await tx
+    .delete(programSessions)
+    .where(
+      and(eq(programSessions.programId, program.id), notInArray(programSessions.id, sessionIds)),
+    );
+  for (const [position, session] of program.sessions.entries()) {
+    await tx
+      .insert(programSessions)
+      .values({ id: session.id, programId: program.id, userId, position, name: session.name })
+      .onConflictDoUpdate({
+        target: programSessions.id,
+        set: { position, name: session.name },
+      });
+  }
+  await tx.delete(programExercises).where(inArray(programExercises.sessionId, sessionIds));
+  const rows = program.sessions.flatMap((session) =>
+    session.exercises.map((exercise, position) => ({
+      sessionId: session.id,
+      userId,
+      position,
+      exerciseId: exercise.exerciseId,
+      exerciseLabel: exercise.label,
+      tracking: exercise.tracking,
+      sets: exercise.sets,
+      repsMin: exercise.repsMin,
+      repsMax: exercise.repsMax,
+      durationS: exercise.durationS,
+      restS: exercise.restS,
+    })),
+  );
+  if (rows.length > 0) await tx.insert(programExercises).values(rows);
+  return null;
+}
 
 function toExercise(row: ExerciseRow): Exercise {
   return {
@@ -392,89 +481,7 @@ export function createTrainingStore(db: Db): TrainingStore {
     },
 
     async upsertProgram(userId, program) {
-      const recordedAt = new Date(program.recordedAt);
-      const sessionIds = program.sessions.map((s) => s.id);
-      const conflict = await db.transaction(async (tx) => {
-        const [existing] = await tx
-          .select({ userId: workoutPrograms.userId, recordedAt: workoutPrograms.recordedAt })
-          .from(workoutPrograms)
-          .where(eq(workoutPrograms.id, program.id))
-          .for('update');
-        if (existing && existing.userId !== userId) return 'id_taken' as const;
-        // AC22: a later write or delete already won; the caller reads what is stored.
-        if (existing && existing.recordedAt > recordedAt) return null;
-        const [takenSession] = await tx
-          .select({ id: programSessions.id })
-          .from(programSessions)
-          .where(
-            and(inArray(programSessions.id, sessionIds), ne(programSessions.programId, program.id)),
-          )
-          .limit(1);
-        if (takenSession) return 'id_taken' as const;
-        const [other] = await tx
-          .select({ id: workoutPrograms.id })
-          .from(workoutPrograms)
-          .where(
-            and(
-              eq(workoutPrograms.userId, userId),
-              isNull(workoutPrograms.deletedAt),
-              ne(workoutPrograms.id, program.id),
-            ),
-          )
-          .limit(1);
-        if (other) return 'program_exists' as const;
-
-        const update = {
-          name: program.name,
-          origin: program.origin,
-          templateKey: program.templateKey,
-          recordedAt,
-          deletedAt: null,
-        };
-        await tx
-          .insert(workoutPrograms)
-          .values({ id: program.id, userId, ...update })
-          .onConflictDoUpdate({
-            target: workoutPrograms.id,
-            set: { ...update, updatedAt: sql`now()` },
-          });
-        // A session left out is deleted: its workouts keep their sets and lose the link (AC22).
-        await tx
-          .delete(programSessions)
-          .where(
-            and(
-              eq(programSessions.programId, program.id),
-              notInArray(programSessions.id, sessionIds),
-            ),
-          );
-        for (const [position, session] of program.sessions.entries()) {
-          await tx
-            .insert(programSessions)
-            .values({ id: session.id, programId: program.id, userId, position, name: session.name })
-            .onConflictDoUpdate({
-              target: programSessions.id,
-              set: { position, name: session.name },
-            });
-        }
-        await tx.delete(programExercises).where(inArray(programExercises.sessionId, sessionIds));
-        const rows = program.sessions.flatMap((session) =>
-          session.exercises.map((exercise, position) => ({
-            sessionId: session.id,
-            userId,
-            position,
-            exerciseId: exercise.exerciseId,
-            exerciseLabel: exercise.label,
-            tracking: exercise.tracking,
-            sets: exercise.sets,
-            repsMin: exercise.repsMin,
-            repsMax: exercise.repsMax,
-            durationS: exercise.durationS,
-            restS: exercise.restS,
-          })),
-        );
-        if (rows.length > 0) await tx.insert(programExercises).values(rows);
-        return null;
-      });
+      const conflict = await db.transaction((tx) => writeProgramIn(tx, userId, program));
       if (conflict) return conflict;
       const [saved] = await loadPrograms(
         db,

@@ -228,6 +228,7 @@ describe('POST /me/plan/meal-items (AC5, AC6, AC23)', () => {
         label: 'Huevo',
         nutrients: { kcal: 154, proteinG: 13.97, carbsG: 0.33, fatG: 10.81, fiberG: 0 },
         recordedAt: at(60),
+        proposalId: null,
       },
       expect.objectContaining({
         id: id(2),
@@ -404,6 +405,7 @@ describe('POST /me/plan/workouts (AC10–AC12, AC23)', () => {
       programSessionId: null,
       repeatWorkoutId: null,
       recordedAt: at(60),
+      proposalId: null,
     });
     // The read sorts by day and start time, untimed last.
     expect((await plan()).workouts.map((w) => w.id)).toEqual([id(102), id(101), id(103), id(104)]);

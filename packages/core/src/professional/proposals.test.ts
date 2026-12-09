@@ -405,11 +405,16 @@ describe('expiries and decisions (AC15, AC18, D34)', () => {
   });
 
   it('refuses a proposal already decided or withdrawn', () => {
-    for (const status of ['accepted', 'rejected', 'withdrawn', 'expired'] as const) {
+    for (const status of ['accepted', 'rejected', 'withdrawn'] as const) {
       expect(
         proposalDecision({ kind: 'plan', status, lastDate: TODAY, expiresAt: null }, TODAY, NOW),
       ).toBe('proposal_decided');
     }
+  });
+
+  it('answers an expiry already written as expired', () => {
+    const expired = { kind: 'plan', status: 'expired', lastDate: TODAY, expiresAt: null } as const;
+    expect(proposalDecision(expired, TODAY, NOW)).toBe('proposal_expired');
   });
 
   it('allows 5 pending proposals per link', () => {

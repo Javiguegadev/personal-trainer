@@ -2,21 +2,53 @@ import {
   ProfessionSchema,
   ProLinkEndedBySchema,
   ProLinkEventKindSchema,
+  ProposalContentSchema,
+  ProposalKindSchema,
   PRO_LIMITS,
   type ProfessionalExport,
   type ProfessionalProfile,
   type ProLinkEvent,
   type ProLinkEventKind,
+  type ProposalKind,
+  type ProScope,
 } from '@pt/contracts';
 import {
   isLinkCodeLive,
   isPendingLinkLive,
+  pendingProposalsLeft,
+  proposalScopes,
   recordWrongCode,
+  routineProposalStale,
   sortScopes,
   wrongCodesLeft,
 } from '@pt/core';
-import { and, asc, eq, inArray, isNull, ne, schema, sql, type Db } from '@pt/db';
-import type { ProfessionalRecord, Store, StoredProLink } from '../deps';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  ne,
+  or,
+  schema,
+  sql,
+  type Db,
+  type SQL,
+} from '@pt/db';
+import type {
+  ClientProposalRecord,
+  ProfessionalRecord,
+  ProposalAcceptRefusal,
+  ProposalApplication,
+  Store,
+  StoredProLink,
+  StoredProposal,
+} from '../deps';
+import { writeMealItemsIn, writeWorkoutsIn } from './plan-store';
+import { writeProgramIn } from './training-store';
 
 const {
   mealItems,
@@ -24,13 +56,17 @@ const {
   proLinkCodes,
   proLinkEvents,
   proLinks,
+  proProposals,
   profiles,
+  targetOverrides,
+  workoutPrograms,
   workouts,
 } = schema;
 
 type ProfessionalRow = typeof professionalProfiles.$inferSelect;
 type LinkRow = typeof proLinks.$inferSelect;
 type EventRow = typeof proLinkEvents.$inferSelect;
+type ProposalRow = typeof proProposals.$inferSelect;
 type Reader = Pick<Db, 'select'>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -74,7 +110,9 @@ function toEvent(row: EventRow): ProLinkEvent {
     at: row.at.toISOString(),
     scopes: row.detail?.scopes ? sortScopes(Scopes.parse(row.detail.scopes)) : null,
     endedBy: row.detail?.endedBy ? ProLinkEndedBySchema.parse(row.detail.endedBy) : null,
-    proposalKind: null,
+    proposalKind: row.detail?.proposalKind
+      ? ProposalKindSchema.parse(row.detail.proposalKind)
+      : null,
   };
 }
 
@@ -83,10 +121,167 @@ async function addEvent(
   linkId: string,
   kind: ProLinkEventKind,
   at: Date,
-  detail: { scopes?: string[]; endedBy?: string } | null = null,
+  detail: { scopes?: string[]; endedBy?: string; proposalKind?: ProposalKind } | null = null,
 ) {
   await tx.insert(proLinkEvents).values({ linkId, kind, at, detail });
 }
+
+function toProposal(row: ProposalRow): StoredProposal {
+  return {
+    id: row.id,
+    linkId: row.linkId,
+    clientId: row.clientId,
+    proId: row.proId,
+    status: row.status,
+    note: row.note,
+    content: ProposalContentSchema.parse(row.payload),
+    lastDate: row.lastDate,
+    sentAt: row.sentAt.toISOString(),
+    expiresAt: row.expiresAt?.toISOString() ?? null,
+    decidedAt: row.decidedAt?.toISOString() ?? null,
+    reason: row.reason,
+  };
+}
+
+/**
+ * The pending proposals matching `where` past their days (a plan whose last day is before the
+ * client's today, D34) or their time are `expired`, each with its event (AC18, D3). A routine or
+ * targets proposal expired when its time came; a plan when it is found.
+ */
+async function expireIn(tx: Tx, where: SQL | undefined, today: string, at: Date) {
+  const expired = await tx
+    .update(proProposals)
+    .set({
+      status: 'expired',
+      decidedAt: sql`coalesce(${proProposals.expiresAt}, ${at.toISOString()}::timestamptz)`,
+    })
+    .where(
+      and(
+        where,
+        eq(proProposals.status, 'pending'),
+        or(
+          and(eq(proProposals.kind, 'plan'), sql`${proProposals.lastDate} < ${today}`),
+          and(
+            ne(proProposals.kind, 'plan'),
+            sql`${proProposals.expiresAt} <= ${at.toISOString()}::timestamptz`,
+          ),
+        ),
+      ),
+    )
+    .returning({
+      linkId: proProposals.linkId,
+      kind: proProposals.kind,
+      at: proProposals.decidedAt,
+    });
+  for (const row of expired) {
+    if (row.linkId) {
+      await addEvent(tx, row.linkId, 'proposal_expired', row.at ?? at, { proposalKind: row.kind });
+    }
+  }
+}
+
+/**
+ * The pending proposals of a link that need a scope it no longer holds are withdrawn (an ended link
+ * holds none): the professional can no longer stand behind them, and the client cannot accept them.
+ */
+async function withdrawOutOfScope(tx: Tx, linkId: string, scopes: readonly ProScope[], at: Date) {
+  const pending = await tx
+    .select({ id: proProposals.id, kind: proProposals.kind, payload: proProposals.payload })
+    .from(proProposals)
+    .where(and(eq(proProposals.linkId, linkId), eq(proProposals.status, 'pending')));
+  const out = pending.filter(
+    (p) => !proposalScopes(ProposalContentSchema.parse(p.payload)).every((s) => scopes.includes(s)),
+  );
+  if (out.length === 0) return;
+  await tx
+    .update(proProposals)
+    .set({ status: 'withdrawn', decidedAt: at })
+    .where(
+      inArray(
+        proProposals.id,
+        out.map((p) => p.id),
+      ),
+    );
+  for (const p of out)
+    await addEvent(tx, linkId, 'proposal_withdrawn', at, { proposalKind: p.kind });
+}
+
+/** Rolls back an accept that cannot be applied after part of it was written. */
+class AcceptRefused extends Error {
+  constructor(readonly refusal: ProposalAcceptRefusal) {
+    super(refusal);
+  }
+}
+
+/**
+ * What accepting writes, inside the decision's transaction (AC15–AC17): the plan's rows marked with
+ * the proposal; the routine, unless the client changed it since its base (`stale`), recorded after
+ * the one it replaces; the targets as the client's override.
+ */
+async function applyProposal(
+  tx: Tx,
+  clientId: string,
+  proposalId: string,
+  application: ProposalApplication,
+  at: Date,
+) {
+  switch (application.kind) {
+    case 'plan': {
+      const { mealItems: meals, workouts: sessions } = application.changes;
+      const items = await writeMealItemsIn(tx, clientId, meals.upserts, meals.deletes);
+      const planned = await writeWorkoutsIn(tx, clientId, sessions.upserts, sessions.deletes);
+      if (items === 'id_taken' || planned === 'id_taken') throw new AcceptRefused('id_taken');
+      return;
+    }
+    case 'routine': {
+      const [current] = await tx
+        .select({ id: workoutPrograms.id, recordedAt: workoutPrograms.recordedAt })
+        .from(workoutPrograms)
+        .where(and(eq(workoutPrograms.userId, clientId), isNull(workoutPrograms.deletedAt)))
+        .for('update');
+      const live = current && { id: current.id, recordedAt: current.recordedAt.toISOString() };
+      if (routineProposalStale(application.base, live ?? null)) throw new AcceptRefused('stale');
+      // The later write wins (spec 010 AC22): after the routine it replaces, even if that one was
+      // written by a device whose clock is ahead.
+      const after = Math.max(at.getTime(), (current?.recordedAt.getTime() ?? 0) + 1);
+      const program = { ...application.program, recordedAt: new Date(after).toISOString() };
+      const conflict = await writeProgramIn(tx, clientId, program);
+      if (conflict) throw new AcceptRefused(conflict);
+      return;
+    }
+    case 'targets': {
+      const values = { ...application.targets, proposalId, setAt: at, suspendedAt: null };
+      await tx
+        .insert(targetOverrides)
+        .values({ userId: clientId, ...values })
+        .onConflictDoUpdate({ target: targetOverrides.userId, set: values });
+      return;
+    }
+  }
+}
+
+/** The client's proposals with who sent them (`where` on the proposals), newest first. */
+async function loadClientProposals(
+  db: Reader,
+  where: SQL | undefined,
+): Promise<ClientProposalRecord[]> {
+  const rows = await db
+    .select({ proposal: proProposals, pro: professionalProfiles })
+    .from(proProposals)
+    .leftJoin(professionalProfiles, eq(professionalProfiles.userId, proProposals.proId))
+    .where(where)
+    .orderBy(desc(proProposals.sentAt));
+  return rows.map(({ proposal, pro }) => ({
+    proposal: toProposal(proposal),
+    professional: pro
+      ? (({ fullName, professions, status }) => ({ fullName, professions, status }))(toProfile(pro))
+      : null,
+  }));
+}
+
+/** Sent from `since` on, or still pending. */
+const recentOrPending = (since: Date) =>
+  or(gte(proProposals.sentAt, since), eq(proProposals.status, 'pending'));
 
 /** Events of the same instant in the order of a link's life (an end withdraws proposals first). */
 const LIFE_ORDER: readonly ProLinkEventKind[] = [
@@ -227,6 +422,14 @@ export function createProStore(
   | 'getActiveProLink'
   | 'setLinkLabel'
   | 'recordLinkView'
+  | 'createProposal'
+  | 'expireProposals'
+  | 'listClientProposals'
+  | 'listProProposals'
+  | 'getClientProposal'
+  | 'getProProposal'
+  | 'acceptProposal'
+  | 'closeProposal'
 > {
   return {
     async getProfessional(userId): Promise<ProfessionalRecord | null> {
@@ -428,6 +631,7 @@ export function createProStore(
             .where(eq(proLinks.id, linkId))
             .returning();
           await addEvent(tx, linkId, 'scope_changed', at, { scopes });
+          await withdrawOutOfScope(tx, linkId, scopes, at);
           return toLink(updated!);
         });
       } catch (error) {
@@ -454,6 +658,7 @@ export function createProStore(
           .update(proLinks)
           .set({ status: 'ended', endedAt: at, endedBy: side })
           .where(eq(proLinks.id, linkId));
+        await withdrawOutOfScope(tx, linkId, [], at);
         await addEvent(tx, linkId, 'ended', at, { endedBy: side });
         return true;
       });
@@ -522,6 +727,147 @@ export function createProStore(
 
     async recordLinkView(linkId, at) {
       await db.update(proLinks).set({ lastViewedAt: at }).where(eq(proLinks.id, linkId));
+    },
+
+    async createProposal(write, at) {
+      return db.transaction(async (tx) => {
+        const [link] = await tx
+          .select({ id: proLinks.id, scopes: proLinks.scopes })
+          .from(proLinks)
+          .where(
+            and(
+              eq(proLinks.id, write.linkId),
+              eq(proLinks.proId, write.proId),
+              eq(proLinks.clientId, write.clientId),
+              eq(proLinks.status, 'active'),
+            ),
+          )
+          .for('update');
+        if (!link) return 'not_found' as const;
+        const held = Scopes.parse(link.scopes);
+        if (!write.scopes.every((s) => held.includes(s))) return 'not_found' as const;
+        await expireIn(tx, eq(proProposals.linkId, link.id), write.today, at);
+        const [pending] = await tx
+          .select({ n: count() })
+          .from(proProposals)
+          .where(and(eq(proProposals.linkId, link.id), eq(proProposals.status, 'pending')));
+        if (pendingProposalsLeft(pending?.n ?? 0) === 0) return 'proposals_limit' as const;
+        const [row] = await tx
+          .insert(proProposals)
+          .values({
+            linkId: link.id,
+            clientId: write.clientId,
+            proId: write.proId,
+            kind: write.content.kind,
+            payload: write.content,
+            note: write.note,
+            firstDate: write.firstDate,
+            lastDate: write.lastDate,
+            expiresAt: write.expiresAt,
+            sentAt: at,
+          })
+          .returning();
+        await addEvent(tx, link.id, 'proposal_sent', at, { proposalKind: write.content.kind });
+        return toProposal(row!);
+      });
+    },
+
+    async expireProposals(clientId, today, at) {
+      await db.transaction((tx) => expireIn(tx, eq(proProposals.clientId, clientId), today, at));
+    },
+
+    async listClientProposals(clientId, since) {
+      return loadClientProposals(
+        db,
+        and(eq(proProposals.clientId, clientId), recentOrPending(since)),
+      );
+    },
+
+    async listProProposals(proId, clientId, since) {
+      const rows = await db
+        .select()
+        .from(proProposals)
+        .where(
+          and(
+            eq(proProposals.proId, proId),
+            eq(proProposals.clientId, clientId),
+            recentOrPending(since),
+          ),
+        )
+        .orderBy(desc(proProposals.sentAt));
+      return rows.map(toProposal);
+    },
+
+    async getClientProposal(clientId, id) {
+      const [record] = await loadClientProposals(
+        db,
+        and(eq(proProposals.id, id), eq(proProposals.clientId, clientId)),
+      );
+      return record ?? null;
+    },
+
+    async getProProposal(proId, id) {
+      const [row] = await db
+        .select()
+        .from(proProposals)
+        .where(and(eq(proProposals.id, id), eq(proProposals.proId, proId)));
+      return row ? toProposal(row) : null;
+    },
+
+    async acceptProposal(clientId, id, application, at) {
+      try {
+        return await db.transaction(async (tx) => {
+          const [row] = await tx
+            .select()
+            .from(proProposals)
+            .where(and(eq(proProposals.id, id), eq(proProposals.clientId, clientId)))
+            .for('update');
+          if (!row) return 'not_found' as const;
+          if (row.status !== 'pending') return 'proposal_decided' as const;
+          if (row.kind !== application.kind) throw new Error('a proposal applied as another kind');
+          await applyProposal(tx, clientId, id, application, at);
+          const [updated] = await tx
+            .update(proProposals)
+            .set({ status: 'accepted', decidedAt: at })
+            .where(eq(proProposals.id, id))
+            .returning();
+          if (row.linkId) {
+            await addEvent(tx, row.linkId, 'proposal_accepted', at, { proposalKind: row.kind });
+          }
+          return toProposal(updated!);
+        });
+      } catch (error) {
+        if (error instanceof AcceptRefused) return error.refusal;
+        throw error;
+      }
+    },
+
+    async closeProposal(side, userId, id, reason, at) {
+      return db.transaction(async (tx) => {
+        const owner = side === 'client' ? proProposals.clientId : proProposals.proId;
+        const [row] = await tx
+          .select()
+          .from(proProposals)
+          .where(and(eq(proProposals.id, id), eq(owner, userId)))
+          .for('update');
+        if (!row) return 'not_found' as const;
+        if (row.status !== 'pending') return 'proposal_decided' as const;
+        const byClient = side === 'client';
+        const [updated] = await tx
+          .update(proProposals)
+          .set({
+            status: byClient ? 'rejected' : 'withdrawn',
+            decidedAt: at,
+            reason: byClient ? reason : null,
+          })
+          .where(eq(proProposals.id, id))
+          .returning();
+        if (row.linkId) {
+          const kind = byClient ? 'proposal_rejected' : 'proposal_withdrawn';
+          await addEvent(tx, row.linkId, kind, at, { proposalKind: row.kind });
+        }
+        return toProposal(updated!);
+      });
     },
   };
 }

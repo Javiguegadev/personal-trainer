@@ -426,6 +426,18 @@ professional reads a client's data only through the API, which checks the link a
     `targetsManaged` is a required input. For the API: the review waits two weeks after the targets in
     use change (an override set or ended), its `targetsHistory` holds the override's kcal on the days
     it applied, and a review's kcal proposal cannot be accepted while an override applies.
+  - D39. A pending proposal of a professional no longer approved (suspended) is hidden from the
+    client and cannot be decided (404), as a pending link (D15); a decided one stays in the history.
+    Ending a link withdraws its pending proposals, and narrowing its scopes withdraws those that need
+    a scope it lost, each with its `proposal_withdrawn` event.
+  - D40. A routine proposal whose base is already out of date when sent answers 409 `stale` at once,
+    as accepting it would; the professional copies the client's routine again.
+  - D41. Accepting checks the proposal again against the client as they are then: a plan's food gone
+    since keeps its snapshot without the link, a routine session gone since leaves a free gym session
+    (as the planner, spec 013), "Añadir" beyond the planner's day limits answers 400
+    (`replacePlanned`); targets that no longer fit the client's limits, or a routine with an exercise
+    gone since, answer 409 `stale`. The proposal's ids and snapshots are those of when it was sent.
+    An expiry already written when read answers `proposal_expired`, not `proposal_decided`.
 - Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
   code, the professional's entry, the client's decision with the scopes and the consent, the client's
   screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left

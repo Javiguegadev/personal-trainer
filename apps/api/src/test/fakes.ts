@@ -152,6 +152,24 @@ export class FakeStore implements Store {
             .at(-1) ?? null)
         : null;
     },
+    writePlan: (userId, { mealItems, workouts }) => {
+      // The ids are checked first: a refused accept writes nothing, as the database's transaction.
+      const ids = new Set([...mealItems.upserts, ...workouts.upserts].map((r) => r.id));
+      for (const [owner, other] of this.users) {
+        const taken = [...other.plannedMealItems, ...other.plannedWorkouts].some((r) =>
+          ids.has(r.id),
+        );
+        if (owner !== userId && taken) return 'id_taken';
+      }
+      this.writePlanRows(userId, 'plannedMealItems', mealItems.upserts, mealItems.deletes);
+      this.writePlanRows(userId, 'plannedWorkouts', workouts.upserts, workouts.deletes);
+      return null;
+    },
+    liveProgram: (userId) => {
+      const live = this.users.get(userId)?.programs.find((p) => p.deletedAt === null);
+      return live ? { id: live.id, recordedAt: live.recordedAt } : null;
+    },
+    writeProgram: (userId, program) => this.upsertProgram(userId, program),
   });
 
   rows(userId: string): UserRows {
@@ -909,8 +927,13 @@ export class FakeStore implements Store {
       const index = own.findIndex((r) => r.id === row.id);
       const stored = own[index];
       if (stored && Date.parse(stored.recordedAt) > Date.parse(row.recordedAt)) continue;
+      // An update keeps the row's proposal ("Propuesto por", spec 022 D27), as the database.
+      const proposalId = stored
+        ? ((stored as { proposalId?: string | null }).proposalId ?? null)
+        : ((row as { proposalId?: string | null }).proposalId ?? null);
       const next = {
         ...structuredClone(row),
+        proposalId,
         recordedAt: new Date(row.recordedAt).toISOString(),
         deletedAt: null,
       };
@@ -1135,6 +1158,15 @@ export class FakeStore implements Store {
   getActiveProLink: Store['getActiveProLink'] = (...args) => this.pro.getActiveProLink(...args);
   setLinkLabel: Store['setLinkLabel'] = (...args) => this.pro.setLinkLabel(...args);
   recordLinkView: Store['recordLinkView'] = (...args) => this.pro.recordLinkView(...args);
+  createProposal: Store['createProposal'] = (...args) => this.pro.createProposal(...args);
+  expireProposals: Store['expireProposals'] = (...args) => this.pro.expireProposals(...args);
+  listClientProposals: Store['listClientProposals'] = (...args) =>
+    this.pro.listClientProposals(...args);
+  listProProposals: Store['listProProposals'] = (...args) => this.pro.listProProposals(...args);
+  getClientProposal: Store['getClientProposal'] = (...args) => this.pro.getClientProposal(...args);
+  getProProposal: Store['getProProposal'] = (...args) => this.pro.getProProposal(...args);
+  acceptProposal: Store['acceptProposal'] = (...args) => this.pro.acceptProposal(...args);
+  closeProposal: Store['closeProposal'] = (...args) => this.pro.closeProposal(...args);
 }
 
 export async function createTestTokens() {

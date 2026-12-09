@@ -50,13 +50,18 @@ import type {
   ProLinkEndedBy,
   ProLinkEvent,
   ProLinkStatus,
+  ProposalContent,
+  ProposalStatus,
+  ProposedTargets,
   ProScope,
   ProStatus,
+  RoutineBase,
 } from '@pt/contracts';
 import type {
   AnswerRefusal,
   ExerciseSetRow,
   LoggableExercise,
+  PlanChanges,
   ReviewDraft,
   WrongCodes,
 } from '@pt/core';
@@ -611,7 +616,102 @@ export interface Store {
   setLinkLabel(proId: string, linkId: string, clientLabel: string): Promise<StoredProLink | null>;
   /** `last_viewed_at` of a link (AC9). */
   recordLinkView(linkId: string, at: Date): Promise<void>;
+
+  // Proposals (spec 022 part b)
+  /**
+   * In one transaction (AC11–AC13, AC18): locks the link, which must be active, of this professional
+   * and client and hold the scopes; expires its pending proposals past their days or time; refuses a
+   * sixth pending one (`proposals_limit`); stores the proposal `pending` and records `proposal_sent`.
+   */
+  createProposal(
+    write: ProposalWrite,
+    at: Date,
+  ): Promise<StoredProposal | 'not_found' | 'proposals_limit'>;
+  /**
+   * Marks the client's pending proposals past their days (a plan, D34, from the client's `today`) or
+   * time (`expiresAt`) `expired`, each with its event (AC18, D3: expiries are checked when read).
+   */
+  expireProposals(clientId: string, today: string, at: Date): Promise<void>;
+  /** The client's proposals sent from `since` on and every pending one, newest first, with who sent them. */
+  listClientProposals(clientId: string, since: Date): Promise<ClientProposalRecord[]>;
+  /** The proposals this professional sent this client, the same ones, newest first. */
+  listProProposals(proId: string, clientId: string, since: Date): Promise<StoredProposal[]>;
+  /** One of the client's proposals with who sent it, or null. */
+  getClientProposal(clientId: string, id: string): Promise<ClientProposalRecord | null>;
+  /** One of the proposals this professional sent, or null. */
+  getProProposal(proId: string, id: string): Promise<StoredProposal | null>;
+  /**
+   * In one transaction (AC15–AC17): locks the proposal, which must still be pending, applies it (the
+   * plan's writes with the proposal id; the routine, unless it changed since its base: `stale`; the
+   * targets as the override), marks it `accepted` and records the event.
+   */
+  acceptProposal(
+    clientId: string,
+    id: string,
+    application: ProposalApplication,
+    at: Date,
+  ): Promise<StoredProposal | ProposalAcceptRefusal>;
+  /** A pending proposal decided by its client (`rejected`, AC18) or withdrawn by its professional. */
+  closeProposal(
+    side: 'client' | 'pro',
+    userId: string,
+    id: string,
+    reason: string | null,
+    at: Date,
+  ): Promise<StoredProposal | 'not_found' | 'proposal_decided'>;
 }
+
+/** A proposal as stored (spec 022 part b). */
+export interface StoredProposal {
+  id: string;
+  /** Null once the professional's account is gone (D30). */
+  linkId: string | null;
+  clientId: string;
+  proId: string | null;
+  status: ProposalStatus;
+  note: string | null;
+  content: ProposalContent;
+  /** A plan's last day (D34); null for the other kinds. */
+  lastDate: string | null;
+  sentAt: string;
+  expiresAt: string | null;
+  decidedAt: string | null;
+  reason: string | null;
+}
+
+/** A proposal with who sent it, as its client reads it (AC14). */
+export interface ClientProposalRecord {
+  proposal: StoredProposal;
+  /** Null once the professional's account is gone (AC20). */
+  professional: { fullName: string; professions: Profession[]; status: ProStatus } | null;
+}
+
+/** A new proposal (AC11–AC13). */
+export interface ProposalWrite {
+  linkId: string;
+  proId: string;
+  clientId: string;
+  /** The scopes the link must hold (AC21). */
+  scopes: ProScope[];
+  content: ProposalContent;
+  note: string | null;
+  /** A plan's first and last day; null for the other kinds. */
+  firstDate: string | null;
+  lastDate: string | null;
+  /** A routine or targets proposal's expiry; null for a plan. */
+  expiresAt: Date | null;
+  /** The client's today: pending plans whose days have passed expire first (D34). */
+  today: string;
+}
+
+/** What accepting a proposal writes, in the same transaction as the decision (AC15–AC17). */
+export type ProposalApplication =
+  | { kind: 'plan'; changes: PlanChanges }
+  | { kind: 'routine'; program: Program; base: RoutineBase }
+  | { kind: 'targets'; targets: ProposedTargets };
+
+export type ProposalAcceptRefusal =
+  'not_found' | 'proposal_decided' | 'stale' | ProgramWriteConflict;
 
 /** The professional side of an account as stored (spec 022). */
 export interface ProfessionalRecord extends ProfessionalProfile {
