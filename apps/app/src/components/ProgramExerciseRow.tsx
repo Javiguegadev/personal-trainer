@@ -3,6 +3,7 @@ import { formatDuration, type ProgramTargetPatch } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
+import { useProgramText } from '@/hooks/useProgramText';
 import { useTheme } from '@/hooks/useTheme';
 import { AppText } from './AppText';
 import { Button } from './Button';
@@ -38,27 +39,12 @@ export function ProgramExerciseRow({
 }) {
   const { t, format } = useI18n();
   const { colors } = useTheme();
+  const programText = useProgramText();
   const e = t.routine.editor;
   const name = exercise.label;
   const byReps = exercise.repsMin !== null && exercise.repsMax !== null;
   const timed = exercise.tracking === 'duration' && exercise.durationS !== null;
-
-  let target = format(e.targetSets, { sets: exercise.sets });
-  if (byReps) {
-    target =
-      exercise.repsMin === exercise.repsMax
-        ? format(e.targetRepsOne, { sets: exercise.sets, reps: exercise.repsMin! })
-        : format(e.targetReps, {
-            sets: exercise.sets,
-            min: exercise.repsMin!,
-            max: exercise.repsMax!,
-          });
-  } else if (timed) {
-    target = format(e.targetTime, {
-      sets: exercise.sets,
-      time: formatDuration(exercise.durationS!),
-    });
-  }
+  const target = programText.target(exercise);
 
   const stepper = (
     field: string,

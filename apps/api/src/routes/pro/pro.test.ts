@@ -285,6 +285,8 @@ describe("a client's read-only view (AC8, AC9, AC10, AC21)", () => {
       expect(view.nutrition.mealItems.map((i) => i.localDate)).toEqual(['2026-11-10']);
       expect(view.nutrition.weights.map((w) => w.localDate)).toEqual([TODAY]);
       expect(view.nutrition.targets?.kcal).toBeGreaterThan(0);
+      // "How they are computed" (AC8): the breakdown behind the stored targets.
+      expect(view.nutrition.breakdown?.tdeeKcal).toBeGreaterThan(0);
     }
     if (view.training) {
       expect(view.training.workouts.map((w) => w.localDate)).toEqual(['2026-11-09']);

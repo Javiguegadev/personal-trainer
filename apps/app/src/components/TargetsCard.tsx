@@ -9,7 +9,7 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { Notice } from './Notice';
 
-export type TargetsCardProps =
+export type TargetsCardProps = (
   | { status: 'incomplete' }
   | { status: 'loading' }
   | { status: 'error'; message: string; onRetry: () => void }
@@ -20,7 +20,11 @@ export type TargetsCardProps =
       breakdown: TargetsBreakdown | null;
       /** A newer preview is loading; the numbers shown are the previous ones. */
       refreshing?: boolean;
-    };
+    }
+) & {
+  /** "Sus objetivos diarios" on a client's screen for their professional (spec 022). */
+  title?: string;
+};
 
 /** Daily targets computed by @pt/core (never by the AI), with "How is this calculated?" (spec 002 AC8). */
 export function TargetsCard(props: TargetsCardProps) {
@@ -33,7 +37,7 @@ export function TargetsCard(props: TargetsCardProps) {
     >
       <View style={styles.header}>
         <AppText variant="subtitle" weight="bold" accessibilityRole="header">
-          {t.targets.title}
+          {props.title ?? t.targets.title}
         </AppText>
         {props.status === 'loading' || (props.status === 'ready' && props.refreshing) ? (
           <ActivityIndicator color={colors.primary} accessibilityLabel={t.targets.calculating} />

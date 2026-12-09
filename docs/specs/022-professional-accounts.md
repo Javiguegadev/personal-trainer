@@ -294,7 +294,7 @@ professional reads a client's data only through the API, which checks the link a
 
 ## Progress
 
-- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [ ] ui (3 of 4 parts: the request, "Mis profesionales" and the Today card, "Panel profesional"; left: the client's screen) · [ ] e2e
+- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [ ] e2e
 - Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
@@ -364,3 +364,15 @@ professional reads a client's data only through the API, which checks the link a
     professions). The lists of what a scope sees and proposes show for the chosen scopes.
   - D23. The code is shared with the system share sheet on the phone and copied on the web
     (`lib/shareText`). "hoy, 10:42" comes from `momentParts` in `core/format`.
+  - D24. The client's screen is `pro/client/[clientId]` and a day `pro/client/[clientId]/[date]`
+    ("Ver sus datos" on an active client of the panel). It reuses the week view's rows (`weekRows`,
+    `WeekDayRow` with an `onPress`), `TargetsCard` ("Sus objetivos diarios"), `WeightChart`,
+    `NutritionSummaryCard` ("Le quedan …") and `MealSection` read only (no handlers, plain rows). The
+    week asked for is this week of the device (D11); "hoy" and the arrows follow the client's `today`.
+    The weekly review the API sends in `nutrition.review` is not shown in part (a).
+  - D25. "How the targets are computed" (AC8) needed the breakdown, which the overview did not carry:
+    `nutrition.breakdown` is added (`assistantBreakdown` of `core`, as the assistant reads it: null
+    when the profile no longer gives the stored targets).
+  - D26. Records carry no exercise name (`ExerciseStats`): the app names them from the catalog, then
+    from the routine and the workouts read; a client's own exercise not found there shows as
+    "Ejercicio propio del cliente". The first 8 show, then "Ver todos (n)".

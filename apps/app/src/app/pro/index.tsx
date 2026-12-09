@@ -203,14 +203,47 @@ function ClientRow({ client }: { client: ProClient }) {
               ? format(k.lastLog, { day: text.day(client.lastLogDate, today) })
               : k.noLogs}
           </AppText>
+          {client.clientId ? (
+            <View style={styles.open}>
+              <OpenClient
+                clientId={client.clientId}
+                label={client.clientLabel}
+                testID={`${id}-open`}
+              />
+            </View>
+          ) : null}
         </>
       )}
     </View>
   );
 }
 
+/** "Ver sus datos ›": the client's screen (AC8). */
+function OpenClient({
+  clientId,
+  label,
+  testID,
+}: {
+  clientId: string;
+  label: string;
+  testID: string;
+}) {
+  const { t } = useI18n();
+  const router = useRouter();
+  return (
+    <Button
+      variant="secondary"
+      label={`${t.pro.client.open} ›`}
+      accessibilityLabel={`${t.pro.client.open}: ${label}`}
+      onPress={() => router.push({ pathname: '/pro/client/[clientId]', params: { clientId } })}
+      testID={testID}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   gap: { gap: tokens.space.sm },
+  open: { alignSelf: 'flex-start', marginTop: tokens.space.xs },
   section: { gap: tokens.space.sm },
   row: {
     gap: tokens.space.xs,

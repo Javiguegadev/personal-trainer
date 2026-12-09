@@ -20,8 +20,10 @@ interface MealSectionProps {
   repeatable: { count: number; kcal: number } | null;
   /** Absent on a day that only shows what was logged (spec 010 AC12). */
   onAdd?: () => void;
-  onRepeat: () => void;
-  onOpenItem: (item: MealItem) => void;
+  /** Absent where nothing can be logged (a professional's read of a client's day, spec 022). */
+  onRepeat?: () => void;
+  /** Absent on a read-only day: the items are plain rows. */
+  onOpenItem?: (item: MealItem) => void;
   /** The pending planned items of this meal (spec 013 AC8), shown muted under the logged ones. */
   planned?: readonly PlannedMealItem[];
   /** "Registrar lo planificado": absent where the plan cannot be logged. */
@@ -88,9 +90,12 @@ export function MealSection({
         return (
           <Pressable
             key={item.id}
-            role="button"
-            accessibilityLabel={format(f.meal.editItem, { food: item.label })}
-            onPress={() => onOpenItem(item)}
+            role={onOpenItem ? 'button' : undefined}
+            accessibilityLabel={
+              onOpenItem ? format(f.meal.editItem, { food: item.label }) : undefined
+            }
+            disabled={!onOpenItem}
+            onPress={() => onOpenItem?.(item)}
             testID="meal-item"
             style={({ pressed }) => [
               styles.item,
@@ -126,8 +131,10 @@ export function MealSection({
         return (
           <Pressable
             key={item.id}
-            role="button"
-            accessibilityLabel={format(t.plan.openPlanned, { food: item.label })}
+            role={onOpenPlanned ? 'button' : undefined}
+            accessibilityLabel={
+              onOpenPlanned ? format(t.plan.openPlanned, { food: item.label }) : undefined
+            }
             disabled={!onOpenPlanned}
             onPress={() => onOpenPlanned?.(item)}
             testID="meal-planned-item"
@@ -169,7 +176,7 @@ export function MealSection({
         />
       ) : null}
 
-      {repeatable ? (
+      {repeatable && onRepeat ? (
         <Button
           variant="ghost"
           label={

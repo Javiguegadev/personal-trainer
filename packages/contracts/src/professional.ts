@@ -9,6 +9,7 @@ import {
   ProStatusSchema,
   SexSchema,
   StoredTargetsSchema,
+  TargetsBreakdownSchema,
   TrainingExperienceSchema,
   TrainingFocusSchema,
   WeekSchema,
@@ -275,6 +276,8 @@ export const ProClientNutritionSchema = z.object({
   dietaryPrefs: DietaryPrefsSchema.nullable(),
   /** Null without numeric targets (a minor, a pregnancy). */
   targets: StoredTargetsSchema.nullable(),
+  /** How the targets are computed (spec 002 AC15); null when the profile no longer gives them. */
+  breakdown: TargetsBreakdownSchema.nullable(),
   /** The last `weightDays` days up to `to`, oldest first. */
   weights: z.array(WeightEntrySchema),
   mealItems: z.array(MealItemSchema),

@@ -17,6 +17,7 @@ import {
   type ProScope,
 } from '@pt/contracts';
 import {
+  assistantBreakdown,
   buildExerciseStats,
   canLinkProfessional,
   clientToday,
@@ -338,7 +339,7 @@ const sleepAndStress = (checkins: DailyCheckin[]) =>
 
 async function nutritionOf(
   deps: Deps,
-  { link, me }: ClientContext,
+  { link, me, basics }: ClientContext,
   { plan, checkins }: Shared,
   from: string,
   to: string,
@@ -356,6 +357,7 @@ async function nutritionOf(
     targetWeightKg: me.profile.targetWeightKg,
     dietaryPrefs: me.dietaryPrefs,
     targets: me.targets,
+    breakdown: assistantBreakdown(me.profile, me.targets, basics.today, weights),
     weights,
     mealItems,
     plannedMeals: plan.mealItems,

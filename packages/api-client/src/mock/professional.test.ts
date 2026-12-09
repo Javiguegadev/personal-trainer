@@ -412,6 +412,7 @@ describe("mock client's view (spec 022 AC8–AC10)", () => {
     expect(overview.nutrition).toMatchObject({ heightCm: 165, goal: 'maintain' });
     expect(overview.nutrition?.weights.map((x) => x.weightKg)).toEqual([61]);
     expect(overview.nutrition?.mealItems).toHaveLength(1);
+    expect(overview.nutrition?.breakdown?.tdeeKcal).toBeGreaterThan(0);
     expect(overview).not.toHaveProperty('email');
 
     const day = await w.api().proClientDay(CLIENT.userId, TODAY);

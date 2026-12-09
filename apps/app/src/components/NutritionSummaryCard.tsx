@@ -21,6 +21,8 @@ interface NutritionSummaryCardProps {
   /** Actions under the numbers ("Registrar comida", "¿Cómo se calcula?"). */
   children?: ReactNode;
   testID?: string;
+  /** "Le quedan {value} kcal" on a client's day for their professional (spec 022). */
+  leftLabel?: string;
 }
 
 /**
@@ -36,6 +38,7 @@ export function NutritionSummaryCard({
   aside,
   children,
   testID = 'nutrition-summary',
+  leftLabel,
 }: NutritionSummaryCardProps) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -83,7 +86,9 @@ export function NutritionSummaryCard({
         </View>
         {targets ? (
           <AppText weight="semibold" testID="summary-remaining">
-            {left >= 0 ? format(s.left, { value: n(left) }) : format(s.over, { value: n(-left) })}
+            {left >= 0
+              ? format(leftLabel ?? s.left, { value: n(left) })
+              : format(s.over, { value: n(-left) })}
           </AppText>
         ) : null}
       </View>

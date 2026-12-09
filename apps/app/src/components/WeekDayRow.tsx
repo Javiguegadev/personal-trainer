@@ -17,14 +17,16 @@ import { PlanDot } from './PlanDot';
  * work slot (spec 011 AC11). With the weekly planner (spec 013 AC2): outlined dots for the planned
  * meals, "Plan: …" for the planned energy, and the pending planned sessions instead of the typical ones.
  * Nothing judges the day: no colour, icon or word says it went well or badly, or that a plan was missed.
- * Opens the day screen (AC11).
+ * Opens the day screen (AC11), or what `onPress` opens (a client's day for a professional, spec 022).
  */
 export function WeekDayRow({
   row,
   targetKcal,
+  onPress,
 }: {
   row: Row<Workout, PlannedWorkout>;
   targetKcal: number | null;
+  onPress?: () => void;
 }) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -87,7 +89,9 @@ export function WeekDayRow({
       role="button"
       accessibilityLabel={summary}
       accessibilityHint={format(v.openDay, { day: date })}
-      onPress={() => router.push({ pathname: '/day/[date]', params: { date: row.date } })}
+      onPress={
+        onPress ?? (() => router.push({ pathname: '/day/[date]', params: { date: row.date } }))
+      }
       testID={`week-day-${row.date}`}
       style={({ pressed }) => [
         styles.row,

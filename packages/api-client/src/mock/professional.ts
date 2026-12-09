@@ -47,6 +47,7 @@ import {
   type Workout,
 } from '@pt/contracts';
 import {
+  assistantBreakdown,
   canLinkProfessional,
   canRequestProfessional,
   clientToday,
@@ -591,6 +592,12 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
               targetWeightKg: profile.targetWeightKg,
               dietaryPrefs: reads.dietaryPrefs(client),
               targets: reads.targets(client),
+              breakdown: assistantBreakdown(
+                profile,
+                reads.targets(client),
+                basics.today,
+                reads.weights(client, proWeightsFrom(to), to),
+              ),
               weights: reads.weights(client, proWeightsFrom(to), to),
               mealItems: reads.mealItems(client, from, to),
               plannedMeals: plan.mealItems,
