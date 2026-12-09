@@ -221,7 +221,8 @@ describe('accepting a link (AC5, AC7)', () => {
       scopes: ['nutrition'],
       consentVersion: '2026-12-v12',
     });
-    expect(old.status).toBe(400);
+    expect(old.status).toBe(409);
+    expect((await errorOf(old)).code).toBe('consent_outdated');
     expect((await accept(t, linkId, ['nutrition'])).status).toBe(200);
     expect((await accept(t, linkId, ['nutrition'])).status).toBe(404);
   });

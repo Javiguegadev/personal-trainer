@@ -98,7 +98,7 @@ describe('professional contracts (spec 022)', () => {
     );
   });
 
-  it('accepts a link only with the current consent version (AC5)', () => {
+  it('needs a consent version to accept a link (AC5; the API refuses an old one)', () => {
     expect(
       ProLinkAcceptRequestSchema.safeParse({
         scopes: ['nutrition'],
@@ -106,8 +106,7 @@ describe('professional contracts (spec 022)', () => {
       }).success,
     ).toBe(true);
     expect(
-      ProLinkAcceptRequestSchema.safeParse({ scopes: ['nutrition'], consentVersion: '2026-12-v12' })
-        .success,
+      ProLinkAcceptRequestSchema.safeParse({ scopes: ['nutrition'], consentVersion: '' }).success,
     ).toBe(false);
     expect(ProScopesSchema.safeParse([]).success).toBe(false);
   });

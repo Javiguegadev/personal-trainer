@@ -511,7 +511,8 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
     acceptProLink: async (id, body) => {
       const { record } = await session();
       parse(ProLinkIdParamSchema, { id });
-      const { scopes } = parse(ProLinkAcceptRequestSchema, body);
+      const { scopes, consentVersion } = parse(ProLinkAcceptRequestSchema, body);
+      if (consentVersion !== CONSENT_VERSION) throw fail('consent_outdated');
       if (!canLink(reads.profile(record))) throw fail('adult_only');
       const link = openLinkOf(record, id);
       const live =

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { CONSENT_VERSION } from './consent-version';
 import {
   DietaryPrefsSchema,
   EquipmentAccessSchema,
@@ -234,8 +233,11 @@ export type ClientProLinksResponse = z.infer<typeof ClientProLinksResponseSchema
 /** `POST /me/pro-links/{id}/accept` (AC5): the scopes and the link's own explicit consent. */
 export const ProLinkAcceptRequestSchema = z.object({
   scopes: ProScopesSchema,
-  /** The checkbox: only the current text can be accepted. */
-  consentVersion: z.literal(CONSENT_VERSION),
+  /**
+   * The checkbox: the version of the text the app showed. Only the current one is accepted: the API
+   * answers any other with 409 `consent_outdated`, as `POST /me/consent` does.
+   */
+  consentVersion: z.string().min(1).max(40),
 });
 export type ProLinkAcceptRequest = z.infer<typeof ProLinkAcceptRequestSchema>;
 

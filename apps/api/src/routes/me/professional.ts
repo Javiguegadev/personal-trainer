@@ -2,6 +2,7 @@ import { createRoute } from '@hono/zod-openapi';
 import {
   ApiErrorSchema,
   ClientProLinksResponseSchema,
+  CONSENT_VERSION,
   ProfessionalRequestSchema,
   ProfessionalResponseSchema,
   ProLinkAcceptRequestSchema,
@@ -131,11 +132,13 @@ export function professionalRoutes(deps: Deps) {
     },
     responses: {
       200: links('The link active with its scopes and consent (AC5)'),
-      400: error('Invalid body, an old consent text, or a scope outside the professions'),
+      400: error('Invalid body, or a scope outside the professions'),
       401: error('Unauthenticated'),
       403: error('Consent required, or `adult_only` (AC22)'),
       404: error('No pending link of that id (expired, refused, or of a suspended professional)'),
-      409: error('`scope_taken`: another active link holds a scope; end it first (AC7)'),
+      409: error(
+        '`scope_taken`: another active link holds a scope; end it first (AC7). `consent_outdated`: an old consent text (an app older than the API)',
+      ),
     },
   });
 
@@ -195,7 +198,9 @@ export function professionalRoutes(deps: Deps) {
     .openapi(getLinks, async (c) => c.json(await listClientLinks(deps, c.var.user.userId), 200))
     .openapi(acceptRoute, async (c) => {
       const { id } = c.req.valid('param');
-      return linkChange(c, await acceptLink(deps, c.var.user.userId, id, c.req.valid('json')));
+      const body = c.req.valid('json');
+      if (body.consentVersion !== CONSENT_VERSION) return apiError(c, 409, 'consent_outdated');
+      return linkChange(c, await acceptLink(deps, c.var.user.userId, id, body));
     })
     .openapi(putLink, async (c) => {
       const { id } = c.req.valid('param');
