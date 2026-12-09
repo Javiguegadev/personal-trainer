@@ -14,6 +14,7 @@ export interface AuthEnv {
 const MESSAGES: Record<ApiErrorCode, string> = {
   unauthorized: 'A valid access token is required',
   consent_required: 'Health-data consent is required',
+  consent_outdated: 'This consent text is not the current one: update the app',
   validation_error: 'Invalid request',
   age_blocked: 'This app is not available under 16',
   rate_limited: 'Too many requests, try again later',

@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const ApiErrorCodeSchema = z.enum([
   'unauthorized',
   'consent_required',
+  // The app accepted a consent text that is not the current one: the app is older than the API
+  'consent_outdated',
   'validation_error',
   'age_blocked',
   'rate_limited',
