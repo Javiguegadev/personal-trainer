@@ -43,6 +43,11 @@ export interface WeeklyReviewInput {
   targetsHistory: readonly { fromDate: string; kcal: number }[];
   /** The local date of the last calibration change ("Aplicar" or a reset), or null. */
   calibratedOn: string | null;
+  /**
+   * The targets in use are a nutritionist's (an override applies, spec 022 AC17): the review shows the
+   * week and judges the weight, and proposes no kcal change. Required, so no caller forgets it.
+   */
+  targetsManaged: boolean;
 }
 
 /** A review before it is stored: no times, and only the statuses the review itself gives. */
@@ -209,11 +214,16 @@ export function weeklyReview(input: WeeklyReviewInput): ReviewDraft | null {
   // ── Proposal (AC3–AC5) ───────────────────────────────────────────────────────────────────────
   const current = evaluateStoredProfile(profile, profile.weightKg, input.today, input.weights);
   if (current.kind !== 'ok' || !current.targets) return draft([]);
-  if (ratio === null) return draft(['not_enough_weights']);
+  // A nutritionist's targets: the weight is still judged, so a fast loss still refers to a
+  // professional (domain review), but the kcal are theirs to change (spec 022 AC17).
+  const managed = input.targetsManaged;
+  const noProposal = (reasons: ReviewReason[]) =>
+    draft(managed ? [...reasons, 'professional_targets'] : reasons);
+  if (ratio === null) return noProposal(['not_enough_weights']);
 
   const goal = current.safety.appliedGoal;
   const { reason, delta } = rateReason(goal, ratio);
-  if (delta === 0) return draft([reason]);
+  if (delta === 0) return noProposal([reason]);
   const fast = reason === 'fast_loss';
 
   // One reading far from the rest must not decide (domain review): the reason has to hold without it.
@@ -222,8 +232,9 @@ export function weeklyReview(input: WeeklyReviewInput): ReviewDraft | null {
     rateOf(readings, withoutExtreme(readingsBefore)),
   ];
   if (robust.some((r) => rateReason(goal, r).reason !== reason)) {
-    return draft([reason, 'uneven_weights']);
+    return noProposal([reason, 'uneven_weights']);
   }
+  if (managed) return noProposal(fast ? [reason, 'see_professional'] : [reason]);
 
   // A change needs two weeks to show in the weight: nothing is proposed until both weeks compared
   // start after it. A fast loss is the exception, as for the logging.

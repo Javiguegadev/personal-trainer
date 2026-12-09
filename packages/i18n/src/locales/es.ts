@@ -647,7 +647,7 @@ export const es = {
       see_professional:
         'No podemos subir más tu objetivo desde aquí: coméntalo con un profesional sanitario.',
       professional_targets:
-        'Tus objetivos los lleva tu nutricionista: la revisión no propone cambiarlos.',
+        'Usas los objetivos de tu nutricionista: la revisión no propone cambiar las calorías.',
     },
     noChange: 'Esta semana no proponemos cambios.',
     proposal: 'Te proponemos ajustar tu objetivo diario de {from} a {to} kcal.',

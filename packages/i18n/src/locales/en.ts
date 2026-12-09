@@ -641,7 +641,7 @@ export const en: DeepStringRecord<typeof es> = {
       see_professional:
         'We cannot raise your target further from here: talk it over with a health professional.',
       professional_targets:
-        'Your nutritionist manages your targets: the review does not propose changing them.',
+        "You are using your nutritionist's targets: the review does not propose changing the calories.",
     },
     noChange: 'No change proposed this week.',
     proposal: 'We suggest adjusting your daily target from {from} to {to} kcal.',

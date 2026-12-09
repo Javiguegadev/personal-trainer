@@ -253,7 +253,13 @@ professional reads a client's data only through the API, which checks the link a
 - **Targets** proposed by a professional pass the same rules as computed ones (calorie floor, BMR,
   maximum deficit and surplus, macro bounds), checked when proposed, when accepted and when read; a
   later profile change that makes an override unsafe (a lower weight, pregnancy, `ed_soft_stop`)
-  suspends it and returns to the computed targets with a notice.
+  suspends it and returns to the computed targets with a notice (D37: when read, only the safety
+  rules).
+- **Plans and allergies:** the catalog carries no allergen or diet data, and core cannot check a
+  proposed food against the client's allergies (free text). The professional's composer shows the
+  client's allergies and diet next to the search, and the client's proposal screen shows them with
+  each day's planned kcal against the targets in use (without numbers under `ed_soft_stop`): the
+  client decides with them in view (domain review of part b).
 - **`ed_soft_stop`:** the client still sees no numbers, plans without kcal; targets cannot be proposed
   (open question). The professional is told, so that the care happens outside the app.
 - **Injuries:** the trainer sees them and a routine proposal is checked by spec 010's rules; the app
@@ -295,7 +301,7 @@ professional reads a client's data only through the API, which checks the link a
 ## Progress
 
 - Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [x] e2e (`apps/e2e/tests/professional.spec.ts`)
-- Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Part (b): [x] contracts · [x] db (migration `0020` applied on dev) · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
   client's screen); part (b) gets its own plan once part (a) is done.
@@ -405,6 +411,21 @@ professional reads a client's data only through the API, which checks the link a
   - D36 (user's answer, provisional until the professional review). Protein at least 0.8 g/kg of the
     reference weight and at most 35 % of the kcal; fat at least 20 % of the kcal and 0.6 g/kg;
     carbohydrates at least 0; the macros' energy within 5 % of the kcal.
+  - D37 (user's answer, after the domain review). Accepted targets are checked again each time they
+    are read, but only against the safety rules: the floor and the BMR, the largest deficit whatever
+    the goal (`kcalSafeMin`; none for a profile that gets none), `ed_soft_stop`, a pregnancy or a
+    minor, protein at most 35 % and fat at least 20 % of the kcal, and the macros' energy. The
+    minimums in g/kg and the top of the range move with normal progress (a weight lost, BMI 30
+    crossed downward) and are checked only when proposed and accepted.
+  - D38. Domain review of the core step: the macros' energy must also stay within the kcal range (4
+    kcal of rounding), so eating to the macros never goes under the floor or into a deficit the range
+    forbids; the check fails closed on a value that is not a whole number; a minor gets no limits
+    (a guard besides AC22). While an override applies, the weekly review still judges the weight and
+    keeps `fast_loss` with `see_professional`, and ends with "Usas los objetivos de tu
+    nutricionista: la revisión no propone cambiar las calorías" (true after the link ends too);
+    `targetsManaged` is a required input. For the API: the review waits two weeks after the targets in
+    use change (an override set or ended), its `targetsHistory` holds the override's kcal on the days
+    it applied, and a review's kcal proposal cannot be accepted while an override applies.
 - Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
   code, the professional's entry, the client's decision with the scopes and the consent, the client's
   screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left

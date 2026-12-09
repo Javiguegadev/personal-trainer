@@ -1,4 +1,5 @@
 import type {
+  ContextSnapshot,
   JobActivity,
   Profile,
   ProfileInput,
@@ -94,13 +95,14 @@ type EvaluatedFields = Pick<
   | 'trainingFocus'
 >;
 
-function evaluate(
+/** The safety rules and the context the targets are computed from; null for a blocked profile. */
+function safetyAndSnapshot(
   input: EvaluatedFields,
   previousFlags: readonly SafetyFlag[],
   today: string,
   weightAverageKg: number | null,
   energyCalibrationKcal: number,
-): Exclude<ProfileEvaluation, { kind: 'invalid' }> {
+): { safety: SafetyEvaluation; snapshot: ContextSnapshot } | null {
   const safety = evaluateProfileSafety(
     {
       birthDate: input.birthDate,
@@ -116,7 +118,7 @@ function evaluate(
     },
     today,
   );
-  if (safety.status === 'blocked') return { kind: 'blocked' };
+  if (safety.status === 'blocked') return null;
 
   const snapshot = buildContextSnapshot(
     {
@@ -129,6 +131,25 @@ function evaluate(
     },
     today,
   );
+  return { safety, snapshot };
+}
+
+function evaluate(
+  input: EvaluatedFields,
+  previousFlags: readonly SafetyFlag[],
+  today: string,
+  weightAverageKg: number | null,
+  energyCalibrationKcal: number,
+): Exclude<ProfileEvaluation, { kind: 'invalid' }> {
+  const context = safetyAndSnapshot(
+    input,
+    previousFlags,
+    today,
+    weightAverageKg,
+    energyCalibrationKcal,
+  );
+  if (!context) return { kind: 'blocked' };
+  const { safety, snapshot } = context;
   const computed = safety.targetsAllowed ? computeTargets(snapshot, safety) : null;
   const flags = [...safety.flags];
   if (computed?.targets.clampedReason === 'calorie_floor') flags.push('calorie_floor');
@@ -155,7 +176,28 @@ export function evaluateStoredProfile(
   today: string,
   entries: readonly WeightPoint[] = [],
 ): Exclude<ProfileEvaluation, { kind: 'invalid' }> {
-  return evaluate(
+  return evaluate(...storedArguments(profile, weightKg, today, entries));
+}
+
+/**
+ * The safety rules and the context of the stored profile, as `evaluateStoredProfile` reads them, for
+ * the limits of a nutritionist's targets (spec 022 AC13); null for a blocked profile.
+ */
+export function storedProfileContext(
+  profile: Profile & { jobActivity: JobActivity },
+  today: string,
+  entries: readonly WeightPoint[] = [],
+): { safety: SafetyEvaluation; snapshot: ContextSnapshot } | null {
+  return safetyAndSnapshot(...storedArguments(profile, profile.weightKg, today, entries));
+}
+
+function storedArguments(
+  profile: Profile & { jobActivity: JobActivity },
+  weightKg: number,
+  today: string,
+  entries: readonly WeightPoint[],
+): [EvaluatedFields, readonly SafetyFlag[], string, number | null, number] {
+  return [
     {
       sex: profile.sex,
       birthDate: profile.birthDate,
@@ -176,7 +218,7 @@ export function evaluateStoredProfile(
     today,
     weightTrend(entries, today).averageKg,
     profile.energyCalibrationKcal ?? 0,
-  );
+  ];
 }
 
 /** Only the targets, from a stored row that also carries its validity dates. */

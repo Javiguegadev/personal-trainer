@@ -2338,6 +2338,8 @@ export function createMockApiClient({
             fromDate: t.validFrom.slice(0, 10),
           })),
           calibratedOn: record.calibratedAt?.slice(0, 10) ?? null,
+          // The override is read with the client step of spec 022 (AC17).
+          targetsManaged: false,
         });
         if (!draft) return empty;
         review = { ...draft, createdAt: now().toISOString(), decidedAt: null };

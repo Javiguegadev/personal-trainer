@@ -312,6 +312,11 @@ export type ProClientBasics = z.infer<typeof ProClientBasicsSchema>;
 export const TargetLimitsSchema = z.object({
   kcalMin: z.number().int(),
   kcalMax: z.number().int(),
+  /**
+   * The lowest kcal accepted targets keep each time they are read (D37): the floor and the largest
+   * deficit (none for a profile that gets none), whatever the goal. Under it they are suspended.
+   */
+  kcalSafeMin: z.number().int(),
   /** The actual weight, or the BMI-25 weight from BMI 30 (as `targets-v4`). */
   referenceWeightKg: z.number(),
 });

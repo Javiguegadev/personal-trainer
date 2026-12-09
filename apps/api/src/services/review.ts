@@ -100,6 +100,8 @@ export async function getReview(
       // The targets history starts at a server time: its UTC day is close enough for a week's average.
       targetsHistory: targets.map((t) => ({ kcal: t.kcal, fromDate: t.validFrom.slice(0, 10) })),
       calibratedOn: calibratedAt ? calibratedAt.toISOString().slice(0, 10) : null,
+      // The override is read in the next step of spec 022 (AC17).
+      targetsManaged: false,
     });
     if (!draft) return empty;
     review = await deps.store.insertWeeklyReview(userId, draft, deps.now());
