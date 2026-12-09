@@ -1,6 +1,7 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
   ApiErrorSchema,
+  CONSENT_VERSION,
   ConsentRequestSchema,
   ExportResponseSchema,
   MeResponseSchema,
@@ -56,9 +57,12 @@ export function meRoutes(deps: Deps) {
     request: { body: { content: { 'application/json': { schema: ConsentRequestSchema } } } },
     responses: {
       204: { description: 'Consent recorded' },
-      400: error('Invalid body, or a version of the consent text that is not the current one'),
+      400: error('Invalid body'),
       401: error('Unauthenticated'),
       403: error(NOT_INVITED),
+      409: error(
+        '`consent_outdated`: a version of the consent text that is not the current one (an app older than the API)',
+      ),
     },
   });
 
@@ -115,6 +119,7 @@ export function meRoutes(deps: Deps) {
     })
     .openapi(postConsent, async (c) => {
       const body = c.req.valid('json');
+      if (body.version !== CONSENT_VERSION) return apiError(c, 409, 'consent_outdated');
       await deps.store.grantConsent(c.var.user.userId, body.kind, body.version, deps.now());
       return c.body(null, 204);
     })

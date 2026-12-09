@@ -2161,6 +2161,8 @@ export const es = {
   errors: {
     unauthorized: 'Tu sesión ha caducado. Vuelve a entrar.',
     consent_required: 'Necesitamos tu consentimiento para continuar.',
+    consent_outdated:
+      'Las condiciones han cambiado y esta versión de la app aún no las tiene. Ciérrala del todo y vuelve a abrirla (en la web, recarga la página). Si sigue saliendo este aviso, instala la última versión.',
     validation_error: 'Revisa los datos marcados.',
     age_blocked: 'Esta app no está disponible para menores de 16 años.',
     rate_limited: 'Has alcanzado el límite de mensajes por hoy.',

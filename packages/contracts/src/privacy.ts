@@ -19,8 +19,12 @@ export type ConsentKind = z.infer<typeof ConsentKindSchema>;
 
 export const ConsentRequestSchema = z.object({
   kind: ConsentKindSchema,
-  /** Only the current text can be accepted. */
-  version: z.literal(CONSENT_VERSION),
+  /**
+   * The version of the text the app showed. Only the current one is accepted: the API answers any
+   * other with 409 `consent_outdated`, so an app older than the API asks the person to update it
+   * instead of showing a form error they cannot fix.
+   */
+  version: z.string().min(1).max(40),
 });
 export type ConsentRequest = z.infer<typeof ConsentRequestSchema>;
 
