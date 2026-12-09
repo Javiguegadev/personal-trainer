@@ -444,6 +444,17 @@ professional reads a client's data only through the API, which checks the link a
     weight save and a voice week change show no targets change (the targets in use do not move), and
     the professional's overview shows the computed targets' breakdown next to the targets in use. A
     professional's proposals that no client accepted are deleted before their account (AC20).
+  - D43. The client's proposal screen is `settings/proposal/[id]`; Today's card opens it, or "Mis
+    profesionales" when several wait, which lists the pending ones (oldest first) and the decided
+    ones. A decided plan no longer shows the allergies notice or "no se añadirá".
+  - D44. "Propuesto por Ana" is named from `GET /me/proposals` (decided ones listed 60 days, longer
+    than the plan horizon), else "Propuesto por tu profesional"; it shows on the Food tab, the day
+    screen (with its plan of a future day) and the routine card, not on the professional's read.
+  - D45. Today's targets card carries the override line and "Volver a mis objetivos calculados",
+    confirmed first (the override cannot come back); a suspended override is removed without it, and
+    without "Puedes pedirle…" once the link ended. The Food tab shows the line alone; the profile
+    screen keeps the computed targets in its card (it previews profile edits) and says that the
+    nutritionist's are in use.
 - Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
   code, the professional's entry, the client's decision with the scopes and the consent, the client's
   screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left
