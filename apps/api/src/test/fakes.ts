@@ -1105,7 +1105,7 @@ export class FakeStore implements Store {
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
       safetyEvents: structuredClone(rows.safetyEvents),
-      professionals: this.pro.export(userId),
+      professionals: await this.pro.export(userId),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
@@ -1167,6 +1167,13 @@ export class FakeStore implements Store {
   getProProposal: Store['getProProposal'] = (...args) => this.pro.getProProposal(...args);
   acceptProposal: Store['acceptProposal'] = (...args) => this.pro.acceptProposal(...args);
   closeProposal: Store['closeProposal'] = (...args) => this.pro.closeProposal(...args);
+  getTargetOverride: Store['getTargetOverride'] = (userId) => this.pro.getTargetOverride(userId);
+  suspendTargetOverride: Store['suspendTargetOverride'] = (...args) =>
+    this.pro.suspendTargetOverride(...args);
+  removeTargetOverride: Store['removeTargetOverride'] = (...args) =>
+    this.pro.removeTargetOverride(...args);
+  deleteUnacceptedProposals: Store['deleteUnacceptedProposals'] = (proId) =>
+    this.pro.deleteUnacceptedProposals(proId);
 }
 
 export async function createTestTokens() {

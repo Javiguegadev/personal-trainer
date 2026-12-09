@@ -17,6 +17,7 @@ import {
   type ProScope,
 } from '@pt/contracts';
 import {
+  addDays,
   assistantBreakdown,
   buildExerciseStats,
   canLinkProfessional,
@@ -34,6 +35,7 @@ import {
   scopesWithinProfessions,
   shouldRecordView,
   showsFoodNumbers,
+  targetLimits,
 } from '@pt/core';
 import { createHash, randomInt } from 'node:crypto';
 import type {
@@ -47,6 +49,7 @@ import type {
   StoredProLink,
 } from '../deps';
 import { toFood } from './foods';
+import { effectiveMe, type EffectiveMe } from './targets';
 
 /**
  * Professional accounts (spec 022 part a): the request, the codes, the links of both sides and the
@@ -289,7 +292,7 @@ export async function endProLink(deps: Deps, proId: string, linkId: string) {
 
 interface ClientContext {
   link: StoredProLink;
-  me: MeRecord & { profile: NonNullable<MeRecord['profile']> };
+  me: EffectiveMe & { profile: NonNullable<MeRecord['profile']> };
   basics: ProClientBasics;
 }
 
@@ -305,7 +308,7 @@ async function openClient(
   const now = deps.now();
   const link = await deps.store.getActiveProLink(proId, clientId);
   if (!link) return null;
-  const me = await deps.store.getMe(clientId);
+  const me = await effectiveMe(deps, clientId);
   const profile = me.profile;
   if (!profile) return null;
   if (shouldRecordView(link.lastViewedAt ? new Date(link.lastViewedAt) : null, now)) {
@@ -345,21 +348,28 @@ async function nutritionOf(
   to: string,
 ): Promise<ProClientNutrition> {
   const clientId = link.clientId;
-  const [weights, mealItems, customFoods, reviews] = await Promise.all([
+  const [weights, mealItems, customFoods, reviews, safety] = await Promise.all([
     deps.store.listWeights(clientId, proWeightsFrom(to), to),
     deps.store.listMealItems(clientId, from, to),
     deps.store.listCustomFoods(clientId),
     deps.store.listWeeklyReviews(clientId, 1),
+    deps.store.getSafetyContext(clientId, addDays(basics.today, -6)),
   ]);
+  const override = me.storedOverride?.removedAt === null ? me.storedOverride : null;
   return {
     heightCm: me.profile.heightCm,
     goal: me.profile.goal,
     targetWeightKg: me.profile.targetWeightKg,
     dietaryPrefs: me.dietaryPrefs,
     targets: me.targets,
-    breakdown: assistantBreakdown(me.profile, me.targets, basics.today, weights),
-    targetLimits: null,
-    targetOverride: null,
+    // How the computed targets come out, whichever are in use.
+    breakdown: assistantBreakdown(me.profile, me.computedTargets, basics.today, weights),
+    targetLimits: targetLimits(me.profile, basics.today, safety.weights),
+    targetOverride: override && {
+      setAt: override.setAt,
+      byYou: override.proId === link.proId,
+      suspended: me.targetOverride?.suspendedAt != null,
+    },
     weights,
     mealItems,
     plannedMeals: plan.mealItems,

@@ -46,9 +46,11 @@ import type {
   Store,
   StoredProLink,
   StoredProposal,
+  StoredTargetOverride,
 } from '../deps';
 import { writeMealItemsIn, writeWorkoutsIn } from './plan-store';
 import { writeProgramIn } from './training-store';
+import { toClientProposal, toProProposal, toTargetOverride } from '../proposal-views';
 
 const {
   mealItems,
@@ -250,7 +252,13 @@ async function applyProposal(
       return;
     }
     case 'targets': {
-      const values = { ...application.targets, proposalId, setAt: at, suspendedAt: null };
+      const values = {
+        ...application.targets,
+        proposalId,
+        setAt: at,
+        suspendedAt: null,
+        removedAt: null,
+      };
       await tx
         .insert(targetOverrides)
         .values({ userId: clientId, ...values })
@@ -277,6 +285,43 @@ async function loadClientProposals(
       ? (({ fullName, professions, status }) => ({ fullName, professions, status }))(toProfile(pro))
       : null,
   }));
+}
+
+/** The client's override with who proposed it (AC17, AC19); null when they never had one. */
+async function loadTargetOverride(
+  db: Reader,
+  userId: string,
+): Promise<StoredTargetOverride | null> {
+  const [row] = await db
+    .select({
+      override: targetOverrides,
+      proId: proProposals.proId,
+      professionalName: professionalProfiles.fullName,
+      linkStatus: proLinks.status,
+      linkScopes: proLinks.scopes,
+    })
+    .from(targetOverrides)
+    .leftJoin(proProposals, eq(proProposals.id, targetOverrides.proposalId))
+    .leftJoin(professionalProfiles, eq(professionalProfiles.userId, proProposals.proId))
+    .leftJoin(proLinks, eq(proLinks.id, proProposals.linkId))
+    .where(eq(targetOverrides.userId, userId));
+  if (!row) return null;
+  const { override } = row;
+  return {
+    kcal: override.kcal,
+    proteinG: override.proteinG,
+    carbsG: override.carbsG,
+    fatG: override.fatG,
+    proposalId: override.proposalId,
+    setAt: override.setAt.toISOString(),
+    suspendedAt: override.suspendedAt?.toISOString() ?? null,
+    removedAt: override.removedAt?.toISOString() ?? null,
+    proId: row.proId ?? null,
+    professionalName: row.professionalName ?? null,
+    // The nutritionist still holds the nutrition scope of an active link.
+    linkActive:
+      row.linkStatus === 'active' && Scopes.parse(row.linkScopes ?? []).includes('nutrition'),
+  };
 }
 
 /** Sent from `since` on, or still pending. */
@@ -357,10 +402,19 @@ export async function exportProfessionals(db: Db, userId: string): Promise<Profe
       .orderBy(asc(proLinks.createdAt)),
     db.select().from(proLinks).where(eq(proLinks.proId, userId)).orderBy(asc(proLinks.createdAt)),
   ]);
-  const history = await loadHistory(
-    db,
-    asClient.map((r) => r.link.id),
-  );
+  const [history, received, sent, override] = await Promise.all([
+    loadHistory(
+      db,
+      asClient.map((r) => r.link.id),
+    ),
+    loadClientProposals(db, eq(proProposals.clientId, userId)),
+    db
+      .select()
+      .from(proProposals)
+      .where(eq(proProposals.proId, userId))
+      .orderBy(asc(proProposals.sentAt)),
+    loadTargetOverride(db, userId),
+  ]);
   return {
     profile: profile ? toProfile(profile) : null,
     linkCodeExpiresAt: code?.expiresAt.toISOString() ?? null,
@@ -394,9 +448,9 @@ export async function exportProfessionals(db: Db, userId: string): Promise<Profe
         endedBy: stored.endedBy,
       };
     }),
-    proposals: [],
-    sentProposals: [],
-    targetOverride: null,
+    proposals: received.reverse().map(toClientProposal),
+    sentProposals: sent.map((row) => toProProposal(toProposal(row))),
+    targetOverride: override && toTargetOverride(override),
   };
 }
 
@@ -430,6 +484,10 @@ export function createProStore(
   | 'getProProposal'
   | 'acceptProposal'
   | 'closeProposal'
+  | 'getTargetOverride'
+  | 'suspendTargetOverride'
+  | 'removeTargetOverride'
+  | 'deleteUnacceptedProposals'
 > {
   return {
     async getProfessional(userId): Promise<ProfessionalRecord | null> {
@@ -840,6 +898,32 @@ export function createProStore(
         if (error instanceof AcceptRefused) return error.refusal;
         throw error;
       }
+    },
+
+    async getTargetOverride(userId) {
+      return loadTargetOverride(db, userId);
+    },
+
+    async suspendTargetOverride(userId, at) {
+      await db
+        .update(targetOverrides)
+        .set({ suspendedAt: at })
+        .where(and(eq(targetOverrides.userId, userId), isNull(targetOverrides.suspendedAt)));
+    },
+
+    async removeTargetOverride(userId, at) {
+      const removed = await db
+        .update(targetOverrides)
+        .set({ removedAt: at })
+        .where(and(eq(targetOverrides.userId, userId), isNull(targetOverrides.removedAt)))
+        .returning({ userId: targetOverrides.userId });
+      return removed.length > 0;
+    },
+
+    async deleteUnacceptedProposals(proId) {
+      await db
+        .delete(proProposals)
+        .where(and(eq(proProposals.proId, proId), ne(proProposals.status, 'accepted')));
     },
 
     async closeProposal(side, userId, id, reason, at) {

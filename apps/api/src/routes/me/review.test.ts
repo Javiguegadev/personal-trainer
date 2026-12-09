@@ -8,6 +8,7 @@ import {
   ReviewResponseSchema,
   TargetsPreviewResponseSchema,
   type MealItem,
+  type MeResponse,
 } from '@pt/contracts';
 import { addDays } from '@pt/core';
 import { randomUUID } from 'node:crypto';
@@ -263,5 +264,52 @@ describe('export (spec 014 AC16)', () => {
     const body = ExportResponseSchema.parse(await (await t.call('GET', '/me/export')).json());
     expect(body.weeklyReviews.map((r) => [r.weekStart, r.status])).toEqual([[WEEK, 'accepted']]);
     expect(body.profile?.energyCalibrationKcal).toBe(-100);
+  });
+});
+
+describe("under a nutritionist's targets (spec 022 AC17, D38)", () => {
+  /** The override as accepted on `setAt`, ended on `removedAt` if given. */
+  function override(me: { targets: MeResponse['targets'] }, setAt: string, removedAt?: string) {
+    const { kcal, proteinG, carbsG, fatG } = me.targets!;
+    t.store.pro.overrides.set(USER_ID, {
+      kcal,
+      proteinG,
+      carbsG,
+      fatG,
+      proposalId: null,
+      setAt: `${setAt}T10:00:00.000Z`,
+      suspendedAt: null,
+      removedAt: removedAt ? `${removedAt}T10:00:00.000Z` : null,
+    });
+  }
+
+  it('proposes no kcal change and says that the professional manages the targets', async () => {
+    const me = await withProfile();
+    seedSlowLoss(me.targets!.kcal);
+    override(me, '2026-11-01');
+    const { review } = await getReview(at(FIRST_REVIEW));
+    expect(review).toMatchObject({
+      status: 'no_change',
+      reasons: ['slow_loss', 'professional_targets'],
+      proposal: null,
+    });
+  });
+
+  it('refuses "Aplicar" on a review proposed before the override (409)', async () => {
+    const me = await withProfile();
+    seedSlowLoss(me.targets!.kcal);
+    await getReview(at(FIRST_REVIEW));
+    override(me, FIRST_REVIEW);
+    const res = await decide(WEEK, 'accept');
+    expect(res.status).toBe(409);
+    expect(t.store.rows(USER_ID).profile?.energyCalibrationKcal).toBe(0);
+  });
+
+  it('waits two weeks after the override ends, as after a calibration', async () => {
+    const me = await withProfile();
+    seedSlowLoss(me.targets!.kcal);
+    override(me, '2026-11-01', '2026-11-28');
+    const { review } = await getReview(at(FIRST_REVIEW));
+    expect(review).toMatchObject({ reasons: ['slow_loss', 'recent_change'], proposal: null });
   });
 });

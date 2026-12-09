@@ -39,6 +39,7 @@ import type { AiUsageRecord, AuthUser, Deps, MeRecord } from '../deps';
 import { recordAiCall, recordAiFailure } from './ai-budget';
 import { raiseEdSoftStop } from './safety';
 import { dailyCap } from './entitlements';
+import { effectiveMe } from './targets';
 
 /** One question answered, before the API adds the flag change and the count (spec 015). */
 export interface AssistantAnswer {
@@ -288,7 +289,7 @@ async function prepareQuestion(
   userId: string,
   request: AssistantAskRequest,
 ): Promise<PreparedQuestion | 'no_profile' | 'cap_reached'> {
-  const me = await deps.store.getMe(userId);
+  const me = await effectiveMe(deps, userId);
   const profile = me.profile;
   if (!profile) return 'no_profile';
 

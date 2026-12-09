@@ -39,13 +39,14 @@ import {
   voiceSafetyRaisesSoftStop,
   type VoiceRefs,
 } from '@pt/core';
-import type { Deps, MeRecord } from '../deps';
+import type { Deps } from '../deps';
 import { recordAiCall, recordAiFailure } from './ai-budget';
 import { dailyCap } from './entitlements';
 import { toFood, type Catalog } from './foods';
 import { createFoodSearchTool, emptyFoodRefs } from './meal-draft';
 import { raiseEdSoftStop } from './safety';
 import type { ExerciseCatalog } from './training';
+import { effectiveMe, type EffectiveMe } from './targets';
 
 export type VoiceCommandResult =
   VoiceCommandResponse | 'no_profile' | 'cap_reached' | 'ai_unavailable';
@@ -140,7 +141,7 @@ function workoutText(workout: Workout | PlannedWorkout, exercises: readonly stri
 interface Loaded {
   today: string;
   locale: VoiceCommandRequest['locale'];
-  me: MeRecord;
+  me: EffectiveMe;
   profile: Profile;
 }
 
@@ -485,7 +486,8 @@ async function withWeekTargets(
   if (changes.length === 0 || profile.jobActivity === null) return response;
   const hidden = profile.safetyFlags.includes('ed_soft_stop');
   const context = await deps.store.getSafetyContext(userId, addDays(today, -6));
-  const before = me.targets ? targetsOnly(me.targets) : null;
+  // Under the nutritionist's targets (spec 022 AC17) the week does not change the targets in use.
+  const before = me.targets && !me.overrideApplied ? targetsOnly(me.targets) : null;
   const dropped = [...response.dropped];
   const operations = response.operations.flatMap((op): VoiceOperation[] => {
     if (op.kind !== 'edit_week' || !op.targetsChange) return [op];
@@ -529,7 +531,7 @@ export function createVoiceCommander(
     userId: string,
     request: VoiceCommandRequest,
   ): Promise<VoiceCommandResult> {
-    const me = await deps.store.getMe(userId);
+    const me = await effectiveMe(deps, userId);
     const profile = me.profile;
     if (!profile) return 'no_profile';
     const today = request.localDate;

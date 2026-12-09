@@ -21,6 +21,7 @@ import {
   type PlanChanges,
 } from '@pt/core';
 import { randomUUID } from 'node:crypto';
+import { toClientProposal, toProProposal, toTargetOverride } from '../proposal-views';
 import type {
   ClientLinkRecord,
   ClientProposalRecord,
@@ -29,6 +30,7 @@ import type {
   ProposalApplication,
   ProposalWrite,
   StoredProposal,
+  StoredTargetOverride,
   LinkScopeDecision,
   LinkScopeRefusal,
   LinkScopeState,
@@ -56,6 +58,7 @@ export interface FakeTargetOverride extends ProposedTargets {
   proposalId: string | null;
   setAt: string;
   suspendedAt: string | null;
+  removedAt: string | null;
 }
 
 /** In-memory professional accounts (spec 022), same semantics as `store/pro-store.ts`. */
@@ -470,6 +473,7 @@ export class FakeProStore {
           proposalId: id,
           setAt: at.toISOString(),
           suspendedAt: null,
+          removedAt: null,
         });
         break;
       }
@@ -503,7 +507,42 @@ export class FakeProStore {
     return this.stored(p);
   }
 
-  export(userId: string): ProfessionalExport {
+  getTargetOverride(userId: string): Promise<StoredTargetOverride | null> {
+    const o = this.overrides.get(userId);
+    if (!o) return Promise.resolve(null);
+    const p = this.proposals.find((x) => x.id === o.proposalId);
+    const pro = p?.proId ? this.professionals.get(p.proId) : undefined;
+    const link = p?.linkId ? this.links.find((l) => l.id === p.linkId) : undefined;
+    return Promise.resolve({
+      ...structuredClone(o),
+      proId: p?.proId ?? null,
+      professionalName: pro?.fullName ?? null,
+      linkActive: link?.status === 'active' && link.scopes.includes('nutrition'),
+    });
+  }
+
+  suspendTargetOverride(userId: string, at: Date): Promise<void> {
+    const o = this.overrides.get(userId);
+    if (o && o.suspendedAt === null) o.suspendedAt = at.toISOString();
+    return Promise.resolve();
+  }
+
+  removeTargetOverride(userId: string, at: Date): Promise<boolean> {
+    const o = this.overrides.get(userId);
+    if (!o || o.removedAt !== null) return Promise.resolve(false);
+    o.removedAt = at.toISOString();
+    return Promise.resolve(true);
+  }
+
+  deleteUnacceptedProposals(proId: string): Promise<void> {
+    this.proposals = this.proposals.filter((p) => p.proId !== proId || p.status === 'accepted');
+    return Promise.resolve();
+  }
+
+  async export(userId: string): Promise<ProfessionalExport> {
+    const override = await this.getTargetOverride(userId);
+    const oldestFirst = (list: StoredProposal[]) =>
+      [...list].sort((a, b) => a.sentAt.localeCompare(b.sentAt));
     const pro = this.professionals.get(userId);
     const code = this.codes.get(userId);
     const byRequest = (a: StoredProLink, b: StoredProLink) =>
@@ -546,9 +585,13 @@ export class FakeProStore {
           endedAt: l.endedAt,
           endedBy: l.endedBy,
         })),
-      proposals: [],
-      sentProposals: [],
-      targetOverride: null,
+      proposals: oldestFirst(this.proposals.filter((p) => p.clientId === userId)).map((p) =>
+        toClientProposal(this.clientRecord(p)),
+      ),
+      sentProposals: oldestFirst(this.proposals.filter((p) => p.proId === userId)).map((p) =>
+        toProProposal(this.stored(p)),
+      ),
+      targetOverride: override && toTargetOverride(override),
     };
   }
 }

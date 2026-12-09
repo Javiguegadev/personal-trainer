@@ -21,7 +21,8 @@ import { weightRoutes } from './weights';
 import { apiError, createRouter } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
 import { deleteAccount } from '../../services/account';
-import { saveProfile, toMeResponse } from '../../services/profile';
+import { saveProfile } from '../../services/profile';
+import { meView } from '../../services/targets';
 
 const error = (description: string) => ({
   description,
@@ -113,7 +114,7 @@ export function meRoutes(deps: Deps) {
   return createRouter()
     .openapi(getMe, async (c) => {
       const { userId } = c.var.user;
-      return c.json(toMeResponse(userId, await deps.store.getMe(userId), deps.now()), 200);
+      return c.json(await meView(deps, userId), 200);
     })
     .openapi(postConsent, async (c) => {
       const body = c.req.valid('json');

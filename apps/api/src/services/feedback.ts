@@ -27,6 +27,7 @@ import type { Deps } from '../deps';
 import { recordAiCall, recordAiFailure } from './ai-budget';
 import { withinDailyCap } from './entitlements';
 import { resolveFoods, toFood, toRecentFoods, type Catalog } from './foods';
+import { effectiveMe } from './targets';
 
 /** How many recently logged foods the candidates come from (AC12). */
 const RECENT_FOODS_MAX = 60;
@@ -46,7 +47,7 @@ export function createFeedbackService(
     userId: string,
     request: DailyFeedbackRequest,
   ): Promise<DailyFeedbackResponse | 'unavailable'> {
-    const me = await deps.store.getMe(userId);
+    const me = await effectiveMe(deps, userId);
     const { profile, targets } = me;
     if (!profile || !targets || !feedbackAvailable(profile.safetyFlags, true)) {
       return 'unavailable';

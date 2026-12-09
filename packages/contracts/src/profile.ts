@@ -441,6 +441,11 @@ export const TargetOverrideSchema = z.object({
    * client removes these or accepts new ones.
    */
   suspendedAt: z.iso.datetime({ offset: true }).nullable(),
+  /**
+   * In the export only: when the client went back to the computed targets ("Volver a mis objetivos
+   * calculados"); `GET /me` shows no override then.
+   */
+  removedAt: z.iso.datetime({ offset: true }).nullable().default(null),
 });
 export type TargetOverride = z.infer<typeof TargetOverrideSchema>;
 

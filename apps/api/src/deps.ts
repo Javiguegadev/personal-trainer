@@ -651,6 +651,17 @@ export interface Store {
     application: ProposalApplication,
     at: Date,
   ): Promise<StoredProposal | ProposalAcceptRefusal>;
+  /** The client's override with who proposed it, removed or not; null when they never had one. */
+  getTargetOverride(userId: string): Promise<StoredTargetOverride | null>;
+  /** Marks the override suspended, once (D29): a later read never brings it back. */
+  suspendTargetOverride(userId: string, at: Date): Promise<void>;
+  /** "Volver a mis objetivos calculados" (AC17): false when no override is in place. */
+  removeTargetOverride(userId: string, at: Date): Promise<boolean>;
+  /**
+   * Before a professional's account is deleted (AC20, D30): the proposals they sent that no client
+   * accepted are deleted; the accepted ones stay in their clients' data.
+   */
+  deleteUnacceptedProposals(proId: string): Promise<void>;
   /** A pending proposal decided by its client (`rejected`, AC18) or withdrawn by its professional. */
   closeProposal(
     side: 'client' | 'pro',
@@ -677,6 +688,19 @@ export interface StoredProposal {
   expiresAt: string | null;
   decidedAt: string | null;
   reason: string | null;
+}
+
+/** A client's override as stored (AC17), with who proposed it. */
+export interface StoredTargetOverride extends ProposedTargets {
+  proposalId: string | null;
+  setAt: string;
+  suspendedAt: string | null;
+  removedAt: string | null;
+  /** Null once the professional's account is gone. */
+  proId: string | null;
+  professionalName: string | null;
+  /** The professional's link with the client is still active. */
+  linkActive: boolean;
 }
 
 /** A proposal with who sent it, as its client reads it (AC14). */

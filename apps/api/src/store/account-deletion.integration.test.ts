@@ -7,7 +7,7 @@
  * Skipped unless DATABASE_URL, SUPABASE_URL (or EXPO_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY
  * are set. Never point it at production.
  */
-import { CONSENT_VERSION } from '@pt/contracts';
+import { CONSENT_VERSION, type ProScope } from '@pt/contracts';
 import { addDays, targetsOnly } from '@pt/core';
 import { createDb, eq, inArray, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -61,6 +61,9 @@ const COVERED_USER_TABLES = [
   'professional_profiles',
   'pro_link_codes',
   'pro_links',
+  // Spec 022 part (b): the proposals of both sides and the client's override.
+  'pro_proposals',
+  'target_overrides',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
@@ -742,6 +745,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       label: egg.nameEs,
       nutrients: { kcal: 80.5, proteinG: 6.5, carbsG: 0.5, fatG: 5.5, fiberG: null },
       recordedAt: iso(9000),
+      proposalId: null as string | null,
     };
     const plannedQuick = {
       ...plannedEgg,
@@ -790,6 +794,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       programSessionId: liveSession.id as string | null,
       repeatWorkoutId: null as string | null,
       recordedAt: iso(9200),
+      proposalId: null as string | null,
     };
     // A session of the deleted routine keeps its link (its row is kept); core reads it as stale.
     const staleGym = { ...plannedGym, id: crypto.randomUUID(), startMinute: null };
@@ -1117,6 +1122,124 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(exportedPro.clients.map((l) => [l.id, l.clientLabel, l.scopes])).toEqual([
       [asPro, 'Luis', ['training']],
     ]);
+    // Spec 022 part (b): the other account proposes targets and a plan to the user, and the user, as a
+    // professional, proposes plans to the other account (AC11, AC13, AC15, AC17, AC21).
+    const at = (s: number) => new Date(now.getTime() + s * 1000);
+    const proposalDay = addDays(TODAY, 2);
+    const planWrite = (proId: string, clientId: string, linkId: string) => ({
+      linkId,
+      proId,
+      clientId,
+      scopes: ['training'] as ProScope[],
+      content: {
+        kind: 'plan' as const,
+        mealItems: [],
+        workouts: [
+          {
+            id: crypto.randomUUID(),
+            localDate: proposalDay,
+            startMinute: 1080,
+            kind: 'gym' as const,
+            activity: null,
+            name: 'Torso',
+            minutes: 60,
+            isMatch: false,
+            programSessionId: null,
+            repeatWorkoutId: null,
+            recordedAt: now.toISOString(),
+          },
+        ],
+      },
+      note: null,
+      firstDate: proposalDay,
+      lastDate: proposalDay,
+      expiresAt: null,
+      today: TODAY,
+    });
+    const proposedTargets = { kcal: 2000, proteinG: 120, carbsG: 230, fatG: 65 };
+    const sentTargets = await store.createProposal(
+      {
+        linkId: asClient,
+        proId: otherUser,
+        clientId: id,
+        scopes: ['nutrition'],
+        content: { kind: 'targets', targets: proposedTargets },
+        note: 'Para empezar',
+        firstDate: null,
+        lastDate: null,
+        expiresAt: at(14 * 86_400),
+        today: TODAY,
+      },
+      at(1),
+    );
+    const pendingPlan = await store.createProposal(planWrite(otherUser, id, asClient), at(2));
+    if (typeof sentTargets === 'string' || typeof pendingPlan === 'string') {
+      throw new Error(`propose: ${String(sentTargets)} ${String(pendingPlan)}`);
+    }
+    // A scope the link does not hold is refused (AC21).
+    expect(
+      await store.createProposal(
+        { ...planWrite(id, otherUser, asPro), scopes: ['nutrition'] },
+        now,
+      ),
+    ).toBe('not_found');
+    const targetsApplication = { kind: 'targets' as const, targets: proposedTargets };
+    expect(await store.acceptProposal(id, sentTargets.id, targetsApplication, at(3))).toMatchObject(
+      {
+        status: 'accepted',
+      },
+    );
+    expect(await store.acceptProposal(id, sentTargets.id, targetsApplication, at(3))).toBe(
+      'proposal_decided',
+    );
+    expect(await store.getTargetOverride(id)).toMatchObject({
+      ...proposedTargets,
+      proposalId: sentTargets.id,
+      proId: otherUser,
+      professionalName: 'Ana López García',
+      linkActive: true,
+      suspendedAt: null,
+      removedAt: null,
+    });
+    await store.suspendTargetOverride(id, at(4));
+    await store.suspendTargetOverride(id, at(5));
+    expect((await store.getTargetOverride(id))?.suspendedAt).toBe(at(4).toISOString());
+    expect(await store.removeTargetOverride(id, at(6))).toBe(true);
+    expect(await store.removeTargetOverride(id, at(7))).toBe(false);
+
+    // As a professional: one plan accepted (its rows carry the proposal), one left pending.
+    const acceptedPlan = await store.createProposal(planWrite(id, otherUser, asPro), at(8));
+    const leftPending = await store.createProposal(planWrite(id, otherUser, asPro), at(9));
+    if (typeof acceptedPlan === 'string' || typeof leftPending === 'string') {
+      throw new Error(`propose: ${String(acceptedPlan)} ${String(leftPending)}`);
+    }
+    if (acceptedPlan.content.kind !== 'plan') throw new Error('expected a plan');
+    const upserts = acceptedPlan.content.workouts.map((w) => ({
+      ...w,
+      proposalId: acceptedPlan.id,
+    }));
+    const planChanges = {
+      mealItems: { upserts: [], deletes: [] },
+      workouts: { upserts, deletes: [] },
+    };
+    expect(
+      await store.acceptProposal(
+        otherUser,
+        acceptedPlan.id,
+        { kind: 'plan', changes: planChanges },
+        at(10),
+      ),
+    ).toMatchObject({ status: 'accepted' });
+    expect((await store.listPlan(otherUser, proposalDay, proposalDay)).workouts).toEqual([
+      expect.objectContaining({ id: upserts[0]!.id, proposalId: acceptedPlan.id }),
+    ]);
+    expect(
+      (await store.listProProposals(id, otherUser, new Date(0))).map((p) => [p.id, p.status]),
+    ).toEqual([
+      [leftPending.id, 'pending'],
+      [acceptedPlan.id, 'accepted'],
+    ]);
+
     // The client ends the link it holds with the other account (AC6); it stays for the history.
     expect(await store.endLink('client', id, asClient, now)).toBe(true);
     expect(await store.endLink('client', id, asClient, now)).toBe(false);
@@ -1124,6 +1247,22 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect((await store.exportUser(id)).professionals.links[0]).toMatchObject({
       status: 'ended',
       endedBy: 'client',
+    });
+    // Ending the link withdrew the plan still pending (AC6, AC18); both sides are exported (AC19).
+    const exportedSides = (await store.exportUser(id)).professionals;
+    expect(exportedSides.proposals.map((p) => [p.id, p.status, p.professional?.fullName])).toEqual([
+      [sentTargets.id, 'accepted', 'Ana López García'],
+      [pendingPlan.id, 'withdrawn', 'Ana López García'],
+    ]);
+    expect(exportedSides.sentProposals.map((p) => [p.id, p.status])).toEqual([
+      [acceptedPlan.id, 'accepted'],
+      [leftPending.id, 'pending'],
+    ]);
+    expect(exportedSides.targetOverride).toMatchObject({
+      ...proposedTargets,
+      linkActive: false,
+      suspendedAt: at(4).toISOString(),
+      removedAt: at(6).toISOString(),
     });
     const linkIds = [asClient, asPro];
 
@@ -1184,6 +1323,18 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     );
     expect(eventsLeft?.n).toBe(0);
     expect((await store.getProfessional(otherUser))?.status).toBe('approved');
+    // The plan the other account accepted stays in its data without the sender or the link (AC20,
+    // D30); the one still pending went with the user.
+    const sentLeft = await db
+      .select({
+        id: schema.proProposals.id,
+        proId: schema.proProposals.proId,
+        linkId: schema.proProposals.linkId,
+      })
+      .from(schema.proProposals)
+      .where(eq(schema.proProposals.clientId, otherUser));
+    expect(sentLeft).toEqual([{ id: acceptedPlan.id, proId: null, linkId: null }]);
+    expect((await store.listPlan(otherUser, proposalDay, proposalDay)).workouts).toHaveLength(1);
     // Spec 020 AC19: recipe ingredients have no user column; they go with the recipe.
     const [ingredientsLeft] = await db.execute<{ n: number }>(
       sql`select count(*)::int as n from recipe_ingredients where recipe_id = ${recipeId}`,

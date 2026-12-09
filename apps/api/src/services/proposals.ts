@@ -2,13 +2,11 @@ import {
   PRO_LIMITS,
   PLAN_LIMITS,
   type ApiErrorCode,
-  type ClientProposal,
   type ClientProposalResponse,
   type ClientProposalsResponse,
   type PlannedMealItem,
   type PlannedWorkout,
   type Profile,
-  type ProProposal,
   type ProProposalResponse,
   type ProProposalsResponse,
   type ProposalAcceptRequest,
@@ -32,6 +30,7 @@ import {
   targetLimits,
 } from '@pt/core';
 import { randomUUID } from 'node:crypto';
+import { toClientProposal, toProProposal } from '../proposal-views';
 import type {
   ClientProposalRecord,
   Deps,
@@ -69,30 +68,6 @@ const DAY_MS = 24 * 3_600_000;
 
 /** The proposals listed: sent in the last 60 days, and every pending one. */
 const listedSince = (now: Date) => new Date(now.getTime() - PRO_LIMITS.proposalsListDays * DAY_MS);
-
-function toProProposal(p: StoredProposal): ProProposal {
-  return {
-    id: p.id,
-    linkId: p.linkId,
-    status: p.status,
-    note: p.note,
-    content: p.content,
-    sentAt: p.sentAt,
-    expiresAt: p.expiresAt,
-    decidedAt: p.decidedAt,
-    reason: p.reason,
-  };
-}
-
-function toClientProposal({ proposal, professional }: ClientProposalRecord): ClientProposal {
-  return {
-    ...toProProposal(proposal),
-    professional: professional && {
-      fullName: professional.fullName,
-      professions: professional.professions,
-    },
-  };
-}
 
 /**
  * A pending proposal of a professional no longer approved is hidden from the client and cannot be

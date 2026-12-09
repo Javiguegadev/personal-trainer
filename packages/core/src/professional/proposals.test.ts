@@ -27,6 +27,8 @@ import {
   routineProposalStale,
   targetLimits,
   targetOverrideBounds,
+  targetsChangedOn,
+  targetsHistoryInUse,
 } from './proposals';
 
 /**
@@ -600,5 +602,43 @@ describe('routineProposalStale: the routine changed since the proposal (AC16)', 
     expect(routineProposalStale(base, { id: uuid(201), recordedAt: base.recordedAt })).toBe(true);
     expect(routineProposalStale(base, null)).toBe(true);
     expect(routineProposalStale(null, { id: uuid(200), recordedAt: base.recordedAt })).toBe(true);
+  });
+});
+
+describe('the weekly review under an override (D38)', () => {
+  const history = [
+    { fromDate: '2026-10-01', kcal: 2100 },
+    { fromDate: '2026-11-05', kcal: 2080 },
+    { fromDate: '2026-11-20', kcal: 2060 },
+  ];
+
+  it("uses the nutritionist's kcal while the override applied, then the computed ones again", () => {
+    const override = { kcal: 1900, fromDate: '2026-11-03', toDate: '2026-11-15' };
+    expect(targetsHistoryInUse(history, override)).toEqual([
+      { fromDate: '2026-10-01', kcal: 2100 },
+      { fromDate: '2026-11-03', kcal: 1900 },
+      // The computed targets of the day it ended: the row of 2026-11-05.
+      { fromDate: '2026-11-15', kcal: 2080 },
+      { fromDate: '2026-11-20', kcal: 2060 },
+    ]);
+    // Still in place: every later computed row is left out.
+    expect(targetsHistoryInUse(history, { ...override, toDate: null })).toEqual([
+      { fromDate: '2026-10-01', kcal: 2100 },
+      { fromDate: '2026-11-03', kcal: 1900 },
+    ]);
+    expect(targetsHistoryInUse(history, null)).toEqual(history);
+    // Set and removed the same day: it never applied.
+    const sameDay = { kcal: 1900, fromDate: '2026-11-03', toDate: '2026-11-03' };
+    expect(targetsHistoryInUse(history, sameDay)).toEqual(history);
+  });
+
+  it('dates the last change of the targets in use', () => {
+    expect(targetsChangedOn(null, null)).toBeNull();
+    expect(targetsChangedOn('2026-11-01', null)).toBe('2026-11-01');
+    const override = { fromDate: '2026-11-03', toDate: null };
+    expect(targetsChangedOn('2026-11-01', override)).toBe('2026-11-03');
+    expect(targetsChangedOn('2026-11-01', { ...override, toDate: '2026-11-10' })).toBe(
+      '2026-11-10',
+    );
   });
 });

@@ -3,6 +3,7 @@ import {
   ApiErrorSchema,
   ClientProposalResponseSchema,
   ClientProposalsResponseSchema,
+  MeResponseSchema,
   ProposalAcceptRequestSchema,
   ProposalIdParamSchema,
   ProposalRejectRequestSchema,
@@ -18,6 +19,7 @@ import {
   rejectProposal,
   type ProposalFailure,
 } from '../../services/proposals';
+import { removeTargetOverride } from '../../services/targets';
 
 const error = (description: string) => ({
   description,
@@ -38,7 +40,8 @@ function refused(c: Context<AuthEnv>, { status, code, fields }: ProposalFailure)
 /**
  * A professional's proposals, the client's side (spec 022 part b): read them (AC14), accept them
  * through the planner's, the routine's and the override's writes (AC15–AC17) or reject them with a
- * reason (AC18). Nothing changes until the client accepts. Every route needs the current consent.
+ * reason (AC18). Nothing changes until the client accepts; "Volver a mis objetivos calculados" ends an
+ * accepted override (AC17). Every route needs the current consent.
  */
 export function proposalRoutes(deps: Deps) {
   const auth = requireAuth(deps);
@@ -98,7 +101,26 @@ export function proposalRoutes(deps: Deps) {
     },
   });
 
+  const deleteOverride = createRoute({
+    method: 'delete',
+    path: '/me/target-override',
+    tags: ['professional'],
+    middleware: [auth, consent] as const,
+    responses: {
+      200: {
+        description:
+          'The computed targets in use again (AC17); the same answer when no override was in place',
+        content: { 'application/json': { schema: MeResponseSchema } },
+      },
+      401: error('Unauthenticated'),
+      403: error('Consent required'),
+    },
+  });
+
   return createRouter()
+    .openapi(deleteOverride, async (c) =>
+      c.json(await removeTargetOverride(deps, c.var.user.userId), 200),
+    )
     .openapi(getProposals, async (c) =>
       c.json(await listClientProposals(deps, c.var.user.userId), 200),
     )

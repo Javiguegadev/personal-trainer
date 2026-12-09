@@ -9,7 +9,7 @@ import { checkClientDates } from '@pt/core';
 import type { Deps } from '../../deps';
 import { apiError, createRouter } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
-import { toMeResponse } from '../../services/profile';
+import { meView } from '../../services/targets';
 import { saveWeek } from '../../services/week';
 
 const error = (description: string) => ({
@@ -76,6 +76,6 @@ export function weekRoutes(deps: Deps) {
       const { userId } = c.var.user;
       const saved = await deps.store.saveTrainingProfile(userId, c.req.valid('json'), deps.now());
       if (!saved) return apiError(c, 400, 'validation_error', { profile: 'required' });
-      return c.json(toMeResponse(userId, await deps.store.getMe(userId), deps.now()), 200);
+      return c.json(await meView(deps, userId), 200);
     });
 }

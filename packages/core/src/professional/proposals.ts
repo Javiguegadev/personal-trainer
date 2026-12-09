@@ -386,3 +386,53 @@ export function routineProposalStale(
     Date.parse(current.recordedAt) !== Date.parse(base.recordedAt)
   );
 }
+
+// ── The weekly review under an override (AC17, D38) ──────────────────────────────────────────────
+
+interface TargetsFrom {
+  fromDate: string;
+  kcal: number;
+}
+
+/**
+ * The kcal in use by day, for the weekly review (D38): the computed targets' history, with the
+ * nutritionist's kcal from the day the override was set until the day it ended (suspended or
+ * removed), when the computed targets of that day apply again.
+ */
+export function targetsHistoryInUse(
+  history: readonly TargetsFrom[],
+  override: { kcal: number; fromDate: string; toDate: string | null } | null,
+): TargetsFrom[] {
+  if (!override) return [...history];
+  const { fromDate, toDate } = override;
+  if (toDate !== null && toDate <= fromDate) return [...history];
+  const during = (day: string) => day >= fromDate && (toDate === null || day < toDate);
+  const byDate = (a: TargetsFrom, b: TargetsFrom) => a.fromDate.localeCompare(b.fromDate);
+  const kept = history.filter((row) => !during(row.fromDate));
+  const inUse = [...kept, { fromDate, kcal: override.kcal }];
+  if (toDate !== null && !kept.some((row) => row.fromDate === toDate)) {
+    const resumed = history
+      .filter((row) => row.fromDate <= toDate)
+      .sort(byDate)
+      .at(-1);
+    if (resumed) inUse.push({ fromDate: toDate, kcal: resumed.kcal });
+  }
+  return inUse.sort(byDate);
+}
+
+/**
+ * The last day the targets in use changed (D38): a calibration change, or an override set or ended.
+ * The review proposes nothing until both weeks it compares start after it.
+ */
+export function targetsChangedOn(
+  calibratedOn: string | null,
+  override: { fromDate: string; toDate: string | null } | null,
+): string | null {
+  const days = [calibratedOn, override?.fromDate ?? null, override?.toDate ?? null];
+  return (
+    days
+      .filter((day): day is string => day !== null)
+      .sort()
+      .at(-1) ?? null
+  );
+}

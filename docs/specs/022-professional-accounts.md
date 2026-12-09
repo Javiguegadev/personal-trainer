@@ -301,7 +301,7 @@ professional reads a client's data only through the API, which checks the link a
 ## Progress
 
 - Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [x] e2e (`apps/e2e/tests/professional.spec.ts`)
-- Part (b): [x] contracts · [x] db (migration `0020` applied on dev) · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
   client's screen); part (b) gets its own plan once part (a) is done.
@@ -438,6 +438,12 @@ professional reads a client's data only through the API, which checks the link a
     (`replacePlanned`); targets that no longer fit the client's limits, or a routine with an exercise
     gone since, answer 409 `stale`. The proposal's ids and snapshots are those of when it was sent.
     An expiry already written when read answers `proposal_expired`, not `proposal_decided`.
+  - D42. "Volver a mis objetivos calculados" keeps the override's row with `removed_at` (migration
+    `0021`): the weekly review dates when the targets in use changed (D38) and the export keeps it;
+    `GET /me` shows no override then, and a new accepted one replaces the row. Under the override, a
+    weight save and a voice week change show no targets change (the targets in use do not move), and
+    the professional's overview shows the computed targets' breakdown next to the targets in use. A
+    professional's proposals that no client accepted are deleted before their account (AC20).
 - Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
   code, the professional's entry, the client's decision with the scopes and the consent, the client's
   screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left

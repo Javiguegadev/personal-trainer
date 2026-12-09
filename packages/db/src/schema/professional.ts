@@ -255,6 +255,11 @@ export const targetOverrides = pgTable(
     proposalId: uuid('proposal_id').references(() => proProposals.id, { onDelete: 'set null' }),
     setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    /**
+     * "Volver a mis objetivos calculados": the row stays, so the weekly review knows when the targets
+     * in use changed (D38) and the export keeps it; a new override clears it.
+     */
+    removedAt: timestamp('removed_at', { withTimezone: true }),
   },
   (t) => [
     check(
