@@ -301,7 +301,7 @@ professional reads a client's data only through the API, which checks the link a
 ## Progress
 
 - Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [x] e2e (`apps/e2e/tests/professional.spec.ts`)
-- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [ ] ui · [ ] e2e
+- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [ ] ui (parts 1–2 of 5 done: the client's proposals; the override and "Propuesto por") · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
   client's screen); part (b) gets its own plan once part (a) is done.
