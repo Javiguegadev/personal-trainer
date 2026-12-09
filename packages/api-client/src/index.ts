@@ -11,6 +11,7 @@ export * from './foods';
 export * from './hooks';
 export * from './plan';
 export * from './professional';
+export * from './proposals';
 export * from './review';
 export * from './safety';
 export * from './training';

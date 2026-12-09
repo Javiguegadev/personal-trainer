@@ -8,3 +8,9 @@ export const meKey = ['me'] as const;
  * workout can change the streak (AC9), so those writes refetch it.
  */
 export const reviewKey = ['review'] as const;
+
+/**
+ * `GET /me/proposals`: the proposals the user received as a client (spec 022 part b). Ending a link
+ * or narrowing its scopes withdraws some, so those writes refetch it.
+ */
+export const proposalsKey = ['proposals'] as const;

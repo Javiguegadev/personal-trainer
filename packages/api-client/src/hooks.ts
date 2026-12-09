@@ -129,6 +129,15 @@ import {
   requestProfessionalMutationOptions,
   setProClientLabelMutationOptions,
 } from './professional';
+import {
+  acceptProposalMutationOptions,
+  proposalsQueryOptions,
+  proProposalsQueryOptions,
+  rejectProposalMutationOptions,
+  removeTargetOverrideMutationOptions,
+  sendProposalMutationOptions,
+  withdrawProposalMutationOptions,
+} from './proposals';
 import { liftSoftStopMutationOptions } from './safety';
 import { runVoiceWrites, voiceCommandMutationOptions } from './voice';
 import { weekLogQueryOptions, type WeekSaveResult } from './week';
@@ -887,6 +896,44 @@ export function createApiHooks(api: ApiClient) {
         ...proClientDayQueryOptions(api, clientId, date),
         enabled: options.enabled ?? true,
       }),
+
+    /** The proposals received as a client (spec 022 AC14): the Today card and the list. */
+    useProposals: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...proposalsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Aceptar" a proposal (AC15–AC17). Needs a connection. */
+    useAcceptProposal: () => {
+      const queryClient = useQueryClient();
+      return useMutation(acceptProposalMutationOptions(api, queryClient));
+    },
+
+    /** "Rechazar" a proposal with an optional reason (AC18). Needs a connection. */
+    useRejectProposal: () => {
+      const queryClient = useQueryClient();
+      return useMutation(rejectProposalMutationOptions(api, queryClient));
+    },
+
+    /** "Volver a mis objetivos calculados" (AC17). Needs a connection. */
+    useRemoveTargetOverride: () => {
+      const queryClient = useQueryClient();
+      return useMutation(removeTargetOverrideMutationOptions(api, queryClient));
+    },
+
+    /** The proposals sent to a client, with their decisions (AC18). */
+    useProProposals: (clientId: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...proProposalsQueryOptions(api, clientId), enabled: options.enabled ?? true }),
+
+    /** "Enviar propuesta" (AC11–AC13). Needs a connection. */
+    useSendProposal: () => {
+      const queryClient = useQueryClient();
+      return useMutation(sendProposalMutationOptions(api, queryClient));
+    },
+
+    /** "Retirar" a pending proposal (AC18). Needs a connection. */
+    useWithdrawProposal: () => {
+      const queryClient = useQueryClient();
+      return useMutation(withdrawProposalMutationOptions(api, queryClient));
+    },
 
     useExportData: () => useMutation({ mutationFn: () => api.exportData() }),
 

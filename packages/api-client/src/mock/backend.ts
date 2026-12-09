@@ -85,6 +85,7 @@ import {
   type Food,
   type LabelReading,
   type Locale,
+  type TargetLimits,
   type MealItem,
   type MeResponse,
   type PlanResponse,
@@ -108,6 +109,11 @@ import {
   addDays,
   applyLatestWeight,
   assistantBreakdown,
+  clientToday,
+  effectiveTargets,
+  targetLimits,
+  targetsChangedOn,
+  targetsHistoryInUse,
   assistantContext,
   assistantReply,
   assistantSafetySignals,
@@ -202,6 +208,7 @@ import { mockVoiceReading } from './voice';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
 import { createMockProfessional, type MockProRecord } from './professional';
+import { createMockProposals } from './proposals';
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -280,7 +287,7 @@ interface StoredCustomExercise {
 type MockDb = Record<string, UserRecord>;
 
 /** Storage key of the mock database. The suffix changes with the shape of the stored rows (v14: spec 022). */
-export const MOCK_DB_KEY = 'pt.mock-db.v14';
+export const MOCK_DB_KEY = 'pt.mock-db.v15';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -510,6 +517,8 @@ const emptyUser = (email: string | null): UserRecord => ({
   professional: null,
   linkCode: null,
   proLinks: [],
+  proposals: [],
+  targetOverride: null,
 });
 
 /** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
@@ -802,7 +811,14 @@ export function createMockApiClient({
       const index = own.findIndex((r) => r.id === row.id);
       const stored = own[index];
       if (stored && !writeWins(stored.recordedAt, row.recordedAt)) continue;
-      const next = { ...row, recordedAt: new Date(row.recordedAt).toISOString(), deletedAt: null };
+      // An edit keeps the proposal the row came from ("Propuesto por", spec 022 D27).
+      const kept = stored && 'proposalId' in stored ? { proposalId: stored.proposalId } : {};
+      const next = {
+        ...row,
+        ...kept,
+        recordedAt: new Date(row.recordedAt).toISOString(),
+        deletedAt: null,
+      };
       if (index >= 0) own[index] = next;
       else own.push(next);
     }
@@ -866,7 +882,8 @@ export function createMockApiClient({
           c.localDate <= today,
       ),
     );
-    const targets = currentTargets(record);
+    const used = inUse(record).targets;
+    const targets = used ? targetsOnly(used) : null;
     return assistantContext({
       today,
       locale,
@@ -954,17 +971,66 @@ export function createMockApiClient({
       : null;
   }
 
+  /** The client's limits today (spec 022 AC13): the weights of the last 7 days. */
+  function limitsOf(record: UserRecord): TargetLimits | null {
+    const profile = record.profile;
+    if (!profile) return null;
+    const today = clientToday(now(), profile.week.dayStartMinute);
+    const from = addDays(today, -6);
+    return targetLimits(
+      profile,
+      today,
+      record.weights.filter((w) => w.localDate >= from),
+    );
+  }
+
+  /**
+   * The targets in use (spec 022 AC17, D28, D37), as the API's `effectiveMe`: the nutritionist's
+   * while they keep the safety rules as read; one found unsafe is suspended once (D29).
+   */
+  function inUse(record: UserRecord): { targets: MeResponse['targets']; applied: boolean } {
+    const computed = storedTargets(record);
+    const override = record.targetOverride;
+    if (!override || override.removedAt !== null || !record.profile) {
+      return { targets: computed, applied: false };
+    }
+    const result = effectiveTargets({
+      computed,
+      override,
+      limits: override.suspendedAt === null ? limitsOf(record) : null,
+    });
+    if (result.suspendNow) {
+      override.suspendedAt = now().toISOString();
+      persist();
+    }
+    return { targets: result.targets, applied: result.applied };
+  }
+
+  /** When the override applied, as UTC days, for the weekly review (D38). */
+  function overridePeriod(record: UserRecord) {
+    const override = record.targetOverride;
+    if (!override) return null;
+    const ends = [override.suspendedAt, override.removedAt].filter((at): at is string => !!at);
+    const endedAt = ends.sort()[0] ?? null;
+    return {
+      kcal: override.kcal,
+      fromDate: override.setAt.slice(0, 10),
+      toDate: endedAt?.slice(0, 10) ?? null,
+    };
+  }
+
   function toMe(userId: string, record: UserRecord): MeResponse {
     const consent = activeConsent(record);
+    const { targets } = inUse(record);
     return {
       userId,
       consent: { healthData: hasConsent(record), version: consent?.version ?? null },
       onboardingCompleted: record.profile?.onboardingCompletedAt != null,
       profile: record.profile,
       dietaryPrefs: record.dietaryPrefs,
-      targets: storedTargets(record),
+      targets,
       softStop: softStopStatus(record.safetyEvents, record.profile?.safetyFlags ?? [], now()),
-      targetOverride: null,
+      targetOverride: record.targetOverride?.removedAt === null ? pro.overrideView(record) : null,
     };
   }
 
@@ -1011,7 +1077,8 @@ export function createMockApiClient({
     const { jobActivity } = profile;
     if (jobActivity === null) return response;
     const hidden = profile.safetyFlags.includes('ed_soft_stop');
-    const before = currentTargets(record);
+    // Under the nutritionist's targets (spec 022 AC17) the week does not change the targets in use.
+    const before = inUse(record).applied ? null : currentTargets(record);
     const dropped = [...response.dropped];
     const operations = response.operations.flatMap((op): VoiceOperation[] => {
       if (op.kind !== 'edit_week' || !op.targetsChange) return [op];
@@ -1067,6 +1134,8 @@ export function createMockApiClient({
       }
     }
     persist();
+    // Under the nutritionist's targets (spec 022 AC17) the computed ones change out of sight.
+    if (inUse(record).applied) return { entry, targetsChange: null };
     return { entry, targetsChange: change?.targetsChange ?? null };
   }
 
@@ -1178,7 +1247,9 @@ export function createMockApiClient({
     reads: {
       profile: (record) => record.profile,
       dietaryPrefs: (record) => record.dietaryPrefs,
-      targets: storedTargets,
+      targets: (record) => inUse(record).targets,
+      computedTargets: storedTargets,
+      targetLimits: limitsOf,
       weights: (record, from, to) =>
         record.weights.filter((w) => w.localDate >= from && w.localDate <= to),
       mealItems: (record, from, to) =>
@@ -1196,8 +1267,85 @@ export function createMockApiClient({
     },
   });
 
+  /** Proposals (spec 022 part b): they live on the client's record. */
+  const proposals = createMockProposals<UserRecord>({
+    db,
+    now,
+    persist,
+    fail,
+    parse,
+    session: async () => {
+      const result = await pro.session();
+      if (!hasConsent(result.record)) throw fail('consent_required');
+      return result;
+    },
+    proSession: pro.proSession,
+    toProProposal: pro.toProProposal,
+    toClientProposal: pro.toClientProposal,
+    client: {
+      profile: (record) => record.profile,
+      targetLimits: limitsOf,
+      food: findFood,
+      sessionOwner: programSessionOwner,
+      workoutOwner: (clientId, id) => ownerOf('workouts', clientId, id),
+      plan: planOf,
+      program: activeProgram,
+      loggable,
+      writePlan: (clientId, record, changes) => {
+        const liveRows = <T extends { deletedAt: string | null }>(rows: T[]) =>
+          rows.filter((r) => r.deletedAt === null);
+        const { mealItems, workouts } = changes;
+        const items = liveRows(record.plannedMealItems);
+        if (
+          overDayLimit(items, mealItems.upserts, mealItems.deletes, PLAN_LIMITS.itemsPerDayMax) >= 0
+        ) {
+          return 'too_many_items';
+        }
+        const sessions = liveRows(record.plannedWorkouts);
+        if (
+          overDayLimit(
+            sessions,
+            workouts.upserts,
+            workouts.deletes,
+            PLAN_LIMITS.sessionsPerDayMax,
+          ) >= 0
+        ) {
+          return 'too_many_sessions';
+        }
+        writePlan(clientId, record, 'plannedMealItems', mealItems.upserts, mealItems.deletes);
+        writePlan(clientId, record, 'plannedWorkouts', workouts.upserts, workouts.deletes);
+        return null;
+      },
+      writeProgram: (record, program) => {
+        const ids = new Set(program.sessions.map((s) => s.id));
+        const existing = record.programs.find((p) => p.id === program.id);
+        // Workouts and planned sessions of a session left out lose the link (spec 010 AC22).
+        for (const removed of existing?.sessions.filter((s) => !ids.has(s.id)) ?? []) {
+          for (const w of [...record.workouts, ...record.plannedWorkouts]) {
+            if (w.programSessionId === removed.id) w.programSessionId = null;
+          }
+        }
+        const next: StoredProgram = { ...program, deletedAt: null };
+        record.programs = existing
+          ? record.programs.map((p) => (p.id === program.id ? next : p))
+          : [...record.programs, next];
+      },
+    },
+  });
+
   return {
     ...pro.methods,
+    ...proposals.methods,
+
+    removeTargetOverride: async () => {
+      const { user, record } = await authenticateWithConsent();
+      const override = record.targetOverride;
+      if (override && override.removedAt === null) {
+        override.removedAt = now().toISOString();
+        persist();
+      }
+      return toMe(user.userId, record);
+    },
 
     health: async () => {
       await wait();
@@ -1943,7 +2091,7 @@ export function createMockApiClient({
       if (back < 0) throw fail('validation_error', { localDate: 'in_future' });
       if (back > FEEDBACK_LIMITS.daysBack) throw fail('validation_error', { localDate: 'too_old' });
       const { profile } = record;
-      const targets = record.targets.find((t) => t.validTo === null);
+      const targets = inUse(record).targets;
       if (!profile || !targets || !feedbackAvailable(profile.safetyFlags, true)) {
         throw fail('feedback_unavailable');
       }
@@ -2333,13 +2481,15 @@ export function createMockApiClient({
             (w) => w.localDate >= addDays(weekStart, -14) && w.localDate <= today,
           ),
           checkins: record.checkins.filter((c) => c.deletedAt === null && inWeek(c.localDate)),
-          targetsHistory: record.targets.map((t) => ({
-            kcal: t.kcal,
-            fromDate: t.validFrom.slice(0, 10),
-          })),
-          calibratedOn: record.calibratedAt?.slice(0, 10) ?? null,
-          // The override is read with the client step of spec 022 (AC17).
-          targetsManaged: false,
+          targetsHistory: targetsHistoryInUse(
+            record.targets.map((t) => ({ kcal: t.kcal, fromDate: t.validFrom.slice(0, 10) })),
+            overridePeriod(record),
+          ),
+          calibratedOn: targetsChangedOn(
+            record.calibratedAt?.slice(0, 10) ?? null,
+            overridePeriod(record),
+          ),
+          targetsManaged: inUse(record).applied,
         });
         if (!draft) return empty;
         review = { ...draft, createdAt: now().toISOString(), decidedAt: null };
@@ -2371,6 +2521,8 @@ export function createMockApiClient({
         evaluation: ReturnType<typeof evaluateWithCalibration>;
       } | null = null;
       if (request.decision === 'accept') {
+        // Under the nutritionist's targets the review changes no calories (spec 022 D38).
+        if (inUse(record).applied) throw fail('review_stale');
         const { kcalDelta } = review.proposal;
         const stored = profile.energyCalibrationKcal;
         const base = blocksDecrease(profile.safetyFlags) ? Math.max(0, stored) : stored;
@@ -2393,7 +2545,7 @@ export function createMockApiClient({
       );
       if (calibration) writeCalibration(record, calibration.kcal, calibration.evaluation);
       persist();
-      return { review: { ...decided }, targets: storedTargets(record) };
+      return { review: { ...decided }, targets: inUse(record).targets };
     },
 
     resetCalibration: async (query) => {
@@ -2405,7 +2557,7 @@ export function createMockApiClient({
       if (!profile) throw fail('validation_error', { profile: 'required' });
       writeCalibration(record, 0, evaluateWithCalibration(record, profile, 0, today));
       persist();
-      return { targets: storedTargets(record) };
+      return { targets: inUse(record).targets };
     },
 
     liftSoftStop: async (body) => {

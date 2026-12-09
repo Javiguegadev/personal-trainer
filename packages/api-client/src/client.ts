@@ -28,6 +28,8 @@ import {
   PlanMealChangesResponseSchema,
   PlanResponseSchema,
   PlanWorkoutChangesResponseSchema,
+  ClientProposalResponseSchema,
+  ClientProposalsResponseSchema,
   ProClientDaySchema,
   ProClientOverviewSchema,
   ProClientsResponseSchema,
@@ -35,6 +37,8 @@ import {
   ProgramResponseSchema,
   ProLinkCodeResponseSchema,
   ProLinkRedeemResponseSchema,
+  ProProposalResponseSchema,
+  ProProposalsResponseSchema,
   RecentFoodsResponseSchema,
   ReviewDecisionResponseSchema,
   ReviewResponseSchema,
@@ -106,6 +110,13 @@ import {
   type ProLinkRedeemRequest,
   type ProLinkRedeemResponse,
   type ProLinkScopeRequest,
+  type ClientProposalResponse,
+  type ClientProposalsResponse,
+  type ProposalAcceptRequest,
+  type ProposalRejectRequest,
+  type ProposalRequest,
+  type ProProposalResponse,
+  type ProProposalsResponse,
   type RecentFoodsResponse,
   type ReviewDecisionRequest,
   type ReviewDecisionResponse,
@@ -790,6 +801,50 @@ export function createApiClient({
     /** `GET /pro/clients/{clientId}/day/{date}`: one day's detail of a client (spec 022 AC8). */
     proClientDay: (clientId: string, date: string): Promise<ProClientDay> =>
       request(`/pro/clients/${clientId}/day/${date}`, ProClientDaySchema),
+
+    /** `GET /pro/clients/{clientId}/proposals`: the proposals sent to a client (spec 022 AC18). */
+    proProposals: (clientId: string): Promise<ProProposalsResponse> =>
+      request(`/pro/clients/${clientId}/proposals`, ProProposalsResponseSchema),
+
+    /**
+     * `POST /pro/clients/{clientId}/proposals`: a plan, a routine or targets (spec 022 AC11–AC13).
+     * 400 with the rule broken next to its field or `targets_not_allowed`, 404 for a scope the link
+     * does not hold (AC21), 409 `proposals_limit` (5 pending) or `stale` (a routine changed since).
+     */
+    sendProposal: (clientId: string, body: ProposalRequest): Promise<ProProposalResponse> =>
+      request(`/pro/clients/${clientId}/proposals`, ProProposalResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `DELETE /pro/proposals/{id}`: the professional withdraws a pending proposal (AC18). */
+    withdrawProposal: (id: string): Promise<ProProposalResponse> =>
+      request(`/pro/proposals/${id}`, ProProposalResponseSchema, { method: 'DELETE' }),
+
+    /** `GET /me/proposals`: the proposals received, pending first by date (spec 022 AC14). */
+    proposals: (): Promise<ClientProposalsResponse> =>
+      request('/me/proposals', ClientProposalsResponseSchema),
+
+    /**
+     * `POST /me/proposals/{id}/accept` (spec 022 AC15–AC17). 400 `{ replacePlanned }` past the day
+     * limits, 409 `proposal_decided`, `proposal_expired` or `stale`.
+     */
+    acceptProposal: (id: string, body: ProposalAcceptRequest): Promise<ClientProposalResponse> =>
+      request(`/me/proposals/${id}/accept`, ClientProposalResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `POST /me/proposals/{id}/reject`: with an optional reason the professional sees (AC18). */
+    rejectProposal: (id: string, body: ProposalRejectRequest): Promise<ClientProposalResponse> =>
+      request(`/me/proposals/${id}/reject`, ClientProposalResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `DELETE /me/target-override`: "Volver a mis objetivos calculados" (spec 022 AC17). */
+    removeTargetOverride: (): Promise<MeResponse> =>
+      request('/me/target-override', MeResponseSchema, { method: 'DELETE' }),
 
     /**
      * `POST /me/apple/authorization`: Apple's one-time code after an Apple sign-in, so the API can

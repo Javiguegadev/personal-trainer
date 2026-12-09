@@ -20,6 +20,7 @@ import type {
 } from '@pt/contracts';
 import { keepPreviousData, queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
+import { proposalsKey } from './keys';
 import { isRejected } from './weights';
 
 export const proKeys = {
@@ -118,9 +119,13 @@ async function afterLinkConflict(queryClient: QueryClient, error: unknown): Prom
   }
 }
 
-/** Every link change answers the whole list (D16): it replaces the cached one. */
+/**
+ * Every link change answers the whole list (D16): it replaces the cached one. Ending a link or
+ * narrowing its scopes withdraws the proposals that no longer fit (D39): they are fetched again.
+ */
 function setLinks(queryClient: QueryClient, response: ClientProLinksResponse): void {
   queryClient.setQueryData(proKeys.links, response);
+  void queryClient.invalidateQueries({ queryKey: proposalsKey });
 }
 
 /**

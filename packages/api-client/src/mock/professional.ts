@@ -1,5 +1,5 @@
 /**
- * The mock's professional accounts (spec 022 part a), with the API's rules (`apps/api/src/services/
+ * The mock's professional accounts (spec 022), with the API's rules (`apps/api/src/services/
  * professional.ts`, `apps/api/src/store/pro-store.ts`) and the same `@pt/core` functions. A link lives
  * on the client's record; the professional's side is found by reading every record.
  *
@@ -22,6 +22,7 @@ import {
   ProLinkScopeRequestSchema,
   type ApiErrorCode,
   type ClientProLink,
+  type ClientProposal,
   type ClientProLinksResponse,
   type DailyCheckin,
   type DietaryPrefs,
@@ -39,9 +40,15 @@ import {
   type ProLinkEndedBy,
   type ProLinkEvent,
   type ProLinkStatus,
+  type ProposalContent,
+  type ProposalStatus,
+  type ProposedTargets,
+  type ProProposal,
   type ProScope,
   type ProStatus,
   type StoredTargets,
+  type TargetLimits,
+  type TargetOverride,
   type WeeklyReview,
   type WeightEntry,
   type Workout,
@@ -59,6 +66,7 @@ import {
   normalizeLinkCode,
   pendingLinkExpiresAt,
   proAccess,
+  proposalScopes,
   proWeightsFrom,
   recordWrongCode,
   scopeAllows,
@@ -118,19 +126,51 @@ export interface MockProLink {
   history: ProLinkEvent[];
 }
 
+/** A proposal, kept on the client's record (part b); `proId` and `linkId` go with their rows (D30). */
+export interface MockProposal {
+  id: string;
+  linkId: string | null;
+  proId: string | null;
+  status: ProposalStatus;
+  note: string | null;
+  content: ProposalContent;
+  /** A plan's last day; null for the other kinds. */
+  lastDate: string | null;
+  sentAt: string;
+  expiresAt: string | null;
+  decidedAt: string | null;
+  reason: string | null;
+}
+
+/** The nutritionist's targets the client accepted (AC17), removed or not (D42). */
+export interface MockTargetOverride extends ProposedTargets {
+  proposalId: string | null;
+  setAt: string;
+  suspendedAt: string | null;
+  removedAt: string | null;
+}
+
 /** The part of the mock's user record this module reads and writes. */
 export interface MockProRecord {
   email: string | null;
   professional: MockProfessional | null;
   linkCode: MockLinkCode | null;
   proLinks: MockProLink[];
+  /** The proposals received as a client. */
+  proposals: MockProposal[];
+  targetOverride: MockTargetOverride | null;
 }
 
 /** What the professional reads of a client, through the mock's own readers. */
 export interface MockClientReads<R> {
   profile(record: R): Profile | null;
   dietaryPrefs(record: R): DietaryPrefs | null;
+  /** The targets in use (AC17, D28). */
   targets(record: R): StoredTargets | null;
+  /** The client's limits today; null when no targets can be proposed (AC13). */
+  targetLimits(record: R): TargetLimits | null;
+  /** The targets the profile computes, for the breakdown. */
+  computedTargets(record: R): StoredTargets | null;
   weights(record: R, from: string, to: string): WeightEntry[];
   mealItems(record: R, from: string, to: string): MealItem[];
   workouts(record: R, from: string, to: string): Workout[];
@@ -176,7 +216,7 @@ const LATEST = '9999-12-31';
 
 const isOpen = (link: MockProLink) => link.status !== 'ended';
 
-const event = (
+export const event = (
   kind: ProLinkEvent['kind'],
   at: string,
   detail: Partial<Pick<ProLinkEvent, 'scopes' | 'endedBy' | 'proposalKind'>> = {},
@@ -295,8 +335,28 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
   const openLinkOf = (record: R, id: string) =>
     record.proLinks.find((l) => l.id === id && isOpen(l));
 
+  /** The client of a link: the record that holds it. */
+  const clientOf = (link: MockProLink) =>
+    Object.values(db).find((record) => record.proLinks.includes(link));
+
+  /**
+   * Ending a link or narrowing its scopes withdraws its pending proposals that need a scope it no
+   * longer holds, each with its event (D39), as the API's `withdrawOutOfScope`.
+   */
+  function withdrawOutOfScope(link: MockProLink, scopes: readonly ProScope[]) {
+    const at = now().toISOString();
+    for (const p of clientOf(link)?.proposals ?? []) {
+      if (p.linkId !== link.id || p.status !== 'pending') continue;
+      if (proposalScopes(p.content).every((s) => scopes.includes(s))) continue;
+      p.status = 'withdrawn';
+      p.decidedAt = at;
+      link.history.push(event('proposal_withdrawn', at, { proposalKind: p.content.kind }));
+    }
+  }
+
   /** Ends a link, kept for the history and the export, with who ended it. */
   function close(link: MockProLink, by: ProLinkEndedBy) {
+    withdrawOutOfScope(link, []);
     const at = now().toISOString();
     link.status = 'ended';
     link.endedAt = at;
@@ -480,6 +540,7 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
       if (sorted.join() !== link.scopes.join()) {
         link.scopes = sorted;
         link.history.push(event('scope_changed', now().toISOString(), { scopes: sorted }));
+        withdrawOutOfScope(link, sorted);
         persist();
       }
       return linksOf(record);
@@ -598,14 +659,15 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
               targetWeightKg: profile.targetWeightKg,
               dietaryPrefs: reads.dietaryPrefs(client),
               targets: reads.targets(client),
+              // How the computed targets come out, whichever are in use.
               breakdown: assistantBreakdown(
                 profile,
-                reads.targets(client),
+                reads.computedTargets(client),
                 basics.today,
                 reads.weights(client, proWeightsFrom(to), to),
               ),
-              targetLimits: null,
-              targetOverride: null,
+              targetLimits: reads.targetLimits(client),
+              targetOverride: overrideForPro(client, user.userId),
               weights: reads.weights(client, proWeightsFrom(to), to),
               mealItems: reads.mealItems(client, from, to),
               plannedMeals: plan.mealItems,
@@ -660,6 +722,65 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
     },
   };
 
+  /** The override as the professional overview shows it (AC17): by them or another, suspended. */
+  function overrideForPro(client: R, proId: string) {
+    const override = client.targetOverride;
+    if (!override || override.removedAt !== null) return null;
+    const proposal = client.proposals.find((p) => p.id === override.proposalId);
+    return {
+      setAt: override.setAt,
+      byYou: proposal?.proId === proId,
+      suspended: override.suspendedAt !== null,
+    };
+  }
+
+  /** A proposal as both sides read it. */
+  const toProProposal = (p: MockProposal): ProProposal => ({
+    id: p.id,
+    linkId: p.linkId,
+    status: p.status,
+    note: p.note,
+    content: p.content,
+    sentAt: p.sentAt,
+    expiresAt: p.expiresAt,
+    decidedAt: p.decidedAt,
+    reason: p.reason,
+  });
+
+  /** A proposal as its client reads it, with who sent it (null once their account is gone). */
+  function toClientProposal(p: MockProposal): ClientProposal {
+    const professional = p.proId ? db[p.proId]?.professional : undefined;
+    return {
+      ...toProProposal(p),
+      professional: professional
+        ? { fullName: professional.fullName, professions: professional.professions }
+        : null,
+    };
+  }
+
+  /** The client's override as `GET /me` and the export show it, removed or not. */
+  function overrideView(record: R): TargetOverride | null {
+    const override = record.targetOverride;
+    if (!override) return null;
+    const proposal = record.proposals.find((p) => p.id === override.proposalId);
+    const professional = proposal?.proId ? db[proposal.proId]?.professional : undefined;
+    const link = record.proLinks.find((l) => l.id === proposal?.linkId);
+    return {
+      kcal: override.kcal,
+      proteinG: override.proteinG,
+      carbsG: override.carbsG,
+      fatG: override.fatG,
+      setAt: override.setAt,
+      professionalName: professional?.fullName ?? null,
+      linkActive: link?.status === 'active' && link.scopes.includes('nutrition'),
+      suspendedAt: override.suspendedAt,
+      removedAt: override.removedAt,
+    };
+  }
+
+  const oldestFirst = (list: MockProposal[]) =>
+    [...list].sort((a, b) => a.sentAt.localeCompare(b.sentAt));
+
   /** Both sides of the user's professional data for "Descargar mis datos" (AC19, D17). */
   function exportOf(userId: string, record: R): ProfessionalExport {
     return {
@@ -698,18 +819,41 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
           endedAt: link.endedAt,
           endedBy: link.endedBy,
         })),
-      proposals: [],
-      sentProposals: [],
-      targetOverride: null,
+      proposals: oldestFirst(record.proposals).map(toClientProposal),
+      sentProposals: oldestFirst(
+        Object.values(db).flatMap((client) => client.proposals.filter((p) => p.proId === userId)),
+      ).map(toProProposal),
+      targetOverride: overrideView(record),
     };
   }
 
-  /** "Borrar mi cuenta" (AC20): the links where the user was the professional go too. */
+  /**
+   * "Borrar mi cuenta" (AC20): the links where the user was the professional go too, with the
+   * proposals no client accepted; the accepted ones stay without the sender or the link (D30).
+   */
   function deleteUser(userId: string) {
     for (const record of Object.values(db)) {
       record.proLinks = record.proLinks.filter((link) => link.proId !== userId);
+      record.proposals = record.proposals.filter(
+        (p) => p.proId !== userId || p.status === 'accepted',
+      );
+      for (const p of record.proposals) {
+        if (p.proId === userId) {
+          p.proId = null;
+          p.linkId = null;
+        }
+      }
     }
   }
 
-  return { methods, exportOf, deleteUser };
+  return {
+    methods,
+    exportOf,
+    deleteUser,
+    session,
+    proSession,
+    toProProposal,
+    toClientProposal,
+    overrideView,
+  };
 }
