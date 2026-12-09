@@ -294,7 +294,7 @@ professional reads a client's data only through the API, which checks the link a
 
 ## Progress
 
-- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [ ] ui · [ ] e2e
+- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [ ] ui (3 of 4 parts: the request, "Mis profesionales" and the Today card, "Panel profesional"; left: the client's screen) · [ ] e2e
 - Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
@@ -355,3 +355,12 @@ professional reads a client's data only through the API, which checks the link a
   - D20. The mock backend (`web:mock`, E2E) has the same rules; the human's `pro:review` is the storage
     key `pt.mock-pro-review.v1` (`{ "reviews": [{ "email", "action", "reason"? }] }`), each review applied
     once when the status allows it. `MOCK_DB_KEY` is `v14`.
+  - D21. UI routes: `settings/professional` (the request and its status), `settings/my-professionals`
+    and `settings/pro-link/[id]` (a request is decided on its own screen; an active access is changed,
+    removed and its history read there), `pro` ("Panel profesional") and `pro/add`. Perfil shows
+    "Mis profesionales", the professional entry with its status and, once approved, "Panel profesional".
+  - D22. A request from a professional with two professions starts with no scope chosen (the client
+    picks); with one, it is chosen. "Cambiar acceso" shows only when there is something to change (two
+    professions). The lists of what a scope sees and proposes show for the chosen scopes.
+  - D23. The code is shared with the system share sheet on the phone and copied on the web
+    (`lib/shareText`). "hoy, 10:42" comes from `momentParts` in `core/format`.
