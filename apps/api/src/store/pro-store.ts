@@ -74,6 +74,7 @@ function toEvent(row: EventRow): ProLinkEvent {
     at: row.at.toISOString(),
     scopes: row.detail?.scopes ? sortScopes(Scopes.parse(row.detail.scopes)) : null,
     endedBy: row.detail?.endedBy ? ProLinkEndedBySchema.parse(row.detail.endedBy) : null,
+    proposalKind: null,
   };
 }
 
@@ -198,6 +199,9 @@ export async function exportProfessionals(db: Db, userId: string): Promise<Profe
         endedBy: stored.endedBy,
       };
     }),
+    proposals: [],
+    sentProposals: [],
+    targetOverride: null,
   };
 }
 

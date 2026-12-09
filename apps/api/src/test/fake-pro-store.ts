@@ -67,7 +67,7 @@ export class FakeProStore {
     at: Date,
     detail: Pick<ProLinkEvent, 'scopes' | 'endedBy'> = { scopes: null, endedBy: null },
   ) {
-    this.events.push({ linkId, kind, at: at.toISOString(), ...detail });
+    this.events.push({ linkId, kind, at: at.toISOString(), proposalKind: null, ...detail });
   }
 
   private history(linkId: string): ProLinkEvent[] {
@@ -315,6 +315,9 @@ export class FakeProStore {
           endedAt: l.endedAt,
           endedBy: l.endedBy,
         })),
+      proposals: [],
+      sentProposals: [],
+      targetOverride: null,
     };
   }
 }

@@ -422,6 +422,31 @@ export type StoredTargets = z.infer<typeof StoredTargetsSchema>;
 export const ProStatusSchema = z.enum(['pending', 'approved', 'rejected', 'suspended']);
 export type ProStatus = z.infer<typeof ProStatusSchema>;
 
+/**
+ * Targets the client accepted from their nutritionist (spec 022 AC17), used instead of the computed
+ * ones while the profile allows them.
+ */
+export const TargetOverrideSchema = z.object({
+  kcal: z.number().int(),
+  proteinG: z.number().int(),
+  carbsG: z.number().int(),
+  fatG: z.number().int(),
+  setAt: z.iso.datetime({ offset: true }),
+  /** Who proposed them ("Objetivos de Ana"); null once their account is gone. */
+  professionalName: z.string().nullable(),
+  /** The nutritionist still holds the nutrition scope of an active link; else "ya no tiene acceso". */
+  linkActive: z.boolean(),
+  /**
+   * When a profile change made them unsafe (D29): the computed targets apply again, and stay until the
+   * client removes these or accepts new ones.
+   */
+  suspendedAt: z.iso.datetime({ offset: true }).nullable(),
+});
+export type TargetOverride = z.infer<typeof TargetOverrideSchema>;
+
+/** The `formulaVersion` of targets that come from a nutritionist's override, not from a formula. */
+export const TARGET_OVERRIDE_FORMULA = 'pro-override';
+
 export const MeResponseSchema = z.object({
   userId: z.uuid(),
   consent: z.object({
@@ -431,8 +456,14 @@ export const MeResponseSchema = z.object({
   onboardingCompleted: z.boolean(),
   profile: ProfileSchema.nullable(),
   dietaryPrefs: DietaryPrefsSchema.nullable(),
+  /**
+   * The targets in use: the nutritionist's while an override applies (spec 022 D28, formula
+   * `TARGET_OVERRIDE_FORMULA`), else the computed ones.
+   */
   targets: StoredTargetsSchema.nullable(),
   /** The way out of `ed_soft_stop` (spec 017 AC2); null without the flag. */
   softStop: SoftStopStatusSchema.nullable(),
+  /** The nutritionist's targets, applied or suspended; null without them (spec 022 AC17). */
+  targetOverride: TargetOverrideSchema.nullable().default(null),
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;

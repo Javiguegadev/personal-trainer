@@ -376,6 +376,35 @@ professional reads a client's data only through the API, which checks the link a
   - D26. Records carry no exercise name (`ExerciseStats`): the app names them from the catalog, then
     from the routine and the workouts read; a client's own exercise not found there shows as
     "Ejercicio propio del cliente". The first 8 show, then "Ver todos (n)".
+- Plan of part (b) approved on 2026-12-09: contracts, db (`0020`), core
+  (`professional/proposals.ts`), api in two commits (proposals; the override, export and deletion),
+  client with the mock, ui in five commits (the client's proposal screen with the Today card and the
+  list; the override on the targets card with "Propuesto por"; the professional's proposals section
+  and targets form; the plan composer; the routine in proposal mode), e2e (`proposals.spec.ts`), close.
+  - D27. "Sustituir lo planificado" replaces, on each day of the proposal, only the planned items of the
+    meal types it fills and the planned sessions when it brings any; logs are never touched. A proposed
+    item the client edits later keeps "Propuesto por".
+  - D28. `GET /me` `targets` are the targets in use (the override while valid) and `targetOverride` says
+    whose they are; the computed targets are still stored and used by the profile writes and the review.
+  - D29. An override found unsafe when read (a lower weight, pregnancy, `ed_soft_stop`) is suspended
+    once and stays suspended, with a notice, so it never flips with a weight near a bound.
+  - D30. `pro_proposals.link_id` is `on delete set null`, not `cascade`: a professional's deletion
+    deletes their links, and the proposals their clients accepted stay (AC20); the deletion removes their
+    other proposals.
+  - D31. The professional's plan composer has its own screens under `pro/client/[clientId]/propose/`,
+    reusing `FoodRow`, `PortionSheet` and the planned-session sheet; it searches the catalog and the
+    client's own foods and recents; no quick add, no copy, no AI; its draft lives in memory only.
+  - D32. A plan proposal may carry meals and sessions when the link holds both scopes.
+  - D33. No consent change: `2026-12-v13` already says a professional only proposes.
+  - D34 (user's answer). A plan proposal opened late: the days already passed are skipped when
+    accepting; it is `expired` once all its days have passed.
+  - D35 (user's answer). The kcal of a targets proposal follow the client's applied goal: lose, from
+    TDEE minus the maximum deficit (as `targets-v4`) to TDEE; maintain, TDEE ± the maximum surplus (10 %,
+    at most 300 kcal); gain, from TDEE to TDEE plus the maximum surplus; always at or above the floor and
+    the BMR, and no deficit for a profile that gets none (`NO_DECREASE_FLAGS`).
+  - D36 (user's answer, provisional until the professional review). Protein at least 0.8 g/kg of the
+    reference weight and at most 35 % of the kcal; fat at least 20 % of the kcal and 0.6 g/kg;
+    carbohydrates at least 0; the macros' energy within 5 % of the kcal.
 - Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
   code, the professional's entry, the client's decision with the scopes and the consent, the client's
   screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left

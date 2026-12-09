@@ -71,6 +71,8 @@ export const ReviewReasonSchema = z.enum([
   'recent_change',
   /** Losing fast while the target cannot rise: a professional should look at it. */
   'see_professional',
+  /** The client's nutritionist manages the targets (spec 022 AC17): the review proposes no change. */
+  'professional_targets',
 ]);
 export type ReviewReason = z.infer<typeof ReviewReasonSchema>;
 

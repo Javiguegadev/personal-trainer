@@ -179,8 +179,14 @@ const isOpen = (link: MockProLink) => link.status !== 'ended';
 const event = (
   kind: ProLinkEvent['kind'],
   at: string,
-  detail: Partial<Pick<ProLinkEvent, 'scopes' | 'endedBy'>> = {},
-): ProLinkEvent => ({ kind, at, scopes: detail.scopes ?? null, endedBy: detail.endedBy ?? null });
+  detail: Partial<Pick<ProLinkEvent, 'scopes' | 'endedBy' | 'proposalKind'>> = {},
+): ProLinkEvent => ({
+  kind,
+  at,
+  scopes: detail.scopes ?? null,
+  endedBy: detail.endedBy ?? null,
+  proposalKind: detail.proposalKind ?? null,
+});
 
 const withoutWrongCodes = ({ wrongCodes: _, ...profile }: MockProfessional): ProfessionalProfile =>
   profile;
@@ -598,6 +604,8 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
                 basics.today,
                 reads.weights(client, proWeightsFrom(to), to),
               ),
+              targetLimits: null,
+              targetOverride: null,
               weights: reads.weights(client, proWeightsFrom(to), to),
               mealItems: reads.mealItems(client, from, to),
               plannedMeals: plan.mealItems,
@@ -690,6 +698,9 @@ export function createMockProfessional<R extends MockProRecord>(ctx: MockProCont
           endedAt: link.endedAt,
           endedBy: link.endedBy,
         })),
+      proposals: [],
+      sentProposals: [],
+      targetOverride: null,
     };
   }
 

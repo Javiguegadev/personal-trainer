@@ -51,5 +51,6 @@ export function toMeResponse(userId: string, record: MeRecord, now: Date): MeRes
     dietaryPrefs: record.dietaryPrefs,
     targets: record.targets,
     softStop: softStopStatus(record.safetyEvents, record.profile?.safetyFlags ?? [], now),
+    targetOverride: null,
   };
 }

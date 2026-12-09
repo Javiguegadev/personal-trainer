@@ -646,6 +646,8 @@ export const es = {
         'Tu cálculo cambió hace poco: esperamos dos semanas para ver su efecto en tu peso.',
       see_professional:
         'No podemos subir más tu objetivo desde aquí: coméntalo con un profesional sanitario.',
+      professional_targets:
+        'Tus objetivos los lleva tu nutricionista: la revisión no propone cambiarlos.',
     },
     noChange: 'Esta semana no proponemos cambios.',
     proposal: 'Te proponemos ajustar tu objetivo diario de {from} a {to} kcal.',
@@ -2476,6 +2478,9 @@ export const es = {
     scope_taken: 'Ya tienes otro profesional para esa parte. Quítale el acceso antes.',
     targets_not_allowed: 'No se pueden proponer objetivos a este cliente.',
     stale: 'Ha cambiado desde la propuesta.',
+    proposals_limit: 'Ya hay 5 propuestas pendientes: espera a que decida o retira alguna.',
+    proposal_decided: 'Esta propuesta ya está decidida o retirada.',
+    proposal_expired: 'Esta propuesta ha caducado.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',
     unknown: 'Algo ha fallado. Vuelve a intentarlo.',

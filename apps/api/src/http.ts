@@ -47,6 +47,9 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   scope_taken: 'Another professional holds this scope: end that link first',
   targets_not_allowed: 'Targets cannot be proposed to this client',
   stale: 'It changed since the proposal',
+  proposals_limit: 'This link already has the most pending proposals',
+  proposal_decided: 'The proposal is already decided or withdrawn',
+  proposal_expired: 'The proposal has expired',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

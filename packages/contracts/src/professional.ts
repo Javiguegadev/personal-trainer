@@ -9,6 +9,7 @@ import {
   ProStatusSchema,
   SexSchema,
   StoredTargetsSchema,
+  TargetOverrideSchema,
   TargetsBreakdownSchema,
   TrainingExperienceSchema,
   TrainingFocusSchema,
@@ -16,15 +17,25 @@ import {
 } from './profile';
 import { DailyCheckinSchema, SleepMinutesSchema, StressLevelSchema } from './checkin';
 import { FoodSchema, MealItemSchema } from './food';
-import { PlannedMealItemSchema, PlannedWorkoutSchema } from './plan';
+import {
+  PlannedFoodContentSchema,
+  PlannedMealItemSchema,
+  PlannedWorkoutContentSchema,
+  PlannedWorkoutSchema,
+} from './plan';
 import { WeeklyReviewSchema } from './review';
-import { ExerciseStatsSchema, ProgramSchema, WorkoutSchema } from './training';
+import {
+  ExerciseStatsSchema,
+  ProgramSchema,
+  ProgramUpsertRequestSchema,
+  WorkoutSchema,
+} from './training';
 import { WeightEntrySchema } from './weight';
 
 /**
  * Professional accounts (spec 022): a dietitian-nutritionist or a personal trainer, checked by hand,
  * whom a client links with a one-time code and a scope. Part (a): the request, the codes, the links
- * and the read-only view of a client. The proposals come in part (b).
+ * and the read-only view of a client. Part (b): the proposals of plans, routines and targets.
  */
 export const PRO_LIMITS = {
   /** The link code: 8 characters of an alphabet without look-alikes (no I, L, O, 0, 1; AC3). */
@@ -47,6 +58,14 @@ export const PRO_LIMITS = {
   pendingProposalsPerLink: 5,
   noteMax: 500,
   proposalExpiryDays: 14,
+  /** A plan proposal's meal items and sessions; the planner's day limits apply too (AC11). */
+  proposalMealItemsMax: 300,
+  proposalWorkoutsMax: 60,
+  /** Decided proposals are listed for this many days after they were sent; pending ones always. */
+  proposalsListDays: 60,
+  /** Sanity bounds of a targets proposal: `core` checks the real ones (AC13). */
+  proposalKcalMax: 6000,
+  proposalMacroMaxG: 1000,
   fullNameMin: 3,
   fullNameMax: 120,
   registryBodyMax: 120,
@@ -132,7 +151,23 @@ export type ProLinkStatus = z.infer<typeof ProLinkStatusSchema>;
 export const ProLinkEndedBySchema = z.enum(['client', 'pro', 'system']);
 export type ProLinkEndedBy = z.infer<typeof ProLinkEndedBySchema>;
 
-/** The history of a link (AC9). Part (b) adds the proposals' kinds. */
+/**
+ * What a professional proposes (part b): a plan of days (meals need nutrition, sessions need
+ * training), a routine (training) or the targets (nutrition).
+ */
+export const ProposalKindSchema = z.enum(['plan', 'routine', 'targets']);
+export type ProposalKind = z.infer<typeof ProposalKindSchema>;
+
+export const ProposalStatusSchema = z.enum([
+  'pending',
+  'accepted',
+  'rejected',
+  'withdrawn',
+  'expired',
+]);
+export type ProposalStatus = z.infer<typeof ProposalStatusSchema>;
+
+/** The history of a link (AC9, AC18). */
 export const ProLinkEventKindSchema = z.enum([
   'requested',
   'accepted',
@@ -153,6 +188,8 @@ export const ProLinkEventSchema = z.object({
   scopes: z.array(ProScopeSchema).nullable(),
   /** `ended`: who ended it. */
   endedBy: ProLinkEndedBySchema.nullable(),
+  /** `proposal_*`: what was proposed. */
+  proposalKind: ProposalKindSchema.nullable().default(null),
 });
 export type ProLinkEvent = z.infer<typeof ProLinkEventSchema>;
 
@@ -268,16 +305,38 @@ export const ProClientBasicsSchema = z.object({
 });
 export type ProClientBasics = z.infer<typeof ProClientBasicsSchema>;
 
+/**
+ * The kcal a targets proposal must keep and the weight its macros are checked against (AC13, D35,
+ * D36): `core` checks the protein, the fat and the macros' energy from them.
+ */
+export const TargetLimitsSchema = z.object({
+  kcalMin: z.number().int(),
+  kcalMax: z.number().int(),
+  /** The actual weight, or the BMI-25 weight from BMI 30 (as `targets-v4`). */
+  referenceWeightKg: z.number(),
+});
+export type TargetLimits = z.infer<typeof TargetLimitsSchema>;
+
 /** The nutrition scope (the lists of the Assumptions). */
 export const ProClientNutritionSchema = z.object({
   heightCm: z.number(),
   goal: GoalSchema,
   targetWeightKg: z.number().nullable(),
   dietaryPrefs: DietaryPrefsSchema.nullable(),
-  /** Null without numeric targets (a minor, a pregnancy). */
+  /** The targets in use (D28); null without numeric targets (a minor, a pregnancy). */
   targets: StoredTargetsSchema.nullable(),
-  /** How the targets are computed (spec 002 AC15); null when the profile no longer gives them. */
+  /** How the computed targets come out (spec 002 AC15); null when the profile no longer gives them. */
   breakdown: TargetsBreakdownSchema.nullable(),
+  /** Null when no targets can be proposed (AC13: `ed_soft_stop`, a pregnancy, no numeric targets). */
+  targetLimits: TargetLimitsSchema.nullable(),
+  /** The client's targets from a nutritionist, this one or an earlier one. */
+  targetOverride: z
+    .object({
+      setAt: datetime,
+      byYou: z.boolean(),
+      suspended: z.boolean(),
+    })
+    .nullable(),
   /** The last `weightDays` days up to `to`, oldest first. */
   weights: z.array(WeightEntrySchema),
   mealItems: z.array(MealItemSchema),
@@ -329,6 +388,136 @@ export const ProClientOverviewSchema = z.object({
 });
 export type ProClientOverview = z.infer<typeof ProClientOverviewSchema>;
 
+// ── Proposals (part b: AC11–AC18) ─────────────────────────────────────────────────────────────────
+
+const grams = z.number().int().min(0).max(PRO_LIMITS.proposalMacroMaxG);
+
+/** Kcal and macros a nutritionist proposes (AC13); `core` checks them against the client. */
+export const ProposedTargetsSchema = z.object({
+  kcal: z.number().int().min(1).max(PRO_LIMITS.proposalKcalMax),
+  proteinG: grams,
+  carbsG: grams,
+  fatG: grams,
+});
+export type ProposedTargets = z.infer<typeof ProposedTargetsSchema>;
+
+/**
+ * The client's routine the professional's copy started from (its id and time of write), so accepting
+ * knows whether it changed since (AC16); null when the client had none.
+ */
+export const RoutineBaseSchema = z.object({ programId: z.uuid(), recordedAt: datetime }).nullable();
+export type RoutineBase = z.infer<typeof RoutineBaseSchema>;
+
+/** `POST /pro/clients/{clientId}/proposals`: what is proposed, as the editors build it. */
+export const ProposalPayloadSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('plan'),
+    mealItems: z.array(PlannedFoodContentSchema).max(PRO_LIMITS.proposalMealItemsMax),
+    workouts: z.array(PlannedWorkoutContentSchema).max(PRO_LIMITS.proposalWorkoutsMax),
+  }),
+  z.object({
+    kind: z.literal('routine'),
+    /** "Mi rutina"'s write without its time of write; names are snapshots in the client's language. */
+    program: ProgramUpsertRequestSchema.omit({ recordedAt: true, locale: true }),
+    base: RoutineBaseSchema,
+  }),
+  z.object({ kind: z.literal('targets'), targets: ProposedTargetsSchema }),
+]);
+export type ProposalPayload = z.infer<typeof ProposalPayloadSchema>;
+
+export const ProposalRequestSchema = z
+  .object({
+    payload: ProposalPayloadSchema,
+    /** The only text between them (Out of scope: no chat). */
+    note: optionalText(PRO_LIMITS.noteMax),
+  })
+  .refine(
+    ({ payload }) =>
+      payload.kind !== 'plan' || payload.mealItems.length + payload.workouts.length > 0,
+    { path: ['payload'], message: 'empty_plan' },
+  );
+export type ProposalRequest = z.infer<typeof ProposalRequestSchema>;
+
+/**
+ * What a proposal holds once stored: the plan as planned rows (ids and snapshots from when it was
+ * sent; accepting reuses the ids), the routine with its exercises' names, or the targets.
+ */
+export const ProposalContentSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('plan'),
+    mealItems: z.array(PlannedMealItemSchema),
+    workouts: z.array(PlannedWorkoutSchema),
+  }),
+  z.object({
+    kind: z.literal('routine'),
+    program: ProgramSchema.omit({ id: true, recordedAt: true }),
+    base: RoutineBaseSchema,
+  }),
+  z.object({ kind: z.literal('targets'), targets: ProposedTargetsSchema }),
+]);
+export type ProposalContent = z.infer<typeof ProposalContentSchema>;
+
+const proposalFields = {
+  id: z.uuid(),
+  /** Null once the professional's account is gone (AC20). */
+  linkId: z.uuid().nullable(),
+  status: ProposalStatusSchema,
+  note: z.string().nullable(),
+  content: ProposalContentSchema,
+  sentAt: datetime,
+  /** A routine or targets proposal expires 14 days after it was sent; a plan, with its days (D34). */
+  expiresAt: datetime.nullable(),
+  decidedAt: datetime.nullable(),
+  /** The client's reason for "Rechazar", when they gave one (AC18). */
+  reason: z.string().nullable(),
+};
+
+/** A proposal as the professional who sent it sees it (AC18). */
+export const ProProposalSchema = z.object(proposalFields);
+export type ProProposal = z.infer<typeof ProProposalSchema>;
+
+/** A proposal as the client sees it (AC14), with who sent it. */
+export const ClientProposalSchema = z.object({
+  ...proposalFields,
+  /** Null once the professional's account is gone (AC20). */
+  professional: LinkedProfessionalSchema.pick({ fullName: true, professions: true }).nullable(),
+});
+export type ClientProposal = z.infer<typeof ClientProposalSchema>;
+
+/** `GET /pro/clients/{clientId}/proposals`: newest first, pending ones and the recent decisions. */
+export const ProProposalsResponseSchema = z.object({
+  proposals: z.array(ProProposalSchema),
+  pendingMax: z.number().int(),
+});
+export type ProProposalsResponse = z.infer<typeof ProProposalsResponseSchema>;
+
+export const ProProposalResponseSchema = z.object({ proposal: ProProposalSchema });
+export type ProProposalResponse = z.infer<typeof ProProposalResponseSchema>;
+
+/** `GET /me/proposals`: newest first, pending ones and the recent decisions ("Propuesto por"). */
+export const ClientProposalsResponseSchema = z.object({
+  proposals: z.array(ClientProposalSchema),
+});
+export type ClientProposalsResponse = z.infer<typeof ClientProposalsResponseSchema>;
+
+export const ClientProposalResponseSchema = z.object({ proposal: ClientProposalSchema });
+export type ClientProposalResponse = z.infer<typeof ClientProposalResponseSchema>;
+
+export const ProposalIdParamSchema = z.object({ id: z.uuid() });
+
+/** `POST /me/proposals/{id}/accept` (AC15–AC17). */
+export const ProposalAcceptRequestSchema = z.object({
+  /** A plan whose days already hold planned items: replace what it covers (D27), or add to them. */
+  replacePlanned: z.boolean().default(false),
+});
+export type ProposalAcceptRequest = z.input<typeof ProposalAcceptRequestSchema>;
+
+/** `POST /me/proposals/{id}/reject` (AC18): the reason the professional sees, if any. */
+export const ProposalRejectRequestSchema = z.object({
+  reason: optionalText(PRO_LIMITS.reasonMax),
+});
+export type ProposalRejectRequest = z.infer<typeof ProposalRejectRequestSchema>;
+
 // ── Export (AC19) ─────────────────────────────────────────────────────────────────────────────────
 
 /** A link where the user is the client, ended ones included. */
@@ -361,7 +550,7 @@ export const ExportedProClientSchema = z.object({
 });
 export type ExportedProClient = z.infer<typeof ExportedProClientSchema>;
 
-/** Both sides of the user's professional data in "Descargar mis datos". Part (b) adds proposals. */
+/** Both sides of the user's professional data in "Descargar mis datos". */
 export const ProfessionalExportSchema = z.object({
   /** The user's own professional side, if they asked for one. */
   profile: ProfessionalProfileSchema.nullable(),
@@ -371,6 +560,12 @@ export const ProfessionalExportSchema = z.object({
   links: z.array(ExportedClientProLinkSchema),
   /** As a professional, oldest first. */
   clients: z.array(ExportedProClientSchema),
+  /** As a client: every proposal received, with its content and decision, oldest first (AC19). */
+  proposals: z.array(ClientProposalSchema),
+  /** As a professional: every proposal sent, oldest first; `linkId` matches `clients` (AC19). */
+  sentProposals: z.array(ProProposalSchema),
+  /** As a client: the nutritionist's targets, if any (AC19). */
+  targetOverride: TargetOverrideSchema.nullable(),
 });
 export type ProfessionalExport = z.infer<typeof ProfessionalExportSchema>;
 

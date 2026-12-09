@@ -181,7 +181,15 @@ describe('accepting a link (AC5, AC7)', () => {
         expiresAt: hours(24 * 7).toISOString(),
         acceptedAt: null,
         lastViewedAt: null,
-        history: [{ kind: 'requested', at: NOW.toISOString(), scopes: null, endedBy: null }],
+        history: [
+          {
+            kind: 'requested',
+            at: NOW.toISOString(),
+            scopes: null,
+            endedBy: null,
+            proposalKind: null,
+          },
+        ],
       },
     ]);
 

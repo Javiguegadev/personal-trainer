@@ -421,6 +421,9 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   scope_taken: 'Another professional holds this scope',
   targets_not_allowed: 'Targets cannot be proposed to this client',
   stale: 'It changed since the proposal',
+  proposals_limit: 'This link already has the most pending proposals',
+  proposal_decided: 'The proposal is already decided or withdrawn',
+  proposal_expired: 'The proposal has expired',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -459,6 +462,9 @@ const STATUS: Record<ApiErrorCode, number> = {
   scope_taken: 409,
   targets_not_allowed: 400,
   stale: 409,
+  proposals_limit: 409,
+  proposal_decided: 409,
+  proposal_expired: 409,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -958,6 +964,7 @@ export function createMockApiClient({
       dietaryPrefs: record.dietaryPrefs,
       targets: storedTargets(record),
       softStop: softStopStatus(record.safetyEvents, record.profile?.safetyFlags ?? [], now()),
+      targetOverride: null,
     };
   }
 

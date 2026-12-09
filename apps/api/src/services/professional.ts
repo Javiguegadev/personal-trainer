@@ -358,6 +358,8 @@ async function nutritionOf(
     dietaryPrefs: me.dietaryPrefs,
     targets: me.targets,
     breakdown: assistantBreakdown(me.profile, me.targets, basics.today, weights),
+    targetLimits: null,
+    targetOverride: null,
     weights,
     mealItems,
     plannedMeals: plan.mealItems,

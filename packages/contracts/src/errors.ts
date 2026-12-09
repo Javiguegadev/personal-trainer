@@ -49,6 +49,10 @@ export const ApiErrorCodeSchema = z.enum([
   'scope_taken',
   'targets_not_allowed',
   'stale',
+  // Proposals (spec 022 part b): 5 pending per link; one already decided or withdrawn; one expired
+  'proposals_limit',
+  'proposal_decided',
+  'proposal_expired',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

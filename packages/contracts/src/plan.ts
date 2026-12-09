@@ -71,15 +71,33 @@ export const PlannedMealItemUpsertSchema = z.discriminatedUnion('kind', [
 ]);
 export type PlannedMealItemUpsert = z.infer<typeof PlannedMealItemUpsertSchema>;
 
+/**
+ * The proposal a planned row came from, when a professional proposed it and the client accepted it
+ * (spec 022 AC15, "Propuesto por Ana"). Absent or null otherwise; a write of the client keeps it.
+ */
+const proposalId = z.uuid().nullable().optional();
+
 /** A planned item: a log item's shape without how it was logged (ADR 006). */
 export const PlannedMealItemSchema = MealItemSchema.omit({
   inputMethod: true,
   plannedItemId: true,
-});
+}).extend({ proposalId });
 export type PlannedMealItem = z.infer<typeof PlannedMealItemSchema>;
 
 /** The fields a planned item shares with a log item, so core code can read both. */
 export type MealItemLike = Omit<MealItem, 'inputMethod' | 'plannedItemId'>;
+
+/**
+ * A catalog or own food planned on a day, without its id and time of write: what a professional
+ * proposes (spec 022 AC11; D31, no quick add).
+ */
+export const PlannedFoodContentSchema = z.object({
+  localDate: IsoDateSchema,
+  mealType: MealTypeSchema,
+  foodId: z.uuid(),
+  portion: PortionSchema,
+});
+export type PlannedFoodContent = z.infer<typeof PlannedFoodContentSchema>;
 
 // ── Planned sessions ──────────────────────────────────────────────────────────────────────────────
 
@@ -163,6 +181,17 @@ export const PlannedWorkoutUpsertSchema = z
   .superRefine(checkPlannedWorkout);
 export type PlannedWorkoutUpsert = z.infer<typeof PlannedWorkoutUpsertSchema>;
 
+const withoutWrite = { id: true, recordedAt: true } as const;
+
+/**
+ * A planned session or activity without its id and time of write: what a professional proposes
+ * (spec 022 AC11), with the same rules as the planner's.
+ */
+export const PlannedWorkoutContentSchema = z
+  .discriminatedUnion('kind', [plannedGym.omit(withoutWrite), plannedActivity.omit(withoutWrite)])
+  .superRefine(checkPlannedWorkout);
+export type PlannedWorkoutContent = z.infer<typeof PlannedWorkoutContentSchema>;
+
 /** A stored planned session or activity: every field, whatever its kind. */
 export const PlannedWorkoutSchema = z.object({
   id: z.uuid(),
@@ -178,6 +207,7 @@ export const PlannedWorkoutSchema = z.object({
   /** Null when not a repeat, or when that workout was deleted (a free gym session). */
   repeatWorkoutId: z.uuid().nullable(),
   recordedAt: datetime,
+  proposalId,
 });
 export type PlannedWorkout = z.infer<typeof PlannedWorkoutSchema>;
 

@@ -640,6 +640,8 @@ export const en: DeepStringRecord<typeof es> = {
         'Your calculation changed recently: we wait two weeks to see its effect on your weight.',
       see_professional:
         'We cannot raise your target further from here: talk it over with a health professional.',
+      professional_targets:
+        'Your nutritionist manages your targets: the review does not propose changing them.',
     },
     noChange: 'No change proposed this week.',
     proposal: 'We suggest adjusting your daily target from {from} to {to} kcal.',
@@ -2465,6 +2467,9 @@ export const en: DeepStringRecord<typeof es> = {
     scope_taken: 'You already have another professional for that part. Remove their access first.',
     targets_not_allowed: 'Targets cannot be proposed to this client.',
     stale: 'It has changed since the proposal.',
+    proposals_limit: 'There are already 5 pending proposals: wait for a decision or withdraw one.',
+    proposal_decided: 'This proposal has already been decided or withdrawn.',
+    proposal_expired: 'This proposal has expired.',
     internal_error: 'Something went wrong on the server. Please try again.',
     network: 'No connection to the server. Check your network.',
     unknown: 'Something went wrong. Please try again.',
