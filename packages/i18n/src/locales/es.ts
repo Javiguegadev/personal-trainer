@@ -2159,6 +2159,67 @@ export const es = {
       'Tus datos siguen guardados hasta que los borres. Puedes descargarlos o borrar tu cuenta.',
     signOut: 'Salir',
   },
+  pro: {
+    professions: {
+      nutrition: 'Dietista-nutricionista',
+      training: 'Entrenador personal',
+    },
+    request: {
+      entry: 'Soy nutricionista o entrenador',
+      entryStatus: {
+        pending: 'Cuenta de profesional: en revisión',
+        approved: 'Cuenta de profesional: verificada',
+        rejected: 'Cuenta de profesional: rechazada',
+        suspended: 'Cuenta de profesional: suspendida',
+      },
+      title: 'Cuenta de profesional',
+      intro:
+        'Si eres dietista-nutricionista o entrenador personal, puedes seguir en la app los registros de tus clientes. Cada cliente decide qué parte ves y te puede quitar el acceso cuando quiera.',
+      byHand:
+        'Revisamos cada solicitud a mano con los registros públicos de tu profesión. No hace falta subir documentos.',
+      professions: 'A qué te dedicas',
+      fullName: 'Nombre y apellidos',
+      fullNameHint: 'Como aparecen en tu colegio o en tu título.',
+      registryBody: 'Colegio o entidad de registro (opcional)',
+      registryBodyHint:
+        'Por ejemplo, el colegio de dietistas-nutricionistas de tu comunidad. Déjalo vacío si no tienes.',
+      registryNumber: 'Número de colegiado o de registro (opcional)',
+      country: 'País',
+      countryValue: 'España. En la beta, solo profesionales en España.',
+      send: 'Enviar solicitud',
+      offline: 'Necesitas conexión para enviar la solicitud.',
+      errors: {
+        professions: 'Elige al menos una.',
+        fullName: 'Escribe tu nombre y apellidos.',
+        registryBody: 'Escribe el colegio o la entidad de ese número.',
+      },
+      sent: 'Lo que enviaste',
+      sentAt: 'Enviada el {date}',
+      registry: '{body}, n.º {number}',
+      noRegistry: 'Sin colegio ni número de registro',
+      status: {
+        pending: {
+          title: 'Solicitud en revisión',
+          text: 'La revisaremos a mano. Cuando esté aprobada, verás «Panel profesional» en Perfil.',
+        },
+        approved: {
+          title: 'Cuenta de profesional verificada',
+          text: 'Tus clientes verán tu nombre, tu profesión y tu número con «Verificado por Personal Trainer».',
+        },
+        rejected: {
+          title: 'Solicitud rechazada',
+          text: 'Puedes corregir los datos y enviar una nueva solicitud.',
+        },
+        suspended: {
+          title: 'Cuenta de profesional suspendida',
+          text: 'Ya no tienes acceso a tus clientes.',
+        },
+      },
+      reason: 'Motivo: {reason}',
+      newRequest: 'Enviar una nueva solicitud',
+      loadError: 'No hemos podido cargar tu cuenta de profesional.',
+    },
+  },
   errors: {
     unauthorized: 'Tu sesión ha caducado. Vuelve a entrar.',
     consent_required: 'Necesitamos tu consentimiento para continuar.',

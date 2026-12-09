@@ -9,6 +9,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="week" />
       <Stack.Screen name="about-me" />
       <Stack.Screen name="numbers" />
+      <Stack.Screen name="professional" />
     </Stack>
   );
 }

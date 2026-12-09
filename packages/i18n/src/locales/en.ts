@@ -2147,6 +2147,67 @@ export const en: DeepStringRecord<typeof es> = {
       'Your data stays saved until you delete it. You can download it or delete your account.',
     signOut: 'Sign out',
   },
+  pro: {
+    professions: {
+      nutrition: 'Dietitian-nutritionist',
+      training: 'Personal trainer',
+    },
+    request: {
+      entry: "I'm a nutritionist or a trainer",
+      entryStatus: {
+        pending: 'Professional account: under review',
+        approved: 'Professional account: verified',
+        rejected: 'Professional account: rejected',
+        suspended: 'Professional account: suspended',
+      },
+      title: 'Professional account',
+      intro:
+        'If you are a dietitian-nutritionist or a personal trainer, you can follow your clients’ logs in the app. Each client decides which part you see and can take your access back at any time.',
+      byHand:
+        'We check every request by hand against the public registers of your profession. No documents need to be uploaded.',
+      professions: 'What you do',
+      fullName: 'Full name',
+      fullNameHint: 'As it appears in your professional body or on your qualification.',
+      registryBody: 'Professional body or register (optional)',
+      registryBodyHint:
+        'For example, the college of dietitian-nutritionists of your region. Leave it empty if you have none.',
+      registryNumber: 'Registration number (optional)',
+      country: 'Country',
+      countryValue: 'Spain. During the beta, only professionals in Spain.',
+      send: 'Send request',
+      offline: 'You need a connection to send the request.',
+      errors: {
+        professions: 'Choose at least one.',
+        fullName: 'Write your full name.',
+        registryBody: 'Write the body or register of that number.',
+      },
+      sent: 'What you sent',
+      sentAt: 'Sent on {date}',
+      registry: '{body}, no. {number}',
+      noRegistry: 'No professional body or registration number',
+      status: {
+        pending: {
+          title: 'Request under review',
+          text: 'We will check it by hand. Once it is approved, you will see "Professional panel" in Profile.',
+        },
+        approved: {
+          title: 'Verified professional account',
+          text: 'Your clients will see your name, your profession and your number with "Verified by Personal Trainer".',
+        },
+        rejected: {
+          title: 'Request rejected',
+          text: 'You can correct the details and send a new request.',
+        },
+        suspended: {
+          title: 'Professional account suspended',
+          text: 'You no longer have access to your clients.',
+        },
+      },
+      reason: 'Reason: {reason}',
+      newRequest: 'Send a new request',
+      loadError: 'We could not load your professional account.',
+    },
+  },
   errors: {
     unauthorized: 'Your session has expired. Please sign in again.',
     consent_required: 'We need your consent to continue.',
