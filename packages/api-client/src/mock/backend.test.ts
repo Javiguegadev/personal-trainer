@@ -75,12 +75,12 @@ describe('mock backend: auth and consent', () => {
 });
 
 describe('mock backend: consent version (spec 002 AC14)', () => {
-  it('rejects a consent for an older version of the text', async () => {
+  it('rejects a consent for an older version of the text with consent_outdated', async () => {
     const { api } = setup();
     const error = await api
-      .grantConsent({ kind: 'health_data', version: '2026-11' } as never)
+      .grantConsent({ kind: 'health_data', version: '2026-11' })
       .catch((e: unknown) => e);
-    expect(isApiError(error, 'validation_error')).toBe(true);
+    expect(isApiError(error, 'consent_outdated')).toBe(true);
     await expect(api.me()).resolves.toMatchObject({ consent: { healthData: false } });
   });
 

@@ -84,11 +84,18 @@ describe('consent version (spec 002 AC14)', () => {
   const grantOld = () =>
     t.store.grantConsent(USER_ID, 'health_data', OLD_VERSION, new Date('2026-11-01T10:00:00Z'));
 
-  it('rejects a consent for a version that is not the current one with 400', async () => {
+  it('rejects a consent for a version that is not the current one with 409 consent_outdated', async () => {
+    // An app older than the API shows and sends the previous text.
     const res = await t.call('POST', '/me/consent', { kind: 'health_data', version: OLD_VERSION });
+    expect(res.status).toBe(409);
+    expect(await errorOf(res)).toMatchObject({ code: 'consent_outdated' });
+    expect(t.store.rows(USER_ID).consents).toEqual([]);
+  });
+
+  it('still answers 400 validation_error to a consent without a version', async () => {
+    const res = await t.call('POST', '/me/consent', { kind: 'health_data', version: '' });
     expect(res.status).toBe(400);
     expect(await errorOf(res)).toMatchObject({ code: 'validation_error' });
-    expect(t.store.rows(USER_ID).consents).toEqual([]);
   });
 
   it('does not count a consent given to an older version, and keeps the stored data', async () => {

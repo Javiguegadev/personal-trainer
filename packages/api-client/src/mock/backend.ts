@@ -385,6 +385,7 @@ const live = (record: UserRecord): MealItem[] =>
 const MESSAGES: Record<ApiErrorCode, string> = {
   unauthorized: 'A valid access token is required',
   consent_required: 'Health-data consent is required',
+  consent_outdated: 'This consent text is not the current one: update the app',
   validation_error: 'Invalid request',
   age_blocked: 'This app is not available under 16',
   rate_limited: 'Too many requests, try again later',
@@ -415,6 +416,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
 const STATUS: Record<ApiErrorCode, number> = {
   unauthorized: 401,
   consent_required: 403,
+  consent_outdated: 409,
   validation_error: 400,
   age_blocked: 422,
   rate_limited: 429,
@@ -1122,6 +1124,7 @@ export function createMockApiClient({
     grantConsent: async (body) => {
       const { record } = await authenticate();
       const consent = parse(ConsentRequestSchema, body);
+      if (consent.version !== CONSENT_VERSION) throw fail('consent_outdated');
       record.consents.push({
         kind: consent.kind,
         version: consent.version,

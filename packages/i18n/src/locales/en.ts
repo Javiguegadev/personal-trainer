@@ -2149,6 +2149,8 @@ export const en: DeepStringRecord<typeof es> = {
   errors: {
     unauthorized: 'Your session has expired. Please sign in again.',
     consent_required: 'We need your consent to continue.',
+    consent_outdated:
+      'The terms have changed and this version of the app does not have them yet. Close it completely and open it again (on the web, reload the page). If this message keeps showing, install the latest version.',
     validation_error: 'Please check the highlighted fields.',
     age_blocked: 'This app is not available under 16.',
     rate_limited: "You've reached today's message limit.",
