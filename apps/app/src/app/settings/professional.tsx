@@ -1,6 +1,7 @@
 import type { ProfessionalProfile, ProStatus } from '@pt/contracts';
 import { formatShortDate, toLocalIsoDate } from '@pt/core';
 import { tokens } from '@pt/ui';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
@@ -69,6 +70,7 @@ export default function ProfessionalScreen() {
 function ProfessionalStatus({ profile }: { profile: ProfessionalProfile }) {
   const { t, format } = useI18n();
   const r = t.pro.request;
+  const router = useRouter();
   const [again, setAgain] = useState(false);
   const status = r.status[profile.status];
 
@@ -105,6 +107,13 @@ function ProfessionalStatus({ profile }: { profile: ProfessionalProfile }) {
       </Notice>
       {profile.status === 'rejected' ? (
         <Button label={r.newRequest} onPress={() => setAgain(true)} testID="pro-request-again" />
+      ) : null}
+      {profile.status === 'approved' ? (
+        <Button
+          label={t.pro.panel.entry}
+          onPress={() => router.push('/pro')}
+          testID="pro-request-open-panel"
+        />
       ) : null}
       <RequestSummary profile={profile} />
     </>

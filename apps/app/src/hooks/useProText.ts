@@ -1,5 +1,5 @@
 import type { LinkedProfessional, Profession, ProScope } from '@pt/contracts';
-import { formatList, momentParts, sortScopes } from '@pt/core';
+import { daysBetween, formatList, formatShortDate, momentParts, sortScopes } from '@pt/core';
 import { useI18n } from './useI18n';
 
 /** The shared wording of professionals and links (spec 022): moments, professions, scopes, registry. */
@@ -23,6 +23,15 @@ export function useProText() {
     moment: (iso: string, now: Date) => {
       const parts = momentParts(new Date(iso), now, locale);
       return format(p.moment[parts.day], { date: parts.date, time: parts.time });
+    },
+    /** A day against `today`: "hoy", "ayer", "el 3 dic". */
+    day: (isoDate: string, today: string) => {
+      const offset = daysBetween(today, isoDate);
+      if (offset === 0) return p.day.today;
+      if (offset === -1) return p.day.yesterday;
+      return format(p.day.other, {
+        date: formatShortDate(isoDate, locale, isoDate.slice(0, 4) !== today.slice(0, 4)),
+      });
     },
     professionsInline,
     professions: (professions: readonly Profession[]) => capitalize(professionsInline(professions)),

@@ -132,7 +132,10 @@ export default function ProfileTabScreen() {
   );
 }
 
-/** "Soy nutricionista o entrenador", or the status of the request once sent (spec 022 AC1, AC2). */
+/**
+ * "Soy nutricionista o entrenador", or the status of the request once sent, and "Panel profesional"
+ * once approved (spec 022 AC1, AC2).
+ */
 function ProfessionalEntry() {
   const { t } = useI18n();
   const router = useRouter();
@@ -140,12 +143,22 @@ function ProfessionalEntry() {
   const status = professional.data?.professional?.status;
   const r = t.pro.request;
   return (
-    <Button
-      variant="secondary"
-      label={status ? r.entryStatus[status] : r.entry}
-      onPress={() => router.push('/settings/professional')}
-      testID="open-professional"
-    />
+    <>
+      {status === 'approved' ? (
+        <Button
+          variant="secondary"
+          label={t.pro.panel.entry}
+          onPress={() => router.push('/pro')}
+          testID="open-pro-panel"
+        />
+      ) : null}
+      <Button
+        variant="secondary"
+        label={status ? r.entryStatus[status] : r.entry}
+        onPress={() => router.push('/settings/professional')}
+        testID="open-professional"
+      />
+    </>
   );
 }
 
