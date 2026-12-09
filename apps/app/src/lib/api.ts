@@ -130,6 +130,13 @@ export const {
   useEndProClient,
   useProClientOverview,
   useProClientDay,
+  useProposals,
+  useAcceptProposal,
+  useRejectProposal,
+  useRemoveTargetOverride,
+  useProProposals,
+  useSendProposal,
+  useWithdrawProposal,
   useExportData,
   useDeleteAccount,
 } = createApiHooks(api);

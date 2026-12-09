@@ -4,12 +4,12 @@ import { tokens } from '@pt/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
-import { useProgramText } from '@/hooks/useProgramText';
 import { useSetFormat } from '@/hooks/useSetFormat';
 import { useExerciseCatalog } from '@/lib/api';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
+import { RoutineSummary } from './RoutineSummary';
 
 const BEST_KINDS: readonly BestKind[] = [
   'heaviestKg',
@@ -27,8 +27,7 @@ const RECORDS_SHOWN = 8;
  * or the workouts read; a client's own exercise not found there shows as such (D24).
  */
 export function ProClientTraining({ training, units }: { training: Training; units: Units }) {
-  const { t, format } = useI18n();
-  const programText = useProgramText();
+  const { t } = useI18n();
   const k = t.pro.client;
   const program = training.program;
 
@@ -36,24 +35,7 @@ export function ProClientTraining({ training, units }: { training: Training; uni
     <>
       <Card title={k.routine} testID="pro-client-routine">
         {program ? (
-          <View style={styles.list}>
-            <AppText weight="bold">{program.name}</AppText>
-            {program.sessions.map((session) => (
-              <View key={session.id} style={styles.session}>
-                <AppText weight="semibold">
-                  {format(session.exercises.length === 1 ? k.sessionOne : k.sessionOther, {
-                    name: session.name,
-                    count: session.exercises.length,
-                  })}
-                </AppText>
-                {session.exercises.map((exercise, index) => (
-                  <AppText key={`${session.id}-${index}`} variant="caption" tone="muted">
-                    {`${exercise.label} · ${programText.target(exercise)}`}
-                  </AppText>
-                ))}
-              </View>
-            ))}
-          </View>
+          <RoutineSummary program={program} />
         ) : (
           <AppText tone="muted">{k.noRoutine}</AppText>
         )}
@@ -134,6 +116,5 @@ function Records({ training, units }: { training: Training; units: Units }) {
 
 const styles = StyleSheet.create({
   list: { gap: tokens.space.sm },
-  session: { gap: tokens.space.xs },
   record: { gap: 2 },
 });

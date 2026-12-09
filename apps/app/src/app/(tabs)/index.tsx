@@ -16,6 +16,7 @@ import { SegmentedControl } from '@/components/SegmentedControl';
 import { TodayCheckin } from '@/components/TodayCheckin';
 import { TodayFoodCard } from '@/components/TodayFoodCard';
 import { TodayProLinks } from '@/components/TodayProLinks';
+import { TodayProposals } from '@/components/TodayProposals';
 import { TodayWeek } from '@/components/TodayWeek';
 import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
 import { TrainingLine } from '@/components/TrainingLine';
@@ -106,6 +107,7 @@ export default function TodayScreen() {
       ) : (
         <>
           <TodayProLinks />
+          <TodayProposals />
           <TodayReview profile={profile} today={today} />
           <TodayFoodCard profile={profile} targets={targets} />
           <SafetyNotices

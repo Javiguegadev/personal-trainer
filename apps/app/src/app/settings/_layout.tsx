@@ -12,6 +12,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="professional" />
       <Stack.Screen name="my-professionals" />
       <Stack.Screen name="pro-link/[id]" />
+      <Stack.Screen name="proposal/[id]" />
     </Stack>
   );
 }
