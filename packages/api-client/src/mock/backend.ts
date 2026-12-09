@@ -87,6 +87,7 @@ import {
   type Locale,
   type MealItem,
   type MeResponse,
+  type PlanResponse,
   type Portion,
   type Recipe,
   type RecipeIngredient,
@@ -200,6 +201,7 @@ import {
 import { mockVoiceReading } from './voice';
 import { mockProduct, mockProductById } from './products';
 import { parseMockToken, type MockUser } from './identity';
+import { createMockProfessional, type MockProRecord } from './professional';
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -221,7 +223,7 @@ export interface MockApiClientOptions {
   sentenceMs?: number;
 }
 
-interface UserRecord {
+interface UserRecord extends MockProRecord {
   email: string | null;
   consents: ExportResponse['consents'];
   profile: Profile | null;
@@ -258,6 +260,7 @@ interface UserRecord {
   calibratedAt: string | null;
   /** Each raise and lift of `ed_soft_stop`, oldest first, never with any text (spec 017 AC1, AC10). */
   safetyEvents: SafetyEvent[];
+  // Spec 022: `professional`, `linkCode` and `proLinks` (links where the user is the client).
 }
 
 type PlanTable = 'plannedMealItems' | 'plannedWorkouts';
@@ -276,8 +279,8 @@ interface StoredCustomExercise {
 
 type MockDb = Record<string, UserRecord>;
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v13: spec 020). */
-export const MOCK_DB_KEY = 'pt.mock-db.v13';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v14: spec 022). */
+export const MOCK_DB_KEY = 'pt.mock-db.v14';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -498,6 +501,9 @@ const emptyUser = (email: string | null): UserRecord => ({
   weeklyReviews: [],
   calibratedAt: null,
   safetyEvents: [],
+  professional: null,
+  linkCode: null,
+  proLinks: [],
 });
 
 /** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
@@ -1124,7 +1130,68 @@ export function createMockApiClient({
     };
   }
 
+  /** The planned items and sessions of a range (spec 013), as `GET /me/plan` lists them. */
+  function planOf(record: UserRecord, from: string, to: string): PlanResponse {
+    const inRange = (r: { localDate: string; deletedAt: string | null }) =>
+      r.deletedAt === null && r.localDate >= from && r.localDate <= to;
+    const liveWorkout = (id: string | null) =>
+      id !== null && record.workouts.some((w) => w.id === id && !w.deleted);
+    return {
+      mealItems: record.plannedMealItems
+        .filter(inRange)
+        .map(({ deletedAt: _, ...item }) => item)
+        .sort(plannedItemOrder),
+      // A deleted workout to repeat leaves a free gym session with its name (spec 013 Stale links).
+      workouts: record.plannedWorkouts
+        .filter(inRange)
+        .map(({ deletedAt: _, ...session }) => ({
+          ...session,
+          repeatWorkoutId: liveWorkout(session.repeatWorkoutId) ? session.repeatWorkoutId : null,
+        }))
+        .sort(plannedSessionOrder),
+    };
+  }
+
+  /** The live check-ins of a range, oldest first (spec 011). */
+  const checkinsOf = (record: UserRecord, from: string, to: string): DailyCheckin[] =>
+    record.checkins
+      .filter((c) => !c.deletedAt && c.localDate >= from && c.localDate <= to)
+      .sort((a, b) => a.localDate.localeCompare(b.localDate))
+      .map(({ deletedAt: _, ...c }) => c);
+
+  /** Professional accounts (spec 022 part a): the links live on the client's record. */
+  const pro = createMockProfessional<UserRecord>({
+    db,
+    now,
+    persist,
+    ...(storage ? { storage } : {}),
+    authenticateWithConsent,
+    fail,
+    parse,
+    reads: {
+      profile: (record) => record.profile,
+      dietaryPrefs: (record) => record.dietaryPrefs,
+      targets: storedTargets,
+      weights: (record, from, to) =>
+        record.weights.filter((w) => w.localDate >= from && w.localDate <= to),
+      mealItems: (record, from, to) =>
+        live(record).filter((i) => i.localDate >= from && i.localDate <= to),
+      workouts: (record, from, to) =>
+        liveWorkouts(record)
+          .filter((w) => w.localDate >= from && w.localDate <= to)
+          .sort(newestWorkoutFirst),
+      plan: planOf,
+      checkins: checkinsOf,
+      customFoods: (record) => record.customFoods.map((f) => recipeInLocale(f, 'es')),
+      latestReview: (record) => newestReviews(record, 1)[0] ?? null,
+      program: activeProgram,
+      records: (record) => buildExerciseStats(exerciseSetRows(record)),
+    },
+  });
+
   return {
+    ...pro.methods,
+
     health: async () => {
       await wait();
       return { status: 'ok', service: 'api (mock)', version: 'mock', time: now().toISOString() };
@@ -1364,12 +1431,7 @@ export function createMockApiClient({
       if (daysBetween(from, to) > CHECKIN_LIMITS.listDaysMax) {
         throw fail('validation_error', { to: 'too_big' });
       }
-      return {
-        checkins: record.checkins
-          .filter((c) => !c.deletedAt && c.localDate >= from && c.localDate <= to)
-          .sort((a, b) => a.localDate.localeCompare(b.localDate))
-          .map(({ deletedAt: _, ...c }) => c),
-      };
+      return { checkins: checkinsOf(record, from, to) };
     },
 
     saveCheckin: async (day, body) => {
@@ -2164,24 +2226,7 @@ export function createMockApiClient({
       const { from, to } = parse(PlanQuerySchema, query);
       const invalid = checkPlanRange(from, to);
       if (invalid) throw fail('validation_error', invalid);
-      const inRange = (r: { localDate: string; deletedAt: string | null }) =>
-        r.deletedAt === null && r.localDate >= from && r.localDate <= to;
-      const liveWorkout = (id: string | null) =>
-        id !== null && record.workouts.some((w) => w.id === id && !w.deleted);
-      return {
-        mealItems: record.plannedMealItems
-          .filter(inRange)
-          .map(({ deletedAt: _, ...item }) => item)
-          .sort(plannedItemOrder),
-        // A deleted workout to repeat leaves a free gym session with its name (spec 013 Stale links).
-        workouts: record.plannedWorkouts
-          .filter(inRange)
-          .map(({ deletedAt: _, ...session }) => ({
-            ...session,
-            repeatWorkoutId: liveWorkout(session.repeatWorkoutId) ? session.repeatWorkoutId : null,
-          }))
-          .sort(plannedSessionOrder),
-      };
+      return planOf(record, from, to);
     },
 
     savePlanMealChanges: async (body) => {
@@ -2436,8 +2481,8 @@ export function createMockApiClient({
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
-        // Spec 022 AC19: the mock gains professionals with the client step.
-        professionals: { profile: null, linkCodeExpiresAt: null, links: [], clients: [] },
+        // Both sides of the professional data, no client health data (spec 022 AC19).
+        professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
         aiUsage: record.aiUsage,
       };
@@ -2446,6 +2491,8 @@ export function createMockApiClient({
     // Works without an invite, and takes the invite with it (spec 018 AC7, AC9).
     deleteAccount: async () => {
       const { user } = await authenticate('off');
+      // The links where the user was the professional go with the account (spec 022 AC20).
+      pro.deleteUser(user.userId);
       delete db[user.userId];
       persist();
       const invites = readInvites();

@@ -114,6 +114,21 @@ import {
   reviewQueryOptions,
   type CalibrationTargetsChange,
 } from './review';
+import {
+  acceptProLinkMutationOptions,
+  changeProLinkScopesMutationOptions,
+  createLinkCodeMutationOptions,
+  endProClientMutationOptions,
+  endProLinkMutationOptions,
+  proClientDayQueryOptions,
+  proClientOverviewQueryOptions,
+  proClientsQueryOptions,
+  professionalQueryOptions,
+  proLinksQueryOptions,
+  redeemLinkCodeMutationOptions,
+  requestProfessionalMutationOptions,
+  setProClientLabelMutationOptions,
+} from './professional';
 import { liftSoftStopMutationOptions } from './safety';
 import { runVoiceWrites, voiceCommandMutationOptions } from './voice';
 import { weekLogQueryOptions, type WeekSaveResult } from './week';
@@ -794,6 +809,84 @@ export function createApiHooks(api: ApiClient) {
       const queryClient = useQueryClient();
       return useMutation(liftSoftStopMutationOptions(api, queryClient));
     },
+
+    /** The user's professional side, or null (spec 022 AC1, AC2): Perfil's entry and status. */
+    useProfessional: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...professionalQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Soy nutricionista o entrenador" → "Enviar" (AC1). Needs a connection. */
+    useRequestProfessional: () => {
+      const queryClient = useQueryClient();
+      return useMutation(requestProfessionalMutationOptions(api, queryClient));
+    },
+
+    /** The user's links as a client, the code's expiry and whether they may link (AC3, AC5, AC22). */
+    useProLinks: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...proLinksQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Dar acceso a un profesional" (AC3): the code is the mutation's data, shown once (D4). */
+    useCreateLinkCode: () => {
+      const queryClient = useQueryClient();
+      return useMutation(createLinkCodeMutationOptions(api, queryClient));
+    },
+
+    /** "Aceptar" a pending link with the scopes and the consent checkbox (AC5, AC7). */
+    useAcceptProLink: () => {
+      const queryClient = useQueryClient();
+      return useMutation(acceptProLinkMutationOptions(api, queryClient));
+    },
+
+    /** "Cambiar acceso" of an active link (AC6). */
+    useChangeProLinkScopes: () => {
+      const queryClient = useQueryClient();
+      return useMutation(changeProLinkScopesMutationOptions(api, queryClient));
+    },
+
+    /** "Rechazar" a pending link or "Quitar acceso" (AC5, AC6). */
+    useEndProLink: () => {
+      const queryClient = useQueryClient();
+      return useMutation(endProLinkMutationOptions(api, queryClient));
+    },
+
+    /** "Panel profesional": the clients, pending ones included (AC4, AC8). */
+    useProClients: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...proClientsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Añadir cliente" with the client's code and a label (AC4, AC7). */
+    useRedeemLinkCode: () => {
+      const queryClient = useQueryClient();
+      return useMutation(redeemLinkCodeMutationOptions(api, queryClient));
+    },
+
+    /** The private label of a client. */
+    useSetProClientLabel: () => {
+      const queryClient = useQueryClient();
+      return useMutation(setProClientLabelMutationOptions(api, queryClient));
+    },
+
+    /** The professional ends a link or withdraws a request (AC6). */
+    useEndProClient: () => {
+      const queryClient = useQueryClient();
+      return useMutation(endProClientMutationOptions(api, queryClient));
+    },
+
+    /** A range of a client's week view, read only and within the scopes (AC8, AC10). */
+    useProClientOverview: (
+      clientId: string,
+      range: { from: string; to: string },
+      options: { enabled?: boolean } = {},
+    ) =>
+      useQuery({
+        ...proClientOverviewQueryOptions(api, clientId, range),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** One day's detail of a client (AC8). */
+    useProClientDay: (clientId: string, date: string, options: { enabled?: boolean } = {}) =>
+      useQuery({
+        ...proClientDayQueryOptions(api, clientId, date),
+        enabled: options.enabled ?? true,
+      }),
 
     useExportData: () => useMutation({ mutationFn: () => api.exportData() }),
 

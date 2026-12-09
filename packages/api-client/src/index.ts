@@ -10,6 +10,7 @@ export * from './feedback';
 export * from './foods';
 export * from './hooks';
 export * from './plan';
+export * from './professional';
 export * from './review';
 export * from './safety';
 export * from './training';

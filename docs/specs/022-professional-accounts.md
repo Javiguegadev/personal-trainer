@@ -294,7 +294,7 @@ professional reads a client's data only through the API, which checks the link a
 
 ## Progress
 
-- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [ ] client · [ ] ui · [ ] e2e
+- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [ ] ui · [ ] e2e
 - Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
@@ -348,3 +348,10 @@ professional reads a client's data only through the API, which checks the link a
     links as a client (with the professional, the consent version and the history) and as a
     professional (label, scopes, dates, no client data). Part (b) adds the proposals and the override.
   - D18. Events of the same instant are listed in the order of a link's life (found by the dev-DB test).
+  - D19. Every write of part (a) needs a connection (never paused, queued or retried), as the weekly
+    review's decision: a link, a code or a request is not worth replaying later. What a professional
+    reads of a client (`pro-client` queries) stays in memory only, never saved in the offline cache, and
+    is removed when the professional ends the link.
+  - D20. The mock backend (`web:mock`, E2E) has the same rules; the human's `pro:review` is the storage
+    key `pt.mock-pro-review.v1` (`{ "reviews": [{ "email", "action", "reason"? }] }`), each review applied
+    once when the status allows it. `MOCK_DB_KEY` is `v14`.

@@ -27,7 +27,7 @@ const TODAY = '2026-12-08';
 const TOMORROW = '2026-12-09';
 
 /** Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts. */
-const MOCK_DB_KEY = 'pt.mock-db.v13';
+const MOCK_DB_KEY = 'pt.mock-db.v14';
 
 interface StoredMealItem {
   localDate: string;

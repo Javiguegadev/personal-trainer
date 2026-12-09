@@ -6,6 +6,7 @@ import {
   CalibrationResetResponseSchema,
   CheckinListResponseSchema,
   CheckinSaveResponseSchema,
+  ClientProLinksResponseSchema,
   CustomExerciseSaveResponseSchema,
   CustomFoodsResponseSchema,
   RecipeResponseSchema,
@@ -27,7 +28,13 @@ import {
   PlanMealChangesResponseSchema,
   PlanResponseSchema,
   PlanWorkoutChangesResponseSchema,
+  ProClientDaySchema,
+  ProClientOverviewSchema,
+  ProClientsResponseSchema,
+  ProfessionalResponseSchema,
   ProgramResponseSchema,
+  ProLinkCodeResponseSchema,
+  ProLinkRedeemResponseSchema,
   RecentFoodsResponseSchema,
   ReviewDecisionResponseSchema,
   ReviewResponseSchema,
@@ -49,6 +56,7 @@ import {
   type CheckinListResponse,
   type CheckinSaveResponse,
   type CheckinUpsertRequest,
+  type ClientProLinksResponse,
   type ConsentRequest,
   type CustomExerciseDeleteQuery,
   type CustomExerciseSaveResponse,
@@ -86,6 +94,18 @@ import {
   type PlanResponse,
   type PlanWorkoutChangesRequest,
   type PlanWorkoutChangesResponse,
+  type ProClientDay,
+  type ProClientOverview,
+  type ProClientOverviewQuery,
+  type ProClientsResponse,
+  type ProfessionalRequest,
+  type ProfessionalResponse,
+  type ProLinkAcceptRequest,
+  type ProLinkCodeResponse,
+  type ProLinkLabelRequest,
+  type ProLinkRedeemRequest,
+  type ProLinkRedeemResponse,
+  type ProLinkScopeRequest,
   type RecentFoodsResponse,
   type ReviewDecisionRequest,
   type ReviewDecisionResponse,
@@ -693,6 +713,83 @@ export function createApiClient({
         method: 'POST',
         json: body,
       }),
+
+    /** `GET /me/professional`: the user's professional side, or null (spec 022 AC1, AC2, D12). */
+    professional: (): Promise<ProfessionalResponse> =>
+      request('/me/professional', ProfessionalResponseSchema),
+
+    /**
+     * `POST /me/professional`: the request, checked by hand (spec 022 AC1). 409 `professional_exists`
+     * while one is pending, approved or suspended; 400 `{ profile: 'required' }` before onboarding.
+     */
+    requestProfessional: (body: ProfessionalRequest): Promise<ProfessionalResponse> =>
+      request('/me/professional', ProfessionalResponseSchema, { method: 'POST', json: body }),
+
+    /**
+     * `POST /me/pro-links/codes`: a one-time code for a professional, shown once (spec 022 AC3, D4); a
+     * new one voids the previous one. 403 `adult_only` for a client under 18 (AC22).
+     */
+    createLinkCode: (): Promise<ProLinkCodeResponse> =>
+      request('/me/pro-links/codes', ProLinkCodeResponseSchema, { method: 'POST' }),
+
+    /** `GET /me/pro-links`: the client's links, the live code's expiry and whether they may link. */
+    proLinks: (): Promise<ClientProLinksResponse> =>
+      request('/me/pro-links', ClientProLinksResponseSchema),
+
+    /**
+     * `POST /me/pro-links/{id}/accept`: the scopes and the link's own consent (spec 022 AC5). Answers
+     * the whole list (D16). 409 `scope_taken` (AC7), 404 when it expired or is gone.
+     */
+    acceptProLink: (id: string, body: ProLinkAcceptRequest): Promise<ClientProLinksResponse> =>
+      request(`/me/pro-links/${id}/accept`, ClientProLinksResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `PUT /me/pro-links/{id}`: "Cambiar acceso" of an active link (spec 022 AC6). 409 `scope_taken`. */
+    changeProLinkScopes: (id: string, body: ProLinkScopeRequest): Promise<ClientProLinksResponse> =>
+      request(`/me/pro-links/${id}`, ClientProLinksResponseSchema, { method: 'PUT', json: body }),
+
+    /** `DELETE /me/pro-links/{id}`: "Rechazar" a pending link or "Quitar acceso" (AC5, AC6, D15). */
+    endProLink: (id: string): Promise<ClientProLinksResponse> =>
+      request(`/me/pro-links/${id}`, ClientProLinksResponseSchema, { method: 'DELETE' }),
+
+    /**
+     * `GET /pro/clients`: "Panel profesional" (spec 022 AC8). Every `/pro/*` call answers 403
+     * `not_professional`, `professional_pending` or `professional_suspended` unless approved (AC21).
+     */
+    proClients: (): Promise<ProClientsResponse> =>
+      request('/pro/clients', ProClientsResponseSchema),
+
+    /**
+     * `POST /pro/links`: "Añadir cliente" with the client's code and a private label (spec 022 AC4).
+     * 404 for an unknown, used or expired code alike, 409 `client_limit` (AC7), 429 after 10 wrong
+     * codes in an hour.
+     */
+    redeemLinkCode: (body: ProLinkRedeemRequest): Promise<ProLinkRedeemResponse> =>
+      request('/pro/links', ProLinkRedeemResponseSchema, { method: 'POST', json: body }),
+
+    /** `PUT /pro/links/{id}`: the professional's private label of a client; answers the list (D16). */
+    setProClientLabel: (linkId: string, body: ProLinkLabelRequest): Promise<ProClientsResponse> =>
+      request(`/pro/links/${linkId}`, ProClientsResponseSchema, { method: 'PUT', json: body }),
+
+    /** `DELETE /pro/links/{id}`: the professional ends a link or withdraws a request (AC6, D15). */
+    endProClient: (linkId: string): Promise<ProClientsResponse> =>
+      request(`/pro/links/${linkId}`, ProClientsResponseSchema, { method: 'DELETE' }),
+
+    /**
+     * `GET /pro/clients/{clientId}/overview`: a range of at most 31 days of a client, read only and
+     * within the link's scopes (spec 022 AC8, AC10). 404 when the link is not active (AC21).
+     */
+    proClientOverview: (
+      clientId: string,
+      { from, to }: ProClientOverviewQuery,
+    ): Promise<ProClientOverview> =>
+      request(`/pro/clients/${clientId}/overview?from=${from}&to=${to}`, ProClientOverviewSchema),
+
+    /** `GET /pro/clients/{clientId}/day/{date}`: one day's detail of a client (spec 022 AC8). */
+    proClientDay: (clientId: string, date: string): Promise<ProClientDay> =>
+      request(`/pro/clients/${clientId}/day/${date}`, ProClientDaySchema),
 
     /**
      * `POST /me/apple/authorization`: Apple's one-time code after an Apple sign-in, so the API can
