@@ -1,4 +1,5 @@
 import type { Locale } from '@pt/contracts';
+import { daysBetween, toLocalIsoDate } from './dates';
 
 /**
  * Parses a number typed by the user: accepts a decimal comma or point ("1,75", "64.5"), surrounding
@@ -84,4 +85,29 @@ export function formatMinuteOfDay(minute: number, locale: Locale): string {
   if (locale === 'es') return `${String(hours).padStart(2, '0')}:${minutes}`;
   const hours12 = hours % 12 === 0 ? 12 : hours % 12;
   return `${hours12}:${minutes} ${hours < 12 ? 'AM' : 'PM'}`;
+}
+
+export type MomentDay = 'today' | 'yesterday' | 'tomorrow' | 'other';
+
+/** A moment split for display: which day it falls on against `now`, the date and the time. */
+export interface MomentParts {
+  day: MomentDay;
+  /** "9 dic" / "9 Dec", with the year when it is not `now`'s ("31 dic 2025"). */
+  date: string;
+  /** As `formatMinuteOfDay` writes it. */
+  time: string;
+}
+
+/**
+ * A moment in the device's time zone against `now` (spec 022 AC9): the copy picks "hoy, 10:42",
+ * "ayer, 18:05", "mañana, 09:00" or "3 dic, 10:42".
+ */
+export function momentParts(at: Date, now: Date, locale: Locale): MomentParts {
+  const day = toLocalIsoDate(at);
+  const offset = daysBetween(toLocalIsoDate(now), day);
+  return {
+    day: offset === 0 ? 'today' : offset === -1 ? 'yesterday' : offset === 1 ? 'tomorrow' : 'other',
+    date: formatShortDate(day, locale, at.getFullYear() !== now.getFullYear()),
+    time: formatMinuteOfDay(at.getHours() * 60 + at.getMinutes(), locale),
+  };
 }

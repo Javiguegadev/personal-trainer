@@ -1,5 +1,5 @@
 import type { ProfessionalProfile, ProStatus } from '@pt/contracts';
-import { formatList, formatShortDate, toLocalIsoDate } from '@pt/core';
+import { formatShortDate, toLocalIsoDate } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -11,6 +11,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { ProfessionalRequestForm } from '@/components/ProfessionalRequestForm';
 import { Screen } from '@/components/Screen';
 import { useI18n } from '@/hooks/useI18n';
+import { useProText } from '@/hooks/useProText';
 import { useTheme } from '@/hooks/useTheme';
 import { useProfessional } from '@/lib/api';
 
@@ -114,11 +115,9 @@ function ProfessionalStatus({ profile }: { profile: ProfessionalProfile }) {
 function RequestSummary({ profile }: { profile: ProfessionalProfile }) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
+  const text = useProText();
   const r = t.pro.request;
-  const registry =
-    profile.registryBody && profile.registryNumber
-      ? format(r.registry, { body: profile.registryBody, number: profile.registryNumber })
-      : (profile.registryBody ?? r.noRegistry);
+  const registry = text.registry(profile) ?? r.noRegistry;
   const sentOn = formatShortDate(toLocalIsoDate(new Date(profile.requestedAt)), locale, true);
 
   return (
@@ -130,12 +129,7 @@ function RequestSummary({ profile }: { profile: ProfessionalProfile }) {
         {r.sent}
       </AppText>
       <AppText weight="bold">{profile.fullName}</AppText>
-      <AppText>
-        {formatList(
-          profile.professions.map((p) => t.pro.professions[p]),
-          locale,
-        )}
-      </AppText>
+      <AppText>{text.professions(profile.professions)}</AppText>
       <AppText>{registry}</AppText>
       <AppText variant="caption" tone="muted">
         {format(r.sentAt, { date: sentOn })}
