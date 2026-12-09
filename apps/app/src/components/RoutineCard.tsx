@@ -29,6 +29,7 @@ import { profileActivities } from '@/lib/week';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
+import { useProposedBy } from '@/hooks/useProposedBy';
 import { PlannedSessionRow } from './PlannedSessionRow';
 import { SyncBadge } from './SyncBadge';
 
@@ -53,6 +54,7 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
   const startPlanned = usePlannedStart();
   const [showAll, setShowAll] = useState(false);
   const r = t.routine;
+  const proposedBy = useProposedBy();
   const activities = profileActivities(profile);
   const todays = todayPlannedSessions(plan.data?.workouts ?? [], log.data ?? [], today);
 
@@ -70,6 +72,7 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
           // A gym session waits for the one in progress; an activity can be logged any time.
           action={planned.kind === 'gym' ? (live ? null : 'start') : 'done'}
           pending={pendingPlanIds.includes(planned.id)}
+          proposedBy={proposedBy(planned.proposalId)}
           onAction={() => startPlanned(planned)}
         />
       ))}

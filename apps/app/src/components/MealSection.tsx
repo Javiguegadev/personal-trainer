@@ -29,6 +29,8 @@ interface MealSectionProps {
   /** "Registrar lo planificado": absent where the plan cannot be logged. */
   onLogPlanned?: () => void;
   onOpenPlanned?: (item: PlannedMealItem) => void;
+  /** "Propuesto por Ana" under a planned item a professional proposed (spec 022 AC15). */
+  proposedBy?: (proposalId: string | null | undefined) => string | null;
 }
 
 /**
@@ -48,6 +50,7 @@ export function MealSection({
   planned = [],
   onLogPlanned,
   onOpenPlanned,
+  proposedBy,
 }: MealSectionProps) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -128,6 +131,7 @@ export function MealSection({
 
       {planned.map((item) => {
         const portion = formatPortion(item, locale);
+        const proposed = proposedBy?.(item.proposalId) ?? null;
         return (
           <Pressable
             key={item.id}
@@ -148,6 +152,11 @@ export function MealSection({
               <AppText variant="caption" tone="muted">
                 {[t.plan.tag, portion].filter(Boolean).join(' · ')}
               </AppText>
+              {proposed ? (
+                <AppText variant="caption" tone="muted" testID="meal-planned-proposed-by">
+                  {proposed}
+                </AppText>
+              ) : null}
               {pendingIds.includes(item.id) ? <SyncBadge /> : null}
             </View>
             {showNumbers ? (

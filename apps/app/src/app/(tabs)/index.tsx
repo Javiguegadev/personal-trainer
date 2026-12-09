@@ -109,7 +109,7 @@ export default function TodayScreen() {
           <TodayProLinks />
           <TodayProposals />
           <TodayReview profile={profile} today={today} />
-          <TodayFoodCard profile={profile} targets={targets} />
+          <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />
           <SafetyNotices
             notices={notices}
             // A clamped target is exactly the safety minimum (rounded up to 10 kcal).

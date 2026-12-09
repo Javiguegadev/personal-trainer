@@ -1,4 +1,4 @@
-import type { DietaryPrefs, Profile } from '@pt/contracts';
+import type { DietaryPrefs, Profile, TargetOverride } from '@pt/contracts';
 import { profileFormFromProfile } from '@pt/core';
 import { useState } from 'react';
 import { AgeBlocked } from '@/components/AgeBlocked';
@@ -20,11 +20,25 @@ export default function ProfileSettingsScreen() {
   const me = useMe();
   const profile = me.data?.profile;
   if (!profile) return <BlockingState />;
-  return <ProfileSettings profile={profile} prefs={me.data?.dietaryPrefs ?? null} />;
+  return (
+    <ProfileSettings
+      profile={profile}
+      prefs={me.data?.dietaryPrefs ?? null}
+      override={me.data?.targetOverride ?? null}
+    />
+  );
 }
 
-function ProfileSettings({ profile, prefs }: { profile: Profile; prefs: DietaryPrefs | null }) {
-  const { t, locale } = useI18n();
+function ProfileSettings({
+  profile,
+  prefs,
+  override,
+}: {
+  profile: Profile;
+  prefs: DietaryPrefs | null;
+  override: TargetOverride | null;
+}) {
+  const { t, format, locale } = useI18n();
   const [values, setValues] = useState(() => profileFormFromProfile(profile, prefs, locale));
   const [saved, setSaved] = useState(false);
   const editor = useProfileEditor(values);
@@ -60,6 +74,18 @@ function ProfileSettings({ profile, prefs }: { profile: Profile; prefs: DietaryP
       ) : (
         <>
           <TargetsCard {...editor.targets} />
+          {/* The card shows the computed targets; the nutritionist's are in use (spec 022 AC17). */}
+          {override && override.suspendedAt === null ? (
+            <Notice
+              tone="info"
+              message={
+                override.professionalName
+                  ? format(t.pro.override.profileNote, { name: override.professionalName })
+                  : t.pro.override.profileNoteNoName
+              }
+              testID="profile-target-override"
+            />
+          ) : null}
           <SafetyNotices notices={editor.notices} floorKcal={editor.floorKcal} />
         </>
       )}

@@ -2342,6 +2342,9 @@ export const en: DeepStringRecord<typeof es> = {
       },
       summary: '{name}, {role}, {what}.',
       summaryNoRole: '{name} {what}.',
+      /** Under a planned item or session that came from an accepted proposal (AC15). */
+      proposedBy: 'Proposed by {name}',
+      proposedByNoName: 'Proposed by your professional',
       today: {
         title: 'A proposal from your professional',
         titleMany: 'Proposals from your professionals',
@@ -2419,6 +2422,32 @@ export const en: DeepStringRecord<typeof es> = {
           'If you accept it, the app uses these targets instead of the computed ones. You can go back to yours whenever you want.',
         targetsHidden: 'Proposes to change your daily targets.',
       },
+    },
+    /** The nutritionist's targets in use (AC17, D29). */
+    override: {
+      title: 'Targets from {name}, your dietitian',
+      titleNoName: 'Targets from your dietitian',
+      noAccess:
+        '{name} no longer has access to your data. You keep their targets until you go back to yours.',
+      noAccessNoName:
+        'Your dietitian no longer has access to your data. You keep their targets until you go back to yours.',
+      remove: 'Go back to my calculated targets',
+      confirm:
+        "You will go back to the targets the app calculates from your profile. To use your dietitian's again, they will have to propose them again.",
+      confirmYes: 'Yes, go back to mine',
+      cancel: 'Cancel',
+      suspended:
+        "{name}'s targets no longer fit your profile as it is now, so the app uses your calculated targets again. You can ask them to propose new ones.",
+      suspendedEnded:
+        "{name}'s targets no longer fit your profile as it is now, so the app uses your calculated targets again.",
+      suspendedNoName:
+        "Your dietitian's targets no longer fit your profile as it is now, so the app uses your calculated targets again.",
+      suspendedRemove: 'Remove their targets',
+      offline: 'You need a connection to change your targets.',
+      profileNote:
+        'The app now uses the targets from {name}, your dietitian. Here you see the ones it calculates from your profile: it uses them again if you go back to them from Today.',
+      profileNoteNoName:
+        'The app now uses the targets from your dietitian. Here you see the ones it calculates from your profile: it uses them again if you go back to them from Today.',
     },
     day: { today: 'today', yesterday: 'yesterday', other: 'on {date}' },
     panel: {

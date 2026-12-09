@@ -2355,6 +2355,9 @@ export const es = {
       },
       summary: '{name}, {role}, {what}.',
       summaryNoRole: '{name} {what}.',
+      /** Under a planned item or session that came from an accepted proposal (AC15). */
+      proposedBy: 'Propuesto por {name}',
+      proposedByNoName: 'Propuesto por tu profesional',
       today: {
         title: 'Propuesta de tu profesional',
         titleMany: 'Propuestas de tus profesionales',
@@ -2436,6 +2439,32 @@ export const es = {
           'Si la aceptas, la app usará estos objetivos en lugar de los calculados. Podrás volver a los tuyos cuando quieras.',
         targetsHidden: 'Te propone cambiar tus objetivos diarios.',
       },
+    },
+    /** The nutritionist's targets in use (AC17, D29). */
+    override: {
+      title: 'Objetivos de {name}, tu nutricionista',
+      titleNoName: 'Objetivos de tu nutricionista',
+      noAccess:
+        '{name} ya no tiene acceso a tus datos. Sigues con sus objetivos hasta que vuelvas a los tuyos.',
+      noAccessNoName:
+        'Tu nutricionista ya no tiene acceso a tus datos. Sigues con sus objetivos hasta que vuelvas a los tuyos.',
+      remove: 'Volver a mis objetivos calculados',
+      confirm:
+        'Volverás a los objetivos que calcula la app con tu perfil. Para usar otra vez los de tu nutricionista, tendrá que proponértelos de nuevo.',
+      confirmYes: 'Sí, volver a los míos',
+      cancel: 'Cancelar',
+      suspended:
+        'Los objetivos de {name} ya no encajan con tu perfil de ahora, así que la app vuelve a usar tus objetivos calculados. Puedes pedirle que te proponga otros.',
+      suspendedEnded:
+        'Los objetivos de {name} ya no encajan con tu perfil de ahora, así que la app vuelve a usar tus objetivos calculados.',
+      suspendedNoName:
+        'Los objetivos de tu nutricionista ya no encajan con tu perfil de ahora, así que la app vuelve a usar tus objetivos calculados.',
+      suspendedRemove: 'Quitar sus objetivos',
+      offline: 'Necesitas conexión para cambiar tus objetivos.',
+      profileNote:
+        'Ahora la app usa los objetivos de {name}, tu nutricionista. Aquí ves los que calcula con tu perfil: los usará de nuevo si vuelves a ellos desde Hoy.',
+      profileNoteNoName:
+        'Ahora la app usa los objetivos de tu nutricionista. Aquí ves los que calcula con tu perfil: los usará de nuevo si vuelves a ellos desde Hoy.',
     },
     day: { today: 'hoy', yesterday: 'ayer', other: 'el {date}' },
     panel: {
