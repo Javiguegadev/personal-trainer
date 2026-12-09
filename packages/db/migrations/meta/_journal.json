@@ -141,6 +141,13 @@
       "when": 1796757337131,
       "tag": "0019_professional_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796820747054,
+      "tag": "0020_professional_proposals",
+      "breakpoints": true
     }
   ]
 }

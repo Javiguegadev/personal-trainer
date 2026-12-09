@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { authenticatedRole, authUid } from 'drizzle-orm/supabase';
 import { foodInputMethodEnum, foodOriginEnum, mealTypeEnum, quantityUnitEnum } from './enums';
+import { proProposals } from './professional';
 import { profiles } from './profiles';
 
 const nutrient = (name: string) => numeric(name, { precision: 6, scale: 2, mode: 'number' });
@@ -253,6 +254,10 @@ export const plannedMealItems = pgTable(
     carbsG: snapshot('carbs_g').notNull(),
     fatG: snapshot('fat_g').notNull(),
     fiberG: snapshot('fiber_g'),
+    /** The professional's proposal it came from (spec 022 AC15); a write of the client keeps it. */
+    proposalId: uuid('proposal_id').references((): AnyPgColumn => proProposals.id, {
+      onDelete: 'set null',
+    }),
     /** Device time of the write: the later one wins, also against a delete (AC23). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -264,6 +269,10 @@ export const plannedMealItems = pgTable(
   },
   (t) => [
     index('planned_meal_items_user_date_idx').on(t.userId, t.localDate),
+    // The proposal's `on delete set null` finds its rows without scanning the table.
+    index('planned_meal_items_proposal_idx')
+      .on(t.proposalId)
+      .where(sql`${t.proposalId} is not null`),
     check(
       'planned_meal_items_grams_range',
       sql`${t.grams} is null or ${t.grams} between 1 and 2000`,

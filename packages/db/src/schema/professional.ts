@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   char,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -13,7 +14,12 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { authenticatedRole, authUid } from 'drizzle-orm/supabase';
-import { proLinkStatusEnum, proStatusEnum } from './enums';
+import {
+  proLinkStatusEnum,
+  proProposalKindEnum,
+  proProposalStatusEnum,
+  proStatusEnum,
+} from './enums';
 import { profiles } from './profiles';
 
 /**
@@ -163,8 +169,8 @@ export const proLinkEvents = pgTable(
     /** `ProLinkEventKindSchema`. */
     kind: text('kind').notNull(),
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
-    /** `{ scopes?, endedBy? }` of the event. */
-    detail: jsonb('detail').$type<{ scopes?: string[]; endedBy?: string }>(),
+    /** `{ scopes?, endedBy?, proposalKind? }` of the event. */
+    detail: jsonb('detail').$type<{ scopes?: string[]; endedBy?: string; proposalKind?: string }>(),
   },
   (t) => [
     index('pro_link_events_link_at_idx').on(t.linkId, t.at),
@@ -176,6 +182,89 @@ export const proLinkEvents = pgTable(
       for: 'select',
       to: authenticatedRole,
       using: sql`exists (select 1 from pro_links l where l.id = ${t.linkId} and (l.client_id = ${authUid} or l.pro_id = ${authUid}))`,
+    }),
+  ],
+);
+
+/**
+ * A professional's proposal to a client (part b, AC11–AC18): a plan of days, a routine or the targets.
+ * Nothing changes until the client accepts. `payload` is `ProposalContentSchema`, checked by the API
+ * when written and when read. The link and the professional are set to null when the professional's
+ * account goes (D30): the proposals the client accepted stay, the others are deleted with the account.
+ */
+export const proProposals = pgTable(
+  'pro_proposals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    linkId: uuid('link_id').references(() => proLinks.id, { onDelete: 'set null' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    proId: uuid('pro_id').references(() => professionalProfiles.userId, { onDelete: 'set null' }),
+    kind: proProposalKindEnum('kind').notNull(),
+    payload: jsonb('payload').notNull(),
+    note: text('note'),
+    status: proProposalStatusEnum('status').notNull().default('pending'),
+    /** A plan's first and last day: it expires once the last one has passed (D34). */
+    firstDate: date('first_date', { mode: 'string' }),
+    lastDate: date('last_date', { mode: 'string' }),
+    /** A routine or targets proposal expires 14 days after it was sent (AC18). */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    /** The client's reason for a rejection (AC18). */
+    reason: text('reason'),
+  },
+  (t) => [
+    index('pro_proposals_link_status_idx').on(t.linkId, t.status),
+    index('pro_proposals_client_sent_idx').on(t.clientId, t.sentAt),
+    index('pro_proposals_pro_idx').on(t.proId),
+    check(
+      'pro_proposals_dates',
+      sql`case when ${t.kind} = 'plan' then ${t.firstDate} is not null and ${t.lastDate} >= ${t.firstDate} and ${t.expiresAt} is null else ${t.firstDate} is null and ${t.lastDate} is null and ${t.expiresAt} is not null end`,
+    ),
+    check('pro_proposals_decided', sql`(${t.status} = 'pending') = (${t.decidedAt} is null)`),
+    check(
+      'pro_proposals_text_lengths',
+      sql`coalesce(char_length(${t.note}), 0) <= 500 and coalesce(char_length(${t.reason}), 0) <= 500`,
+    ),
+    pgPolicy('pro_proposals_select_own', {
+      for: 'select',
+      to: authenticatedRole,
+      using: sql`${t.clientId} = ${authUid} or ${t.proId} = ${authUid}`,
+    }),
+  ],
+);
+
+/**
+ * The targets a client accepted from their nutritionist (AC17), used instead of the computed ones
+ * while the profile allows them; `core` checks them when stored and when read, and the first read that
+ * finds them unsafe sets `suspended_at` (D29). One per client; removing it brings back the computed ones.
+ */
+export const targetOverrides = pgTable(
+  'target_overrides',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    kcal: integer('kcal').notNull(),
+    proteinG: integer('protein_g').notNull(),
+    carbsG: integer('carbs_g').notNull(),
+    fatG: integer('fat_g').notNull(),
+    /** Who proposed them ("Objetivos de Ana"), through the proposal and its professional. */
+    proposalId: uuid('proposal_id').references(() => proProposals.id, { onDelete: 'set null' }),
+    setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      'target_overrides_values',
+      sql`${t.kcal} > 0 and ${t.proteinG} >= 0 and ${t.carbsG} >= 0 and ${t.fatG} >= 0`,
+    ),
+    pgPolicy('target_overrides_select_own', {
+      for: 'select',
+      to: authenticatedRole,
+      using: sql`${t.userId} = ${authUid}`,
     }),
   ],
 );

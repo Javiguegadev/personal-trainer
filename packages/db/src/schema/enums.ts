@@ -30,6 +30,8 @@ import {
   WorkPatternSchema,
   WorkShiftSchema,
   ProLinkStatusSchema,
+  ProposalKindSchema,
+  ProposalStatusSchema,
   ProStatusSchema,
 } from '@pt/contracts';
 import { pgEnum } from 'drizzle-orm/pg-core';
@@ -79,3 +81,6 @@ export const reviewStatusEnum = pgEnum('review_status', values(ReviewStatusSchem
 /** Professional accounts (spec 022). */
 export const proStatusEnum = pgEnum('pro_status', values(ProStatusSchema));
 export const proLinkStatusEnum = pgEnum('pro_link_status', values(ProLinkStatusSchema));
+/** A professional's proposals (spec 022 part b). */
+export const proProposalKindEnum = pgEnum('pro_proposal_kind', values(ProposalKindSchema));
+export const proProposalStatusEnum = pgEnum('pro_proposal_status', values(ProposalStatusSchema));
