@@ -294,7 +294,7 @@ professional reads a client's data only through the API, which checks the link a
 
 ## Progress
 
-- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [ ] e2e
+- Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [x] e2e (`apps/e2e/tests/professional.spec.ts`)
 - Part (b): [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
@@ -376,3 +376,11 @@ professional reads a client's data only through the API, which checks the link a
   - D26. Records carry no exercise name (`ExerciseStats`): the app names them from the catalog, then
     from the routine and the workouts read; a client's own exercise not found there shows as
     "Ejercicio propio del cliente". The first 8 show, then "Ver todos (n)".
+- Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
+  code, the professional's entry, the client's decision with the scopes and the consent, the client's
+  screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left
+  for the human: the first real `pro:review` on dev; the phone check in Expo Go (the request form and
+  its keyboard, the code with the system share sheet, the professional's code entry, the decision
+  screen, the client's screen and a day at 360 px, the weight chart); a read of the copy (the link
+  consent, "Este cliente no ve cifras"; the breakdown keeps the client's "tu metabolismo basal" on the
+  professional's screen); the professional review (Open questions).

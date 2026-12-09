@@ -176,7 +176,10 @@ pnpm format
   written by Claude with goal variants, a free plan from `core`, an AI plan for premium in E7), 026
   community recipes (alias, stars, reports, benefit filters).
 - Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
-  targets; stage E11) approved on 2026-12-04, not started.
+  targets; stage E11): part (a) (the request checked by hand with `pro:review`, link codes, the
+  client's decision with scopes, "Panel profesional", the client's read-only screen and day) done with
+  E2E on 2026-12-09; migration `0019` applied on dev; consent `2026-12-v13`. Left: the phone check,
+  a read of the copy, the professional review (Open questions), then the plan of part (b), proposals.
 - Next (ADR 003, ADR 006, ADR 007): E5b adaptive
   loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
   Health Connect import) → E10 (watch APIs such as Garmin).
