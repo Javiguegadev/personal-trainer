@@ -17,7 +17,9 @@ import {
   checkPlanProposal,
   checkTargetOverride,
   effectiveTargets,
+  macrosKcal,
   OVERRIDE_RULES,
+  parseTargetsForm,
   pendingProposalsLeft,
   planProposalChanges,
   planProposalDays,
@@ -282,6 +284,27 @@ describe('checkTargetOverride: the rules of a nutritionist targets (AC13, D36)',
     expect(checkTargetOverride({ ...ok, fatG: 60.5 }, limits)).toEqual({ macros: 'mismatch' });
   });
 
+  it("gives the form the macros' energy that keeps both rules", () => {
+    // 2000 kcal: within 5 % (1900–2100) and within the range (1896–2404).
+    expect(targetOverrideBounds(2000, limits)).toMatchObject({
+      energyMinKcal: 1900,
+      energyMaxKcal: 2100,
+    });
+    // 1900 kcal at the bottom: the range's 1896 is above 5 % under (1805).
+    expect(targetOverrideBounds(1900, limits)).toMatchObject({
+      energyMinKcal: 1896,
+      energyMaxKcal: 1995,
+    });
+    const under = { kcal: 1900, proteinG: 140, carbsG: 199, fatG: 60 };
+    expect(macrosKcal(under)).toBe(1896);
+    expect(checkTargetOverride(under, limits)).toEqual({});
+    expect(macrosKcal({ ...under, carbsG: 198 })).toBe(1892);
+    expect(checkTargetOverride({ ...under, carbsG: 198 }, limits)).toEqual({ macros: 'mismatch' });
+    // Kcal under the range: no energy keeps both rules.
+    const low = targetOverrideBounds(1500, limits);
+    expect(low.energyMinKcal).toBeGreaterThan(low.energyMaxKcal);
+  });
+
   it('states its rules once, provisional until the professional review', () => {
     expect(OVERRIDE_RULES).toEqual({
       proteinMinGPerKg: 0.8,
@@ -290,6 +313,60 @@ describe('checkTargetOverride: the rules of a nutritionist targets (AC13, D36)',
       fatMinGPerKg: 0.6,
       energyTolerance: 0.05,
       energySlackKcal: 4,
+    });
+  });
+});
+
+describe('parseTargetsForm: the targets form as typed (AC13)', () => {
+  const fields = { kcal: '2000', proteinG: '140', carbsG: '225', fatG: '60' };
+
+  it('reads whole numbers, with spaces and thousands groups', () => {
+    expect(parseTargetsForm(fields)).toEqual({
+      ok: true,
+      targets: { kcal: 2000, proteinG: 140, carbsG: 225, fatG: 60 },
+    });
+    expect(parseTargetsForm({ ...fields, kcal: ' 1.850 ', carbsG: '0' })).toEqual({
+      ok: true,
+      targets: { kcal: 1850, proteinG: 140, carbsG: 0, fatG: 60 },
+    });
+    expect(parseTargetsForm({ ...fields, kcal: '2 100' })).toMatchObject({
+      ok: true,
+      targets: { kcal: 2100 },
+    });
+  });
+
+  it('names each field that is empty, not a whole number or too big', () => {
+    expect(
+      parseTargetsForm({ kcal: '', proteinG: '140,5', carbsG: 'mucho', fatG: '1001' }),
+    ).toEqual({
+      ok: false,
+      errors: {
+        kcal: 'required',
+        proteinG: 'invalid_number',
+        carbsG: 'invalid_number',
+        fatG: 'too_big',
+      },
+      values: {},
+    });
+    expect(parseTargetsForm({ ...fields, kcal: '0' })).toMatchObject({
+      ok: false,
+      errors: { kcal: 'too_small' },
+    });
+    expect(parseTargetsForm({ ...fields, kcal: '6001' })).toMatchObject({
+      ok: false,
+      errors: { kcal: 'too_big' },
+    });
+    expect(parseTargetsForm({ ...fields, kcal: '18.50' })).toMatchObject({
+      ok: false,
+      errors: { kcal: 'invalid_number' },
+    });
+  });
+
+  it('keeps the fields that read, so the hints follow the kcal while the form is incomplete', () => {
+    expect(parseTargetsForm({ ...fields, fatG: '' })).toEqual({
+      ok: false,
+      errors: { fatG: 'required' },
+      values: { kcal: 2000, proteinG: 140, carbsG: 225 },
     });
   });
 });

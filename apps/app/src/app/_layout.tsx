@@ -140,6 +140,7 @@ function RootNavigator() {
           <Stack.Screen name="pro/add" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pro/client/[clientId]/index" />
           <Stack.Screen name="pro/client/[clientId]/[date]" />
+          <Stack.Screen name="pro/client/[clientId]/propose/targets" />
         </Stack.Protected>
       </Stack>
       {loading ? <BlockingState /> : null}

@@ -24,6 +24,7 @@ import { Card } from '@/components/Card';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { ProClientManage } from '@/components/ProClientManage';
+import { ProClientProposals } from '@/components/ProClientProposals';
 import { ProClientTraining } from '@/components/ProClientTraining';
 import { Screen } from '@/components/Screen';
 import { TargetsCard } from '@/components/TargetsCard';
@@ -151,6 +152,7 @@ function Overview({
         onWeek={onWeek}
         loading={loading}
       />
+      <ProClientProposals clientId={clientId} label={label} nutrition={nutrition} />
       {nutrition ? (
         <>
           {nutrition.targets ? (

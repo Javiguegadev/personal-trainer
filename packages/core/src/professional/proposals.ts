@@ -21,6 +21,7 @@ import {
 import { blocksDecrease, energyBasis, ENERGY_RULES, fiberFor } from '../nutrition/targets';
 import { referenceWeightKg } from '../nutrition/focus';
 import type { PlanChanges } from '../plan/changes';
+import type { FormErrorCode } from '../profile/form';
 import { canPlan } from '../plan/horizon';
 import { storedProfileContext } from '../profile/evaluate';
 import type { WeightPoint } from '../weight/trend';
@@ -101,12 +102,32 @@ export function targetLimits(
   };
 }
 
-/** The grams the macros must keep for a kcal value (D36), for the checks and the form's hints. */
+/** The energy of the macros: 4 kcal a gram of protein and of carbohydrate, 9 of fat. */
+export function macrosKcal(targets: Pick<ProposedTargets, 'proteinG' | 'carbsG' | 'fatG'>): number {
+  return (
+    targets.proteinG * KCAL_PER_G.protein +
+    targets.carbsG * KCAL_PER_G.carbs +
+    targets.fatG * KCAL_PER_G.fat
+  );
+}
+
+/**
+ * The grams the macros must keep for a kcal value (D36), for the checks and the form's hints, and the
+ * energy they must add up to when proposed: within 5 % of the kcal and within the kcal range. With
+ * kcal out of the range, no energy keeps both (`energyMinKcal` above `energyMaxKcal`).
+ */
 export function targetOverrideBounds(
   kcal: number,
   limits: TargetLimits,
-): { proteinMinG: number; proteinMaxG: number; fatMinG: number } {
+): {
+  proteinMinG: number;
+  proteinMaxG: number;
+  fatMinG: number;
+  energyMinKcal: number;
+  energyMaxKcal: number;
+} {
   const weight = limits.referenceWeightKg;
+  const slack = OVERRIDE_RULES.energySlackKcal;
   return {
     proteinMinG: Math.ceil(OVERRIDE_RULES.proteinMinGPerKg * weight),
     proteinMaxG: Math.floor((kcal * OVERRIDE_RULES.proteinMaxKcalRatio) / KCAL_PER_G.protein),
@@ -114,7 +135,70 @@ export function targetOverrideBounds(
       Math.ceil((kcal * OVERRIDE_RULES.fatMinKcalRatio) / KCAL_PER_G.fat),
       Math.ceil(OVERRIDE_RULES.fatMinGPerKg * weight),
     ),
+    energyMinKcal: Math.max(
+      Math.ceil(kcal * (1 - OVERRIDE_RULES.energyTolerance)),
+      limits.kcalMin - slack,
+    ),
+    energyMaxKcal: Math.min(
+      Math.floor(kcal * (1 + OVERRIDE_RULES.energyTolerance)),
+      limits.kcalMax + slack,
+    ),
   };
+}
+
+/** The targets form as typed: every field is text. */
+export interface TargetsFormFields {
+  kcal: string;
+  proteinG: string;
+  carbsG: string;
+  fatG: string;
+}
+
+export type ParsedTargetsForm =
+  | { ok: true; targets: ProposedTargets }
+  | {
+      ok: false;
+      errors: Partial<Record<keyof TargetsFormFields, FormErrorCode>>;
+      /** The fields that did read, for the hints that follow the kcal while the form is incomplete. */
+      values: Partial<ProposedTargets>;
+    };
+
+/** Digits, or digits in groups of three ("1.850", "2 100"): the kcal and grams are whole. */
+const WHOLE = /^(\d+|\d{1,3}(?:[.\s]\d{3})+)$/;
+
+/**
+ * The targets form of a professional (AC13): whole kcal from 1 and grams from 0, within the
+ * contract's maximums. The rules of the client (`checkTargetOverride`) come after.
+ */
+export function parseTargetsForm(fields: TargetsFormFields): ParsedTargetsForm {
+  const errors: Partial<Record<keyof TargetsFormFields, FormErrorCode>> = {};
+  const values: Partial<ProposedTargets> = {};
+  const read = (key: keyof TargetsFormFields, min: number, max: number) => {
+    const text = fields[key].trim();
+    if (text === '') errors[key] = 'required';
+    else if (!WHOLE.test(text)) errors[key] = 'invalid_number';
+    else {
+      const value = Number(text.replace(/[.\s]/g, ''));
+      if (value < min) errors[key] = 'too_small';
+      else if (value > max) errors[key] = 'too_big';
+      else values[key] = value;
+    }
+  };
+  read('kcal', 1, PRO_LIMITS.proposalKcalMax);
+  read('proteinG', 0, PRO_LIMITS.proposalMacroMaxG);
+  read('carbsG', 0, PRO_LIMITS.proposalMacroMaxG);
+  read('fatG', 0, PRO_LIMITS.proposalMacroMaxG);
+  const { kcal, proteinG, carbsG, fatG } = values;
+  if (
+    Object.keys(errors).length > 0 ||
+    kcal === undefined ||
+    proteinG === undefined ||
+    carbsG === undefined ||
+    fatG === undefined
+  ) {
+    return { ok: false, errors, values };
+  }
+  return { ok: true, targets: { kcal, proteinG, carbsG, fatG } };
 }
 
 export type TargetOverrideErrors = Partial<{
@@ -159,7 +243,7 @@ export function checkTargetOverride(
   if (proteinG < proteinMinG) errors.proteinG = 'too_low';
   else if (proteinG > bounds.proteinMaxG) errors.proteinG = 'too_high';
   if (fatG < fatMinG) errors.fatG = 'too_low';
-  const energy = proteinG * KCAL_PER_G.protein + carbsG * KCAL_PER_G.carbs + fatG * KCAL_PER_G.fat;
+  const energy = macrosKcal(targets);
   const slack = OVERRIDE_RULES.energySlackKcal;
   if (
     Math.abs(energy - kcal) > kcal * OVERRIDE_RULES.energyTolerance ||
