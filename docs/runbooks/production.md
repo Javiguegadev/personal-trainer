@@ -330,3 +330,7 @@ before the first invite and before the store reviews.
   session pooler's 15 connections were full. `pg_stat_activity` showed no API connection left open
   (load bursts, not a leak). Pool Size raised to 40 in the dashboard; the API now answers 503
   `server_busy` with `Retry-After`, and Sentry records a warning instead of an error.
+- 2026-12-10: Sentry error `column ... does not exist` in `loadFoods` (release `8c7a36b`): spec 020 had
+  been merged without applying its migration `0018` on production, so the food search, favourites,
+  plate photo and meal sentence failed. Applied by hand the same day. The `release-check` skill now
+  lists the production steps of step 5 against `origin/main` before every merge.
