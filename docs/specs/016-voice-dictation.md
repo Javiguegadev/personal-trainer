@@ -264,6 +264,13 @@ send (`AssistantAskRequestSchema`, the meal sentence and the workout sentence re
     the 500-character limit, leaving the screen (AC2–AC5); the assistant offline and the meal sentence
     dictated offline (AC6); the Android download (AC7). The assistant, meal-draft and workout-sentence
     suites still pass.
+  - Fix after the phone test (2026-12-10): the recognizer starts each segment with a capital, also one
+    that continues the sentence after a pause ("Dos huevos Y una tostada"). Core lowers the first
+    letter of a segment, or of the dictation after the typed text, when what comes before does not end
+    in `.`, `?`, `!` or `…`; acronyms, the English "I" and a segment opening with "¿" or "¡" keep
+    theirs. Accepted by the human: a name said right after a pause comes out lowercase. Dictation like
+    ChatGPT or Gemini (record, then a cloud model writes the whole text) was discussed; the human keeps
+    the on-device recognition for now (2026-12-10).
 - Left for the human:
   - Choose the iOS bundle identifier (Open questions), then `cd apps/app`, `npx eas-cli@latest
 device:create` (register the iPhone), `npx eas-cli@latest build --profile development --platform
