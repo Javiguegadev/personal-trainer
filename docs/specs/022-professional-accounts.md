@@ -301,7 +301,7 @@ professional reads a client's data only through the API, which checks the link a
 ## Progress
 
 - Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [x] e2e (`apps/e2e/tests/professional.spec.ts`)
-- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [ ] ui (parts 1–2 of 5 done: the client's proposals; the override and "Propuesto por") · [ ] e2e
+- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [ ] ui (parts 1–3 of 5 done: the client's proposals; the override and "Propuesto por"; the professional's proposals and the targets form) · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
   client's screen); part (b) gets its own plan once part (a) is done.
@@ -455,6 +455,17 @@ professional reads a client's data only through the API, which checks the link a
     without "Puedes pedirle…" once the link ended. The Food tab shows the line alone; the profile
     screen keeps the computed targets in its card (it previews profile edits) and says that the
     nutritionist's are in use.
+  - D46. "Propuestas" sits on the client's screen after the week: how many wait of the 5, the
+    entries to propose ("Proponer objetivos" with the nutrition scope; the plan and the routine come in
+    parts 4 and 5), and every proposal sent, newest first, with what it is (a targets proposal with its
+    values), its status, the client's reason and the professional's note; "Retirar" is confirmed
+    first. No detail screen for the professional. Without `targetLimits` it says why no targets can be
+    proposed.
+  - D47. "Proponer objetivos" is `pro/client/[clientId]/propose/targets`, started from the targets in
+    use (the app's own always fit the range). The hints follow the kcal typed (`targetOverrideBounds`
+    with the macros' energy range); with kcal out of the range only the macros' sum shows. `core`
+    checks before sending (`parseTargetsForm`: whole numbers, "1.850" read as 1850); a 400 from the API
+    (the client's data changed since read) reads the overview again and says so.
 - Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
   code, the professional's entry, the client's decision with the scopes and the consent, the client's
   screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left
