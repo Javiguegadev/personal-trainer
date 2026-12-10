@@ -128,8 +128,9 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
 
   return {
     verifyToken: supabaseJwtVerifier(supabase.url),
-    // The session pooler gives each connection a server connection of a small pool (15 on the Free
-    // plan): few per instance, queued above that.
+    // The session pooler gives each connection a server connection of a small pool (Pool Size 40 in
+    // production, 15 by default on the Free plan): few per instance, queued above that. A full pool
+    // answers 503 `server_busy` (see `isDbBusy`).
     store: createDrizzleStore(createDb(supabase.databaseUrl, { max: 3 })),
     authAdmin: createSupabaseAuthAdmin({
       supabaseUrl: supabase.url,

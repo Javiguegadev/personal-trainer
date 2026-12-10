@@ -111,10 +111,28 @@ export function recognitionLocale(input: LocaleInput): string | null {
   );
 }
 
+/** Text that ends a sentence: a full stop, a question or exclamation mark or an ellipsis, maybe quoted. */
+const SENTENCE_END = /[.!?…]["'»”’)\]]*$/u;
+
+/**
+ * `next` written after `before` in one text. The recognizer starts each segment with a capital, also
+ * one that continues the sentence after a pause ("Dos huevos Y una tostada"): when `before` does not end
+ * a sentence, the first letter is lowered. Acronyms ("ABC"), the English "I" and a segment that opens
+ * with "¿" or "¡" keep theirs; a name said right after a pause is lowered too.
+ */
+function continueText(before: string, next: string): string {
+  if (before.trim() === '' || SENTENCE_END.test(before.trimEnd())) return next;
+  const first = next.match(/^\S+/u)?.[0] ?? '';
+  if (!/^\p{Lu}/u.test(first) || first === 'I' || /^I['’]/u.test(first)) return next;
+  const letters = first.replace(/[^\p{L}]/gu, '');
+  if (letters.length >= 2 && letters === letters.toUpperCase()) return next;
+  return next.charAt(0).toLowerCase() + next.slice(1);
+}
+
 /**
  * The field's text while and after dictating (AC4): what was typed stays as it is, the transcript goes
- * after it with one space, and the field's limit is never passed (cut at the last whole word that fits,
- * never inside the typed text).
+ * after it with one space (lowered when it continues the typed sentence), and the field's limit is
+ * never passed (cut at the last whole word that fits, never inside the typed text).
  */
 export function appendTranscript(
   base: string,
@@ -125,7 +143,7 @@ export function appendTranscript(
   if (heard === '') return { text: base, truncated: false };
   const kept = base.trimEnd();
   if (kept.length >= max) return { text: kept.slice(0, max), truncated: true };
-  const joined = kept === '' ? heard : `${kept} ${heard}`;
+  const joined = kept === '' ? heard : `${kept} ${continueText(kept, heard)}`;
   if (joined.length <= max) return { text: joined, truncated: false };
   const cut = joined.slice(0, max);
   const boundary = joined[max] === ' ' ? max : cut.lastIndexOf(' ');
@@ -141,9 +159,14 @@ export interface HeardWords {
 
 export const EMPTY_HEARD: HeardWords = { finals: [], interim: '' };
 
-/** Everything heard in one listening, as one line. */
+/** Everything heard in one listening, as one line; a segment that continues a sentence is lowered. */
 export function heardText(heard: HeardWords): string {
-  return [...heard.finals, heard.interim].filter(Boolean).join(' ');
+  return [...heard.finals, heard.interim]
+    .filter(Boolean)
+    .reduce(
+      (text, segment) => (text === '' ? segment : `${text} ${continueText(text, segment)}`),
+      '',
+    );
 }
 
 /** The words of a result without case, punctuation or spacing, to compare results. */

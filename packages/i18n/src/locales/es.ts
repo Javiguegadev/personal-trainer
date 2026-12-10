@@ -2688,6 +2688,7 @@ export const es = {
     proposal_decided: 'Esta propuesta ya está decidida o retirada.',
     proposal_expired: 'Esta propuesta ha caducado.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
+    server_busy: 'El servidor está muy ocupado ahora mismo. Vuelve a intentarlo en unos segundos.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',
     unknown: 'Algo ha fallado. Vuelve a intentarlo.',
     loadAccount: 'No hemos podido cargar tu cuenta.',

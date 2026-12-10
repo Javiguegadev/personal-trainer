@@ -126,6 +126,15 @@ describe('appendTranscript (AC4)', () => {
     );
   });
 
+  it('continues a typed sentence without the capital the recognizer starts with', () => {
+    expect(appendTranscript('Dos huevos', 'Y una tostada', 300).text).toBe(
+      'Dos huevos y una tostada',
+    );
+    expect(appendTranscript('Dos huevos.', 'Luego un café', 300).text).toBe(
+      'Dos huevos. Luego un café',
+    );
+  });
+
   it('keeps the typed text as it is when nothing was heard', () => {
     expect(appendTranscript('Dos huevos ', '  ', 300)).toEqual({
       text: 'Dos huevos ',
@@ -143,6 +152,43 @@ describe('appendTranscript (AC4)', () => {
       truncated: true,
     });
     expect(appendTranscript('abcdef', 'uno', 6)).toEqual({ text: 'abcdef', truncated: true });
+  });
+});
+
+describe('heardText (AC4)', () => {
+  const heard = (...segments: string[]): HeardWords => ({
+    finals: segments.slice(0, -1),
+    interim: segments.at(-1) ?? '',
+  });
+
+  it('lowers the capital of a segment that continues the sentence after a pause', () => {
+    expect(heardText(heard('Dos huevos', 'Y una tostada', 'Con aceite'))).toBe(
+      'Dos huevos y una tostada con aceite',
+    );
+    expect(heardText(heard('Fui', 'A correr media hora,', 'Él vino conmigo'))).toBe(
+      'Fui a correr media hora, él vino conmigo',
+    );
+  });
+
+  it('keeps the capital after the end of a sentence', () => {
+    expect(heardText(heard('Comí pollo.', 'Después una manzana'))).toBe(
+      'Comí pollo. Después una manzana',
+    );
+    expect(heardText(heard('¿Cuánta proteína necesito?', 'Peso 80 kilos'))).toBe(
+      '¿Cuánta proteína necesito? Peso 80 kilos',
+    );
+    expect(heardText(heard('¡Qué cansado!', 'Hoy no entreno…', 'Mañana sí'))).toBe(
+      '¡Qué cansado! Hoy no entreno… Mañana sí',
+    );
+  });
+
+  it('keeps acronyms, the English "I" and a question that opens', () => {
+    expect(heardText(heard('Compré pan en', 'ABC'))).toBe('Compré pan en ABC');
+    expect(heardText(heard('After the run', "I'm tired"))).toBe("After the run I'm tired");
+    expect(heardText(heard('Then', 'I ate two eggs'))).toBe('Then I ate two eggs');
+    expect(heardText(heard('Comí pollo', '¿Cuánta proteína tiene?'))).toBe(
+      'Comí pollo ¿Cuánta proteína tiene?',
+    );
   });
 });
 
@@ -165,6 +211,16 @@ describe('addRecognition (AC4)', () => {
         ['y una', false],
         ['y una tostada', false],
         ['y una tostada', true],
+      ]),
+    ).toBe('Dos huevos y una tostada');
+  });
+
+  it('joins the segments of a sentence without the capital each one starts with', () => {
+    expect(
+      run([
+        ['Dos huevos', true],
+        ['Y una', false],
+        ['Y una tostada', true],
       ]),
     ).toBe('Dos huevos y una tostada');
   });

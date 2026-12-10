@@ -392,4 +392,8 @@ deletion test's table list follows.
     it is ignored; no tracing anyway). The Sentry report itself showed the scrubbing works
     (identifiers and parameters redacted, account id only); its frames are bundle lines until the API
     project gets the Sentry upload variables (AC13).
+  - Production incident (2026-12-08): `EMAXCONNSESSION`, the session pooler's 15 connections full
+    during a burst of instances (no connection left open by the API in `pg_stat_activity`). Pool Size
+    raised to 40 by the human; the API answers 503 `server_busy` with `Retry-After: 2` (the app
+    retries a 5xx) and reports one Sentry warning, `db-busy`, instead of an error per route.
   - Next: the human's steps in `docs/runbooks/production.md`, then the launch checks there.

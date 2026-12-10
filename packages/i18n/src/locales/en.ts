@@ -2668,6 +2668,7 @@ export const en: DeepStringRecord<typeof es> = {
     proposal_decided: 'This proposal has already been decided or withdrawn.',
     proposal_expired: 'This proposal has expired.',
     internal_error: 'Something went wrong on the server. Please try again.',
+    server_busy: 'The server is very busy right now. Try again in a few seconds.',
     network: 'No connection to the server. Check your network.',
     unknown: 'Something went wrong. Please try again.',
     loadAccount: "We couldn't load your account.",
