@@ -27,8 +27,9 @@ interface PortionSheetProps {
   food: Food;
   /** The portion preselected (`initialPortion`): the first serving, or the one used the last time. */
   initial: Portion;
-  favourite: boolean;
-  onToggleFavourite: () => void;
+  favourite?: boolean;
+  /** Absent where favourites are not the user's own (a professional's proposal, spec 022): no star. */
+  onToggleFavourite?: () => void;
   /** False with an eating-disorder signal: grams only, no kcal or macros (AC18). */
   showNumbers: boolean;
   submitLabel: string;
@@ -144,12 +145,14 @@ export function PortionSheet({
             </AppText>
           ) : null}
         </View>
-        <FavouriteStar
-          name={food.name}
-          favourite={favourite}
-          onToggle={onToggleFavourite}
-          testID="portion-star"
-        />
+        {onToggleFavourite ? (
+          <FavouriteStar
+            name={food.name}
+            favourite={favourite ?? false}
+            onToggle={onToggleFavourite}
+            testID="portion-star"
+          />
+        ) : null}
       </View>
 
       <ChoiceGroup

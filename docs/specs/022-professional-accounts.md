@@ -301,7 +301,7 @@ professional reads a client's data only through the API, which checks the link a
 ## Progress
 
 - Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [x] e2e (`apps/e2e/tests/professional.spec.ts`)
-- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [ ] ui (parts 1–3 of 5 done: the client's proposals; the override and "Propuesto por"; the professional's proposals and the targets form) · [ ] e2e
+- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [ ] ui (parts 1–4 of 5 done: the client's proposals; the override and "Propuesto por"; the professional's proposals and the targets form; the plan composer) · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
   client's screen); part (b) gets its own plan once part (a) is done.
@@ -466,6 +466,16 @@ professional reads a client's data only through the API, which checks the link a
     with the macros' energy range); with kcal out of the range only the macros' sum shows. `core`
     checks before sending (`parseTargetsForm`: whole numbers, "1.850" read as 1850); a 400 from the API
     (the client's data changed since read) reads the overview again and says so.
+  - D48. "Proponer un plan" is one route, `pro/client/[clientId]/propose/plan`, whose steps (the day,
+    a meal's search, a portion, a session) keep the draft in its state; it reads the client's last 31
+    days (their recents and workouts for "Repetir") and plans in the client's horizon from their
+    `today`. The day shows the meals (nutrition scope) with the day's kcal against the targets in use,
+    and the sessions (training scope). The search puts the client's own foods that match first, then
+    the catalog and scanned products, without the professional's own foods (`proposalFoodResults`); the
+    rows have no star. The planned-session sheet is now `PlannedSessionSheet`, shared with the planner
+    and the voice summary. The client's diet and allergies show on the day and next to the search.
+    Leaving with a draft asks first (`usePreventRemove`, the question in the footer); the back gesture in
+    a step returns to the day. A 400 or 404 from the API says which part of the plan to fix.
 - Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
   code, the professional's entry, the client's decision with the scopes and the consent, the client's
   screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left

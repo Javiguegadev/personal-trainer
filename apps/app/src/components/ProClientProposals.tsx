@@ -57,6 +57,15 @@ export function ProClientProposals({
           testID="pro-proposals-full"
         />
       ) : null}
+      <Button
+        variant="secondary"
+        label={k.proposePlan}
+        onPress={() =>
+          router.push({ pathname: '/pro/client/[clientId]/propose/plan', params: { clientId } })
+        }
+        disabled={!online || full || proposals.data === undefined}
+        testID="pro-propose-plan"
+      />
       {nutrition ? (
         nutrition.targetLimits ? (
           <Button

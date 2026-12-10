@@ -12,9 +12,10 @@ interface FoodRowProps {
   portion: Portion;
   /** False with an eating-disorder signal: no kcal (AC18). */
   showNumbers: boolean;
-  favourite: boolean;
+  favourite?: boolean;
   onPress: () => void;
-  onToggleFavourite: () => void;
+  /** Absent where favourites are not the user's own (a professional's proposal, spec 022): no star. */
+  onToggleFavourite?: () => void;
 }
 
 /**
@@ -60,12 +61,14 @@ export function FoodRow({
           </AppText>
         ) : null}
       </Pressable>
-      <FavouriteStar
-        name={food.name}
-        favourite={favourite}
-        onToggle={onToggleFavourite}
-        testID={`food-${food.key}-star`}
-      />
+      {onToggleFavourite ? (
+        <FavouriteStar
+          name={food.name}
+          favourite={favourite ?? false}
+          onToggle={onToggleFavourite}
+          testID={`food-${food.key}-star`}
+        />
+      ) : null}
     </View>
   );
 }
