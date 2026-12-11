@@ -186,7 +186,7 @@ function saidPortion(
   if (serving) {
     const asked = said.servings ?? 1;
     if (!Number.isFinite(asked)) return fail('out_of_range');
-    const step = FOOD_LOG_LIMITS.servingsStep;
+    const step = FOOD_LOG_LIMITS.servingsInputStep;
     const servings = Math.round(asked / step) * step;
     if (servings < FOOD_LOG_LIMITS.servingsMin || servings > FOOD_LOG_LIMITS.servingsMax) {
       return fail('out_of_range');

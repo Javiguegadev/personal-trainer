@@ -195,7 +195,7 @@ export function PortionSheet({
           value={count}
           min={FOOD_LOG_LIMITS.servingsMin}
           max={servingsMax}
-          step={FOOD_LOG_LIMITS.servingsStep}
+          step={FOOD_LOG_LIMITS.servingsInputStep}
           formatValue={(value) => formatDecimal(value, locale, 1)}
           onChange={setServings}
           decreaseLabel={p.decrease}

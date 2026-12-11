@@ -7,7 +7,10 @@ export const FOOD_LOG_LIMITS = {
   gramsMax: 2000,
   servingsMin: 0.5,
   servingsMax: 20,
-  servingsStep: 0.5,
+  /** What a portion may hold: a meal plan scales servings in quarters (spec 025 D1). */
+  servingsStep: 0.25,
+  /** The step of the servings stepper and of the AI drafts' rounding. */
+  servingsInputStep: 0.5,
   quickAddKcalMax: 5000,
   quickAddMacroMax: 500,
   labelMax: 80,
@@ -87,9 +90,10 @@ export type QuantityUnit = z.infer<typeof QuantityUnitSchema>;
 /**
  * Where a food comes from: the curated catalog, Open Food Facts (a scanned product), or the user, who
  * typed it (`manual`), checked the draft of a label photo (`label`) or built it from ingredients
- * (`recipe`, spec 020). The last three are private.
+ * (`recipe`, spec 020). Those three are private. A `dish` is a version of a dish of the app's catalog
+ * (spec 025): a recipe without owner, readable by everyone.
  */
-export const FoodOriginSchema = z.enum(['catalog', 'off', 'manual', 'label', 'recipe']);
+export const FoodOriginSchema = z.enum(['catalog', 'off', 'manual', 'label', 'recipe', 'dish']);
 export type FoodOrigin = z.infer<typeof FoodOriginSchema>;
 
 /** A barcode in its canonical form (`normalizeBarcode` in core): EAN-8, or EAN-13 (UPC with zeros). */

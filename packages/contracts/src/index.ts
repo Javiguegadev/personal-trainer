@@ -12,6 +12,7 @@ export * from './feedback';
 export * from './food';
 export * from './health';
 export * from './meal-draft';
+export * from './meal-plan';
 export * from './onboarding';
 export * from './plan';
 export * from './privacy';

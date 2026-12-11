@@ -252,10 +252,21 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
+- [x] contracts · [ ] core · [ ] db · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
       [ ] eval (part c)
+- Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
+  `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
+  importer checks the dishes with core), db with the dish content in batches, api, client, ui in three
+  commits (the dish screen; "Proponer menú" and its form; the preview), e2e (`meal-plan.spec.ts`),
+  close. Part (c) waits for E7.
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
   the 3- and 5-meal splits, `balanced` first with `medical_condition`.
 - Decisions taken during implementation:
+  - D1 (user's answer 2026-12-11). The food log takes servings in quarters (`servingsStep` 0.25), so a
+    plan's portion of 1.25 servings is a planned item in servings; the stepper and the AI drafts keep
+    steps of 0.5 (`servingsInputStep`).
+  - D2. A plan's day is `MealPlanDay`: its slots, the meals kept (logged or planned food already
+    there), what they bring, the targets, the totals and the misses; notes say an allergy checked by
+    name, a medical condition, or a meal no dish fits. Part (c)'s schemas come with part (c).

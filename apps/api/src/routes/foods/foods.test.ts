@@ -251,7 +251,7 @@ describe('PUT /me/food-log/items/:id (AC8–AC10)', () => {
     await put(ITEM, eggs({ portion: { kind: 'grams', grams: 2001 } }), 400);
     await put(
       ITEM,
-      eggs({ portion: { kind: 'serving', servingId: FOOD.eggMedium, servings: 0.75 } }),
+      eggs({ portion: { kind: 'serving', servingId: FOOD.eggMedium, servings: 0.3 } }),
       400,
     );
     const future = await put(ITEM, eggs({ localDate: '2026-11-12' }), 400);
