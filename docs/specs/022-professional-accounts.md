@@ -301,7 +301,7 @@ professional reads a client's data only through the API, which checks the link a
 ## Progress
 
 - Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [x] e2e (`apps/e2e/tests/professional.spec.ts`)
-- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [x] ui (the client's proposals; the override and "Propuesto por"; the professional's proposals and the targets form; the plan composer; the routine in proposal mode) · [ ] e2e
+- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [x] ui (the client's proposals; the override and "Propuesto por"; the professional's proposals and the targets form; the plan composer; the routine in proposal mode) · [x] e2e (`apps/e2e/tests/proposals.spec.ts`)
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
   client's screen); part (b) gets its own plan once part (a) is done.
@@ -495,3 +495,16 @@ professional reads a client's data only through the API, which checks the link a
   screen, the client's screen and a day at 360 px, the weight chart); a read of the copy (the link
   consent, "Este cliente no ve cifras"; the breakdown keeps the client's "tu metabolismo basal" on the
   professional's screen); the professional review (Open questions).
+- Part (b) done on 2026-12-11: the E2E covers a targets proposal, a plan for tomorrow and a routine for a
+  client who had none, sent by the professional with the editors in proposal mode; the client's Today
+  card and "Mis profesionales" with four pending; the before and after of each; the three accepted (the
+  nutritionist's targets on Today and "Volver a mis objetivos calculados", "Propuesto por" on the
+  planned meal, the routine in Entreno); one rejected with a reason the professional reads; a withdrawal.
+  A routine copy gone stale (409 `stale`, "Copiar su rutina actual") is covered by the API and mock
+  tests only: the mock reads its storage once, so the browser cannot change the client's routine under an
+  open copy. Left for the human: the phone check in Expo Go (the Today card and the proposal screen with
+  the replace-or-add choice, the plan composer with its search keyboard, portion sheet and day chips at
+  360 px, the routine composer and its picker, the targets form and its keyboard, the override line and
+  its confirmation); a read of the copy (the summaries, the override notices, the routine composer);
+  migrations `0019` to `0021` on production before the merge; the professional review (Open questions:
+  targets under `ed_soft_stop` or a pregnancy, D36's protein and fat bounds) and the lawyer's questions.
