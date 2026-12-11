@@ -252,7 +252,7 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [x] contracts · [x] core · [x] db · [x] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
+- [x] contracts · [x] core · [x] db · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
       [ ] eval (part c)
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
@@ -287,6 +287,16 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   `routes/foods/dishes.test.ts` (17) and `store/dish-store.integration.test.ts` (read-only, passed
   on dev: every dish, variant food and ingredient of the import). The list weighs 464 KB on dev
   (78 KB gzipped): the client keeps one locale in its offline cache. Next, client.
+- 2026-12-11: client. `listDishes` and `getDish` on the client; `dishes.ts` (`dishesQueryOptions`,
+  kept offline in one language and fetched again after 12 h; `dishQueryOptions`, read from the
+  cached list when it has the dish; `dishesByFood`, a variant's food to its dish); hooks `useDishes`,
+  `useDish` and `useMealPlanSources` (`/me`, dishes, food log, plan, weights and, when asked, the
+  user's recipes), whose sources `mealPlanInputFrom` (`@pt/core`, with `mealPlanExisting`) turns into
+  the plan's input or the reason none is offered. "Añadir al plan" needs no new client code:
+  `acceptMealPlan` and its undo go through `useSavePlanChanges` (offline queue, AC8). The mock backend
+  serves the 60 real dishes (D22), finds the variants in the user's search but not in the drafts
+  (D20), and logs and plans them; a mock test builds 7 days for the default profile with no misses,
+  accepts them and undoes them. Next, ui part 1 (the dish screen and the search results).
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
@@ -357,3 +367,11 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
     whose food the food cache does not have yet (an import seen by one cache and not the other) is
     left out, a dish without variants too, and the version counts what is served, so the device
     fetches the whole list again once both caches agree.
+  - D22. The mock backend's dishes come from the CSVs: `dishes:snapshot` also writes
+    `api-client/src/mock/dishes.json` (the dishes and their ingredients' values, one per line, not
+    formatted by prettier), and the mock computes each variant with the importer's `@pt/core`
+    functions; `dishes/mock.test.ts` fails when the file is out of date.
+  - D23. The plan's sources wait for `/me`, the dishes, the food log, the plan and the weight log;
+    a piece never fetched without a connection says "offline". With "usar también mis recetas", a
+    recipe whose ingredients the device cannot read (an error, or never opened and offline) is left
+    out of the plan, never checked by its name alone.

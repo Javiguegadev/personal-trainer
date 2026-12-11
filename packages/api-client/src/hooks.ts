@@ -56,6 +56,7 @@ import {
   type AssistantConversation,
 } from './assistant';
 import { isApiError, type ApiClient } from './client';
+import { dishesQueryOptions, dishQueryOptions } from './dishes';
 import { feedbackKeys, writeTouchesDay } from './feedback';
 import {
   cachedFoodByBarcode,
@@ -96,6 +97,7 @@ import {
   type SaveWorkoutVariables,
 } from './training';
 import { meKey } from './keys';
+import { mealPlanSourcesState, recipeIdsOf, type MealPlanSourcesState } from './meal-plan';
 import {
   dismissRejectedPlanWrite,
   planKeys,
@@ -407,6 +409,52 @@ export function createApiHooks(api: ApiClient) {
      */
     useSaveRecipe: () =>
       useMutation<Recipe, unknown, SaveRecipeVariables>({ mutationKey: foodKeys.saveRecipe }),
+
+    /**
+     * The dish catalog in the user's language (spec 025), kept offline in that language only: the
+     * free plan is built from it on the device (AC5), and the food search opens a variant's dish.
+     */
+    useDishes: (locale: Locale, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...dishesQueryOptions(api, locale), enabled: options.enabled ?? true }),
+
+    /** One dish (AC3), at once from the cached list when it has it; null id: none. */
+    useDish: (id: string | null, locale: Locale) => {
+      const queryClient = useQueryClient();
+      return useQuery(dishQueryOptions(api, queryClient, id, locale));
+    },
+
+    /**
+     * What "Proponer menú" builds the free plan from (AC4, AC5): `/me`, the dishes, the food log, the
+     * plan, the weight log and, when the form asks for them, the user's recipes with their ingredients.
+     * Turn it into the plan's input with `mealPlanInputFrom` (`@pt/core`).
+     */
+    useMealPlanSources: (
+      today: string,
+      locale: Locale,
+      options: { ownRecipes: boolean },
+    ): MealPlanSourcesState => {
+      const me = useQuery(meQueryOptions(api));
+      const dishes = useQuery(dishesQueryOptions(api, locale));
+      const foodLog = useQuery(foodLogQueryOptions(api, today));
+      const plan = useQuery(planQueryOptions(api, today));
+      const weights = useQuery(weightsQueryOptions(api, today));
+      const customFoods = useQuery({
+        ...customFoodsQueryOptions(api, locale),
+        enabled: options.ownRecipes,
+      });
+      const recipeIds = options.ownRecipes ? recipeIdsOf(customFoods.data) : [];
+      const recipes = useQueries({
+        queries: recipeIds.map((id) => recipeQueryOptions(api, id, locale)),
+      });
+      return mealPlanSourcesState(today, {
+        me,
+        dishes,
+        foodLog,
+        plan,
+        weights,
+        ownRecipes: options.ownRecipes ? { customFoods, recipes } : null,
+      });
+    },
 
     /**
      * The food of a barcode (spec 006): `cached` looks among the foods the device already holds, which

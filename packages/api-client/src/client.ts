@@ -11,6 +11,8 @@ import {
   CustomFoodsResponseSchema,
   RecipeResponseSchema,
   DailyFeedbackResponseSchema,
+  DishListResponseSchema,
+  DishResponseSchema,
   ExerciseCatalogResponseSchema,
   ExerciseHistoryResponseSchema,
   ExerciseStatsResponseSchema,
@@ -71,6 +73,8 @@ import {
   type RecipeUpsertRequest,
   type DailyFeedbackRequest,
   type DailyFeedbackResponse,
+  type Dish,
+  type DishListResponse,
   type ExerciseCatalogResponse,
   type ExerciseHistoryResponse,
   type ExerciseStatsResponse,
@@ -375,6 +379,14 @@ export function createApiClient({
     /** `GET /foods/:foodId`: one catalog food, to edit a logged portion (spec 005 AC11). */
     getFood: (foodId: string, locale: Locale): Promise<Food> =>
       request(`/foods/${foodId}?locale=${locale}`, FoodSchema),
+
+    /** `GET /dishes`: the whole dish catalog and its version, kept on the device (spec 025 AC5). */
+    listDishes: (locale: Locale): Promise<DishListResponse> =>
+      request(`/dishes?locale=${locale}`, DishListResponseSchema),
+
+    /** `GET /dishes/:id`: one dish with its variants, ingredients and steps (spec 025 AC3). */
+    getDish: async (id: string, locale: Locale): Promise<Dish> =>
+      (await request(`/dishes/${id}?locale=${locale}`, DishResponseSchema)).dish,
 
     /** `GET /foods/sources`: the "Fuentes de datos" screen (spec 005 AC3). */
     foodSources: (locale: Locale): Promise<KnowledgeSourcesResponse> =>

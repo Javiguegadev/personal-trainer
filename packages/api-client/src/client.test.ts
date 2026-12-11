@@ -22,6 +22,7 @@ import {
   isApiError,
   type BetaRefusal,
 } from './client';
+import { mockDishList } from './mock/dishes';
 import { meBody, profileInput } from './test/fixtures';
 
 const BASE = 'http://api.test';
@@ -47,6 +48,7 @@ const activityBody: WorkoutUpsertRequest = {
   locale: 'es',
 };
 const FOOD_ID = 'f1000000-0000-4000-8000-000000000001';
+const DISH = mockDishList('es').dishes[0]!;
 const ITEM_ID = '50000000-0000-4000-8000-000000000001';
 const quickAdd: MealItemUpsertRequest = {
   kind: 'quick_add',
@@ -398,6 +400,18 @@ describe('createApiClient', () => {
         method: 'GET',
         path: '/foods/search?q=pan%20con%20tomate&locale=es',
         res: () => Response.json({ foods: [] }),
+      },
+      {
+        run: (a: Api) => a.listDishes('en'),
+        method: 'GET',
+        path: '/dishes?locale=en',
+        res: () => Response.json({ version: 'v1', dishes: [DISH] }),
+      },
+      {
+        run: (a: Api) => a.getDish(DISH.id, 'es'),
+        method: 'GET',
+        path: `/dishes/${DISH.id}?locale=es`,
+        res: () => Response.json({ dish: DISH }),
       },
       {
         run: (a: Api) => a.getFood(FOOD_ID, 'en'),

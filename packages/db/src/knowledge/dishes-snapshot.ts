@@ -4,14 +4,16 @@
  *   pnpm --filter @pt/db dishes:snapshot
  *
  * Reads `catalog/foods.csv` and the dish CSVs, writes `dishes/ingredient-values.csv` (per 100 of each
- * food's unit, as `import:foods` stores them) and the review `docs/knowledge/dish-review.md`. Run it
- * after changing a dish or an ingredient, then run the tests. No database needed.
+ * food's unit, as `import:foods` stores them), the review `docs/knowledge/dish-review.md` and the
+ * dishes of the mock backend (`api-client/src/mock/dishes.json`). Run it after changing a dish or an
+ * ingredient, then run the tests. No database needed.
  */
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ciqualCatalogRows, repoRoot } from './ciqual/cache';
 import { buildDishes } from './dishes/build';
 import { loadDishFiles, valuesPath } from './dishes/load';
+import { formatMockDishData, mockDishData, mockDishesPath } from './dishes/mock';
 import { formatDishReview } from './dishes/report';
 import { formatIngredientValues, ingredientKeys, valuesFromRows } from './dishes/values';
 
@@ -38,6 +40,7 @@ async function main() {
 
   const built = buildDishes(files.parsed.dishes, files.foods, values);
   writeFileSync(resolve(repoRoot, 'docs/knowledge/dish-review.md'), formatDishReview(built));
+  writeFileSync(mockDishesPath, formatMockDishData(mockDishData({ ...files, values })));
   const withIssues = built.filter((d) => d.issues.length);
   console.log(
     `${values.size} ingredients, ${built.length} dishes, ${withIssues.length} with issues`,

@@ -24,6 +24,8 @@ import {
   CustomFoodUpsertRequestSchema,
   EMPTY_WEEK,
   DailyFeedbackRequestSchema,
+  DishIdParamSchema,
+  DishListQuerySchema,
   FEEDBACK_LIMITS,
   FOOD_LOG_LIMITS,
   FoodIdParamSchema,
@@ -193,6 +195,7 @@ import {
 import type { z } from 'zod';
 import { ApiError, type ApiClient, type BetaRefusal } from '../client';
 import { MOCK_EXERCISE_CATALOG_VERSION, MOCK_EXERCISES } from './exercises';
+import { MOCK_DISH_FOODS, MOCK_DISH_SEARCHABLE, mockDishById, mockDishList } from './dishes';
 import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
@@ -368,7 +371,12 @@ const REVIEW_HISTORY = 4;
 const FEEDBACK_RECENTS_MAX = 60;
 
 const catalogById = new Map(MOCK_CATALOG.map((f) => [f.id, f]));
+/** Foods without the dishes: what the AI drafts of a meal search (spec 025 D20). */
 const searchIndex = buildFoodSearchIndex(MOCK_CATALOG);
+/** Foods and the dishes' variants: the user's search (spec 025 AC2). */
+const userSearchIndex = buildFoodSearchIndex([...MOCK_CATALOG, ...MOCK_DISH_SEARCHABLE]);
+/** A catalog food or a dish variant: no user writes over its id. */
+const isCatalogId = (id: string) => catalogById.has(id) || MOCK_DISH_FOODS.has(id);
 
 /** The portion of a logged item, to preselect it in the portion sheet (same rule as the API). */
 function lastPortion(item: MealItem, food: Food): Portion | null {
@@ -635,6 +643,8 @@ export function createMockApiClient({
   const findFood = (record: UserRecord, id: string, locale: Locale): Food | null => {
     const catalogFood = catalogById.get(id);
     if (catalogFood) return toMockFood(catalogFood, locale);
+    const dishFood = MOCK_DISH_FOODS.get(id);
+    if (dishFood) return dishFood[locale];
     const own = record.customFoods.find((f) => f.id === id);
     return own ? recipeInLocale(own, locale) : mockProductById(id, locale);
   };
@@ -1677,7 +1687,7 @@ export function createMockApiClient({
         [...record.customFoods, ...products].map(searchableBrandedFood),
       );
       const ids = searchFoods(
-        searchIndex,
+        userSearchIndex,
         query.q,
         query.locale,
         FOOD_LOG_LIMITS.searchResultsMax,
@@ -1697,6 +1707,19 @@ export function createMockApiClient({
       const food = findFood(record, foodId, parse(FoodLocaleQuerySchema, { locale }).locale);
       if (!food) throw fail('not_found', { foodId: 'not_found' });
       return food;
+    },
+
+    listDishes: async (locale) => {
+      await authenticateWithConsent();
+      return mockDishList(parse(DishListQuerySchema, { locale }).locale);
+    },
+
+    getDish: async (id, locale) => {
+      await authenticateWithConsent();
+      const params = parse(DishIdParamSchema, { id });
+      const dish = mockDishById(params.id, parse(DishListQuerySchema, { locale }).locale);
+      if (!dish) throw fail('not_found', { id: 'not_found' });
+      return dish;
     },
 
     foodSources: async (locale) => {
@@ -2204,7 +2227,7 @@ export function createMockApiClient({
       // The id of a catalog food, a product, a recipe or another user's food is never overwritten
       // (AC13; spec 020: a recipe's values come from its ingredients).
       const taken =
-        catalogById.has(foodId) ||
+        isCatalogId(foodId) ||
         record.customFoods.some((f) => f.id === foodId && f.origin === 'recipe') ||
         mockProductById(foodId, 'es') !== null ||
         Object.entries(db).some(
@@ -2264,7 +2287,7 @@ export function createMockApiClient({
       // Any other food's id answers 404 (spec 020 AC14).
       const taken =
         (existing !== undefined && !isRecipe) ||
-        catalogById.has(recipeId) ||
+        isCatalogId(recipeId) ||
         mockProductById(recipeId, 'es') !== null ||
         Object.entries(db).some(
           ([owner, other]) =>
@@ -2635,7 +2658,7 @@ export function createMockApiClient({
         checkins: [...record.checkins].sort((a, b) => a.localDate.localeCompare(b.localDate)),
         favouriteFoods: record.favourites.map((f) => ({
           foodId: f.foodId,
-          key: catalogById.get(f.foodId)?.key ?? '',
+          key: catalogById.get(f.foodId)?.key ?? MOCK_DISH_FOODS.get(f.foodId)?.es.key ?? '',
           createdAt: f.createdAt,
         })),
         // Deleted ones too, with `deletedAt` (spec 013 AC25).
