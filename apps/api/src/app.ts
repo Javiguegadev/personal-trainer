@@ -9,6 +9,7 @@ import { silentMonitor, type Monitor } from './monitor';
 import { withAiBudget } from './services/ai-budget';
 import { healthRoutes } from './routes/health';
 import { foodRoutes } from './routes/foods';
+import { dishRoutes } from './routes/foods/dishes';
 import { draftRoutes } from './routes/foods/drafts';
 import { feedbackRoutes } from './routes/me/feedback';
 import { productRoutes } from './routes/foods/products';
@@ -74,6 +75,7 @@ export function createApp(config: AppConfig) {
     app.route('/', draftRoutes(deps));
     app.route('/', feedbackRoutes(deps));
     app.route('/', foodRoutes(deps));
+    app.route('/', dishRoutes(deps));
     app.route('/', trainingRoutes(deps));
     app.route('/', planRoutes(deps));
     app.route('/', proRoutes(deps));

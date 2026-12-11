@@ -63,6 +63,7 @@ import {
   type MeRecord,
   type ReviewDecisionResult,
   type Store,
+  type StoredDish,
   type WeekWrite,
 } from '../deps';
 import { createJwtVerifier } from '../middleware/auth';
@@ -124,6 +125,9 @@ export class FakeStore implements Store {
   /** The ingredients of every recipe, by recipe id (spec 020). */
   recipeIngredients = new Map<string, RecipeIngredient[]>();
   misses = new Map<string, { reason: BarcodeMissReason; checkedAt: Date }>();
+  /** The dish catalog (spec 025); tests fill it and its foods with `dishFixture()`. */
+  dishes: StoredDish[] = [];
+  dishesVersion = 'test-1';
   /** The exercise catalog (spec 009); tests fill it with `exerciseCatalogFixture()`. */
   exerciseCatalog: Exercise[] = [];
   exerciseCatalogVersion = 'test-1';
@@ -328,6 +332,10 @@ export class FakeStore implements Store {
 
   async listKnowledgeSources() {
     return this.sources;
+  }
+
+  async listDishes() {
+    return { dishes: this.dishes, version: this.dishesVersion };
   }
 
   async listMealItems(userId: string, from: string, to: string) {
@@ -1705,6 +1713,107 @@ export function catalogFixture(): CatalogFood[] {
       density: 1.04,
     },
   ];
+}
+
+/** Ids of the dish fixture (spec 025). */
+export const DISH = {
+  toast: 'd2000000-0000-4000-8000-000000000001',
+  toastBalanced: 'd2000000-0000-4000-8000-0000000000a1',
+  toastBalancedServing: 'd2000000-0000-4000-8000-0000000000a2',
+  toastProtein: 'd2000000-0000-4000-8000-0000000000b1',
+  toastProteinServing: 'd2000000-0000-4000-8000-0000000000b2',
+} as const;
+
+/**
+ * One dish of the catalog fixture's egg and bread: "Tostada con huevo", `balanced` and `high_protein`,
+ * each a `dish` food of one serving with its values computed from its ingredients. Add `foods` to the
+ * catalog and `dishes` to the store.
+ */
+export function dishFixture(): { foods: CatalogFood[]; dishes: StoredDish[] } {
+  const catalog = new Map(catalogFixture().map((f) => [f.id, f]));
+  const ingredient = (id: string, foodId: string, grams: number): RecipeIngredient => {
+    const food = catalog.get(foodId)!;
+    const per = (value: number | null) => (value === null ? null : (value * grams) / 100);
+    return {
+      id,
+      foodId,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      quantity: grams,
+      unit: 'g',
+      label: food.nameEs,
+      nutrients: {
+        kcal: per(food.per100g.kcal)!,
+        proteinG: per(food.per100g.proteinG)!,
+        carbsG: per(food.per100g.carbsG)!,
+        fatG: per(food.per100g.fatG)!,
+        fiberG: per(food.per100g.fiberG),
+      },
+    };
+  };
+  const variant = (
+    id: string,
+    servingId: string,
+    variantName: 'balanced' | 'high_protein',
+    ingredients: RecipeIngredient[],
+  ) => {
+    const grams = ingredients.reduce((n, i) => n + i.quantity, 0);
+    const sum = (pick: (i: RecipeIngredient) => number | null) =>
+      (ingredients.reduce((n, i) => n + (pick(i) ?? 0), 0) * 100) / grams;
+    const suffix = variantName === 'high_protein' ? ' · alto en proteína' : '';
+    const suffixEn = variantName === 'high_protein' ? ' · high protein' : '';
+    const food: CatalogFood = {
+      ...catalog.get(FOOD.bread)!,
+      id,
+      key: `dish-tostada-huevo-${variantName}`,
+      source: 'pt-dishes',
+      nameEs: `Tostada con huevo${suffix}`,
+      nameEn: `Egg on toast${suffixEn}`,
+      synonymsEs: [],
+      popularity: 5,
+      per100g: {
+        kcal: sum((i) => i.nutrients.kcal),
+        proteinG: sum((i) => i.nutrients.proteinG),
+        carbsG: sum((i) => i.nutrients.carbsG),
+        fatG: sum((i) => i.nutrients.fatG),
+        fiberG: sum((i) => i.nutrients.fiberG),
+      },
+      servings: [{ id: servingId, labelEs: '1 ración', labelEn: '1 serving', grams }],
+      origin: 'dish',
+      allergens: ['en:gluten', 'en:eggs'],
+      recipe: { servings: 1, total: null, ingredients: ingredients.length },
+    };
+    return { food, stored: { variant: variantName, foodId: id, ingredients } };
+  };
+  const protein = variant(DISH.toastProtein, DISH.toastProteinServing, 'high_protein', [
+    ingredient('d2000000-0000-4000-8000-0000000000b3', FOOD.bread, 60),
+    ingredient('d2000000-0000-4000-8000-0000000000b4', FOOD.egg, 110),
+  ]);
+  const balanced = variant(DISH.toastBalanced, DISH.toastBalancedServing, 'balanced', [
+    ingredient('d2000000-0000-4000-8000-0000000000a3', FOOD.bread, 60),
+    ingredient('d2000000-0000-4000-8000-0000000000a4', FOOD.egg, 55),
+  ]);
+  return {
+    foods: [balanced.food, protein.food],
+    dishes: [
+      {
+        id: DISH.toast,
+        key: 'tostada-huevo',
+        nameEs: 'Tostada con huevo',
+        nameEn: 'Egg on toast',
+        stepsEs: ['Tuesta el pan.', 'Cuaja el huevo a la plancha y sírvelo encima.'],
+        stepsEn: ['Toast the bread.', 'Fry the egg on a griddle and serve it on top.'],
+        mealTypes: ['breakfast', 'afternoon_snack'],
+        diets: ['omnivore', 'pescatarian', 'vegetarian'],
+        allergens: ['en:gluten', 'en:eggs'],
+        prepMinutes: 10,
+        pregnancyAvoid: false,
+        // Stored out of order: the API sorts the variants.
+        variants: [protein.stored, balanced.stored],
+      },
+    ],
+  };
 }
 
 /** Ids of the exercise catalog fixture (spec 009). */

@@ -66,7 +66,7 @@ function toMealItem(row: MealItemRow): MealItem {
   };
 }
 
-function toRecipeIngredient(row: IngredientRow): RecipeIngredient {
+export function toRecipeIngredient(row: IngredientRow): RecipeIngredient {
   return {
     id: row.id,
     foodId: row.foodId,
@@ -118,7 +118,7 @@ function toCatalogFood(row: FoodRow, servings: ServingRow[], ingredients: number
     fetchedAt: row.fetchedAt?.toISOString() ?? null,
     density: row.densityGMl,
     recipe:
-      row.origin === 'recipe' && row.recipeServings !== null
+      (row.origin === 'recipe' || row.origin === 'dish') && row.recipeServings !== null
         ? { servings: row.recipeServings, total: row.recipeTotal, ingredients }
         : null,
   };
@@ -213,8 +213,10 @@ async function loadFoods(db: Reader, where: SQL | undefined): Promise<CatalogFoo
     list.push(serving);
     servingsByFood.set(serving.foodId, list);
   }
-  // Recipes say how many ingredients they have (spec 020 AC15); the catalog has none.
-  const recipeIds = foodRows.filter((f) => f.origin === 'recipe').map((f) => f.id);
+  // Recipes and dishes say how many ingredients they have (spec 020 AC15); other foods have none.
+  const recipeIds = foodRows
+    .filter((f) => f.origin === 'recipe' || f.origin === 'dish')
+    .map((f) => f.id);
   const counts = new Map<string, number>();
   if (recipeIds.length > 0) {
     const rows = await db
@@ -233,7 +235,8 @@ async function loadFoods(db: Reader, where: SQL | undefined): Promise<CatalogFoo
 export function createFoodStore(db: Db): FoodStore {
   return {
     async listCatalog() {
-      return loadFoods(db, eq(foods.origin, 'catalog'));
+      // The dishes' variants are catalog recipes (spec 025 AC2): searched and logged as any food.
+      return loadFoods(db, inArray(foods.origin, ['catalog', 'dish']));
     },
 
     async listKnowledgeSources() {

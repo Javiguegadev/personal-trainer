@@ -252,7 +252,7 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [x] contracts · [x] core · [x] db · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
+- [x] contracts · [x] core · [x] db · [x] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
       [ ] eval (part c)
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
@@ -277,6 +277,16 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   under 50 ms a week. `pnpm --filter @pt/db dishes:snapshot` writes the snapshot
   (`dishes/ingredient-values.csv`) and `docs/knowledge/dish-review.md` for the professional read.
   Next, api.
+- 2026-12-11: api. `GET /dishes?locale` (the whole catalog and a version, for the device's cache)
+  and `GET /dishes/{id}?locale` (AC3), both behind the session and the consent (401, 403; 404 for
+  an unknown dish), in `routes/foods/dishes.ts` with `services/dishes.ts` (a per-instance cache as
+  the food catalog's) and `store/dish-store.ts`. The variants' foods join the food catalog cache
+  (`listCatalog` reads origins `catalog` and `dish`, with their recipe counts), so they are found by
+  `GET /foods/search` ("Tostada con huevo · alto en proteína", after a plain food of the same
+  match: popularity 5), logged in quarters and planned like any food (AC2). Tests:
+  `routes/foods/dishes.test.ts` (17) and `store/dish-store.integration.test.ts` (read-only, passed
+  on dev: every dish, variant food and ingredient of the import). The list weighs 464 KB on dev
+  (78 KB gzipped): the client keeps one locale in its offline cache. Next, client.
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
@@ -340,3 +350,10 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
     dictionary has no exception for "yogur de soja", so no dish names it without milk.
   - D19. Dishes avoid foods the dictionary or the safety rules would flag without need: raisins
     (sulphites), raw sprouts, stock cubes, wine and vinegar, chia, lentil pasta ("pasta" reads gluten).
+  - D20. The AI drafts of a meal (spec 007 sentence and photo, spec 021 voice) keep searching foods
+    without the dishes (`Catalog.draftIndex`), as their evals measured them; letting them pick a
+    dish needs those evals run again (it spends API money), so it waits for the human's call.
+  - D21. `GET /dishes` takes only `locale` (contracts): the device filters by meal and diet. A variant
+    whose food the food cache does not have yet (an import seen by one cache and not the other) is
+    left out, a dish without variants too, and the version counts what is served, so the device
+    fetches the whole list again once both caches agree.

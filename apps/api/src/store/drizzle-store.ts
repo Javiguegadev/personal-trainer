@@ -25,6 +25,7 @@ import { SafetyEventActionSchema, SafetyEventSourceSchema, type SafetyEvent } fr
 import { createBetaStore } from './beta-store';
 import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
+import { createDishStore } from './dish-store';
 import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
 import { createProStore, exportProfessionals } from './pro-store';
@@ -233,6 +234,7 @@ export function createDrizzleStore(db: Db): Store {
 
   return {
     ...createFoodStore(db),
+    ...createDishStore(db),
     ...createTrainingStore(db),
     ...createCheckinStore(db),
     ...createPlanStore(db),

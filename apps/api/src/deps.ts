@@ -56,6 +56,10 @@ import type {
   ProScope,
   ProStatus,
   RoutineBase,
+  DishDiet,
+  DishVariant,
+  EuAllergen,
+  MealType,
 } from '@pt/contracts';
 import type {
   AnswerRefusal,
@@ -263,6 +267,26 @@ export interface StoredRecipe {
   ingredients: RecipeIngredient[];
 }
 
+/**
+ * A dish of the catalog in both languages, as stored (spec 025): each variant is a `dish` food of the
+ * catalog, made of catalog foods.
+ */
+export interface StoredDish {
+  id: string;
+  key: string;
+  nameEs: string;
+  nameEn: string;
+  stepsEs: string[];
+  stepsEn: string[];
+  mealTypes: MealType[];
+  diets: DishDiet[];
+  allergens: EuAllergen[];
+  prepMinutes: number;
+  pregnancyAvoid: boolean;
+  /** Any order; the API sorts them. Ingredients in the order of the recipe. */
+  variants: { variant: DishVariant; foodId: string; ingredients: RecipeIngredient[] }[];
+}
+
 /** A product read from Open Food Facts, to store under its barcode (spec 006 AC3, AC4). */
 export interface ProductWrite {
   barcode: string;
@@ -332,7 +356,10 @@ export interface Store {
   exportUser(userId: string): Promise<ExportRecord>;
 
   // Food catalog and food log (spec 005)
-  /** The whole catalog with its servings (about 800 foods): the API searches it in memory. */
+  /**
+   * The whole catalog with its servings (about 800 foods and the dishes' variants, spec 025): the API
+   * searches it in memory.
+   */
   listCatalog(): Promise<CatalogFood[]>;
   listKnowledgeSources(): Promise<KnowledgeSourceRecord[]>;
   /** Live items dated from `from` to `to` (inclusive), by day and then by `recordedAt`. */
@@ -396,6 +423,13 @@ export interface Store {
   ): Promise<CatalogFood | 'not_owner'>;
   /** The products the user has logged, for their own search (AC11). */
   listLoggedProducts(userId: string, limit: number): Promise<CatalogFood[]>;
+
+  // Dishes (spec 025)
+  /**
+   * The dish catalog with the foods of its variants and their ingredients, and a version that changes
+   * with every import (AC1). The variants' foods are catalog foods (`listCatalog`).
+   */
+  listDishes(): Promise<{ dishes: StoredDish[]; version: string }>;
   /** Calls of a feature by the user from `since` on, whatever their outcome (AC18). */
   countAiUsage(
     userId: string,
