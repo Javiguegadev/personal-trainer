@@ -259,6 +259,15 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three
   commits (the dish screen; "Proponer menú" and its form; the preview), e2e (`meal-plan.spec.ts`),
   close. Part (c) waits for E7.
+- 2026-12-11: contracts (8244401) and core (e87d2dc, domain review applied: D4, D6, D11–D15).
+  Next, db: migration `0022` (`dishes`, `dish_variants`, `foods.diet_origin`,
+  `foods.allergens_curated`, origin `dish` compared as text in the checks); a source "own content";
+  `import:dishes` with the dish CSVs (about 60 dishes, es and en, variants as recipes of catalog
+  foods) and curated allergen tags and origins in `foods.csv` for every ingredient used. CIQUAL
+  values are not in git: commit a snapshot of the per-100 g values of the dish ingredients (Etalab
+  licence, attributed) so the AC1 test (`checkDish` on every dish) and the AC6 test (10 profiles,
+  7 days, on the real catalog: no misses, no variety breaks) run offline; the importer checks the
+  snapshot against CIQUAL.
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
