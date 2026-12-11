@@ -83,3 +83,4 @@ export * from './voice/editor-diff';
 export * from './professional/professional';
 export * from './professional/proposals';
 export * from './professional/plan-draft';
+export * from './professional/routine-draft';

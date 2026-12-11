@@ -85,6 +85,13 @@ export function programToRequest(
   draft: ProgramDraft,
   write: { recordedAt: string; locale: Locale },
 ): ProgramUpsertRequest {
+  return { ...programRequestBody(draft), recordedAt: write.recordedAt, locale: write.locale };
+}
+
+/** The routine of a write without its time and language: "Mi rutina"'s and a proposal's (spec 022). */
+export function programRequestBody(
+  draft: ProgramDraft,
+): Omit<ProgramUpsertRequest, 'recordedAt' | 'locale'> {
   return {
     name: draft.name.trim(),
     origin: draft.origin,
@@ -107,8 +114,6 @@ export function programToRequest(
             ],
       ),
     })),
-    recordedAt: write.recordedAt,
-    locale: write.locale,
   };
 }
 

@@ -152,7 +152,12 @@ function Overview({
         onWeek={onWeek}
         loading={loading}
       />
-      <ProClientProposals clientId={clientId} label={label} nutrition={nutrition} />
+      <ProClientProposals
+        clientId={clientId}
+        label={label}
+        nutrition={nutrition}
+        training={training}
+      />
       {nutrition ? (
         <>
           {nutrition.targets ? (

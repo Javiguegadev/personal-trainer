@@ -2576,6 +2576,8 @@ export const es = {
       limit: 'Ya hay {max} propuestas pendientes: espera a que decida o retira alguna.',
       proposeTargets: 'Proponer objetivos',
       proposePlan: 'Proponer un plan',
+      proposeRoutineNew: 'Proponer una rutina',
+      proposeRoutineChange: 'Proponer cambios en su rutina',
       targetsNotAllowed:
         'No puedes proponer objetivos a este cliente: la app no le da objetivos numéricos (por ejemplo, durante un embarazo o si no ve cifras).',
       empty: 'Aún no le has enviado propuestas.',
@@ -2689,6 +2691,41 @@ export const es = {
       sessionTitle: 'Entreno del plan',
       sessionWhat: '¿Qué hará {label}?',
       sessionSave: 'Guardar en el plan',
+    },
+    /** A routine in proposal mode (AC12, D49). */
+    routineForm: {
+      titleNew: 'Proponer una rutina',
+      titleChange: 'Cambios en su rutina',
+      introNew:
+        '{label} no tiene rutina. Crea una con sus sesiones y ejercicios: la verá en Hoy y decidirá si la usa.',
+      introChange:
+        'Editas una copia de la rutina de {label}. Su rutina no cambia hasta que acepte la propuesta.',
+      emptyName: 'Rutina',
+      emptySession: 'Sesión A',
+      unchanged: 'Aún no has cambiado nada de su rutina.',
+      note: 'Nota para {label} (opcional)',
+      noteHint: 'Es el único texto que verá con la propuesta.',
+      send: 'Enviar propuesta',
+      sent: 'Propuesta enviada. {label} la verá en Hoy.',
+      back: 'Volver a {label}',
+      offline: 'Necesitas conexión para enviar la propuesta.',
+      noScope: 'Ya no tienes acceso a los entrenos de {label}.',
+      stale:
+        '{label} ha cambiado su rutina desde que la copiaste. Copia la actual y vuelve a hacer tus cambios.',
+      copyAgain: 'Copiar su rutina actual',
+      exerciseGone:
+        'Un ejercicio de la rutina ya no está disponible para {label}. Quítalo y vuelve a enviarla.',
+      targetMismatch:
+        'Un ejercicio tiene un objetivo que no encaja con cómo se registra. Revísalo y vuelve a enviarla.',
+      leave: 'La rutina no se guarda: si sales, se pierden tus cambios.',
+      leaveYes: 'Descartar los cambios',
+      leaveNo: 'Seguir editando',
+      picker: {
+        hint: 'Del catálogo o de los ejercicios propios de {label}.',
+        recents: 'Lo último que ha hecho {label}',
+        own: 'Ejercicios propios de {label}',
+        ownMark: 'De {label}',
+      },
     },
   },
   errors: {

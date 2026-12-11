@@ -301,7 +301,7 @@ professional reads a client's data only through the API, which checks the link a
 ## Progress
 
 - Part (a): [x] contracts · [x] db (migration `0019` applied on dev, script `pro:review`) · [x] core · [x] api (the dev-DB test covers the store and the deletion with two accounts) · [x] client · [x] ui (the request, "Mis profesionales" and the Today card, "Panel profesional", the client's screen and day) · [x] e2e (`apps/e2e/tests/professional.spec.ts`)
-- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [ ] ui (parts 1–4 of 5 done: the client's proposals; the override and "Propuesto por"; the professional's proposals and the targets form; the plan composer) · [ ] e2e
+- Part (b): [x] contracts · [x] db (migrations `0020` and `0021` applied on dev) · [x] core · [x] api (the dev-DB test covers the proposals of both sides, the override, the export and the deletion) · [x] client (mock DB `pt.mock-db.v15`) · [x] ui (the client's proposals; the override and "Propuesto por"; the professional's proposals and the targets form; the plan composer; the routine in proposal mode) · [ ] e2e
 - Plan of part (a) approved on 2026-12-08 on `feat/spec-022-professional-accounts`: one commit per step
   above (the ui in four: the request, "Mis profesionales" and the Today card, "Panel profesional", the
   client's screen); part (b) gets its own plan once part (a) is done.
@@ -476,6 +476,17 @@ professional reads a client's data only through the API, which checks the link a
     and the voice summary. The client's diet and allergies show on the day and next to the search.
     Leaving with a draft asks first (`usePreventRemove`, the question in the footer); the back gesture in
     a step returns to the day. A 400 or 404 from the API says which part of the plan to fix.
+  - D49. The routine in proposal mode is `pro/client/[clientId]/propose/routine` ("Proponer cambios en
+    su rutina", or "Proponer una rutina" when the client has none, with the training scope). It edits a
+    copy of the client's routine, kept as copied (a later read never moves it), or an empty routine
+    built by hand (no wizard template: the trainer decides); the editor's fields are now
+    `RoutineEditorFields`, shared with "Mi rutina". The picker is a step of the same screen with the
+    draft in its state: the catalog and the client's own exercises found in their routine and their
+    last 31 days of workouts (`proposalExercises`, marked "De Lucía"), the client's recents, no "Crear
+    ejercicio" and never the professional's own exercises (the API resolves them as the client). An
+    unchanged copy cannot be sent. A 409 `stale` offers "Copiar su rutina actual", which reads the
+    overview again and starts over from it. The client's experience, equipment and injuries show above
+    the routine. Leaving with changes asks first, as the plan composer.
 - Part (a) done on 2026-12-09: the E2E covers the request, the approval (`pt.mock-pro-review.v1`), the
   code, the professional's entry, the client's decision with the scopes and the consent, the client's
   screen and a day, "Este cliente no ve cifras", "Vio tus datos por última vez" and the removal. Left

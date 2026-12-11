@@ -24,6 +24,7 @@ export function ExercisePickerList({
   onPress,
   header,
   footer,
+  ownLabel,
   testID,
 }: {
   sections: readonly ExerciseSection[];
@@ -31,6 +32,8 @@ export function ExercisePickerList({
   onPress: (exercise: Exercise) => void;
   header?: ReactElement;
   footer?: ReactElement;
+  /** The mark of an exercise of `origin: 'user'`: "Tuyo", unless it is the client's (spec 022 D49). */
+  ownLabel?: string;
   testID?: string;
 }) {
   const { t, locale } = useI18n();
@@ -80,7 +83,10 @@ export function ExercisePickerList({
               <AppText weight={checked ? 'bold' : 'semibold'}>{exerciseName(item, locale)}</AppText>
               {muscles || item.origin === 'user' ? (
                 <AppText variant="caption" tone="muted">
-                  {[item.origin === 'user' ? t.training.picker.mine : null, muscles || null]
+                  {[
+                    item.origin === 'user' ? (ownLabel ?? t.training.picker.mine) : null,
+                    muscles || null,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </AppText>

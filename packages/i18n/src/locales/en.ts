@@ -2558,6 +2558,8 @@ export const en: DeepStringRecord<typeof es> = {
       limit: 'There are already {max} pending proposals: wait for a decision or withdraw one.',
       proposeTargets: 'Propose targets',
       proposePlan: 'Propose a plan',
+      proposeRoutineNew: 'Propose a routine',
+      proposeRoutineChange: 'Propose changes to their routine',
       targetsNotAllowed:
         'You cannot propose targets to this client: the app gives them no numeric targets (for example, during a pregnancy or when they see no numbers).',
       empty: 'You have not sent them any proposals yet.',
@@ -2667,6 +2669,41 @@ export const en: DeepStringRecord<typeof es> = {
       sessionTitle: 'Workout in the plan',
       sessionWhat: 'What will {label} do?',
       sessionSave: 'Save in the plan',
+    },
+    /** A routine in proposal mode (AC12, D49). */
+    routineForm: {
+      titleNew: 'Propose a routine',
+      titleChange: 'Changes to their routine',
+      introNew:
+        '{label} has no routine. Build one with its sessions and exercises: they will see it on Today and decide whether to use it.',
+      introChange:
+        'You are editing a copy of {label}’s routine. Their routine does not change until they accept the proposal.',
+      emptyName: 'Routine',
+      emptySession: 'Session A',
+      unchanged: 'You have not changed anything in their routine yet.',
+      note: 'Note for {label} (optional)',
+      noteHint: 'It is the only text they will see with the proposal.',
+      send: 'Send proposal',
+      sent: 'Proposal sent. {label} will see it on Today.',
+      back: 'Back to {label}',
+      offline: 'You need a connection to send the proposal.',
+      noScope: 'You no longer have access to {label}’s training.',
+      stale:
+        '{label} has changed their routine since you copied it. Copy the current one and make your changes again.',
+      copyAgain: 'Copy their current routine',
+      exerciseGone:
+        'An exercise of the routine is no longer available to {label}. Remove it and send it again.',
+      targetMismatch:
+        'An exercise has a target that does not match how it is logged. Check it and send it again.',
+      leave: 'The routine is not saved: if you leave, your changes are lost.',
+      leaveYes: 'Discard the changes',
+      leaveNo: 'Keep editing',
+      picker: {
+        hint: 'From the catalog or {label}’s own exercises.',
+        recents: 'What {label} did lately',
+        own: '{label}’s own exercises',
+        ownMark: '{label}’s',
+      },
     },
   },
   errors: {

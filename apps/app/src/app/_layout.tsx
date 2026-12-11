@@ -142,6 +142,7 @@ function RootNavigator() {
           <Stack.Screen name="pro/client/[clientId]/[date]" />
           <Stack.Screen name="pro/client/[clientId]/propose/targets" />
           <Stack.Screen name="pro/client/[clientId]/propose/plan" />
+          <Stack.Screen name="pro/client/[clientId]/propose/routine" />
         </Stack.Protected>
       </Stack>
       {loading ? <BlockingState /> : null}

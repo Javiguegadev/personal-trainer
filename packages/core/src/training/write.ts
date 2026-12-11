@@ -113,7 +113,10 @@ export const labelFor = (exercise: LoggableExercise, locale: Locale) =>
  * A custom exercise as the catalog lists it (spec 009 Assumptions): the same name in both locales, no
  * synonyms, private to its owner. Distance exercises are cardio; the rest are strength.
  */
-export function customExercise(id: string, request: CustomExerciseUpsertRequest): Exercise {
+export function customExercise(
+  id: string,
+  request: Pick<CustomExerciseUpsertRequest, 'name' | 'tracking' | 'primaryMuscle'>,
+): Exercise {
   return {
     id,
     key: null,

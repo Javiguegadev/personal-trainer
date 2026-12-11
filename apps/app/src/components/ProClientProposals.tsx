@@ -1,4 +1,4 @@
-import type { ProClientNutrition, ProProposal } from '@pt/contracts';
+import type { ProClientNutrition, ProClientTraining, ProProposal } from '@pt/contracts';
 import { formatNumber, planProposalDays } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
@@ -25,11 +25,14 @@ export function ProClientProposals({
   clientId,
   label,
   nutrition,
+  training,
 }: {
   clientId: string;
   label: string;
   /** The nutrition scope, or null without it: targets are proposed only with it. */
   nutrition: ProClientNutrition | null;
+  /** The training scope, or null without it: a routine is proposed only with it. */
+  training: ProClientTraining | null;
 }) {
   const { t, format } = useI18n();
   const { colors } = useTheme();
@@ -66,6 +69,20 @@ export function ProClientProposals({
         disabled={!online || full || proposals.data === undefined}
         testID="pro-propose-plan"
       />
+      {training ? (
+        <Button
+          variant="secondary"
+          label={training.program ? k.proposeRoutineChange : k.proposeRoutineNew}
+          onPress={() =>
+            router.push({
+              pathname: '/pro/client/[clientId]/propose/routine',
+              params: { clientId },
+            })
+          }
+          disabled={!online || full || proposals.data === undefined}
+          testID="pro-propose-routine"
+        />
+      ) : null}
       {nutrition ? (
         nutrition.targetLimits ? (
           <Button

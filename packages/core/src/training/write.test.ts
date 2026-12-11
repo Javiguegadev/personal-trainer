@@ -250,7 +250,6 @@ describe('customExercise', () => {
         name: 'Press en máquina Hammer',
         tracking: 'weight_reps',
         primaryMuscle: 'chest',
-        recordedAt: '2026-11-18T12:00:00Z',
       }),
     ).toEqual({
       id,
@@ -275,7 +274,6 @@ describe('customExercise', () => {
       name: 'Remo en el río',
       tracking: 'distance_duration',
       primaryMuscle: null,
-      recordedAt: '2026-11-18T12:00:00Z',
     });
     expect(rowing.category).toBe('cardio');
     expect(rowing.primaryMuscles).toEqual([]);
