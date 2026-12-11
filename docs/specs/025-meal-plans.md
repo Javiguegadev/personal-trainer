@@ -252,7 +252,7 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [x] contracts · [ ] core · [ ] db · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
+- [x] contracts · [x] core · [ ] db · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
       [ ] eval (part c)
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
@@ -270,3 +270,43 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   - D2. A plan's day is `MealPlanDay`: its slots, the meals kept (logged or planned food already
     there), what they bring, the targets, the totals and the misses; notes say an allergy checked by
     name, a medical condition, or a meal no dish fits. Part (c)'s schemas come with part (c).
+  - D3 (user's answer 2026-12-11). With "usar también mis recetas", an own recipe may fill any meal
+    where 0.5–2 servings fit the meal's share of the kcal; it has no meal types, diets or time.
+  - D4 (user's answers 2026-12-11, the second after the domain review). Own recipes are checked by
+    name (the recipe's and its ingredients', through the dictionary) against the allergies, the diet
+    (words of meat, fish and seafood, dairy, egg and honey; "vegetal" or "vegano" in a name says none)
+    and the dislikes. With an allergy or a diet other than omnivore, the preview says "Tus recetas se
+    han comprobado solo por el nombre".
+  - D5. The profile's "otras restricciones" (religious, ethical) are not checked; the preview lists
+    them ("No hemos comprobado: halal").
+  - D6 (domain review). Stricter than "prefers": a profile that gets no deficit (`NO_DECREASE_FLAGS`:
+    a minor, a low BMI or target BMI) never gets `light` variants and its day never lands under its
+    kcal target (the band is target to +5 %, not −5 %); `medical_condition` never gets
+    `high_protein` variants.
+  - D7. The search is greedy per day in a seeded order; when it misses or has to break a variety rule
+    (no dish keeps them), it tries again with up to 7 seeds derived from the user's and keeps the
+    attempt that breaks the fewest rules, then misses the fewest days; a forced break takes the
+    cheapest one (a dish once too often before a dish on the next day, before the same main protein
+    at lunch and dinner). Still deterministic. The portions of the kept attempt are chosen among all
+    combinations (at most 7⁵ a day).
+  - D8. "Cambiar" offers one alternative per dish (its best variant), those that keep the day within
+    tolerance first; when the catalog cannot keep it, the best ones still show with their misses.
+  - D9. "Quitar" leaves the other portions as they are; the totals and misses update.
+  - D10. `PLANS` stays the caps of the AI features; `MEAL_PLAN_MODES` (`beta: core`) holds who chooses
+    the dishes. `CappedFeature` gains `meal_plan` with part (c).
+  - D11 (domain review). Allergy words typed in the profile are read without their negation: "sin
+    gluten" or "no lactosa" as an allergy means gluten and milk. An allergy with words the dictionary
+    does not read ("huevo y kiwi") maps what it reads and is also checked by name. In a food name only
+    the regulated claim "sin gluten" removes an allergen; "sin leche" keeps milk (traces count). The
+    dictionary covers the legal wording ("frutos de cáscara"), APLV, anisakis and common dishes
+    (tortilla, hummus, salsa de soja, bollería, natillas).
+  - D12 (domain review). A profile diet "other" filters nothing; the preview says so.
+  - D13 (domain review, KDIGO). With `medical_condition` protein aims at its target and stays at or
+    under 110 % of it.
+  - D14 (domain review). Every core entry point (`buildMealPlan`, `replanDay`, `alternativesFor`,
+    `acceptMealPlan`) refuses `ed_soft_stop` and `pregnancy` itself; `acceptMealPlan` checks the
+    hard rules again with the profile of the tap and skips (and counts) what no longer fits.
+  - D15 (domain review). `DishSchema.names` carries the dish's and its ingredients' names in es and
+    en for the name checks; AC1 also reads the dish's names and steps ("rebozar en pan rallado"); a
+    `light` serving weighs within ±10 % of the `balanced` one ("same volume"). Curation: honey and
+    other non-flesh animal foods take the origin `dairy_egg` (not vegan).

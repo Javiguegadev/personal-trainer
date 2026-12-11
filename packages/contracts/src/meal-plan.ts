@@ -49,6 +49,8 @@ export const MEAL_PLAN_LIMITS = {
   /** Protein between 90 % and 130 % of its target. */
   proteinMinShare: 0.9,
   proteinMaxShare: 1.3,
+  /** With a medical condition the plan aims at the protein target and stays under this (D13). */
+  proteinMaxShareMedical: 1.1,
   /** Carbohydrates and fat within ±20 %; fat never under the targets' fat minimum. */
   carbsTolerance: 0.2,
   fatTolerance: 0.2,
@@ -118,6 +120,11 @@ export const DishSchema = z.object({
   /** Stable key from the CSV (`pollo-al-curry`). */
   key: z.string(),
   name: z.string(),
+  /**
+   * Every name of the dish and of its ingredients in es and en, for the allergy and dislike checks:
+   * a user may type "piña" with the app in English.
+   */
+  names: z.array(z.string()),
   /** Short steps, in order. */
   steps: z.array(z.string()),
   /** The meals it suits. */
@@ -227,11 +234,17 @@ export const MealPlanDaySchema = z.object({
 export type MealPlanDay = z.infer<typeof MealPlanDaySchema>;
 
 /**
- * What the preview says besides the days: an allergy checked only by name (AC9), a medical condition
- * (AC15), or no dish that fits a meal.
+ * What the preview says besides the days: an allergy checked only by name (AC9); the user's own
+ * recipes, checked against the allergies and the diet only by name (D4); the profile's other
+ * restrictions, which the plan does not check (D5); a diet "other" (D12); a medical condition (AC15);
+ * a meal no dish fits.
  */
 export const MealPlanNoteSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('allergy_by_name'), term: z.string() }),
+  z.object({ kind: z.literal('own_recipes_by_name') }),
+  z.object({ kind: z.literal('restrictions_unchecked'), terms: z.array(z.string()).min(1) }),
+  /** The profile's diet is "other": the plan does not know what to leave out (D12). */
+  z.object({ kind: z.literal('diet_unchecked') }),
   z.object({ kind: z.literal('medical_condition') }),
   z.object({ kind: z.literal('no_dish'), mealType: MealTypeSchema }),
 ]);
