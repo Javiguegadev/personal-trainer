@@ -13,6 +13,8 @@ const entry = (key: string, sourceId: string, density: number | null = null): Ca
   servings: [],
   unit: density === null ? 'g' : 'ml',
   density,
+  dietOrigin: null,
+  allergens: [],
 });
 
 describe('buildCatalogRows for drinks in ml (spec 020 AC1, AC2)', () => {

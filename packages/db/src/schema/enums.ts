@@ -5,6 +5,8 @@ import {
   FoodInputMethodSchema,
   FoodOriginSchema,
   DietTypeSchema,
+  DietOriginSchema,
+  DishVariantSchema,
   EquipmentAccessSchema,
   EquipmentSchema,
   ExerciseCategorySchema,
@@ -84,3 +86,6 @@ export const proLinkStatusEnum = pgEnum('pro_link_status', values(ProLinkStatusS
 /** A professional's proposals (spec 022 part b). */
 export const proProposalKindEnum = pgEnum('pro_proposal_kind', values(ProposalKindSchema));
 export const proProposalStatusEnum = pgEnum('pro_proposal_status', values(ProposalStatusSchema));
+/** Meal plans (spec 025): the versions of a dish by goal, and where a dish ingredient comes from. */
+export const dishVariantEnum = pgEnum('dish_variant', values(DishVariantSchema));
+export const dietOriginEnum = pgEnum('diet_origin', values(DietOriginSchema));

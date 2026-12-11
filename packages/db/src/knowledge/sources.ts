@@ -66,9 +66,26 @@ export const USER_SOURCE: KnowledgeSourceDefinition = {
   attributionEn: '',
 };
 
+/**
+ * The dish catalog (spec 025 part a): our own content, written for the app from catalog foods; each
+ * variant's values come from its ingredients. `version` changes with the dish CSVs.
+ */
+export const PT_DISHES: KnowledgeSourceDefinition = {
+  id: 'pt-dishes',
+  name: 'Personal Trainer dishes',
+  url: 'https://personal-trainer-app.es',
+  license: 'Own content',
+  version: '2026-12-11',
+  attributionEs:
+    'Platos y sus variantes: elaboración propia. Sus valores nutricionales se calculan con los de sus ingredientes (Ciqual 2025, Anses, Licence Ouverte / Etalab 2.0).',
+  attributionEn:
+    'Dishes and their variants: our own work. Their nutrition values are computed from their ingredients (Ciqual 2025, Anses, Licence Ouverte / Etalab 2.0).',
+};
+
 export const KNOWLEDGE_SOURCES = [
   CIQUAL_2025,
   OPEN_FOOD_FACTS,
   USER_SOURCE,
   FREE_EXERCISE_DB,
+  PT_DISHES,
 ] as const;
