@@ -252,7 +252,7 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [x] contracts · [x] core · [ ] db · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
+- [x] contracts · [x] core · [x] db · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
       [ ] eval (part c)
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
@@ -268,6 +268,15 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   licence, attributed) so the AC1 test (`checkDish` on every dish) and the AC6 test (10 profiles,
   7 days, on the real catalog: no misses, no variety breaks) run offline; the importer checks the
   snapshot against CIQUAL.
+- 2026-12-11: db (de92b54). Migration `0022` applied on dev; `import:foods` and `import:dishes`
+  run on dev (60 dishes, 213 variants, 1,040 ingredient rows; running it again changes nothing).
+  14 breakfasts, 10 snacks and 36 lunches and dinners (13 meat, 10 fish, 5 vegetarian, 8 vegan), 97
+  curated ingredients. AC1: every dish passes `checkDish` and the recipe limits
+  (`dishes/catalog.test.ts`, with the AESAN pregnancy list). AC6 on the real catalog
+  (`dishes/meal-plan.test.ts`): the 10 profiles fill 7 days with no misses and no variety breaks,
+  under 50 ms a week. `pnpm --filter @pt/db dishes:snapshot` writes the snapshot
+  (`dishes/ingredient-values.csv`) and `docs/knowledge/dish-review.md` for the professional read.
+  Next, api.
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
@@ -319,3 +328,15 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
     en for the name checks; AC1 also reads the dish's names and steps ("rebozar en pan rallado"); a
     `light` serving weighs within ±10 % of the `balanced` one ("same volume"). Curation: honey and
     other non-flesh animal foods take the origin `dairy_egg` (not vegan).
+  - D16. Dish steps are `text[]` (one step per item), es and en with the same count; the CSV
+    separates them with `|`.
+  - D17. A variant is a catalog food of origin `dish` with one serving ("1 ración"): quantities in
+    the CSV are for one person, meat and fish raw, grains and legumes cooked or canned. The
+    `balanced` food takes the dish's name; the others add a suffix ("· alto en proteína",
+    "· ligero", "· energético"; en "· high protein", "· light", "· high energy").
+  - D18. Curated foods carry traces as allergens (the label's "puede contener"): wholemeal bread
+    gluten and sesame, rice cakes sesame, nuts peanuts, sliced turkey milk and soy, curry mustard and
+    celery, frozen prawns sulphites. Plain soy yogurt is curated with soy and milk (traces); the
+    dictionary has no exception for "yogur de soja", so no dish names it without milk.
+  - D19. Dishes avoid foods the dictionary or the safety rules would flag without need: raisins
+    (sulphites), raw sprouts, stock cubes, wine and vinegar, chia, lentil pasta ("pasta" reads gluten).
