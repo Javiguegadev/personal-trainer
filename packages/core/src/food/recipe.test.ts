@@ -366,6 +366,21 @@ describe('buildRecipe (spec 020 AC13, AC14, AC16)', () => {
     );
     expect(result).toMatchObject({ ok: false, error: 'recipe_in_recipe' });
   });
+
+  it('refuses a dish variant, a catalog recipe, as an ingredient (spec 025 D24)', () => {
+    const dish = food(901, { origin: 'dish', source: 'pt-dishes' });
+    const result = buildRecipe(
+      id(900),
+      shake({
+        ingredients: [
+          { kind: 'food', id: id(1), foodId: dish.id, portion: { kind: 'grams', grams: 100 } },
+        ],
+      }),
+      new Map([[dish.id, dish]]),
+      new Map(),
+    );
+    expect(result).toMatchObject({ ok: false, error: 'recipe_in_recipe' });
+  });
 });
 
 describe('recipeFromDraft (spec 020 AC10, AC17, AC18)', () => {

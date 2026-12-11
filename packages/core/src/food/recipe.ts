@@ -274,7 +274,8 @@ export function buildRecipe(
     }
     const food = foods.get(input.foodId);
     if (!food) return { ok: false, error: 'food_not_found', index };
-    if (food.origin === 'recipe' || food.id === recipeId) {
+    // A dish variant is a catalog recipe (spec 025 D24): no recipe nests another.
+    if (food.origin === 'recipe' || food.origin === 'dish' || food.id === recipeId) {
       return { ok: false, error: 'recipe_in_recipe', index };
     }
     const ingredient = ingredientFromFood(input.id, food, input.portion);

@@ -375,3 +375,5 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
     a piece never fetched without a connection says "offline". With "usar también mis recetas", a
     recipe whose ingredients the device cannot read (an error, or never opened and offline) is left
     out of the plan, never checked by its name alone.
+  - D24. A dish variant is a catalog recipe, so spec 020's rule holds: it is not an ingredient of a
+    user's recipe (`recipe_in_recipe`), and the recipe's food picker does not list it.
