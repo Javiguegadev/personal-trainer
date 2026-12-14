@@ -102,6 +102,9 @@ export interface WaterCardView extends WaterTotals {
   fraction: number;
   /** "Objetivo cumplido", never with `ed_soft_stop` (AC11). */
   reached: boolean;
+  /** "Te faltan 1,2 L" before the target (D19); null once reached, without a number, or with
+   * `ed_soft_stop` (AC11). */
+  leftMl: number | null;
   caution: boolean;
   /** The 7-day comparison of the detail, never with `ed_soft_stop` (AC11). */
   showsHistory: boolean;
@@ -116,11 +119,13 @@ export function waterCardView(input: {
   const totals = waterTotals(input.entries, input.drinks);
   const targetMl = input.target.ml;
   const plain = showsFoodNumbers(input.flags);
+  const left = targetMl === null ? 0 : targetMl - totals.totalMl;
   return {
     ...totals,
     targetMl,
     fraction: targetMl === null || targetMl <= 0 ? 0 : Math.min(1, totals.totalMl / targetMl),
     reached: plain && targetMl !== null && totals.totalMl >= targetMl,
+    leftMl: plain && left > 0 ? left : null,
     caution: waterCaution(input.entries, totals.totalMl),
     showsHistory: plain,
   };

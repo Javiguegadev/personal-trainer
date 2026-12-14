@@ -118,10 +118,16 @@ describe('waterCardView (spec 023 AC5, AC9, AC11)', () => {
     });
   });
 
-  it('shows the share drunk before the target', () => {
+  it('shows the share drunk before the target and what is left', () => {
     const view = waterCardView({ entries, drinks: [], target: { ml: 2000 }, flags: [] });
     expect(view.fraction).toBe(0.75);
     expect(view.reached).toBe(false);
+    expect(view.leftMl).toBe(500);
+  });
+
+  it('says nothing is left once the target is reached (AC9)', () => {
+    const view = waterCardView({ entries, drinks: [], target: { ml: 1500 }, flags: [] });
+    expect(view).toMatchObject({ reached: true, leftMl: null });
   });
 
   it('with ed_soft_stop: no "Objetivo cumplido" and no history, the caution stays', () => {
@@ -132,12 +138,17 @@ describe('waterCardView (spec 023 AC5, AC9, AC11)', () => {
       target: { ml: 1600 },
       flags: ['ed_soft_stop'],
     });
-    expect(view).toMatchObject({ reached: false, showsHistory: false, caution: true });
+    expect(view).toMatchObject({
+      reached: false,
+      showsHistory: false,
+      caution: true,
+      leftMl: null,
+    });
     expect(view.targetMl).toBe(1600);
   });
 
   it('has no bar without a number (AC3)', () => {
     const view = waterCardView({ entries, drinks: [], target: { ml: null }, flags: [] });
-    expect(view).toMatchObject({ fraction: 0, reached: false, targetMl: null });
+    expect(view).toMatchObject({ fraction: 0, reached: false, targetMl: null, leftMl: null });
   });
 });

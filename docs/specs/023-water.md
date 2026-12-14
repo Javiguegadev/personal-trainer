@@ -251,3 +251,15 @@ sets `contains_alcohol`.
     applies a write to the cached day at once (`withWaterEntries`, `withWaterTargetChange`); an own
     target set offline shows on every cached day, and removing it shows on the other days of the 7
     when the API answers. Food-log and training writes refetch the water days.
+- UI plan approved by the human on 2026-12-14, in three parts: (1) Today's card, (2) the day's detail
+  and the Profile line, (3) the "Contiene alcohol" box. Decisions approved with it:
+  - D17. The detail of one of the 6 days before today offers the same quick buttons and "Otra
+    cantidad"; the entry takes the current clock time on that day (`waterDrankAt`).
+  - D18. Deleting an entry asks nothing: it is deleted and "Deshacer" shows for 5 s, as after adding.
+  - D19. The card says "Te faltan 1,2 L" before the target (`leftMl`), never with `ed_soft_stop`.
+  - The amounts and the bar of the card open the detail; the hot-day chip is on the card and in the
+    detail, shown only with a computed target (it changes nothing with the user's own or none).
+  - "Poner mi objetivo" opens the own-target field inside the card (L or ml, fl oz for imperial
+    users). An entry that would take the day above 10 L is refused on the device with the reason
+    (AC10), before the API's 400.
+  - UI part 1 (Today's card) done on 2026-12-14.

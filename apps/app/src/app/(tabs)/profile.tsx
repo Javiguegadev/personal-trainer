@@ -1,4 +1,4 @@
-import { foodKeys, weightKeys } from '@pt/api-client';
+import { foodKeys, waterKeys, weightKeys } from '@pt/api-client';
 import { useIsMutating } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { tokens } from '@pt/ui';
@@ -37,7 +37,8 @@ export default function ProfileTabScreen() {
   const router = useRouter();
   const pending =
     useIsMutating({ mutationKey: weightKeys.mutations }) +
-    useIsMutating({ mutationKey: foodKeys.mutations });
+    useIsMutating({ mutationKey: foodKeys.mutations }) +
+    useIsMutating({ mutationKey: waterKeys.mutations });
   const [confirming, setConfirming] = useState(false);
   const p = t.profileTab;
 

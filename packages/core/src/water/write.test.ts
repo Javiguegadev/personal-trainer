@@ -7,6 +7,10 @@ import {
   checkWaterWrite,
   waterAmountToMl,
   waterAmountUnits,
+  waterDrankAt,
+  waterFieldFromMl,
+  waterOwnTargetToMl,
+  waterValueToMl,
 } from './write';
 
 const NOW = new Date('2026-12-14T11:00:00.000Z');
@@ -67,6 +71,43 @@ describe('"Otra cantidad" (spec 023 AC5)', () => {
     expect(waterAmountToMl(5, 'ml')).toEqual({ error: 'too_small' });
     expect(waterAmountToMl(2.5, 'l')).toEqual({ error: 'too_big' });
     expect(waterAmountToMl(2, 'l')).toEqual({ ml: 2000 });
+  });
+});
+
+describe('when an entry was drunk (spec 023 AC5, D17)', () => {
+  it('is now on today, and the same clock time on a day before', () => {
+    expect(waterDrankAt(TODAY, TODAY, NOW)).toBe('2026-12-14T11:00:00.000Z');
+    expect(waterDrankAt('2026-12-12', TODAY, NOW)).toBe('2026-12-12T11:00:00.000Z');
+  });
+});
+
+describe('the own target field (spec 023 AC3)', () => {
+  it('converts L and fl oz to whole ml', () => {
+    expect(waterOwnTargetToMl(2.5, 'l')).toEqual({ ml: 2500 });
+    expect(waterOwnTargetToMl(1800, 'ml')).toEqual({ ml: 1800 });
+    expect(waterOwnTargetToMl(64, 'fl_oz')).toEqual({ ml: 1893 });
+  });
+
+  it('keeps the target within 0.5–5 L', () => {
+    expect(waterOwnTargetToMl(null, 'l')).toEqual({ error: 'required' });
+    expect(waterOwnTargetToMl(0.4, 'l')).toEqual({ error: 'too_small' });
+    expect(waterOwnTargetToMl(5.1, 'l')).toEqual({ error: 'too_big' });
+    expect(waterOwnTargetToMl(0.5, 'l')).toEqual({ ml: 500 });
+    expect(waterOwnTargetToMl(5000, 'ml')).toEqual({ ml: 5000 });
+  });
+
+  it('opens with the target in the chosen unit', () => {
+    expect(waterFieldFromMl(2500, 'l', 'es')).toBe('2,5');
+    expect(waterFieldFromMl(1850, 'l', 'en')).toBe('1.85');
+    expect(waterFieldFromMl(1800, 'ml', 'es')).toBe('1800');
+    expect(waterFieldFromMl(1893, 'fl_oz', 'en')).toBe('64');
+    expect(waterFieldFromMl(250, 'fl_oz', 'es')).toBe('8,5');
+  });
+
+  it('converts a typed amount to whole ml without limits, for a change of unit', () => {
+    expect(waterValueToMl(2.5, 'l')).toBe(2500);
+    expect(waterValueToMl(8, 'fl_oz')).toBe(237);
+    expect(waterValueToMl(7000, 'ml')).toBe(7000);
   });
 });
 

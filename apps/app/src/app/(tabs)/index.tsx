@@ -26,6 +26,8 @@ import { WeightCard } from '@/components/WeightCard';
 import { TodayReview } from '@/components/WeeklyReviewCard';
 import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNotices';
 import { VoiceButton } from '@/components/VoiceButton';
+import { WaterCard } from '@/components/WaterCard';
+import { WaterRejectedNotice } from '@/components/WaterRejectedNotice';
 import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
@@ -39,7 +41,8 @@ import { setTodayView, useTodayView, type TodayView } from '@/lib/todayView';
  * weight, the workouts of the day (spec 009 AC21) and the planned training. Offline it shows the last
  * data received. The daily check-in sits above the workouts (spec 011 AC1, AC4). "Día" / "Semana"
  * switches to the week view (spec 010 AC7), remembered on the device. The day view opens with the
- * weekly review while it waits for a decision (spec 014 AC1).
+ * weekly review while it waits for a decision (spec 014 AC1). The water card follows the targets (spec
+ * 023 AC5).
  */
 export default function TodayScreen() {
   const { t, locale } = useI18n();
@@ -102,6 +105,7 @@ export default function TodayScreen() {
       <TrainingRejectedNotice />
       <CheckinRejectedNotice />
       <PlanRejectedNotice />
+      <WaterRejectedNotice units={profile.units} />
       {view === 'week' ? (
         <TodayWeek profile={profile} targets={targets} />
       ) : (
@@ -115,6 +119,7 @@ export default function TodayScreen() {
             // A clamped target is exactly the safety minimum (rounded up to 10 kcal).
             floorKcal={targets?.clampedReason === 'calorie_floor' ? targets.kcal : undefined}
           />
+          <WaterCard profile={profile} />
           <WeightCard profile={profile} />
           <TodayCheckin profile={profile} />
           <TodayWorkoutCard profile={profile} />
