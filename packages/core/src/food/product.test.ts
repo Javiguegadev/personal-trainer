@@ -5,6 +5,7 @@ import {
   kcalFromKj,
   per100gOutOfRange,
   productEnergyMismatch,
+  offContainsAlcohol,
   productFromOff,
   type OffProductInput,
 } from './product';
@@ -41,6 +42,7 @@ describe('productFromOff (spec 006 AC4)', () => {
       ],
       allergens: ['en:milk', 'en:nuts', 'en:soybeans'],
       traces: [],
+      containsAlcohol: false,
     });
   });
 
@@ -262,5 +264,46 @@ describe('allergenNames (AC5)', () => {
       'altramuz',
     ]);
     expect(allergenNames([], names)).toEqual([]);
+  });
+});
+
+describe('offContainsAlcohol (spec 023 D4)', () => {
+  it('reads the alcohol by volume when the source gives it', () => {
+    expect(offContainsAlcohol({ alcohol100g: 4.8, categoriesTags: [] })).toBe(true);
+    expect(
+      offContainsAlcohol({ alcohol100g: 0.5, categoriesTags: ['en:alcoholic-beverages'] }),
+    ).toBe(false);
+    expect(offContainsAlcohol({ alcohol100g: 0, categoriesTags: ['en:beers'] })).toBe(false);
+  });
+
+  it('reads the category otherwise, unless another one says alcohol-free', () => {
+    expect(offContainsAlcohol({ categoriesTags: ['en:beverages', 'en:alcoholic-beverages'] })).toBe(
+      true,
+    );
+    expect(
+      offContainsAlcohol({
+        categoriesTags: ['en:alcoholic-beverages', 'en:beers', 'en:alcohol-free-beers'],
+      }),
+    ).toBe(false);
+    expect(offContainsAlcohol({ categoriesTags: ['en:waters'] })).toBe(false);
+    expect(offContainsAlcohol({})).toBe(false);
+  });
+
+  it('marks a scanned beer, not a scanned water', () => {
+    const beer = productFromOff({
+      ...nutella,
+      productNameEs: 'Cerveza',
+      productQuantityUnit: 'ml',
+      servingQuantityUnit: 'ml',
+      productQuantity: 330,
+      servingQuantity: 330,
+      energyKcal100g: 42,
+      proteins100g: 0.4,
+      carbohydrates100g: 3,
+      fat100g: 0,
+      categoriesTags: ['en:alcoholic-beverages', 'en:beers'],
+    });
+    expect(beer?.containsAlcohol).toBe(true);
+    expect(productFromOff(nutella)?.containsAlcohol).toBe(false);
   });
 });
