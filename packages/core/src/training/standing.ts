@@ -283,6 +283,24 @@ export function tablePercentile(ratio: number, table: PercentileTable): Percenti
   return rounded(evaluate(table, ratio, 'upper'));
 }
 
+/**
+ * The ratio at a percentile of a table: the inverse of `referencePercentile`, on the same log scale;
+ * the extreme points outside them. The dev seed samples its synthetic users with it (AC16).
+ */
+export function ratioAtPercentile(quantiles: Quantiles, percentile: number): number {
+  const points = pointsOf(quantiles);
+  const first = points[0]!;
+  const last = points.at(-1)!;
+  if (percentile <= first.percentile) return first.ratio;
+  if (percentile >= last.percentile) return last.ratio;
+  let i = 0;
+  while (points[i + 1]!.percentile < percentile) i++;
+  const a = points[i]!;
+  const b = points[i + 1]!;
+  const t = (percentile - a.percentile) / (b.percentile - a.percentile);
+  return Math.exp(Math.log(a.ratio) + t * Math.log(b.ratio / a.ratio));
+}
+
 /** A derived lift's reference: its anchor's table times its ratio (AC7), to 0.001. */
 export function derivedQuantiles(anchor: Quantiles, ratio: number): Quantiles {
   return Object.fromEntries(

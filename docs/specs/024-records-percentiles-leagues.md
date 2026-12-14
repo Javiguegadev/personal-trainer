@@ -280,7 +280,7 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] data · [x] api · [ ] seed · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] data · [x] api · [x] seed · [ ] client · [ ] ui · [ ] e2e
 - Done on 2026-12-15: contracts (consent `2026-12-v15`), db (migration `0024` applied on dev), core
   (`training/standing`, `training/celebration`), data (`import:strength` on dev: 730 rows, 73 lifts;
   17 machine and cable lifts wait for the professional; review in
@@ -294,8 +294,20 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
   `pt.mock-db.v17`, the E2E keys moved with it). Tests: the routes (401, 403, 400, 200, statuses,
   reasons, cohorts, D9, privacy) and the dev-DB test (`strength-store.integration.test.ts`: AC8 on the
   real SQL, a cohort published or only dated).
-- Next: the seed (`seed:strength-cohort`, D3, AC16), then client (+ mock: the standing built with
-  `buildStrengthStanding` from the mock's own data, synthetic cohorts optional), UI in five parts, e2e.
+- Seed written on 2026-12-15 (`pnpm --filter @pt/db seed:strength-cohort [--remove]`,
+  `src/scripts/seed-strength-cohort.ts`): 400 auth users `synthetic-024-NNN@example.test` through the
+  admin API (confirmed, no password), each with a `synthetic` profile, the current consent and two
+  sessions of each of its lifts (anchors by 60–90 % of them, any other lift by 30–55 %, at least 60
+  users of each sex per lift). Each user has a latent percentile; a lift's ratio is the reference of
+  their sex and age band at that percentile ± 10 points (`ratioAtPercentile` in `@pt/core`, the
+  reference's first and last segments extended outside its points). Seeded, so every run plans the
+  same people; a second run does nothing (it completes a user a stopped run left half way and renews
+  an old consent). It drops the cohorts with `includes_synthetic` whenever it changes something, and
+  `--remove` too. Tests: the plan (AC16, sampled percentiles around the reference's median, the
+  checks of the tables), the actions of a run, the environment guard (D3). **Not run on dev yet**:
+  `.env` has no `DEV_SUPABASE_REF` (the guard refused, as it should).
+- Next: client (+ mock: the standing built with `buildStrengthStanding` from the mock's own data,
+  synthetic cohorts optional), UI in five parts, e2e.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the

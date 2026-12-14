@@ -20,7 +20,8 @@
     "strength:opl": "node node_modules/tsx/dist/cli.mjs src/knowledge/strength/opl-summary.ts",
     "dishes:snapshot": "node node_modules/tsx/dist/cli.mjs src/knowledge/dishes-snapshot.ts",
     "beta:invite": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/beta-invite.ts",
-    "pro:review": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/pro-review.ts"
+    "pro:review": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/pro-review.ts",
+    "seed:strength-cohort": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/seed-strength-cohort.ts"
   },
   "devDependencies": {
     "@pt/config": "workspace:*",

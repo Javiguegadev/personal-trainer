@@ -18,6 +18,7 @@ import {
   overallLeague,
   percentileTable,
   plausibleMaxRatio,
+  ratioAtPercentile,
   referencePercentile,
   standingStatus,
   strengthRatio,
@@ -290,6 +291,28 @@ describe('percentileTable and tablePercentile (Assumptions, AC15)', () => {
       expect(table[i]!.ratio).toBeGreaterThanOrEqual(table[i - 1]!.ratio);
       expect(table[i]!.percentile).toBeGreaterThanOrEqual(table[i - 1]!.percentile);
     }
+  });
+});
+
+describe('ratioAtPercentile (AC16, the synthetic users)', () => {
+  it('returns the point itself at a point', () => {
+    expect(ratioAtPercentile(BENCH_MEN, 50)).toBe(1.06);
+    expect(ratioAtPercentile(BENCH_MEN, 90)).toBe(1.48);
+  });
+
+  it('is the inverse of referencePercentile on a log scale', () => {
+    expect(ratioAtPercentile({ '10': 0.5, '90': 2 }, 50)).toBeCloseTo(1, 10);
+    for (const p of [12, 37, 55, 81]) {
+      expect(referencePercentile(ratioAtPercentile(BENCH_MEN, p), BENCH_MEN)).toEqual({
+        value: p,
+        bound: 'exact',
+      });
+    }
+  });
+
+  it('stays at the extreme points outside them', () => {
+    expect(ratioAtPercentile(BENCH_MEN, 3)).toBe(0.8);
+    expect(ratioAtPercentile(BENCH_MEN, 99)).toBe(1.48);
   });
 });
 
