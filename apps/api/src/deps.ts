@@ -63,13 +63,20 @@ import type {
   DishVariant,
   EuAllergen,
   MealType,
+  StrengthCohort,
+  StrengthComparison,
+  StrengthGroup,
+  StrengthReference,
 } from '@pt/contracts';
 import type {
   AnswerRefusal,
+  CohortCandidate,
   ExerciseSetRow,
   LoggableExercise,
   PlanChanges,
+  RatioSession,
   ReviewDraft,
+  WeightPoint,
   WrongCodes,
 } from '@pt/core';
 import type { AppleAuth } from './apple/client';
@@ -557,6 +564,43 @@ export interface Store {
   /** Who owns a routine session (AC18): the user (live or deleted routine), someone else, or nobody. */
   programSessionOwner(userId: string, sessionId: string): Promise<Ownership>;
 
+  // Strength standing (spec 024)
+  /** "Comparaciones con otros usuarios" and the group of sex `other` (AC13, D5); null without a profile. */
+  getStrengthComparison(userId: string): Promise<StrengthComparison | null>;
+  /** Stores the setting; false without a profile. */
+  setStrengthComparison(userId: string, comparison: StrengthComparison, at: Date): Promise<boolean>;
+  /**
+   * The user's weight lifts (AC6): every `weight_reps` set of a live workout dated from `from` to `to`
+   * that points to an exercise, by exercise, with its names and whether it is the user's own.
+   */
+  listStrengthLifts(userId: string, from: string, to: string): Promise<StoredStrengthLift[]>;
+  /** The reference rows of a group for these exercises, every age band (AC7). */
+  listStrengthReferences(
+    group: StrengthGroup,
+    exerciseIds: readonly string[],
+  ): Promise<StrengthReference[]>;
+  /** The stored cohorts of a group for these exercises (AC14). */
+  listStrengthCohorts(
+    group: StrengthGroup,
+    exerciseIds: readonly string[],
+  ): Promise<StrengthCohort[]>;
+  /**
+   * The cohort job's input (AC8): every user compared in `group` (their sex, or the group chosen with
+   * sex `other`) with a `weight_reps` set of these exercises from `from` to `to`, with what
+   * `cohortEligible` reads and their weight log around the window. Server side only: never returned.
+   */
+  listCohortUsers(
+    group: StrengthGroup,
+    exerciseIds: readonly string[],
+    from: string,
+    to: string,
+  ): Promise<CohortUserRecord[]>;
+  /**
+   * Stores a recomputed cohort (D9): with `publish`, its n, table and `includesSynthetic`; without,
+   * only `computedAt` moves (a missing row is inserted either way).
+   */
+  saveStrengthCohort(cohort: StrengthCohort, publish: boolean): Promise<void>;
+
   // Weekly planner (spec 013)
   /**
    * Live planned items and sessions dated from `from` to `to` (inclusive): items by day and then by
@@ -745,6 +789,27 @@ export interface Store {
   ): Promise<StoredProposal | 'not_found' | 'proposal_decided'>;
 }
 
+/** A weight lift of the user's (spec 024), with its sessions oldest first. */
+export interface StoredStrengthLift {
+  exerciseId: string;
+  nameEs: string;
+  nameEn: string;
+  /** An exercise of the user's own (deleted ones included): never compared. */
+  custom: boolean;
+  sessions: RatioSession[];
+}
+
+/** One user of a cohort's group (spec 024 AC8): the user id never leaves the API. */
+export interface CohortUserRecord {
+  userId: string;
+  candidate: Omit<CohortCandidate, 'sessions'>;
+  profileWeightKg: number;
+  /** The weight log within 30 days of the window. */
+  weights: WeightPoint[];
+  /** The sessions of each lift in the window, oldest first, by exercise id. */
+  lifts: Record<string, RatioSession[]>;
+}
+
 /** A proposal as stored (spec 022 part b). */
 export interface StoredProposal {
   id: string;
@@ -925,5 +990,7 @@ export interface Deps {
    * emails in lower case. Empty: nobody.
    */
   assistantLabEmails: readonly string[];
+  /** `STRENGTH_COHORT_SYNTHETIC=include` (spec 024 AC16): the dev seed's users count in the cohorts. */
+  strengthCohortSynthetic: boolean;
   now: () => Date;
 }

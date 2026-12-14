@@ -30,6 +30,7 @@ import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
 import { createProStore, exportProfessionals } from './pro-store';
 import { createTrainingStore, exportTrainingLog } from './training-store';
+import { createStrengthStore, exportStrengthComparison } from './strength-store';
 import { createWaterStore, exportWater } from './water-store';
 
 /** The user's raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
@@ -239,6 +240,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createTrainingStore(db),
     ...createCheckinStore(db),
     ...createWaterStore(db),
+    ...createStrengthStore(db),
     ...createPlanStore(db),
     ...createReviewStore(db),
     ...createBetaStore(db),
@@ -676,6 +678,7 @@ export function createDrizzleStore(db: Db): Store {
         ...(await exportTrainingLog(db, userId)),
         checkins: await exportCheckins(db, userId),
         ...(await exportWater(db, userId)),
+        strengthComparison: await exportStrengthComparison(db, userId),
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
         safetyEvents: await loadSafetyEvents(db, userId),

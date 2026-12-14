@@ -4,7 +4,6 @@ import {
   LEAGUES,
   STRENGTH_LIMITS,
   type AgeBand,
-  type ExerciseSession,
   type ExerciseTracking,
   type League,
   type Percentile,
@@ -19,6 +18,7 @@ import {
   type StrengthReference,
   type StrengthStandingResponse,
   type StrengthStatus,
+  type WorkoutSet,
 } from '@pt/contracts';
 import { computeAge, daysBetween } from '../dates';
 import { SAFETY_RULES, computeBmi } from '../safety/profile';
@@ -33,7 +33,11 @@ import { estimatedOneRepMax } from './bests';
  * table the standing carries.
  */
 
-type RatioSession = Pick<ExerciseSession, 'localDate' | 'sets'>;
+/** What the ranking reads of a session: its day and its sets' weight and reps. */
+export interface RatioSession {
+  localDate: string;
+  sets: readonly Pick<WorkoutSet, 'setNumber' | 'weightKg' | 'reps'>[];
+}
 
 export interface StrengthRatio {
   bestE1rmKg: number;

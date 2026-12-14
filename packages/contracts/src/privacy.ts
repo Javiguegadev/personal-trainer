@@ -9,6 +9,7 @@ import { ExportedPlanSchema } from './plan';
 import { WeeklyReviewSchema } from './review';
 import { SafetyEventSchema } from './safety';
 import { ProfessionalExportSchema } from './professional';
+import { StrengthComparisonSchema } from './strength';
 import { ExportedWaterEntrySchema, WaterDaySchema } from './water';
 
 export { CONSENT_VERSION };
@@ -66,6 +67,8 @@ export const ExportResponseSchema = z.object({
   waterDays: z.array(WaterDaySchema),
   /** The user's own water target in ml; null means the computed one (spec 023 AC13). */
   waterTargetMl: z.number().int().nullable(),
+  /** "Comparaciones con otros usuarios" and the group chosen (spec 024 AC14); null without a profile. */
+  strengthComparison: StrengthComparisonSchema.nullable(),
   /** The professional side and the links, as a client and as a professional (spec 022 AC19). */
   professionals: ProfessionalExportSchema,
   consents: z.array(

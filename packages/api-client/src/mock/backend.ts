@@ -111,6 +111,7 @@ import {
   WaterEntryUpsertRequestSchema,
   WaterHotDayRequestSchema,
   WaterOwnTargetRequestSchema,
+  type StrengthComparison,
   type WaterDay,
   type WaterDayResponse,
   type WaterEntry,
@@ -294,6 +295,8 @@ interface UserRecord extends MockProRecord {
   waterDays: WaterDay[];
   /** The user's own water target (AC3). */
   waterTargetMl: number | null;
+  /** "Comparaciones con otros usuarios" and the group of sex `other` (spec 024 AC13, D5). */
+  strengthComparison: StrengthComparison;
   // Spec 022: `professional`, `linkCode` and `proLinks` (links where the user is the client).
 }
 
@@ -335,8 +338,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v16: spec 023). */
-export const MOCK_DB_KEY = 'pt.mock-db.v16';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v17: spec 024). */
+export const MOCK_DB_KEY = 'pt.mock-db.v17';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -575,6 +578,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   waterEntries: [],
   waterDays: [],
   waterTargetMl: null,
+  strengthComparison: { enabled: true, group: null },
   professional: null,
   linkCode: null,
   proLinks: [],
@@ -2875,6 +2879,8 @@ export function createMockApiClient({
         ),
         waterDays: [...record.waterDays].sort((a, b) => a.localDate.localeCompare(b.localDate)),
         waterTargetMl: record.waterTargetMl,
+        // The comparison setting (spec 024 AC14).
+        strengthComparison: record.profile ? record.strengthComparison : null,
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,

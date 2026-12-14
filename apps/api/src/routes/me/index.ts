@@ -15,6 +15,7 @@ import { voiceRoutes } from './voice';
 import { professionalRoutes } from './professional';
 import { proposalRoutes } from './proposals';
 import { checkinRoutes } from './checkins';
+import { strengthRoutes } from './strength';
 import { waterRoutes } from './water';
 import { reviewRoutes } from './review';
 import { safetyRoutes } from './safety';
@@ -164,6 +165,7 @@ export function meRoutes(deps: Deps) {
     .route('/', weekRoutes(deps))
     .route('/', checkinRoutes(deps))
     .route('/', waterRoutes(deps))
+    .route('/', strengthRoutes(deps))
     .route('/', reviewRoutes(deps))
     .route('/', assistantRoutes(deps))
     .route('/', voiceRoutes(deps))

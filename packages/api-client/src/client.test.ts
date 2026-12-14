@@ -267,6 +267,7 @@ describe('createApiClient', () => {
             waterEntries: [],
             waterDays: [],
             waterTargetMl: null,
+            strengthComparison: null,
             professionals: {
               profile: null,
               linkCodeExpiresAt: null,

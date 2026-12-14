@@ -71,6 +71,7 @@ import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
 import { FakeProStore } from './fake-pro-store';
+import { FakeStrengthStore } from './fake-strength-store';
 import { FakeWaterStore } from './fake-water-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
@@ -192,6 +193,28 @@ export class FakeStore implements Store {
         (this.recipeIngredients.get(foodId) ?? []).some(
           (i) => i.foodId !== null && this.alcoholicFoodIds.has(i.foodId),
         )),
+  });
+
+  /** The strength standing (spec 024). */
+  readonly strength = new FakeStrengthStore({
+    userIds: () => [...this.users.keys()],
+    profile: (userId) => this.users.get(userId)?.profile ?? null,
+    consentVersion: (userId) =>
+      this.users.get(userId)?.consents.findLast((c) => c.kind === 'health_data' && !c.revokedAt)
+        ?.version ?? null,
+    liveWorkouts: (userId) => {
+      const rows = this.users.get(userId);
+      return rows ? this.liveWorkouts(rows) : [];
+    },
+    weights: (userId) => this.users.get(userId)?.weights ?? [],
+    exercise: (userId, id) => {
+      const catalog = this.exerciseCatalog.find((e) => e.id === id);
+      if (catalog) return { nameEs: catalog.nameEs, nameEn: catalog.nameEn, ownerId: null };
+      const own = this.customExercises.find((e) => e.exercise.id === id && e.ownerId === userId);
+      return own
+        ? { nameEs: own.exercise.nameEs, nameEn: own.exercise.nameEn, ownerId: own.ownerId }
+        : null;
+    },
   });
 
   rows(userId: string): UserRows {
@@ -1137,6 +1160,7 @@ export class FakeStore implements Store {
       weeklyReviews: structuredClone(rows.weeklyReviews),
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
+      ...this.strength.export(userId),
       professionals: await this.pro.export(userId),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
@@ -1186,6 +1210,19 @@ export class FakeStore implements Store {
   setWaterHotDay: Store['setWaterHotDay'] = (...args) => this.water.setWaterHotDay(...args);
   getWaterTarget: Store['getWaterTarget'] = (userId) => this.water.getWaterTarget(userId);
   setWaterTarget: Store['setWaterTarget'] = (userId, ml) => this.water.setWaterTarget(userId, ml);
+  getStrengthComparison: Store['getStrengthComparison'] = (userId) =>
+    this.strength.getStrengthComparison(userId);
+  setStrengthComparison: Store['setStrengthComparison'] = (userId, comparison) =>
+    this.strength.setStrengthComparison(userId, comparison);
+  listStrengthLifts: Store['listStrengthLifts'] = (...args) =>
+    this.strength.listStrengthLifts(...args);
+  listStrengthReferences: Store['listStrengthReferences'] = (...args) =>
+    this.strength.listStrengthReferences(...args);
+  listStrengthCohorts: Store['listStrengthCohorts'] = (...args) =>
+    this.strength.listStrengthCohorts(...args);
+  listCohortUsers: Store['listCohortUsers'] = (...args) => this.strength.listCohortUsers(...args);
+  saveStrengthCohort: Store['saveStrengthCohort'] = (...args) =>
+    this.strength.saveStrengthCohort(...args);
   getProfessional: Store['getProfessional'] = (...args) => this.pro.getProfessional(...args);
   requestProfessional: Store['requestProfessional'] = (...args) =>
     this.pro.requestProfessional(...args);
@@ -1390,6 +1427,8 @@ export interface TestAppOptions {
   apple?: boolean;
   /** `ASSISTANT_LAB_EMAILS` (spec 019 AC14). Nobody by default. */
   assistantLabEmails?: string[];
+  /** `STRENGTH_COHORT_SYNTHETIC=include` (spec 024 AC16). Off by default. */
+  strengthCohortSynthetic?: boolean;
 }
 
 /** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
@@ -1414,6 +1453,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.appleTokens.delete(userId);
       store.pro.deleteUser(userId);
       store.water.deleteUser(userId);
+      store.strength.deleteUser(userId);
       for (const f of store.extraFoods) {
         if (f.ownerId === userId) store.recipeIngredients.delete(f.id);
       }
@@ -1560,6 +1600,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
             },
           },
     assistantLabEmails: options.assistantLabEmails ?? [],
+    strengthCohortSynthetic: options.strengthCohortSynthetic ?? false,
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });

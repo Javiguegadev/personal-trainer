@@ -229,8 +229,13 @@ export const StrengthStandingResponseSchema = z.object({
 });
 export type StrengthStandingResponse = z.infer<typeof StrengthStandingResponseSchema>;
 
+/**
+ * The device's day (decision D11): the 365-day window and the age band end on it, so a session logged
+ * after midnight in Spain (still yesterday in UTC) counts at once.
+ */
 export const StrengthStandingQuerySchema = z.object({
   locale: LocaleSchema.default('es'),
+  today: IsoDateSchema,
 });
 export type StrengthStandingQuery = z.infer<typeof StrengthStandingQuerySchema>;
 
