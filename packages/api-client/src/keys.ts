@@ -14,3 +14,9 @@ export const reviewKey = ['review'] as const;
  * or narrowing its scopes withdraws some, so those writes refetch it.
  */
 export const proposalsKey = ['proposals'] as const;
+
+/**
+ * Prefix of `GET /me/water` days (spec 023). The food log's drinks in ml count as water, and the
+ * training of the day raises its target, so those writes refetch it.
+ */
+export const waterKey = ['water'] as const;

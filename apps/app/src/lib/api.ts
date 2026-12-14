@@ -6,6 +6,7 @@ import {
   registerFoodMutations,
   registerPlanMutations,
   registerTrainingMutations,
+  registerWaterMutations,
   registerWeightMutations,
   type ApiClient,
 } from '@pt/api-client';
@@ -45,6 +46,7 @@ registerCustomFoodMutations(queryClient, api);
 registerTrainingMutations(queryClient, api);
 registerCheckinMutations(queryClient, api);
 registerPlanMutations(queryClient, api);
+registerWaterMutations(queryClient, api);
 setupOnlineManager();
 
 export const {
@@ -103,6 +105,13 @@ export const {
   useDeleteCheckin,
   usePendingCheckinDates,
   useRejectedCheckinWrite,
+  useWaterDay,
+  useSaveWaterEntry,
+  useDeleteWaterEntry,
+  useSetWaterHotDay,
+  useSetWaterTarget,
+  usePendingWaterWrites,
+  useRejectedWaterWrite,
   useWeekLog,
   useSaveWeek,
   usePlan,

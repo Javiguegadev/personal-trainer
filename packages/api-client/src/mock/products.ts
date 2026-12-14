@@ -4,7 +4,12 @@
  * `MOCK_INCOMPLETE_BARCODE`, whose product has no usable values.
  */
 import { CATALOG_FOOD_FIELDS, type Food, type Locale } from '@pt/contracts';
-import { productEnergyMismatch, productFromOff, type OffProductInput } from '@pt/core';
+import {
+  offContainsAlcohol,
+  productEnergyMismatch,
+  productFromOff,
+  type OffProductInput,
+} from '@pt/core';
 
 const product = (
   productNameEs: string,
@@ -89,12 +94,12 @@ export const MOCK_PRODUCTS: Record<string, OffProductInput> = {
     ['en:gluten'],
   ),
   // The energy of wine comes from its alcohol: it gets the "check the package" note (AC5).
-  '8410261211015': product(
-    'Vino tinto crianza',
-    'Bodega de prueba',
-    [85, 0.1, 2.6, 0, null],
-    [750, 150, 'ml'],
-  ),
+  '8410261211015': {
+    ...product('Vino tinto crianza', 'Bodega de prueba', [85, 0.1, 2.6, 0, null], [750, 150, 'ml']),
+    // Alcoholic: it does not count as water (spec 023 D4).
+    categoriesTags: ['en:beverages', 'en:alcoholic-beverages', 'en:wines'],
+    alcohol100g: 13.5,
+  },
 };
 
 /** A product Open Food Facts knows without energy and macros (AC4, AC6). */
@@ -141,6 +146,13 @@ export function mockProduct(barcode: string, locale: Locale): Food | 'incomplete
 }
 
 const PRODUCT_IDS = new Map(Object.keys(MOCK_PRODUCTS).map((code) => [productId(code), code]));
+
+/** Whether the product with that food id is alcoholic, as the API stores it (spec 023 D4). */
+export function mockProductContainsAlcohol(id: string): boolean {
+  const barcode = PRODUCT_IDS.get(id);
+  const input = barcode ? MOCK_PRODUCTS[barcode] : undefined;
+  return input ? offContainsAlcohol(input) : false;
+}
 
 /** The product with that food id, or null. */
 export function mockProductById(id: string, locale: Locale): Food | null {

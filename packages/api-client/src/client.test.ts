@@ -177,6 +177,15 @@ function setup(
   return { api, fetchImpl, call };
 }
 
+const WATER_ID = 'a0000000-0000-4000-8000-000000000023';
+const waterBody = {
+  localDate: '2026-11-11',
+  ml: 250,
+  drankAt: '2026-11-11T09:00:00.000Z',
+  recordedAt: '2026-11-11T09:00:00.000Z',
+  today: '2026-11-11',
+};
+
 describe('createApiClient', () => {
   it('parses a valid health response and sends the bearer token', async () => {
     const { api, call } = setup(() => Response.json(healthBody), { token: 'tok' });
@@ -334,6 +343,82 @@ describe('createApiClient', () => {
         method: 'DELETE',
         path: '/me/checkins',
         res: () => new Response(null, { status: 204 }),
+      },
+      // Spec 023: the water counter.
+      {
+        run: (a: Api) => a.getWaterDay({ date: '2026-11-11', today: '2026-11-11' }),
+        method: 'GET',
+        path: '/me/water?date=2026-11-11&today=2026-11-11',
+        res: () =>
+          Response.json({
+            localDate: '2026-11-11',
+            target: {
+              source: 'computed',
+              ml: 1600,
+              parts: [{ kind: 'base', ml: 1600 }],
+              noTargetReason: null,
+              formulaVersion: 'water-v1',
+            },
+            targetInput: {
+              sex: 'female',
+              weightKg: 60,
+              training: [],
+              physicalWorkDay: false,
+              ownTargetMl: null,
+              noTargetReason: null,
+            },
+            hotDay: false,
+            entries: [],
+            foodDrinks: [],
+            foodLogMl: 0,
+            totalMl: 0,
+            week: [],
+          }),
+      },
+      {
+        run: (a: Api) => a.saveWaterEntry(WATER_ID, waterBody),
+        method: 'PUT',
+        path: `/me/water/${WATER_ID}`,
+        body: waterBody,
+        res: () =>
+          Response.json({
+            entry: {
+              id: WATER_ID,
+              localDate: '2026-11-11',
+              ml: 250,
+              drankAt: waterBody.drankAt,
+              recordedAt: waterBody.recordedAt,
+            },
+          }),
+      },
+      {
+        run: (a: Api) =>
+          a.deleteWaterEntry(WATER_ID, {
+            recordedAt: '2026-11-11T10:00:00.000+01:00',
+            today: '2026-11-11',
+          }),
+        method: 'DELETE',
+        path: `/me/water/${WATER_ID}?recordedAt=2026-11-11T10%3A00%3A00.000%2B01%3A00&today=2026-11-11`,
+        res: () => Response.json({ entry: null }),
+      },
+      {
+        run: (a: Api) =>
+          a.setWaterHotDay('2026-11-11', {
+            hotDay: true,
+            recordedAt: '2026-11-11T10:00:00.000Z',
+            today: '2026-11-11',
+          }),
+        method: 'PUT',
+        path: '/me/water/days/2026-11-11',
+        body: { hotDay: true, recordedAt: '2026-11-11T10:00:00.000Z', today: '2026-11-11' },
+        res: () => Response.json({ hotDay: true }),
+      },
+      {
+        run: (a: Api) => a.setWaterTarget({ ml: 2000 }),
+        method: 'PUT',
+        path: '/me/water/target',
+        body: { ml: 2000 },
+        res: () => Response.json({ ml: 2000 }),
       },
       // Spec 014: weekly review, decision and calibration reset.
       {

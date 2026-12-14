@@ -23,6 +23,7 @@ export * from './profile/notices';
 export * from './weight/apply';
 export * from './weight/form';
 export * from './weight/trend';
+export * from './water/day';
 export * from './water/format';
 export * from './water/target';
 export * from './water/totals';

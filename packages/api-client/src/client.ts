@@ -1,4 +1,17 @@
 import {
+  WaterDayResponseSchema,
+  WaterEntrySaveResponseSchema,
+  WaterHotDayResponseSchema,
+  WaterOwnTargetResponseSchema,
+  type WaterDayQuery,
+  type WaterDayResponse,
+  type WaterEntryDeleteQuery,
+  type WaterEntrySaveResponse,
+  type WaterEntryUpsertRequest,
+  type WaterHotDayRequest,
+  type WaterHotDayResponse,
+  type WaterOwnTargetRequest,
+  type WaterOwnTargetResponse,
   ApiErrorSchema,
   AssistantAskResponseSchema,
   AssistantLabsResponseSchema,
@@ -368,6 +381,33 @@ export function createApiClient({
     deleteAllCheckins: async (): Promise<void> => {
       await send('/me/checkins', { method: 'DELETE' });
     },
+
+    /** `GET /me/water`: the day's target, entries, food-log drinks and the 7 days (spec 023). */
+    getWaterDay: ({ date, today }: WaterDayQuery): Promise<WaterDayResponse> =>
+      request(`/me/water?date=${date}&today=${today}`, WaterDayResponseSchema),
+
+    /** `PUT /me/water/:id`: creates or replaces an entry; the later `recordedAt` wins (AC8). */
+    saveWaterEntry: (id: string, body: WaterEntryUpsertRequest): Promise<WaterEntrySaveResponse> =>
+      request(`/me/water/${id}`, WaterEntrySaveResponseSchema, { method: 'PUT', json: body }),
+
+    /** `DELETE /me/water/:id`: a tombstone that an older write cannot undo (AC8). */
+    deleteWaterEntry: (
+      id: string,
+      { recordedAt, today }: WaterEntryDeleteQuery,
+    ): Promise<WaterEntrySaveResponse> =>
+      request(
+        `/me/water/${id}?recordedAt=${encodeURIComponent(recordedAt)}&today=${today}`,
+        WaterEntrySaveResponseSchema,
+        { method: 'DELETE' },
+      ),
+
+    /** `PUT /me/water/days/:date`: the hot-day chip (AC4). */
+    setWaterHotDay: (date: string, body: WaterHotDayRequest): Promise<WaterHotDayResponse> =>
+      request(`/me/water/days/${date}`, WaterHotDayResponseSchema, { method: 'PUT', json: body }),
+
+    /** `PUT /me/water/target`: the user's own target, or null for the computed one (AC3). */
+    setWaterTarget: (body: WaterOwnTargetRequest): Promise<WaterOwnTargetResponse> =>
+      request('/me/water/target', WaterOwnTargetResponseSchema, { method: 'PUT', json: body }),
 
     /** `GET /foods/search`: at most 25 foods, best first (spec 005 AC4). */
     searchFoods: (q: string, locale: Locale): Promise<FoodSearchResponse> =>

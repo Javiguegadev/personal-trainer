@@ -24,6 +24,9 @@ import type {
   Recipe,
   TargetsChange,
   VoiceOperation,
+  WaterEntrySaveResponse,
+  WaterHotDayResponse,
+  WaterOwnTargetResponse,
   WeekRequest,
   WeightSaveResponse,
 } from '@pt/contracts';
@@ -159,6 +162,16 @@ import {
   type RejectedCheckinWrite,
   type SaveCheckinVariables,
 } from './checkins';
+import {
+  dismissWaterRejection,
+  waterDayQueryOptions,
+  waterKeys,
+  type DeleteWaterEntryVariables,
+  type RejectedWaterWrite,
+  type SaveWaterEntryVariables,
+  type SetWaterHotDayVariables,
+  type SetWaterTargetVariables,
+} from './water';
 
 export const queryKeys = {
   me: meKey,
@@ -340,6 +353,55 @@ export function createApiHooks(api: ApiClient) {
         initialData: null,
       });
       return { rejected: data, dismiss: () => dismissCheckinRejection(queryClient) };
+    },
+
+    /** The water of a day: target, entries, food-log drinks and the 7 days (spec 023). Cached offline. */
+    useWaterDay: (date: string, today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...waterDayQueryOptions(api, date, today), enabled: options.enabled ?? true }),
+
+    /**
+     * Optimistic and offline-safe (AC8): the functions come from the defaults registered with
+     * `registerWaterMutations`, found by key, so a queued write survives a restart.
+     */
+    useSaveWaterEntry: () =>
+      useMutation<WaterEntrySaveResponse, unknown, SaveWaterEntryVariables>({
+        mutationKey: waterKeys.save,
+      }),
+
+    useDeleteWaterEntry: () =>
+      useMutation<WaterEntrySaveResponse, unknown, DeleteWaterEntryVariables>({
+        mutationKey: waterKeys.remove,
+      }),
+
+    /** The hot-day chip (AC4). */
+    useSetWaterHotDay: () =>
+      useMutation<WaterHotDayResponse, unknown, SetWaterHotDayVariables>({
+        mutationKey: waterKeys.hotDay,
+      }),
+
+    /** The user's own target, or null for the computed one (AC3). */
+    useSetWaterTarget: () =>
+      useMutation<WaterOwnTargetResponse, unknown, SetWaterTargetVariables>({
+        mutationKey: waterKeys.target,
+      }),
+
+    /** How many water writes have not reached the server yet (AC8). */
+    usePendingWaterWrites: (): number =>
+      useMutationState({
+        filters: { mutationKey: waterKeys.mutations, status: 'pending' },
+        select: (mutation) => mutation.mutationId,
+      }).length,
+
+    /** The last water write the API rejected, and how to dismiss it (AC10, AC12). */
+    useRejectedWaterWrite: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<RejectedWaterWrite | null>({
+        queryKey: waterKeys.rejected,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return { rejected: data, dismiss: () => dismissWaterRejection(queryClient) };
     },
 
     /** The food log of the last 8 days (spec 005 AC15, AC13). */

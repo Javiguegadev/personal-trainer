@@ -104,6 +104,16 @@ import {
   type VoiceOperation,
   type VoiceWeek,
   type WeightSaveResponse,
+  WaterDateParamSchema,
+  WaterDayQuerySchema,
+  WaterEntryDeleteQuerySchema,
+  WaterEntryIdParamSchema,
+  WaterEntryUpsertRequestSchema,
+  WaterHotDayRequestSchema,
+  WaterOwnTargetRequestSchema,
+  type WaterDay,
+  type WaterDayResponse,
+  type WaterEntry,
 } from '@pt/contracts';
 import {
   USUAL_SLEEP,
@@ -191,6 +201,14 @@ import {
   weeklyReview,
   type ExerciseSetRow,
   type LoggableExercise,
+  checkWaterDay,
+  checkWaterDayLimit,
+  checkWaterWrite,
+  foodLogDrinks,
+  waterDay,
+  waterTotals,
+  waterWeekStart,
+  type WaterDayDrink,
 } from '@pt/core';
 import type { z } from 'zod';
 import { ApiError, type ApiClient, type BetaRefusal } from '../client';
@@ -208,7 +226,7 @@ import {
   mockStreamScript,
 } from './assistant';
 import { mockVoiceReading } from './voice';
-import { mockProduct, mockProductById } from './products';
+import { mockProduct, mockProductById, mockProductContainsAlcohol } from './products';
 import { parseMockToken, type MockUser } from './identity';
 import { createMockProfessional, type MockProRecord } from './professional';
 import { createMockProposals } from './proposals';
@@ -270,12 +288,20 @@ interface UserRecord extends MockProRecord {
   calibratedAt: string | null;
   /** Each raise and lift of `ed_soft_stop`, oldest first, never with any text (spec 017 AC1, AC10). */
   safetyEvents: SafetyEvent[];
+  /** The water counter, deletes kept as tombstones (spec 023 AC8). */
+  waterEntries: StoredWaterEntry[];
+  /** The hot-day chip by day, an "off" kept as a row (D10). */
+  waterDays: WaterDay[];
+  /** The user's own water target (AC3). */
+  waterTargetMl: number | null;
   // Spec 022: `professional`, `linkCode` and `proLinks` (links where the user is the client).
 }
 
 type PlanTable = 'plannedMealItems' | 'plannedWorkouts';
 
 type StoredCheckin = DailyCheckin & { deletedAt: string | null };
+
+type StoredWaterEntry = WaterEntry & { deletedAt: string | null };
 
 type StoredProgram = Program & { deletedAt: string | null };
 
@@ -289,8 +315,28 @@ interface StoredCustomExercise {
 
 type MockDb = Record<string, UserRecord>;
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v14: spec 022). */
-export const MOCK_DB_KEY = 'pt.mock-db.v15';
+/** The catalog drinks the importer marks alcoholic (\`alcohol = yes\` in foods.csv, spec 023). */
+const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
+  'e-cerveza',
+  'e-cerveza-especial',
+  'e-clara',
+  'e-vino-tinto',
+  'e-vino-blanco',
+  'e-vino-rosado',
+  'e-cava',
+  'e-vermut',
+  'e-sangria',
+  'e-sidra',
+  'e-ginebra',
+  'e-ron',
+  'e-whisky',
+  'e-vodka',
+  'e-brandy',
+  'e-licor',
+]);
+
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v16: spec 023). */
+export const MOCK_DB_KEY = 'pt.mock-db.v16';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -526,6 +572,9 @@ const emptyUser = (email: string | null): UserRecord => ({
   weeklyReviews: [],
   calibratedAt: null,
   safetyEvents: [],
+  waterEntries: [],
+  waterDays: [],
+  waterTargetMl: null,
   professional: null,
   linkCode: null,
   proLinks: [],
@@ -647,6 +696,70 @@ export function createMockApiClient({
     if (dishFood) return dishFood[locale];
     const own = record.customFoods.find((f) => f.id === id);
     return own ? recipeInLocale(own, locale) : mockProductById(id, locale);
+  };
+
+  /**
+   * Whether a food is alcoholic, as the API's `contains_alcohol` (spec 023 D4, D12, D14); a recipe is
+   * when one of its ingredients is (D7, one level, as the API).
+   */
+  const isAlcoholicFood = (record: UserRecord, foodId: string, ingredients = true): boolean => {
+    const food = findFood(record, foodId, 'es');
+    if (!food) return false;
+    if (food.containsAlcohol === true || ALCOHOLIC_CATALOG_KEYS.has(food.key)) return true;
+    if (mockProductContainsAlcohol(food.id)) return true;
+    return (
+      ingredients &&
+      food.origin === 'recipe' &&
+      (record.recipeIngredients[food.id] ?? []).some(
+        (i) => i.foodId !== null && isAlcoholicFood(record, i.foodId, false),
+      )
+    );
+  };
+
+  /** The counted drinks of the food log between two days (spec 023 AC6), as the API lists them. */
+  const waterDrinksOf = (record: UserRecord, from: string, to: string): WaterDayDrink[] =>
+    live(record)
+      .filter((item) => item.localDate >= from && item.localDate <= to)
+      .sort(
+        (a, b) =>
+          a.localDate.localeCompare(b.localDate) || a.recordedAt.localeCompare(b.recordedAt),
+      )
+      .flatMap((item) =>
+        foodLogDrinks(
+          [item],
+          () => item.foodId !== null && isAlcoholicFood(record, item.foodId),
+        ).map((drink) => ({ ...drink, localDate: item.localDate })),
+      );
+
+  const liveWaterEntries = (record: UserRecord): WaterEntry[] =>
+    record.waterEntries
+      .filter((e) => e.deletedAt === null)
+      .map(({ deletedAt: _, ...entry }) => entry);
+
+  const liveWaterEntry = (record: UserRecord, id: string): WaterEntry | null =>
+    liveWaterEntries(record).find((e) => e.id === id) ?? null;
+
+  /** `GET /me/water`, built by `waterDay` in `@pt/core` as the API does. */
+  const waterDayOf = (
+    record: UserRecord,
+    profile: Profile,
+    date: string,
+    today: string,
+  ): WaterDayResponse => {
+    const from = waterWeekStart(date);
+    const inRange = (day: string) => day >= from && day <= date;
+    return waterDay({
+      date,
+      today,
+      profile,
+      ownTargetMl: record.waterTargetMl,
+      entries: liveWaterEntries(record).filter((e) => inRange(e.localDate)),
+      drinks: waterDrinksOf(record, from, date),
+      days: record.waterDays.filter((d) => inRange(d.localDate)),
+      checkins: record.checkins.filter((c) => c.deletedAt === null && inRange(c.localDate)),
+      logged: record.workouts.filter((w) => !w.deleted && inRange(w.localDate)),
+      planned: record.plannedWorkouts.filter((w) => w.deletedAt === null && inRange(w.localDate)),
+    });
   };
 
   /** A stored recipe as the API returns it, with whether an ingredient changed (spec 020 AC17). */
@@ -1674,6 +1787,92 @@ export function createMockApiClient({
       persist();
     },
 
+    getWaterDay: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { date, today } = parse(WaterDayQuerySchema, query);
+      const invalid = checkWaterDay({ localDate: date, today }, now());
+      if (invalid) {
+        const { localDate, ...rest } = invalid;
+        throw fail('validation_error', localDate ? { date: localDate } : rest);
+      }
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      return waterDayOf(record, record.profile, date, today);
+    },
+
+    saveWaterEntry: async (entryId, body) => {
+      const { record } = await authenticateWithConsent();
+      const { id } = parse(WaterEntryIdParamSchema, { id: entryId });
+      const { today, ...entry } = parse(WaterEntryUpsertRequestSchema, body);
+      const invalid = checkWaterWrite({ ...entry, today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      // The day's other entries and the food log's drinks, plus this one, stay within 10 L (AC10).
+      const counted = waterTotals(
+        liveWaterEntries(record).filter((e) => e.localDate === entry.localDate && e.id !== id),
+        waterDrinksOf(record, entry.localDate, entry.localDate),
+      ).totalMl;
+      const tooMuch = checkWaterDayLimit(counted, entry.ml);
+      if (tooMuch) throw fail('validation_error', tooMuch);
+      const stored = record.waterEntries.find((e) => e.id === id);
+      // The later device time wins, also against a delete (AC8).
+      if (writeWins(stored?.recordedAt ?? null, entry.recordedAt)) {
+        record.waterEntries = [
+          ...record.waterEntries.filter((e) => e.id !== id),
+          {
+            id,
+            localDate: entry.localDate,
+            ml: entry.ml,
+            drankAt: new Date(entry.drankAt).toISOString(),
+            recordedAt: new Date(entry.recordedAt).toISOString(),
+            deletedAt: null,
+          },
+        ];
+        persist();
+      }
+      return { entry: liveWaterEntry(record, id) };
+    },
+
+    deleteWaterEntry: async (entryId, query) => {
+      const { record } = await authenticateWithConsent();
+      const { id } = parse(WaterEntryIdParamSchema, { id: entryId });
+      const { recordedAt, today } = parse(WaterEntryDeleteQuerySchema, query);
+      const invalid = checkWaterWrite({ localDate: today, today, recordedAt }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const stored = record.waterEntries.find((e) => e.id === id);
+      if (stored && writeWins(stored.recordedAt, recordedAt)) {
+        stored.deletedAt ??= now().toISOString();
+        stored.recordedAt = new Date(recordedAt).toISOString();
+        persist();
+      }
+      return { entry: liveWaterEntry(record, id) };
+    },
+
+    setWaterHotDay: async (day, body) => {
+      const { record } = await authenticateWithConsent();
+      const { date } = parse(WaterDateParamSchema, { date: day });
+      const { hotDay, recordedAt, today } = parse(WaterHotDayRequestSchema, body);
+      const invalid = checkWaterWrite({ localDate: date, today, recordedAt }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const stored = record.waterDays.find((d) => d.localDate === date);
+      // An "off" is kept as a row, so an older "on" from another device loses (D10).
+      if (writeWins(stored?.recordedAt ?? null, recordedAt)) {
+        record.waterDays = [
+          ...record.waterDays.filter((d) => d.localDate !== date),
+          { localDate: date, hotDay, recordedAt: new Date(recordedAt).toISOString() },
+        ];
+        persist();
+      }
+      return { hotDay: record.waterDays.find((d) => d.localDate === date)?.hotDay ?? false };
+    },
+
+    setWaterTarget: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const { ml } = parse(WaterOwnTargetRequestSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      record.waterTargetMl = ml;
+      persist();
+      return { ml };
+    },
+
     searchFoods: async (q, locale) => {
       const { record } = await authenticateWithConsent();
       const query = parse(FoodSearchQuerySchema, { q, locale });
@@ -2670,10 +2869,12 @@ export function createMockApiClient({
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
-        // The water counter (spec 023 AC13): the mock stores it from the client step on.
-        waterEntries: [],
-        waterDays: [],
-        waterTargetMl: null,
+        // The water counter (spec 023 AC13).
+        waterEntries: [...record.waterEntries].sort(
+          (a, b) => a.localDate.localeCompare(b.localDate) || a.drankAt.localeCompare(b.drankAt),
+        ),
+        waterDays: [...record.waterDays].sort((a, b) => a.localDate.localeCompare(b.localDate)),
+        waterTargetMl: record.waterTargetMl,
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,

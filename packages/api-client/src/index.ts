@@ -18,5 +18,6 @@ export * from './review';
 export * from './safety';
 export * from './training';
 export * from './voice';
+export * from './water';
 export * from './week';
 export * from './weights';

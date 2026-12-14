@@ -205,7 +205,7 @@ sets `contains_alcohol`.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
 - Branch `feat/spec-023-water`, from `feat/spec-025-meal-plans` (the export and the consent changed in
   specs 022 and 025, not merged yet).
 - Draft domain review (2026-12-08) applied: no computed target with `pregnancy` (it covers
@@ -247,3 +247,7 @@ sets `contains_alcohol`.
     `pnpm --filter @pt/api off:alcohol [--dry-run]` reads again in Open Food Facts every scanned
     product in ml and marks the alcoholic ones (one request a second). Run it once on each database
     after 0023 (dev: 0 products on 2026-12-14).
+  - D16. `waterDay` in `@pt/core` builds the day for the API and the mock backend alike. The app
+    applies a write to the cached day at once (`withWaterEntries`, `withWaterTargetChange`); an own
+    target set offline shows on every cached day, and removing it shows on the other days of the 7
+    when the API answers. Food-log and training writes refetch the water days.
