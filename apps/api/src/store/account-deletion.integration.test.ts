@@ -64,6 +64,9 @@ const COVERED_USER_TABLES = [
   // Spec 022 part (b): the proposals of both sides and the client's override.
   'pro_proposals',
   'target_overrides',
+  // Spec 023: the water counter and the hot days.
+  'water_entries',
+  'water_days',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
@@ -453,6 +456,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         servings: [{ labelEs: '1 ración', labelEn: '1 serving', grams: 330 }],
         allergens: ['en:milk'],
         traces: [],
+        containsAlcohol: false,
       },
       now,
     );
@@ -475,6 +479,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
           servings: [{ labelEs: '1 ración', labelEn: '1 serving', grams: 330 }],
           allergens: [],
           traces: [],
+          containsAlcohol: false,
         },
         later,
       );
@@ -1265,6 +1270,114 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       removedAt: at(6).toISOString(),
     });
     const linkIds = [asClient, asPro];
+
+    // Spec 023: the water counter on the real SQL (AC8, AC6, D7, D8, D10, AC13).
+    const water = {
+      id: crypto.randomUUID(),
+      localDate: TODAY,
+      ml: 250,
+      drankAt: now.toISOString(),
+      recordedAt: now.toISOString(),
+    };
+    expect(await store.upsertWaterEntry(id, water, now)).toEqual(water);
+    const beforeWater = new Date(now.getTime() - 60_000).toISOString();
+    const afterWater = new Date(now.getTime() + 60_000).toISOString();
+    expect(
+      await store.upsertWaterEntry(id, { ...water, ml: 500, recordedAt: beforeWater }, now),
+    ).toEqual(water);
+    const gone = { ...water, id: crypto.randomUUID(), ml: 500, drankAt: afterWater };
+    await store.upsertWaterEntry(id, gone, now);
+    expect(await store.deleteWaterEntry(id, gone.id, afterWater)).toBeNull();
+    expect(await store.upsertWaterEntry(id, gone, now)).toBeNull();
+    expect(await store.listWaterEntries(id, TODAY, TODAY)).toEqual([water]);
+    // A tombstone older than 30 days goes with the next write (D8).
+    const purged = { ...water, id: crypto.randomUUID() };
+    await store.upsertWaterEntry(id, purged, now);
+    await store.deleteWaterEntry(id, purged.id, afterWater);
+    await db
+      .update(schema.waterEntries)
+      .set({ deletedAt: new Date(now.getTime() - 31 * 86_400_000) })
+      .where(eq(schema.waterEntries.id, purged.id));
+    await store.upsertWaterEntry(id, water, now);
+    // The drinks of the food log: milk counts; beer and a recipe with beer do not (AC6, D7).
+    const milk = catalog.find((f) => f.key === 'c-leche-entera')!;
+    const beer = catalog.find((f) => f.key === 'e-cerveza')!;
+    expect([milk.unit, beer.unit]).toEqual(['ml', 'ml']);
+    const shandyId = crypto.randomUUID();
+    const shandyValues = { kcal: 30, proteinG: 0.3, carbsG: 4, fatG: 0, fiberG: null };
+    await store.upsertRecipe(
+      id,
+      shandyId,
+      {
+        name: 'Clara AC6',
+        unit: 'ml',
+        per100g: shandyValues,
+        servings: [{ id: crypto.randomUUID(), labelEs: '1 vaso', labelEn: '1 glass', grams: 250 }],
+        recipeServings: 1,
+        recipeTotal: null,
+        ingredients: [
+          {
+            id: crypto.randomUUID(),
+            foodId: beer.id,
+            servingId: null,
+            servings: null,
+            servingLabel: null,
+            quantity: 250,
+            unit: 'ml',
+            label: beer.nameEs,
+            nutrients: shandyValues,
+          },
+        ],
+      },
+      now,
+    );
+    const drinkItem = (foodId: string, label: string, ml: number) => ({
+      ...item,
+      id: crypto.randomUUID(),
+      mealType: 'dinner' as const,
+      foodId,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      grams: ml,
+      unit: 'ml' as const,
+      label,
+      recordedAt: now.toISOString(),
+    });
+    const milkItem = drinkItem(milk.id, milk.nameEs, 250);
+    const beerItem = drinkItem(beer.id, beer.nameEs, 330);
+    const shandyItem = drinkItem(shandyId, 'Clara AC6', 250);
+    for (const drinkRow of [milkItem, beerItem, shandyItem]) {
+      await store.upsertMealItem(id, drinkRow);
+    }
+    const counted = await store.listWaterFoodDrinks(id, TODAY, TODAY);
+    expect(counted).toContainEqual({
+      mealItemId: milkItem.id,
+      localDate: TODAY,
+      mealType: 'dinner',
+      label: milk.nameEs,
+      ml: 250,
+    });
+    expect(counted.map((d) => d.mealItemId)).not.toContain(beerItem.id);
+    expect(counted.map((d) => d.mealItemId)).not.toContain(shandyItem.id);
+    // The hot day: the later write wins, also an "off" (D10).
+    expect(
+      await store.setWaterHotDay(id, { localDate: TODAY, hotDay: true, recordedAt: afterWater }),
+    ).toBe(true);
+    expect(
+      await store.setWaterHotDay(id, { localDate: TODAY, hotDay: false, recordedAt: beforeWater }),
+    ).toBe(true);
+    expect(await store.setWaterTarget(id, 2200, now)).toBe(true);
+    expect(await store.getWaterTarget(id)).toBe(2200);
+    const exportedWater = await store.exportUser(id);
+    expect(exportedWater.waterEntries.map((e) => [e.id, e.deletedAt !== null])).toEqual([
+      [water.id, false],
+      [gone.id, true],
+    ]);
+    expect(exportedWater.waterDays).toEqual([
+      { localDate: TODAY, hotDay: true, recordedAt: afterWater },
+    ]);
+    expect(exportedWater.waterTargetMl).toBe(2200);
 
     // Spec 002 AC16: the list of user tables comes from the database, so a new table with a user
     // column that is not covered below fails this test.

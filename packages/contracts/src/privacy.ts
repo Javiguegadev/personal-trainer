@@ -9,6 +9,7 @@ import { ExportedPlanSchema } from './plan';
 import { WeeklyReviewSchema } from './review';
 import { SafetyEventSchema } from './safety';
 import { ProfessionalExportSchema } from './professional';
+import { ExportedWaterEntrySchema, WaterDaySchema } from './water';
 
 export { CONSENT_VERSION };
 
@@ -59,6 +60,12 @@ export const ExportResponseSchema = z.object({
   weeklyReviews: z.array(WeeklyReviewSchema),
   /** When the numbers-hidden mode was raised and lifted, oldest first (spec 017 AC10). */
   safetyEvents: z.array(SafetyEventSchema),
+  /** The water counter, deleted entries included with their date (spec 023 AC13). */
+  waterEntries: z.array(ExportedWaterEntrySchema),
+  /** The days with the hot-day chip, on or off (spec 023 AC13). */
+  waterDays: z.array(WaterDaySchema),
+  /** The user's own water target in ml; null means the computed one (spec 023 AC13). */
+  waterTargetMl: z.number().int().nullable(),
   /** The professional side and the links, as a client and as a professional (spec 022 AC19). */
   professionals: ProfessionalExportSchema,
   consents: z.array(

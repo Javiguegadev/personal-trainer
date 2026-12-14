@@ -378,6 +378,7 @@ export function createFoodStore(db: Db): FoodStore {
           barcode: product.barcode,
           allergens: product.allergens,
           traces: product.traces,
+          containsAlcohol: product.containsAlcohol,
           fetchedAt: at,
         };
         const [food] = await tx

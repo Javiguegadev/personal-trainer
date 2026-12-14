@@ -71,6 +71,7 @@ import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
 import { FakeProStore } from './fake-pro-store';
+import { FakeWaterStore } from './fake-water-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
 export const TODAY = '2026-11-11';
@@ -174,6 +175,23 @@ export class FakeStore implements Store {
       return live ? { id: live.id, recordedAt: live.recordedAt } : null;
     },
     writeProgram: (userId, program) => this.upsertProgram(userId, program),
+  });
+
+  /** Alcoholic foods (spec 023): catalog drinks and scanned products marked so. */
+  alcoholicFoodIds = new Set<string>();
+  /** The water counter (spec 023). */
+  readonly water = new FakeWaterStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+    liveMealItems: (userId) => {
+      const rows = this.users.get(userId);
+      return rows ? this.live(rows) : [];
+    },
+    isAlcoholic: (foodId) =>
+      foodId !== null &&
+      (this.alcoholicFoodIds.has(foodId) ||
+        (this.recipeIngredients.get(foodId) ?? []).some(
+          (i) => i.foodId !== null && this.alcoholicFoodIds.has(i.foodId),
+        )),
   });
 
   rows(userId: string): UserRows {
@@ -443,6 +461,8 @@ export class FakeStore implements Store {
       recipe: null,
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.key !== key), food];
+    if (product.containsAlcohol) this.alcoholicFoodIds.add(food.id);
+    else this.alcoholicFoodIds.delete(food.id);
     this.misses.delete(product.barcode);
     return food;
   }
@@ -1113,6 +1133,7 @@ export class FakeStore implements Store {
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
       safetyEvents: structuredClone(rows.safetyEvents),
+      ...this.water.export(userId),
       professionals: await this.pro.export(userId),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
@@ -1153,6 +1174,15 @@ export class FakeStore implements Store {
 
   // Professional accounts (spec 022), in `fake-pro-store.ts`.
 
+  listWaterEntries: Store['listWaterEntries'] = (...args) => this.water.listWaterEntries(...args);
+  upsertWaterEntry: Store['upsertWaterEntry'] = (...args) => this.water.upsertWaterEntry(...args);
+  deleteWaterEntry: Store['deleteWaterEntry'] = (...args) => this.water.deleteWaterEntry(...args);
+  listWaterFoodDrinks: Store['listWaterFoodDrinks'] = (...args) =>
+    this.water.listWaterFoodDrinks(...args);
+  listWaterDays: Store['listWaterDays'] = (...args) => this.water.listWaterDays(...args);
+  setWaterHotDay: Store['setWaterHotDay'] = (...args) => this.water.setWaterHotDay(...args);
+  getWaterTarget: Store['getWaterTarget'] = (userId) => this.water.getWaterTarget(userId);
+  setWaterTarget: Store['setWaterTarget'] = (userId, ml) => this.water.setWaterTarget(userId, ml);
   getProfessional: Store['getProfessional'] = (...args) => this.pro.getProfessional(...args);
   requestProfessional: Store['requestProfessional'] = (...args) =>
     this.pro.requestProfessional(...args);
@@ -1380,6 +1410,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.users.delete(userId);
       store.appleTokens.delete(userId);
       store.pro.deleteUser(userId);
+      store.water.deleteUser(userId);
       for (const f of store.extraFoods) {
         if (f.ownerId === userId) store.recipeIngredients.delete(f.id);
       }

@@ -205,7 +205,7 @@ sets `contains_alcohol`.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e
 - Branch `feat/spec-023-water`, from `feat/spec-025-meal-plans` (the export and the consent changed in
   specs 022 and 025, not merged yet).
 - Draft domain review (2026-12-08) applied: no computed target with `pregnancy` (it covers

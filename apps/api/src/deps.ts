@@ -24,6 +24,9 @@ import type {
   Targets,
   TrainingFocus,
   WeightEntry,
+  WaterDay,
+  WaterEntry,
+  WaterFoodDrink,
   MealItem,
   Nutrients,
   CustomFoodUpsertRequest,
@@ -297,6 +300,8 @@ export interface ProductWrite {
   servings: { labelEs: string; labelEn: string; grams: number }[];
   allergens: string[];
   traces: string[];
+  /** An alcoholic drink: it does not count as water (spec 023 D4). */
+  containsAlcohol: boolean;
 }
 
 export type BarcodeMissReason = 'not_found' | 'incomplete';
@@ -515,6 +520,38 @@ export interface Store {
     localDate: string,
     recordedAt: string,
   ): Promise<DailyCheckin | null>;
+
+  // Water (spec 023)
+  /** The live entries dated from `from` to `to` (inclusive), by `drankAt`. */
+  listWaterEntries(userId: string, from: string, to: string): Promise<WaterEntry[]>;
+  /**
+   * Stores the entry unless the stored row (live or deleted) was recorded later (AC8); another user's
+   * id is never touched. Purges the user's tombstones older than 30 days (D8). Returns the live entry
+   * after the write, or null.
+   */
+  upsertWaterEntry(userId: string, entry: WaterEntry, at: Date): Promise<WaterEntry | null>;
+  /**
+   * Marks the entry deleted (a tombstone) unless it was recorded after `recordedAt` (AC8). Returns the
+   * live entry after the write (a newer one that won), or null.
+   */
+  deleteWaterEntry(userId: string, id: string, recordedAt: string): Promise<WaterEntry | null>;
+  /**
+   * The drinks in ml of the range's food log that count as water (AC6): not alcoholic, and not a
+   * recipe with an alcoholic ingredient (D7). By day and `recordedAt`.
+   */
+  listWaterFoodDrinks(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<(WaterFoodDrink & { localDate: string })[]>;
+  /** The days of the range with a stored chip, on or off (D10). */
+  listWaterDays(userId: string, from: string, to: string): Promise<WaterDay[]>;
+  /** Stores the chip unless the stored day was recorded later (D10). Returns the stored value. */
+  setWaterHotDay(userId: string, day: WaterDay): Promise<boolean>;
+  /** The user's own target in ml (AC3), or null. */
+  getWaterTarget(userId: string): Promise<number | null>;
+  /** Sets or removes the own target; false without a profile. */
+  setWaterTarget(userId: string, ml: number | null, at: Date): Promise<boolean>;
   /** Who owns a routine session (AC18): the user (live or deleted routine), someone else, or nobody. */
   programSessionOwner(userId: string, sessionId: string): Promise<Ownership>;
 

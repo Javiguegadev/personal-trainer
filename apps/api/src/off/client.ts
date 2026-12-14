@@ -33,6 +33,7 @@ const FIELDS = [
   'nutriments',
   'allergens_tags',
   'traces_tags',
+  'categories_tags',
 ].join(',');
 
 /** The product's page, for the attribution link (AC5). */
@@ -72,11 +73,14 @@ const OffAnswerSchema = z.object({
           carbohydrates_100g: amount,
           fat_100g: amount,
           fiber_100g: amount,
+          // Alcohol by volume, in % (spec 023 D4).
+          alcohol_100g: amount,
         })
         .nullish()
         .catch(null),
       allergens_tags: tags,
       traces_tags: tags,
+      categories_tags: tags,
     })
     .optional(),
 });
@@ -108,6 +112,8 @@ export function parseOffAnswer(body: unknown): OffLookup {
       servingQuantityUnit: product.serving_quantity_unit,
       allergensTags: product.allergens_tags,
       tracesTags: product.traces_tags,
+      categoriesTags: product.categories_tags,
+      alcohol100g: n?.alcohol_100g,
     },
   };
 }

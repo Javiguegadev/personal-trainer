@@ -2670,6 +2670,10 @@ export function createMockApiClient({
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
+        // The water counter (spec 023 AC13): the mock stores it from the client step on.
+        waterEntries: [],
+        waterDays: [],
+        waterTargetMl: null,
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,

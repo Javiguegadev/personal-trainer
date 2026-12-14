@@ -255,6 +255,9 @@ describe('createApiClient', () => {
             plan: { mealItems: [], workouts: [] },
             weeklyReviews: [],
             safetyEvents: [],
+            waterEntries: [],
+            waterDays: [],
+            waterTargetMl: null,
             professionals: {
               profile: null,
               linkCodeExpiresAt: null,

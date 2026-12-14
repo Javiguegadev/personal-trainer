@@ -30,6 +30,7 @@ import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
 import { createProStore, exportProfessionals } from './pro-store';
 import { createTrainingStore, exportTrainingLog } from './training-store';
+import { createWaterStore, exportWater } from './water-store';
 
 /** The user's raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
 async function loadSafetyEvents(db: Pick<Db, 'select'>, userId: string): Promise<SafetyEvent[]> {
@@ -237,6 +238,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createDishStore(db),
     ...createTrainingStore(db),
     ...createCheckinStore(db),
+    ...createWaterStore(db),
     ...createPlanStore(db),
     ...createReviewStore(db),
     ...createBetaStore(db),
@@ -673,6 +675,7 @@ export function createDrizzleStore(db: Db): Store {
         ...(await exportFoodLog(db, userId)),
         ...(await exportTrainingLog(db, userId)),
         checkins: await exportCheckins(db, userId),
+        ...(await exportWater(db, userId)),
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
         safetyEvents: await loadSafetyEvents(db, userId),
