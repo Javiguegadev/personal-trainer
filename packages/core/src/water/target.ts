@@ -31,7 +31,7 @@ const PROFILE_KIND: Record<WorkoutKind, ActivityKind> = {
   other: 'other',
 };
 
-/** A session RPE (1–10) to its intensity: 1–4 light, 5–7 moderate, 8–10 hard (D1). */
+/** A session RPE (1–10) to its intensity: 1–4 light, 5–6 moderate, 7–10 hard (D1). */
 export function intensityOfRpe(rpe: number): Intensity {
   if (rpe <= WATER_FORMULA.rpeLightMax) return 'light';
   if (rpe <= WATER_FORMULA.rpeModerateMax) return 'moderate';

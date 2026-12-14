@@ -318,6 +318,39 @@ describe('the drinks of the food log (spec 023 AC6, D7)', () => {
     expect((await day()).foodDrinks).toEqual([]);
   });
 
+  it('leaves out an own food in ml marked "Contiene alcohol", and counts it unmarked', async () => {
+    const OWN = 'c0000000-0000-4000-8000-000000000001';
+    const own = (containsAlcohol: boolean) =>
+      t.call('PUT', `/me/foods/${OWN}`, {
+        name: 'Vino de la casa',
+        brand: null,
+        unit: 'ml',
+        per100g: { kcal: 83, proteinG: 0.1, carbsG: 2.6, fatG: 0, fiberG: null },
+        serving: null,
+        barcode: null,
+        origin: 'manual',
+        containsAlcohol,
+      });
+    const saved = await own(true);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ containsAlcohol: true });
+    const logged = await t.call('PUT', `/me/food-log/items/${MEAL_ITEM}`, {
+      kind: 'food',
+      foodId: OWN,
+      portion: { kind: 'grams', grams: 150 },
+      inputMethod: 'custom',
+      localDate: TODAY,
+      mealType: 'dinner',
+      recordedAt: at(60),
+      today: TODAY,
+      locale: 'es',
+    });
+    expect(logged.status).toBe(200);
+    expect((await day()).foodDrinks).toEqual([]);
+    await own(false);
+    expect((await day()).foodLogMl).toBe(150);
+  });
+
   it('never counts a food in grams', async () => {
     const egg = await t.call('PUT', `/me/food-log/items/${MEAL_ITEM}`, {
       kind: 'food',

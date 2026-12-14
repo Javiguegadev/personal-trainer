@@ -209,7 +209,7 @@ describe('waterTrainingItems (spec 023 AC2, D1, D5)', () => {
   });
 
   it('reads the intensity from the RPE first, then the profile activity, then moderate (D1)', () => {
-    expect([1, 4, 5, 7, 8, 10].map(intensityOfRpe)).toEqual([
+    expect([1, 4, 5, 6, 7, 10].map(intensityOfRpe)).toEqual([
       'light',
       'light',
       'moderate',

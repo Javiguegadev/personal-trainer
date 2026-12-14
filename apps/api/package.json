@@ -8,6 +8,7 @@
     "build": "tsup",
     "start": "node --env-file-if-exists=../../.env dist/index.js",
     "smoke": "tsx src/smoke-cli.ts",
+    "off:alcohol": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/off-alcohol-cli.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",

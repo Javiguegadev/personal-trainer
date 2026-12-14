@@ -36,6 +36,7 @@ const yogurt: CustomFoodFields = {
   fiber: '',
   servingLabel: '',
   servingGrams: '125',
+  containsAlcohol: false,
 };
 
 const request: CustomFoodUpsertRequest = {
@@ -46,6 +47,7 @@ const request: CustomFoodUpsertRequest = {
   serving: { id: SERVING, label: '1 ración', grams: 125 },
   barcode: null,
   origin: 'manual',
+  containsAlcohol: false,
 };
 
 describe('parseCustomFoodFields (spec 006 AC9, AC10)', () => {
@@ -150,6 +152,39 @@ describe('customFoodEnergyMismatch (AC10)', () => {
   });
 });
 
+describe('the "Contiene alcohol" box (spec 023)', () => {
+  const wine: CustomFoodFields = {
+    ...yogurt,
+    name: 'Vino de la casa',
+    unit: 'ml',
+    containsAlcohol: true,
+  };
+
+  it('sends it for a food in ml, and keeps it through the food and back to the form', () => {
+    const parsed = parseCustomFoodFields(wine, context);
+    expect(parsed).toMatchObject({ ok: true, request: { unit: 'ml', containsAlcohol: true } });
+    if (!parsed.ok) return;
+    const food = customFoodAsFood(ID, parsed.request);
+    expect(food.containsAlcohol).toBe(true);
+    expect(customFoodRequest(food).containsAlcohol).toBe(true);
+    expect(customFoodFields(food, 'es').containsAlcohol).toBe(true);
+  });
+
+  it('drops it for a food in grams, even when it was ticked before the switch', () => {
+    expect(parseCustomFoodFields({ ...wine, unit: 'g' }, context)).toMatchObject({
+      ok: true,
+      request: { containsAlcohol: false },
+    });
+    expect(customFoodAsFood(ID, { ...request, containsAlcohol: true }).containsAlcohol).toBe(false);
+  });
+
+  it('reads an absent value, from an app older than spec 023, as no alcohol', () => {
+    const older: CustomFoodUpsertRequest = { ...request };
+    delete older.containsAlcohol;
+    expect(customFoodAsFood(ID, older).containsAlcohol).toBe(false);
+  });
+});
+
 describe('customFoodAsFood', () => {
   const food = customFoodAsFood(ID, request);
 
@@ -171,6 +206,7 @@ describe('customFoodAsFood', () => {
       energyMismatch: false,
       density: null,
       recipe: null,
+      containsAlcohol: false,
     });
     expect(customFoodAsFood(ID, { ...request, serving: null }).servings).toEqual([]);
   });

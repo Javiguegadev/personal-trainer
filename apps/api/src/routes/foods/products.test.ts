@@ -376,6 +376,8 @@ describe('custom foods (AC9–AC13)', () => {
       energyMismatch: false,
       density: null,
       recipe: null,
+      // Spec 023: the own food form shows it.
+      containsAlcohol: false,
     });
   });
 

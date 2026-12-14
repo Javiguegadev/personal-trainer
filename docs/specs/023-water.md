@@ -41,7 +41,7 @@ day, and to count what I drink with one tap, so that I drink enough without gues
 - **What counts.** Water entries from the counter, plus the drinks of the food log measured in ml
   (spec 020: milk, coffee, juice, a smoothie recipe), shown apart as "de otras bebidas". Alcoholic
   drinks do not count: the importer marks them (`contains_alcohol`) in the curated drinks CSV. A
-  custom food in ml counts.
+  custom food in ml counts unless its "Contiene alcohol" box is ticked (D14).
 - **Own target.** Anyone can set their own target (0.5–5 L), for example the one a doctor gave; it
   replaces the computed one until removed. With the `medical_condition` flag there is no computed
   target: the card asks for the user's own, with a line about following the doctor's advice.
@@ -214,7 +214,8 @@ sets `contains_alcohol`.
 - Decisions taken during implementation (the human approved D1–D8 on 2026-12-14):
   - D1. The intensity of a session: a logged one with a session RPE reads it (1–4 light, 5–7
     moderate, 8–10 hard); without an RPE, and for a planned one, the intensity of the profile activity
-    of the same kind (gym = strength); none: moderate. A planned gym session without minutes counts
+    of the same kind (gym = strength); none: moderate. Changed after the domain review (human,
+    2026-12-14): 1–4 light, 5–6 moderate, 7–10 hard, as ACSM's moderate 5–6 and vigorous 7–8. A planned gym session without minutes counts
     the minutes of the profile's strength activity, or 60.
   - D2. Sex `other`: the mean of both bases, 1.8 L with a 65 kg reference (as the energy targets).
   - D3. The 4.5 L bound shows as a part of its own, `cap` ("Tope diario de la app: −0,3 L"): the base
@@ -236,3 +237,13 @@ sets `contains_alcohol`.
     stored in ml since spec 020). 16 catalog drinks carry `alcohol = yes`; "cerveza sin alcohol" counts.
   - D11. The export change (`waterEntries`, `waterDays`, `waterTargetMl`) lands with the API step, where
     the store fills it.
+  - Code domain review (2026-12-14): formula, AC1 examples, caution, `ed_soft_stop` and the catalog
+    flags confirmed. The human chose on 2026-12-14:
+  - D13. Under `ed_soft_stop` the base part reads "Base por tu perfil", not "por tu sexo y peso".
+  - D14. The own food form (and so the recipe's ingredient) has a "Contiene alcohol" box, shown and
+    sent only for a food in ml (`containsAlcohol`, absent = false for older apps); ticked, the food
+    does not count as water. The label photo does not fill it.
+  - D15. Products scanned before migration 0023 keep `contains_alcohol = false`: the script
+    `pnpm --filter @pt/api off:alcohol [--dry-run]` reads again in Open Food Facts every scanned
+    product in ml and marks the alcoholic ones (one request a second). Run it once on each database
+    after 0023 (dev: 0 products on 2026-12-14).

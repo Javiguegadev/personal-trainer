@@ -47,6 +47,7 @@ export function customFoodAsFood(id: string, request: CustomFoodUpsertRequest): 
     unit: request.unit,
     brand: request.brand,
     barcode: request.barcode,
+    containsAlcohol: request.unit === 'ml' && request.containsAlcohol === true,
   };
 }
 
@@ -60,6 +61,7 @@ export function customFoodRequest(food: Food): CustomFoodUpsertRequest {
     serving: food.servings[0] ?? null,
     barcode: food.barcode,
     origin: food.origin === 'label' ? 'label' : 'manual',
+    containsAlcohol: food.containsAlcohol ?? false,
   };
 }
 
@@ -98,6 +100,8 @@ export interface CustomFoodFields {
   fiber: string;
   servingLabel: string;
   servingGrams: string;
+  /** "Contiene alcohol" (spec 023): shown and sent only for a food in ml. */
+  containsAlcohol: boolean;
 }
 
 export const EMPTY_CUSTOM_FOOD_FIELDS: CustomFoodFields = {
@@ -111,9 +115,10 @@ export const EMPTY_CUSTOM_FOOD_FIELDS: CustomFoodFields = {
   fiber: '',
   servingLabel: '',
   servingGrams: '',
+  containsAlcohol: false,
 };
 
-export type CustomFoodField = Exclude<keyof CustomFoodFields, 'unit'>;
+export type CustomFoodField = Exclude<keyof CustomFoodFields, 'unit' | 'containsAlcohol'>;
 
 /** `macros`: protein, carbohydrates and fat add to more than the 100 g they are part of. */
 export type CustomFoodFieldErrors = Partial<Record<CustomFoodField | 'macros', FormErrorCode>>;
@@ -211,6 +216,8 @@ export function parseCustomFoodFields(
             },
       barcode: context.barcode,
       origin: context.origin,
+      // A food in grams is never a drink, so the box left ticked before a switch to g does not count.
+      containsAlcohol: fields.unit === 'ml' && fields.containsAlcohol,
     },
   };
 }
@@ -232,6 +239,7 @@ export function customFoodFields(food: Food, locale: Locale): CustomFoodFields {
     fiber: field(food.per100g.fiberG, locale),
     servingLabel: serving?.label ?? '',
     servingGrams: field(serving?.grams ?? null, locale),
+    containsAlcohol: food.containsAlcohol ?? false,
   };
 }
 

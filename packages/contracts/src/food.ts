@@ -143,6 +143,11 @@ export const FoodSchema = z.object({
       ingredients: z.number().int().positive(),
     })
     .nullable(),
+  /**
+   * An alcoholic drink: it does not count as water (spec 023). Sent for the user's own foods, whose
+   * form shows it; absent elsewhere.
+   */
+  containsAlcohol: z.boolean().optional(),
 });
 export type Food = z.infer<typeof FoodSchema>;
 
@@ -384,8 +389,11 @@ export const CustomFoodUpsertRequestSchema = z.object({
     .nullable(),
   barcode: BarcodeSchema.nullable(),
   origin: z.enum(['manual', 'label']),
+  /** "Contiene alcohol" (spec 023): only a food in ml; it then does not count as water. */
+  containsAlcohol: z.boolean().default(false),
 });
-export type CustomFoodUpsertRequest = z.infer<typeof CustomFoodUpsertRequestSchema>;
+/** Absent `containsAlcohol` means false: an app older than spec 023 does not send it. */
+export type CustomFoodUpsertRequest = z.input<typeof CustomFoodUpsertRequestSchema>;
 
 export const CustomFoodsResponseSchema = z.object({
   /** The user's own foods, most recently changed first. */

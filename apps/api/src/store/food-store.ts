@@ -117,6 +117,7 @@ function toCatalogFood(row: FoodRow, servings: ServingRow[], ingredients: number
     traces: row.traces,
     fetchedAt: row.fetchedAt?.toISOString() ?? null,
     density: row.densityGMl,
+    containsAlcohol: row.containsAlcohol,
     recipe:
       (row.origin === 'recipe' || row.origin === 'dish') && row.recipeServings !== null
         ? { servings: row.recipeServings, total: row.recipeTotal, ingredients }
@@ -469,6 +470,8 @@ export function createFoodStore(db: Db): FoodStore {
           brand: food.brand,
           barcode: food.barcode,
           ownerId: userId,
+          // Only a drink in ml can be alcoholic (spec 023).
+          containsAlcohol: food.unit === 'ml' && food.containsAlcohol === true,
         };
         await tx
           .insert(foods)

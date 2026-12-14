@@ -248,6 +248,8 @@ export interface CatalogFood {
   density: number | null;
   /** A recipe's servings, its final quantity as typed and its number of ingredients (spec 020). */
   recipe: { servings: number; total: number | null; ingredients: number } | null;
+  /** An alcoholic drink (spec 023); read from the database, absent in test fixtures. */
+  containsAlcohol?: boolean;
 }
 
 /** A recipe as written by `PUT /me/recipes/:id` (spec 020 AC13): values computed by `@pt/core`. */

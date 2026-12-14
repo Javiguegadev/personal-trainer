@@ -37,6 +37,10 @@ export function toFood(food: CatalogFood, locale: Locale): Food {
       totalQuantity: food.recipe.total,
       ingredients: food.recipe.ingredients,
     },
+    // The own food form shows it (spec 023); other foods leave it out.
+    ...(food.origin === 'manual' || food.origin === 'label'
+      ? { containsAlcohol: food.containsAlcohol ?? false }
+      : {}),
   };
 }
 

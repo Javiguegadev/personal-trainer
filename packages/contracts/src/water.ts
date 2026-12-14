@@ -53,9 +53,12 @@ export const WATER_FORMULA = {
   physicalJobMl: 300,
   /** The "Hace calor hoy" chip (AC4). */
   hotDayMl: 500,
-  /** A session's RPE to its intensity: 1–4 light, 5–7 moderate, 8–10 hard (decision D1). */
+  /**
+   * A session's RPE to its intensity: 1–4 light, 5–6 moderate, 7–10 hard (decision D1, changed to
+   * ACSM's moderate 5–6 and vigorous 7–8 after the domain review).
+   */
   rpeLightMax: 4,
-  rpeModerateMax: 7,
+  rpeModerateMax: 6,
   /** A planned gym session without minutes, when the profile has no strength activity (D1). */
   defaultSessionMinutes: 60,
 } as const;

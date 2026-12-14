@@ -489,6 +489,8 @@ export class FakeStore implements Store {
       (f) => f.ownerId === userId && f.id !== id && food.barcode && f.barcode === food.barcode,
     );
     if (taken) return 'barcode_taken' as const;
+    if (food.unit === 'ml' && food.containsAlcohol) this.alcoholicFoodIds.add(id);
+    else this.alcoholicFoodIds.delete(id);
     const saved: CatalogFood = {
       id,
       key: `user-${id}`,
@@ -518,6 +520,7 @@ export class FakeStore implements Store {
       fetchedAt: null,
       density: null,
       recipe: null,
+      containsAlcohol: food.unit === 'ml' && food.containsAlcohol === true,
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.id !== id), saved];
     return saved;
