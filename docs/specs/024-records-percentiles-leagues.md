@@ -278,4 +278,25 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the
   reference limited to the lifts and age bands the source publishes, worded "de referencia"; the
   ranking from sets of 1–10 reps; tables cut to the 5th–95th percentiles below 200 users.
-- Decisions taken during implementation:
+- Branch `feat/spec-024-strength-leagues`, from `feat/spec-023-water` (consent `2026-12-v14` and
+  migration `0023` are there, not merged yet): this spec takes consent `2026-12-v15` and `0024`.
+- Plan approved by the human on 2026-12-14: contracts → db (`0024`) → data (`knowledge/strength`,
+  `import:strength`, `docs/knowledge/strength-review.md`) → core (`training/standing`, test-writer,
+  domain review) → api → seed (`seed:strength-cohort`) → client (+ mock) → UI in five parts (the
+  celebration; the toast after a save; "Tu posición" and its sheet; "Tu liga" and "Ligas"; the setting
+  and the league tokens) → e2e (`strength.spec.ts`) → close.
+- Decisions taken during implementation (D4–D6 chosen by the human on 2026-12-14):
+  - D1. "Comparaciones con otros usuarios" lives in Profile → Privacidad (there is no "Ajustes"
+    screen).
+  - D2. Squat and deadlift have no general-population norm: the lower part of their curve is the bench
+    press curve times OpenPowerlifting's median squat/bench (deadlift/bench) ratio by sex, so their rows
+    are `approximate`.
+  - D3. `seed:strength-cohort` needs `DEV_SUPABASE_REF` in `.env` (the human adds it) and refuses when
+    the Supabase URL or the database URL do not name that project, or `APP_ENV` is not `development`.
+  - D4. OpenPowerlifting's public-domain dump is downloaded (kept outside git) and a script computes
+    the upper percentiles; the ACSM / Cooper Institute bench press and leg press values are typed from
+    the reproduced tables, marked to be checked against the book (license pending).
+  - D5. A user with sex `other` chooses the group to be compared with in the setting ("Compararme con:
+    hombres / mujeres"); until then, no percentile, with a line that says so.
+  - D6. The leg press reference is the Cooper Institute norm (a seated machine) times a sled factor
+    for the 45° leg press of most gyms, `approximate`, flagged for the professional review.

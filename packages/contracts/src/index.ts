@@ -20,6 +20,7 @@ export * from './professional';
 export * from './profile';
 export * from './review';
 export * from './safety';
+export * from './strength';
 export * from './training';
 export * from './voice';
 export * from './water';
