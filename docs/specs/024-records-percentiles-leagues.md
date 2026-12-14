@@ -285,6 +285,16 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
   (`training/standing`, `training/celebration`), data (`import:strength` on dev: 730 rows, 73 lifts;
   17 machine and cable lifts wait for the professional; review in
   `docs/knowledge/strength-review.md`). Core went before data: the import uses `derivedQuantiles`.
+- Next: the API step (skill `api-endpoint`). `GET /me/strength/standing?locale` builds the standing
+  with `buildStrengthStanding` (weight lifts of the window with `tracking`, the weight log, the
+  stored flags, the references of the group, the anchors' names); before it, every cohort of the
+  user's lifts older than 24 h is recomputed with `cohortEligible` + `cohortTable` (give the highest
+  reference point over the group's age bands) and stored only when `shouldRepublish` (else only
+  `computed_at` moves); `STRENGTH_COHORT_SYNTHETIC=include` lets synthetic profiles in.
+  `PUT /me/strength/comparison` (400 for a `group` from a user whose sex is not `other`). The export
+  gains `strengthComparison` (contracts `ExportResponseSchema`, the API store, the fake store and the
+  mock backend at once, as spec 023 D11). Routes: 200 / 400 / 401 / 403 tests; AC8 eligibility on the
+  real SQL in the integration test. Then seed, client (+ mock), UI, e2e.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the
