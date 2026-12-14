@@ -68,6 +68,8 @@ async function main() {
           dietOrigin: entry.dietOrigin,
           allergens: entry.allergens,
           allergensCurated: entry.dietOrigin !== null,
+          // An alcoholic drink does not count as water (spec 023).
+          containsAlcohol: entry.containsAlcohol,
         };
         const [food] = await tx
           .insert(foods)

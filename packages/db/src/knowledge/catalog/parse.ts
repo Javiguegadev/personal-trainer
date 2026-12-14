@@ -10,7 +10,8 @@ import {
  * The curated catalog (`foods.csv`, spec 005 AC1): which source records we use and the names,
  * synonyms and household servings we wrote for them. Values per 100 g always come from the source; a
  * drink is stored in ml with the density we give it (spec 020 AC1). A dish ingredient carries its
- * curated origin and EU-14 allergens (spec 025 AC1).
+ * curated origin and EU-14 allergens (spec 025 AC1). An alcoholic drink is marked (`alcohol` = `yes`): it
+ * does not count as water (spec 023).
  */
 
 export const CATALOG_COLUMNS = [
@@ -27,6 +28,7 @@ export const CATALOG_COLUMNS = [
   'density',
   'diet_origin',
   'allergens',
+  'alcohol',
 ] as const;
 
 export interface CatalogServing {
@@ -59,6 +61,8 @@ export interface CatalogEntry {
    * set, else empty, which means "no data".
    */
   allergens: EuAllergen[];
+  /** An alcoholic drink (spec 023): only a food in ml can be one. */
+  containsAlcohol: boolean;
 }
 
 const DENSITY_MIN = 0.5;
@@ -221,7 +225,9 @@ export function parseCatalog(text: string): CatalogParseResult {
       densityCell,
       originCell,
       allergensCell,
+      alcoholCell,
     ] = cells.map((cell) => cell.trim()) as [
+      string,
       string,
       string,
       string,
@@ -256,6 +262,9 @@ export function parseCatalog(text: string): CatalogParseResult {
     }
     const curation = parseCuration(originCell, allergensCell);
     if (typeof curation === 'string') return fail(curation);
+    if (alcoholCell !== '' && alcoholCell !== 'yes') return fail('alcohol must be yes or empty');
+    if (alcoholCell === 'yes' && quantity.unit !== 'ml')
+      return fail('only a drink in ml has alcohol');
     keys.add(key);
     records.add(`${source}:${sourceId}`);
     entries.push({
@@ -273,6 +282,7 @@ export function parseCatalog(text: string): CatalogParseResult {
       unit: quantity.unit,
       density: quantity.density,
       ...curation,
+      containsAlcohol: alcoholCell === 'yes',
     });
   });
   return { entries, errors };

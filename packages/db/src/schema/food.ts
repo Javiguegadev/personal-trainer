@@ -117,6 +117,12 @@ export const foods = pgTable(
     dietOrigin: dietOriginEnum('diet_origin'),
     /** True when `allergens` is complete: curated EU-14 tags, traces included (spec 025 AC1). */
     allergensCurated: boolean('allergens_curated').notNull().default(false),
+    /**
+     * An alcoholic drink (spec 023): it does not count as water. Set by the importer for catalog drinks
+     * and when an Open Food Facts product is read; a recipe is alcoholic when an ingredient is (read
+     * when the water is read, never stored).
+     */
+    containsAlcohol: boolean('contains_alcohol').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()

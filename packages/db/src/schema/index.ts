@@ -7,6 +7,7 @@ export * from './profiles';
 export * from './lifestyle';
 export * from './body';
 export * from './checkin';
+export * from './water';
 export * from './review';
 export * from './safety';
 export * from './nutrition';

@@ -205,7 +205,7 @@ sets `contains_alcohol`.
 
 ## Progress
 
-- [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Branch `feat/spec-023-water`, from `feat/spec-025-meal-plans` (the export and the consent changed in
   specs 022 and 025, not merged yet).
 - Draft domain review (2026-12-08) applied: no computed target with `pregnancy` (it covers
@@ -232,5 +232,7 @@ sets `contains_alcohol`.
     app recomputes the target with `waterTarget` when the chip or the own target changes offline.
   - D10. A `water_days` row is kept when the chip is turned off (`hot_day = false`), so an older write
     from another device cannot turn it back on (last write wins).
+  - D12. Every non-alcoholic catalog food in ml counts, gazpacho and broths included (they are
+    stored in ml since spec 020). 16 catalog drinks carry `alcohol = yes`; "cerveza sin alcohol" counts.
   - D11. The export change (`waterEntries`, `waterDays`, `waterTargetMl`) lands with the API step, where
     the store fills it.

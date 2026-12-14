@@ -58,6 +58,8 @@ export const profiles = pgTable(
      * nothing until both weeks it compares start after it (spec 014 AC5b). Null: never changed.
      */
     energyCalibratedAt: timestamp('energy_calibrated_at', { withTimezone: true }),
+    /** The user's own daily water target in ml (spec 023 AC3); null means the computed one. */
+    waterTargetMl: smallint('water_target_ml'),
     ...timestamps,
   },
   (t) => [
@@ -71,6 +73,11 @@ export const profiles = pgTable(
     check(
       'profiles_energy_calibration_range',
       sql`${t.energyCalibrationKcal} between -300 and 300`,
+    ),
+    // WATER_LIMITS.ownTargetMinMl and ownTargetMaxMl in @pt/contracts.
+    check(
+      'profiles_water_target_ml_range',
+      sql`${t.waterTargetMl} is null or ${t.waterTargetMl} between 500 and 5000`,
     ),
     pgPolicy('profiles_select_own', {
       for: 'select',

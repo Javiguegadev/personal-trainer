@@ -34,6 +34,7 @@ const food = (
   density: null,
   dietOrigin: 'plant',
   allergens: [],
+  containsAlcohol: false,
   ...over,
 });
 

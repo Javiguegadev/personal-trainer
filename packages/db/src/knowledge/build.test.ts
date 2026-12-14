@@ -15,6 +15,7 @@ const entry = (key: string, sourceId: string, density: number | null = null): Ca
   density,
   dietOrigin: null,
   allergens: [],
+  containsAlcohol: false,
 });
 
 describe('buildCatalogRows for drinks in ml (spec 020 AC1, AC2)', () => {
