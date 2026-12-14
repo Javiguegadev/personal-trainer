@@ -57,6 +57,7 @@ export * from './plan/fill';
 export * from './plan/horizon';
 export * from './plan/items';
 export * from './plan/meal-plan';
+export * from './plan/meal-plan-form';
 export * from './plan/meal-plan-input';
 export * from './plan/notices';
 export * from './plan/status';
