@@ -19,10 +19,17 @@ export const STRENGTH_LIMITS = {
   minAge: 18,
   /** A cohort below 50 users is never used nor returned (AC7, AC14). */
   cohortMin: 50,
-  /** Below 200 users a cohort's table stops at the 5th and the 95th percentiles (AC14). */
-  fullTableFrom: 200,
+  /**
+   * A cohort's table (AC14, decision D9): every 5th percentile from the 5th to the 95th, values to
+   * 0.01, so no two points fall between the same two users' values; the 1st and the 99th only from
+   * 1,000 users (the extremes would be one person's value).
+   */
+  cohortStep: 5,
   cutLowPercentile: 5,
   cutHighPercentile: 95,
+  fullTableFrom: 1000,
+  /** A recomputed cohort is published again only when n changed by this many users (D9). */
+  republishMinChange: 10,
   /** The blend: the app's weight is n / (n + 500) from 50 users (Assumptions). */
   blendConstant: 500,
   /** A ratio above 1.5 × the highest point of the reference (or of the app) is a typo (AC8). */
@@ -168,12 +175,18 @@ export const StrengthLiftStandingSchema = z.object({
   cohort: z.object({ n: z.number().int().nonnegative(), appWeight: z.number().min(0).max(1) }),
   table: PercentileTableSchema.nullable(),
   reason: StrengthReasonSchema.nullable(),
+  /**
+   * A set above the plausibility bound was left out of the ranking (a typo or a test entry): the card
+   * asks to check it. The lift ranks with its best plausible set.
+   */
+  implausibleSet: z.boolean(),
 });
 export type StrengthLiftStanding = z.infer<typeof StrengthLiftStandingSchema>;
 
 /**
  * Whether comparisons show: `on`; `off` (the setting, AC13); `teen`, `ed_soft_stop` or `low_bmi`
- * (also `low_target_bmi`, AC5); `choose_group` (sex `other` without a group, D5).
+ * (also `low_target_bmi`, AC5); `pregnancy` (decision D10); `choose_group` (sex `other` without a
+ * group, D5).
  */
 export const StrengthStatusSchema = z.enum([
   'on',
@@ -181,6 +194,7 @@ export const StrengthStatusSchema = z.enum([
   'teen',
   'ed_soft_stop',
   'low_bmi',
+  'pregnancy',
   'choose_group',
 ]);
 export type StrengthStatus = z.infer<typeof StrengthStatusSchema>;

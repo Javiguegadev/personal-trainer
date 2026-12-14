@@ -8,7 +8,12 @@ import type {
 } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
 import { NO_BESTS } from './bests';
-import { recordCelebration, standingWithRecord, workoutRecords } from './celebration';
+import {
+  recordCelebration,
+  standingWithRecord,
+  workoutRecords,
+  type DeviceContext,
+} from './celebration';
 import { tablePercentile } from './standing';
 
 const BENCH = '00000000-0000-4000-8000-000000000001';
@@ -54,6 +59,7 @@ const benchLift: StrengthLiftStanding = {
     { ratio: 1.6, percentile: 95 },
   ],
   reason: null,
+  implausibleSet: false,
 };
 
 const squatLift: StrengthLiftStanding = {
@@ -73,14 +79,20 @@ const standing: StrengthStandingResponse = {
   computedAt: '2026-12-14T08:00:00.000Z',
 };
 
+const context: DeviceContext = {
+  today: '2026-12-14',
+  profile: { sex: 'male', birthDate: '1995-03-01', safetyFlags: [], heightCm: 180 },
+  bodyWeightKg: 80,
+};
+
 describe('recordCelebration (AC1–AC3, AC5)', () => {
   const base = {
     exerciseId: BENCH,
     tracking: 'weight_reps' as const,
     before: bests(80, 80),
     standing,
-    bodyWeightKg: 80,
     celebrated: new Set<string>(),
+    context,
   };
 
   it('celebrates a heavier weight with the old value (AC1)', () => {
@@ -119,8 +131,7 @@ describe('recordCelebration (AC1–AC3, AC5)', () => {
 
   it('adds the new percentile from the cached table (AC3, AC15)', () => {
     // 100 kg at 80 kg: 1.25 × body weight → 64 %.
-    const celebration = recordCelebration({ ...base, set: set(100, 1) });
-    expect(celebration).toMatchObject({
+    expect(recordCelebration({ ...base, set: set(100, 1) })).toMatchObject({
       percentile: { value: 64, bound: 'exact' },
       group: 'male',
       approximate: false,
@@ -148,7 +159,19 @@ describe('recordCelebration (AC1–AC3, AC5)', () => {
     expect(celebration?.rise).toEqual({ lift: null, overall: null });
   });
 
-  it('gives no percentile line to a record that is not plausible (Safety)', () => {
+  it('never announces a drop: a heavier body weight lowers the ratio, no line (Assumptions)', () => {
+    // 85 kg at 95 kg of body weight: 0.89 → below 40 %.
+    const celebration = recordCelebration({
+      ...base,
+      set: set(85, 1),
+      context: { ...context, bodyWeightKg: 95 },
+    });
+    expect(celebration?.records).toHaveLength(2);
+    expect(celebration?.percentile).toBeNull();
+    expect(celebration?.rise).toEqual({ lift: null, overall: null });
+  });
+
+  it('gives no percentile line and no rise to a record that is not plausible (Safety, M1)', () => {
     const celebration = recordCelebration({ ...base, set: set(250, 1) });
     expect(celebration?.records).toHaveLength(2);
     expect(celebration?.percentile).toBeNull();
@@ -156,7 +179,7 @@ describe('recordCelebration (AC1–AC3, AC5)', () => {
   });
 
   it('keeps the record but no percentile without comparisons (AC5)', () => {
-    for (const status of ['ed_soft_stop', 'teen', 'low_bmi', 'off'] as const) {
+    for (const status of ['ed_soft_stop', 'teen', 'low_bmi', 'pregnancy', 'off'] as const) {
       const celebration = recordCelebration({
         ...base,
         standing: { ...standing, status, lifts: [], overall: null, group: null },
@@ -167,6 +190,24 @@ describe('recordCelebration (AC1–AC3, AC5)', () => {
       expect(celebration?.group).toBeNull();
     }
     expect(recordCelebration({ ...base, standing: null, set: set(100, 1) })?.percentile).toBeNull();
+  });
+
+  it('reads the cached profile again: a flag or a low weight since the standing hides it (M3)', () => {
+    const flagged = recordCelebration({
+      ...base,
+      context: { ...context, profile: { ...context.profile, safetyFlags: ['ed_soft_stop'] } },
+      set: set(100, 1),
+    });
+    expect(flagged?.percentile).toBeNull();
+    expect(flagged?.rise).toEqual({ lift: null, overall: null });
+    // 60 kg at 1.80 m: BMI 18.5. The ratio would rise (100 / 60), but nothing is shown.
+    const light = recordCelebration({
+      ...base,
+      context: { ...context, bodyWeightKg: 60 },
+      set: set(100, 1),
+    });
+    expect(light?.percentile).toBeNull();
+    expect(light?.rise).toEqual({ lift: null, overall: null });
   });
 
   it('says approximate for a derived lift (AC10)', () => {
@@ -180,10 +221,10 @@ describe('recordCelebration (AC1–AC3, AC5)', () => {
 });
 
 describe('standingWithRecord (AC15)', () => {
-  const record = { exerciseId: BENCH, set: set(100, 1), localDate: '2026-12-14', bodyWeightKg: 80 };
+  const record = { exerciseId: BENCH, set: set(100, 1) };
 
   it('updates the lift, its league and "Tu liga" on the device', () => {
-    const next = standingWithRecord(standing, record);
+    const next = standingWithRecord(standing, record, context);
     const bench = next.lifts.find((l) => l.exerciseId === BENCH)!;
     expect(bench).toMatchObject({
       bestE1rmKg: 100,
@@ -203,23 +244,42 @@ describe('standingWithRecord (AC15)', () => {
     expect(next.lifts.map((l) => l.exerciseId)).toEqual([SQUAT, BENCH]);
   });
 
-  it('changes nothing when the ranking does not rise or comparisons are off', () => {
-    expect(standingWithRecord(standing, { ...record, set: set(80, 1) })).toBe(standing);
-    expect(standingWithRecord(standing, { ...record, set: set(70, 11) })).toBe(standing);
-    expect(standingWithRecord(standing, { ...record, exerciseId: CURL })).toBe(standing);
-    const off = { ...standing, status: 'off' as const, lifts: [], overall: null };
-    expect(standingWithRecord(off, record)).toBe(off);
+  it('follows the server when a better 1RM gives a lower ratio (a heavier body weight)', () => {
+    const next = standingWithRecord(
+      standing,
+      { exerciseId: BENCH, set: set(85, 1) },
+      {
+        ...context,
+        bodyWeightKg: 95,
+      },
+    );
+    expect(next.lifts.find((l) => l.exerciseId === BENCH)).toMatchObject({
+      bestE1rmKg: 85,
+      ratio: 0.89,
+    });
   });
 
-  it('marks a ratio that is not plausible as such', () => {
-    const next = standingWithRecord(standing, { ...record, set: set(250, 1) });
-    expect(next.lifts.find((l) => l.exerciseId === BENCH)).toMatchObject({
-      ratio: 3.13,
-      percentile: null,
-      league: null,
-      reason: 'implausible',
-    });
-    expect(next.overall).toEqual({ league: 'platinum', percentile: 70, exerciseIds: [SQUAT] });
+  it('changes nothing when the ranking does not rise or comparisons are off', () => {
+    expect(standingWithRecord(standing, { ...record, set: set(80, 1) }, context)).toBe(standing);
+    expect(standingWithRecord(standing, { ...record, set: set(70, 11) }, context)).toBe(standing);
+    expect(standingWithRecord(standing, { ...record, exerciseId: CURL }, context)).toBe(standing);
+    const off = { ...standing, status: 'off' as const, lifts: [], overall: null };
+    expect(standingWithRecord(off, record, context)).toBe(off);
+  });
+
+  it('ranks by the estimated 1RM: a lower body weight alone raises nothing (M2)', () => {
+    // 78 kg is below the 80 kg best, even if 78 / 70 (1.11) is above the cached 1.0.
+    expect(
+      standingWithRecord(
+        standing,
+        { ...record, set: set(78, 1) },
+        { ...context, bodyWeightKg: 70 },
+      ),
+    ).toBe(standing);
+  });
+
+  it('leaves the standing as it was after a set that is not plausible (M1)', () => {
+    expect(standingWithRecord(standing, { ...record, set: set(250, 1) }, context)).toBe(standing);
   });
 });
 

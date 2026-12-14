@@ -5,6 +5,7 @@ import {
   STRENGTH_LIMITS,
   type AgeBand,
   type ExerciseSession,
+  type ExerciseTracking,
   type League,
   type Percentile,
   type PercentileTable,
@@ -20,6 +21,7 @@ import {
   type StrengthStatus,
 } from '@pt/contracts';
 import { computeAge, daysBetween } from '../dates';
+import { SAFETY_RULES, computeBmi } from '../safety/profile';
 import { roundTo } from '../units';
 import type { WeightPoint } from '../weight/trend';
 import { estimatedOneRepMax } from './bests';
@@ -39,34 +41,18 @@ export interface StrengthRatio {
   bestSet: { weightKg: number; reps: number };
   bodyWeightKg: number;
   ratio: number;
+  /** False when every ranking set is above the plausibility bound: the lift gets no percentile. */
+  plausible: boolean;
+  /** A set above the bound was left out (the card asks to check it). */
+  implausibleSet: boolean;
 }
 
 /** Comparisons of floats from JSON (1.5 × 1.48 is 2.2199999…): a ratio this close to a bound is on it. */
 const EPSILON = 1e-9;
 
-/** The best estimated 1RM of the window from sets of 1–10 reps; the first time on a tie (AC6). */
-function bestRankingSet(
-  sessions: readonly RatioSession[],
-  today: string,
-): { e1rm: number; localDate: string; weightKg: number; reps: number } | null {
-  let best: { e1rm: number; localDate: string; weightKg: number; reps: number } | null = null;
-  const ordered = [...sessions].sort((a, b) => a.localDate.localeCompare(b.localDate));
-  for (const session of ordered) {
-    const age = daysBetween(session.localDate, today);
-    if (age < 0 || age >= STRENGTH_LIMITS.windowDays) continue;
-    const sets = [...session.sets].sort((a, b) => a.setNumber - b.setNumber);
-    for (const set of sets) {
-      const { weightKg, reps } = set;
-      if (weightKg === null || reps === null) continue;
-      if (reps < STRENGTH_LIMITS.rankingRepsMin || reps > STRENGTH_LIMITS.rankingRepsMax) continue;
-      const e1rm = estimatedOneRepMax(weightKg, reps);
-      if (e1rm === null) continue;
-      if (best === null || e1rm > best.e1rm) {
-        best = { e1rm, localDate: session.localDate, weightKg, reps };
-      }
-    }
-  }
-  return best;
+/** Whether a ratio is within the plausibility bound (none: every ratio is). Safety, AC8. */
+export function isPlausible(ratio: number, maxRatio: number | null): boolean {
+  return maxRatio === null || ratio <= maxRatio + EPSILON;
 }
 
 /** The weight log entry closest to `date` within ±30 days (the earlier on a tie), else null. */
@@ -87,26 +73,52 @@ export function bodyWeightOn(weights: readonly WeightPoint[], date: string): num
 }
 
 /**
- * AC6: the best estimated 1RM of the last 365 days from sets of 1–10 reps, its date and set, the body
- * weight used (the closest weight log entry within ±30 days of that date, else the profile weight)
- * and the ratio rounded to 0.01. Null without such a set.
+ * AC6: the best estimated 1RM of the last 365 days from sets of 1–10 reps (the first time on a tie),
+ * its date and set, the body weight used (the closest weight log entry within ±30 days of that date,
+ * else the profile weight) and the ratio rounded to 0.01. With `maxRatio`, a set whose ratio is above
+ * it is left out (a typo must not rank, M1 of the domain review); when every set is, the best of them
+ * comes back with `plausible: false`. Null without a ranking set.
  */
 export function strengthRatio(input: {
   sessions: readonly RatioSession[];
   weights: readonly WeightPoint[];
   profileWeightKg: number;
   today: string;
+  maxRatio?: number | null;
 }): StrengthRatio | null {
-  const best = bestRankingSet(input.sessions, input.today);
-  if (best === null) return null;
-  const bodyWeightKg = bodyWeightOn(input.weights, best.localDate) ?? input.profileWeightKg;
-  return {
-    bestE1rmKg: best.e1rm,
-    bestDate: best.localDate,
-    bestSet: { weightKg: best.weightKg, reps: best.reps },
-    bodyWeightKg,
-    ratio: roundTo(best.e1rm / bodyWeightKg, 2),
-  };
+  type Candidate = Omit<StrengthRatio, 'plausible' | 'implausibleSet'>;
+  let best: Candidate | null = null;
+  let bestImplausible: Candidate | null = null;
+  const ordered = [...input.sessions].sort((a, b) => a.localDate.localeCompare(b.localDate));
+  for (const session of ordered) {
+    const age = daysBetween(session.localDate, input.today);
+    if (age < 0 || age >= STRENGTH_LIMITS.windowDays) continue;
+    const bodyWeightKg = bodyWeightOn(input.weights, session.localDate) ?? input.profileWeightKg;
+    const sets = [...session.sets].sort((a, b) => a.setNumber - b.setNumber);
+    for (const { weightKg, reps } of sets) {
+      if (weightKg === null || reps === null) continue;
+      if (reps < STRENGTH_LIMITS.rankingRepsMin || reps > STRENGTH_LIMITS.rankingRepsMax) continue;
+      const e1rm = estimatedOneRepMax(weightKg, reps);
+      if (e1rm === null) continue;
+      const candidate: Candidate = {
+        bestE1rmKg: e1rm,
+        bestDate: session.localDate,
+        bestSet: { weightKg, reps },
+        bodyWeightKg,
+        ratio: roundTo(e1rm / bodyWeightKg, 2),
+      };
+      if (!isPlausible(candidate.ratio, input.maxRatio ?? null)) {
+        if (bestImplausible === null || e1rm > bestImplausible.bestE1rmKg)
+          bestImplausible = candidate;
+      } else if (best === null || e1rm > best.bestE1rmKg) {
+        best = candidate;
+      }
+    }
+  }
+  if (best !== null) return { ...best, plausible: true, implausibleSet: bestImplausible !== null };
+  if (bestImplausible !== null)
+    return { ...bestImplausible, plausible: false, implausibleSet: true };
+  return null;
 }
 
 /** The age band of the norms; 18–19 take 20–29's. */
@@ -339,18 +351,20 @@ export interface CohortCandidate {
   sessions: number;
 }
 
-/** The flags that keep a user out of every comparison (AC5, AC8). */
+/** The flags that keep a user out of every comparison (AC5, AC8; `pregnancy`, decision D10). */
 const EXCLUDING_FLAGS: readonly SafetyFlag[] = [
   'teen_limited',
   'ed_soft_stop',
   'low_bmi',
   'low_target_bmi',
+  'pregnancy',
 ];
 
 /**
  * AC8: whether a user counts in a lift's cohort: 18 or older, no `teen_limited`, `ed_soft_stop`,
- * `low_bmi` or `low_target_bmi`, comparisons on, the current consent, a group, at least 2 sessions
- * of the lift; a synthetic user only with `includeSynthetic`. The plausibility bound is `cohortTable`'s.
+ * `low_bmi`, `low_target_bmi` or `pregnancy` (D10), comparisons on, the current consent, a group, at
+ * least 2 sessions of the lift; a synthetic user only with `includeSynthetic`. The plausibility bound
+ * is `cohortTable`'s.
  */
 export function cohortEligible(
   candidate: CohortCandidate,
@@ -373,48 +387,88 @@ function quantile(sorted: readonly number[], p: number): number {
   return sorted[low]! + (index - low) * (sorted[high]! - sorted[low]!);
 }
 
+/** The points a cohort's table publishes (D9): every 5th, the 1st and the 99th from 1,000 users. */
+export function cohortPoints(n: number): number[] {
+  const points: number[] = [];
+  for (
+    let p = STRENGTH_LIMITS.cutLowPercentile;
+    p <= STRENGTH_LIMITS.cutHighPercentile;
+    p += STRENGTH_LIMITS.cohortStep
+  ) {
+    points.push(p);
+  }
+  return n >= STRENGTH_LIMITS.fullTableFrom ? [1, ...points, 99] : points;
+}
+
 /**
- * AC14: the quantiles of the eligible users' ratios, to 0.001: none below 50 users, the 5th to the 95th
- * percentiles below 200 (the extremes would be one person's value), the 1st to the 99th from 200.
+ * AC14, D9: the quantiles of the eligible users' ratios, to 0.01: none below 50 users; every 5th
+ * percentile from the 5th to the 95th, so no two points fall between the same two users' values (which
+ * would give both away); the 1st and the 99th only from 1,000 users.
  */
 export function cohortQuantiles(ratios: readonly number[]): Quantiles | null {
   if (ratios.length < STRENGTH_LIMITS.cohortMin) return null;
   const sorted = [...ratios].sort((a, b) => a - b);
-  const full = ratios.length >= STRENGTH_LIMITS.fullTableFrom;
-  const from = full ? 1 : STRENGTH_LIMITS.cutLowPercentile;
-  const to = full ? 99 : STRENGTH_LIMITS.cutHighPercentile;
-  const quantiles: Quantiles = {};
-  for (let p = from; p <= to; p++) quantiles[String(p)] = roundTo(quantile(sorted, p), 3);
-  return quantiles;
+  return Object.fromEntries(
+    cohortPoints(ratios.length).map((p) => [String(p), roundTo(quantile(sorted, p), 2)]),
+  );
+}
+
+/** One eligible user's sets of a lift, for the cohort. */
+export interface CohortLiftInput {
+  sessions: readonly RatioSession[];
+  weights: readonly WeightPoint[];
+  profileWeightKg: number;
 }
 
 /**
- * AC8, AC14: a lift's cohort from its eligible users' ratios. A ratio above the plausibility bound
- * (1.5 × the reference's highest point, else 1.5 × the 95th percentile of all the ratios) is a typo or
- * a test entry and is left out.
+ * AC8, AC14: a lift's cohort from its eligible users. Each user counts with their best plausible set:
+ * a set above the bound (1.5 × the reference's highest point, else 1.5 × the 95th percentile of every
+ * user's best) is a typo or a test entry; a user with no plausible set is left out. The cohort is not
+ * split by age: give the highest point over the group's age bands.
  */
 export function cohortTable(
-  ratios: readonly number[],
+  users: readonly CohortLiftInput[],
   referenceMaxRatio: number | null,
+  today: string,
 ): CohortTable {
-  let bound: number | null = null;
+  let maxRatio: number | null = null;
   if (referenceMaxRatio !== null) {
-    bound = STRENGTH_LIMITS.plausibilityFactor * referenceMaxRatio;
-  } else if (ratios.length >= STRENGTH_LIMITS.cohortMin) {
-    const sorted = [...ratios].sort((a, b) => a - b);
-    bound =
-      STRENGTH_LIMITS.plausibilityFactor * quantile(sorted, STRENGTH_LIMITS.cutHighPercentile);
+    maxRatio = STRENGTH_LIMITS.plausibilityFactor * referenceMaxRatio;
+  } else {
+    const all = users
+      .map((u) => strengthRatio({ ...u, today })?.ratio)
+      .filter((r): r is number => r !== undefined)
+      .sort((a, b) => a - b);
+    if (all.length >= STRENGTH_LIMITS.cohortMin) {
+      maxRatio =
+        STRENGTH_LIMITS.plausibilityFactor * quantile(all, STRENGTH_LIMITS.cutHighPercentile);
+    }
   }
-  const kept = bound === null ? [...ratios] : ratios.filter((r) => r <= bound + EPSILON);
-  return { n: kept.length, quantiles: cohortQuantiles(kept) };
+  const ratios: number[] = [];
+  for (const user of users) {
+    const ratio = strengthRatio({ ...user, today, maxRatio });
+    if (ratio?.plausible) ratios.push(ratio.ratio);
+  }
+  return { n: ratios.length, quantiles: cohortQuantiles(ratios) };
+}
+
+/**
+ * D9: whether a recomputed cohort is published: when there was none, when it crosses 50 users, or
+ * when n changed by 10 or more. Otherwise the stored one stays (only its date moves), so two days
+ * apart do not give away the ratio of one user who joined.
+ */
+export function shouldRepublish(previous: CohortTable | null, next: CohortTable): boolean {
+  if (previous === null) return true;
+  if ((previous.quantiles === null) !== (next.quantiles === null)) return true;
+  return Math.abs(next.n - previous.n) >= STRENGTH_LIMITS.republishMinChange;
 }
 
 // ── The standing ──────────────────────────────────────────────────────────────────────────────────
 
 /**
- * AC5, AC13, D5: whether comparisons show. The safety statuses come first: under 18 (from the birth
- * date, so a stored `teen_limited` cannot go stale), `ed_soft_stop`, then `low_bmi` or
- * `low_target_bmi`; then the setting; then sex `other` without a group.
+ * AC5, AC13, D5, D10: whether comparisons show. The safety statuses come first: under 18 (from the
+ * birth date, so a stored `teen_limited` cannot go stale), `ed_soft_stop`, `low_bmi` or
+ * `low_target_bmi`, `pregnancy`; then the setting; then sex `other` without a group.
  */
 export function standingStatus(input: {
   sex: Sex;
@@ -428,9 +482,42 @@ export function standingStatus(input: {
   if (input.safetyFlags.includes('low_bmi') || input.safetyFlags.includes('low_target_bmi')) {
     return 'low_bmi';
   }
+  if (input.safetyFlags.includes('pregnancy')) return 'pregnancy';
   if (!input.comparison.enabled) return 'off';
   if (cohortGroup(input.sex, input.comparison.group) === null) return 'choose_group';
   return 'on';
+}
+
+export interface StandingProfile {
+  sex: Sex;
+  birthDate: string;
+  safetyFlags: readonly SafetyFlag[];
+  heightCm: number;
+}
+
+/**
+ * The status on the device (M3 of the domain review): a cached standing can be older than a flag
+ * raised since (a weight queued offline, `ed_soft_stop` from the assistant). The cached profile's
+ * flags are read again, and a body weight under the low-BMI threshold counts as `low_bmi` before the
+ * server says so.
+ */
+export function effectiveStatus(input: {
+  standing: StrengthStandingResponse;
+  profile: StandingProfile;
+  bodyWeightKg: number | null;
+  today: string;
+}): StrengthStatus {
+  if (input.standing.status !== 'on') return input.standing.status;
+  const status = standingStatus({
+    ...input.profile,
+    comparison: input.standing.comparison,
+    today: input.today,
+  });
+  if (status !== 'on' || input.bodyWeightKg === null) return status;
+  const age = computeAge(input.profile.birthDate, input.today);
+  const minBmi =
+    age >= SAFETY_RULES.olderAge ? SAFETY_RULES.minBmi.from70 : SAFETY_RULES.minBmi.under70;
+  return computeBmi(input.bodyWeightKg, input.profile.heightCm) < minBmi ? 'low_bmi' : 'on';
 }
 
 export interface StandingLiftInput {
@@ -439,6 +526,8 @@ export interface StandingLiftInput {
   name: string;
   /** An exercise of the user's own: never compared. */
   custom: boolean;
+  /** Only `weight_reps` exercises rank; any other is skipped. */
+  tracking: ExerciseTracking;
   sessions: readonly RatioSession[];
 }
 
@@ -453,7 +542,6 @@ export interface StandingInput {
   };
   comparison: StrengthComparison;
   weights: readonly WeightPoint[];
-  /** The user's weight exercises. */
   lifts: readonly StandingLiftInput[];
   references: readonly StrengthReference[];
   cohorts: readonly Pick<StrengthCohort, 'exerciseId' | 'sex' | 'n' | 'quantiles'>[];
@@ -463,8 +551,10 @@ export interface StandingInput {
 
 /**
  * `GET /me/strength/standing` (AC9, AC10, AC12, AC14): every weight lift with a ranking set, its
- * ratio, percentile, league and blended table, or the reason it has none; "Tu liga". Only the user's own
- * values and aggregate tables. Lifts with a percentile first (highest first), the rest by name.
+ * ratio, percentile, league and blended table, or the reason it has none; "Tu liga". Only the user's
+ * own values and aggregate tables (a cohort below 50 users is reported as 0). A set above the
+ * plausibility bound never ranks (M1): the lift ranks with its best plausible set. Lifts with a
+ * percentile first (highest first), the rest by name.
  */
 export function buildStrengthStanding(input: StandingInput): StrengthStandingResponse {
   const status = standingStatus({
@@ -486,13 +576,7 @@ export function buildStrengthStanding(input: StandingInput): StrengthStandingRes
   const band = ageBand(input.profile.birthDate, input.today);
   const lifts: StrengthLiftStanding[] = [];
   for (const lift of input.lifts) {
-    const ratio = strengthRatio({
-      sessions: lift.sessions,
-      weights: input.weights,
-      profileWeightKg: input.profile.weightKg,
-      today: input.today,
-    });
-    if (ratio === null) continue;
+    if (lift.tracking !== 'weight_reps') continue;
     const reference = lift.custom
       ? undefined
       : input.references.find(
@@ -504,25 +588,33 @@ export function buildStrengthStanding(input: StandingInput): StrengthStandingRes
     const cohort: CohortTable = { n: found?.n ?? 0, quantiles: found?.quantiles ?? null };
     const refQuantiles = reference?.quantiles ?? null;
     const maxRatio = plausibleMaxRatio(refQuantiles, usable(cohort));
-    const implausible = maxRatio !== null && ratio.ratio > maxRatio + EPSILON;
-    const { percentile, appWeight } = blendedPercentile(ratio.ratio, refQuantiles, cohort);
-    const shown = implausible ? null : percentile;
+    const ratio = strengthRatio({
+      sessions: lift.sessions,
+      weights: input.weights,
+      profileWeightKg: input.profile.weightKg,
+      today: input.today,
+      maxRatio,
+    });
+    if (ratio === null) continue;
+    const { plausible, ...best } = ratio;
+    const { percentile, appWeight } = blendedPercentile(best.ratio, refQuantiles, cohort);
+    const shown = plausible ? percentile : null;
     const anchorId = reference?.anchorExerciseId ?? null;
     lifts.push({
       exerciseId: lift.exerciseId,
       name: lift.name,
-      ...ratio,
+      ...best,
       percentile: shown,
       approximate: reference?.approximate ?? false,
       anchor:
         anchorId === null ? null : { exerciseId: anchorId, name: input.names[anchorId] ?? '' },
       league: shown === null ? null : leagueOf(shown.value),
       maxRatio,
-      cohort: { n: cohort.n, appWeight },
+      cohort: { n: usable(cohort) === null ? 0 : cohort.n, appWeight },
       table: percentileTable(refQuantiles, cohort),
       reason: lift.custom
         ? 'no_reference'
-        : implausible
+        : !plausible
           ? 'implausible'
           : percentile === null
             ? 'not_enough_data'

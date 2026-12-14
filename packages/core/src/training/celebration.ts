@@ -13,7 +13,16 @@ import {
 } from '@pt/contracts';
 import { roundTo } from '../units';
 import { estimatedOneRepMax, newBests } from './bests';
-import { leagueOf, leagueRank, overallOf, sortLifts, tablePercentile } from './standing';
+import {
+  effectiveStatus,
+  isPlausible,
+  leagueOf,
+  leagueRank,
+  overallOf,
+  sortLifts,
+  tablePercentile,
+  type StandingProfile,
+} from './standing';
 
 /** The bests a weight exercise celebrates (AC1). */
 type WeightBest = 'heaviestKg' | 'oneRepMaxKg';
@@ -28,7 +37,7 @@ export interface RecordCelebration {
   exerciseId: string;
   /** The beaten bests, with the old values ("82,5 kg · antes 80 kg"). */
   records: CelebrationRecord[];
-  /** "Ahora superas al 68 % …" (AC3); null without comparisons or a percentile. */
+  /** "Ahora superas al 68 % …" (AC3); null without comparisons, a percentile, or after a drop. */
   percentile: Percentile | null;
   /** "de los hombres" / "de las mujeres"; null with no percentile. */
   group: StrengthGroup | null;
@@ -37,50 +46,69 @@ export interface RecordCelebration {
   rise: { lift: League | null; overall: League | null };
 }
 
-/** The ranking ratio of one set (AC6): from 1–10 reps only, to 0.01. */
-function setRatio(set: SetValues, bodyWeightKg: number): number | null {
-  if (set.weightKg === null || set.reps === null) return null;
-  if (set.reps < STRENGTH_LIMITS.rankingRepsMin || set.reps > STRENGTH_LIMITS.rankingRepsMax) {
-    return null;
-  }
-  const e1rm = estimatedOneRepMax(set.weightKg, set.reps);
-  return e1rm === null ? null : roundTo(e1rm / bodyWeightKg, 2);
+/** What the device knows to place a set offline (AC15). */
+export interface DeviceContext {
+  /** The user's day. */
+  today: string;
+  /** The cached profile: its flags are read again (M3 of the domain review). */
+  profile: StandingProfile;
+  /**
+   * The body weight now, picked as the server does: `bodyWeightOn(weights, today)`, else the profile
+   * weight.
+   */
+  bodyWeightKg: number;
 }
 
-/** The lift of a standing with comparisons on. */
+/** The lift of a cached standing, only while comparisons are on for the device too (M3). */
 function liftOf(
   standing: StrengthStandingResponse | null,
   exerciseId: string,
+  context: DeviceContext,
 ): StrengthLiftStanding | null {
-  if (standing?.status !== 'on') return null;
+  if (standing === null) return null;
+  const status = effectiveStatus({
+    standing,
+    profile: context.profile,
+    bodyWeightKg: context.bodyWeightKg,
+    today: context.today,
+  });
+  if (status !== 'on') return null;
   return standing.lifts.find((l) => l.exerciseId === exerciseId) ?? null;
 }
 
+type SetOutcome =
+  { kind: 'unchanged' } | { kind: 'implausible' } | { kind: 'raised'; lift: StrengthLiftStanding };
+
 /**
- * The lift after a set that raises its ranking ratio, computed from its cached table (AC3, AC15);
- * null when the set does not raise it or the lift has no table. A ratio above the plausibility bound
- * gets no percentile (Safety).
+ * A set against a lift's cached standing, as the server would rank it (AC6): it becomes the ranking set
+ * only with a higher estimated 1RM from 1–10 reps (M2: a lower body weight alone never raises it); its
+ * ratio uses today's body weight and its percentile the cached table. A set above the plausibility
+ * bound changes nothing (M1).
  */
-function liftWithSet(
-  lift: StrengthLiftStanding,
-  set: SetValues,
-  localDate: string,
-  bodyWeightKg: number,
-): StrengthLiftStanding | null {
-  const ratio = setRatio(set, bodyWeightKg);
-  if (ratio === null || ratio <= lift.ratio || lift.table === null) return null;
-  const implausible = lift.maxRatio !== null && ratio > lift.maxRatio;
-  const percentile = implausible ? null : tablePercentile(ratio, lift.table);
+function placeSet(lift: StrengthLiftStanding, set: SetValues, context: DeviceContext): SetOutcome {
+  if (set.weightKg === null || set.reps === null || lift.table === null)
+    return { kind: 'unchanged' };
+  if (set.reps < STRENGTH_LIMITS.rankingRepsMin || set.reps > STRENGTH_LIMITS.rankingRepsMax) {
+    return { kind: 'unchanged' };
+  }
+  const e1rm = estimatedOneRepMax(set.weightKg, set.reps);
+  if (e1rm === null || e1rm <= lift.bestE1rmKg) return { kind: 'unchanged' };
+  const ratio = roundTo(e1rm / context.bodyWeightKg, 2);
+  if (!isPlausible(ratio, lift.maxRatio)) return { kind: 'implausible' };
+  const percentile = tablePercentile(ratio, lift.table);
   return {
-    ...lift,
-    bestE1rmKg: estimatedOneRepMax(set.weightKg!, set.reps!)!,
-    bestDate: localDate,
-    bestSet: { weightKg: set.weightKg!, reps: set.reps! },
-    bodyWeightKg,
-    ratio,
-    percentile,
-    league: percentile === null ? null : leagueOf(percentile.value),
-    reason: implausible ? 'implausible' : null,
+    kind: 'raised',
+    lift: {
+      ...lift,
+      bestE1rmKg: e1rm,
+      bestDate: context.today,
+      bestSet: { weightKg: set.weightKg, reps: set.reps },
+      bodyWeightKg: context.bodyWeightKg,
+      ratio,
+      percentile,
+      league: leagueOf(percentile.value),
+      reason: null,
+    },
   };
 }
 
@@ -99,9 +127,10 @@ const rose = (before: League | null, after: League | null): League | null =>
 /**
  * AC1–AC3, AC5: what a completed set of a live session celebrates: the bests it beats of a weight
  * exercise done before (spec 009 AC10, AC14), once per exercise and session (`celebrated`), and with
- * comparisons on, the new percentile from the cached table and a league rise of the lift or of "Tu
- * liga". Null when there is nothing to celebrate. `before` holds the bests before this set (the
- * session's earlier sets included).
+ * comparisons on, the percentile from the cached table and a league rise of the lift or of "Tu liga".
+ * The app never announces a drop: a lower percentile (a heavier body weight) shows no line. A set
+ * above the plausibility bound shows no line and raises nothing. Null when there is nothing to
+ * celebrate. `before` holds the bests before this set (the session's earlier sets included).
  */
 export function recordCelebration(input: {
   exerciseId: string;
@@ -109,9 +138,8 @@ export function recordCelebration(input: {
   before: PersonalBests;
   set: SetValues;
   standing: StrengthStandingResponse | null;
-  /** The user's latest body weight; the lift's own when null. */
-  bodyWeightKg: number | null;
   celebrated: ReadonlySet<string>;
+  context: DeviceContext;
 }): RecordCelebration | null {
   if (input.tracking !== 'weight_reps' || input.celebrated.has(input.exerciseId)) return null;
   const records: CelebrationRecord[] = [];
@@ -122,54 +150,56 @@ export function recordCelebration(input: {
     }
   }
   if (records.length === 0) return null;
-  const none = { lift: null, overall: null };
-  const lift = liftOf(input.standing, input.exerciseId);
-  if (lift === null || input.standing === null) {
-    return {
-      exerciseId: input.exerciseId,
-      records,
-      percentile: null,
-      group: null,
-      approximate: false,
-      rise: none,
-    };
-  }
-  const next = liftWithSet(lift, input.set, 'today', input.bodyWeightKg ?? lift.bodyWeightKg);
-  const after = next ?? lift;
-  // A record that is not plausible leaves "Tu liga" as it was: dropping the lift must not "raise" it.
-  const overall =
-    next?.percentile != null ? withLift(input.standing, next).overall : input.standing.overall;
-  return {
+  const bare: RecordCelebration = {
     exerciseId: input.exerciseId,
     records,
-    percentile: after.percentile,
-    group: after.percentile === null ? null : input.standing.group,
-    approximate: after.approximate,
-    rise: {
-      lift: rose(lift.league, after.league),
-      overall: rose(input.standing.overall?.league ?? null, overall?.league ?? null),
-    },
+    percentile: null,
+    group: null,
+    approximate: false,
+    rise: { lift: null, overall: null },
+  };
+  const lift = liftOf(input.standing, input.exerciseId, input.context);
+  if (lift === null || input.standing === null) return bare;
+  const outcome = placeSet(lift, input.set, input.context);
+  if (outcome.kind === 'implausible') return { ...bare, approximate: lift.approximate };
+  let percentile = lift.percentile;
+  let rise = bare.rise;
+  if (outcome.kind === 'raised') {
+    const next = outcome.lift;
+    const dropped = lift.percentile !== null && next.percentile!.value < lift.percentile.value;
+    percentile = dropped ? null : next.percentile;
+    rise = {
+      lift: rose(lift.league, next.league),
+      overall: rose(
+        input.standing.overall?.league ?? null,
+        withLift(input.standing, next).overall?.league ?? null,
+      ),
+    };
+  }
+  return {
+    ...bare,
+    percentile,
+    group: percentile === null ? null : input.standing.group,
+    approximate: lift.approximate,
+    rise,
   };
 }
 
 /**
- * AC15: the cached standing after a record on the device: the lift's best, ratio, percentile and
- * league, and "Tu liga". The same object when nothing changes (comparisons off, a lift without a table,
- * a set that does not raise the ranking).
+ * AC15: the cached standing after a completed set on the device (call it for every set: a set can beat
+ * the 12-month best without beating the all-time one): the lift's best, ratio, percentile and league,
+ * and "Tu liga", as the server will compute them. The same object when nothing changes (comparisons
+ * off, a lift without a table, a set that does not raise the ranking, a set above the bound).
  */
 export function standingWithRecord(
   standing: StrengthStandingResponse,
-  record: { exerciseId: string; set: SetValues; localDate: string; bodyWeightKg: number | null },
+  record: { exerciseId: string; set: SetValues },
+  context: DeviceContext,
 ): StrengthStandingResponse {
-  const lift = liftOf(standing, record.exerciseId);
+  const lift = liftOf(standing, record.exerciseId, context);
   if (lift === null) return standing;
-  const next = liftWithSet(
-    lift,
-    record.set,
-    record.localDate,
-    record.bodyWeightKg ?? lift.bodyWeightKg,
-  );
-  return next === null ? standing : withLift(standing, next);
+  const outcome = placeSet(lift, record.set, context);
+  return outcome.kind === 'raised' ? withLift(standing, outcome.lift) : standing;
 }
 
 export interface WorkoutRecord {

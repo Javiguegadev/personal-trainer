@@ -268,11 +268,23 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
 - Legal check: the anonymous aggregate use under the existing consent (the spec changes the text and
   the version, with an opt-out); is an opt-in better for special-category data?
 - Should the overall league use the best three lifts, or every lift with a percentile?
-- Should the app's cohorts use age bands once they are large enough, as the reference does?
+- Should the app's cohorts use age bands once they are large enough, as the reference does? (As the
+  app's weight nears 0.91, older users are compared mostly with younger app users.)
+- From the code domain review (2026-12-15), for the professional: the plain ratio favours lighter
+  people (strength grows about with BW^0.67): allometric scaling or IPF GL points instead?; a lower
+  rep cap (5–6) for the leg press, machines and isolation lifts, where Epley overestimates; "Tu liga"
+  from the anchors only, or a lower weight for approximate lifts; hiding percentiles below about
+  P10–P20 (league only), since the top of the curve is competitive lifters; a plausibility factor of
+  about 1.2 × the 99th instead of 1.5 × the highest point; celebrating the heaviest weight only from
+  2–3 reps (it nudges towards max testing); a 7-day average body weight instead of one reading.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] data · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Done on 2026-12-15: contracts (consent `2026-12-v15`), db (migration `0024` applied on dev), core
+  (`training/standing`, `training/celebration`), data (`import:strength` on dev: 730 rows, 73 lifts;
+  17 machine and cable lifts wait for the professional; review in
+  `docs/knowledge/strength-review.md`). Core went before data: the import uses `derivedQuantiles`.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the
@@ -300,3 +312,27 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
     hombres / mujeres"); until then, no percentile, with a line that says so.
   - D6. The leg press reference is the Cooper Institute norm (a seated machine) times a sled factor
     for the 45° leg press of most gyms, `approximate`, flagged for the professional review.
+  - D7. The join of the two curves: above the norm's 90th percentile the reference takes the shape of
+    the upper half of raw powerlifters of the same sex and age band, scaled to meet the norm there
+    (`k = norm P90 / OPL P50`; 95th = `k × OPL P75`, 99th = `k × OPL P95`). OPL's median bench of men
+    18–29 (1.49) is the norm's 90th (1.48). The sled factor of D6 is 1.5, a placeholder.
+  - D8. Dumbbell ratios are per dumbbell (the usual way to log them); the table marks each row's load.
+  - Code domain review (2026-12-15) applied: M1, a set above the plausibility bound never ranks nor
+    raises a league: the lift ranks with its best plausible set and carries `implausibleSet` (the card
+    asks to check it); a lift with only implausible sets has reason `implausible`; the cohort counts each
+    user's best plausible set. M2, the device ranks a set by its estimated 1RM, as the server, with
+    today's body weight (a lower body weight alone raises nothing), and never announces a drop. M3,
+    the device reads the cached profile's flags again and treats a body weight under the low-BMI
+    threshold as `low_bmi` (`effectiveStatus`). The cohort is not split by age: the API gives the
+    highest reference point over the group's bands. Minor: one `isPlausible`, non-weight lifts skipped
+    in core, the real date on the device. Left for the UI and client steps: "1RM estimado" in the copy
+    of an estimated record; `standingWithRecord` on every completed set; the cached standing dropped
+    when the flags, the profile or a weight change. The strict consent version stays (a later consent
+    change empties the cohorts until users accept it again).
+  - D9 (human, 2026-12-15, after the domain review showed other users' ratios could be rebuilt from
+    tables of every percentile): a cohort table publishes every 5th percentile from the 5th to the
+    95th, values to 0.01, and the 1st and the 99th only from 1,000 users (AC14 said every point, the
+    1st to the 99th from 200); a recomputed table is published again only when it crosses 50 users or
+    n changed by 10 or more; below 50 users the standing reports n = 0.
+  - D10 (human, 2026-12-15): `pregnancy` is treated like `low_bmi`: records and celebrations, no
+    percentile or league (status `pregnancy`), out of the cohorts.

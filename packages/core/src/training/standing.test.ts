@@ -11,6 +11,9 @@ import {
   cohortQuantiles,
   cohortTable,
   derivedQuantiles,
+  effectiveStatus,
+  isPlausible,
+  shouldRepublish,
   leagueOf,
   overallLeague,
   percentileTable,
@@ -70,6 +73,8 @@ describe('strengthRatio (AC6)', () => {
       bestSet: { weightKg: 80, reps: 8 },
       bodyWeightKg: 80,
       ratio: 1.27,
+      plausible: true,
+      implausibleSet: false,
     });
   });
 
@@ -399,44 +404,66 @@ describe('cohortEligible and cohortTable (AC8)', () => {
     );
   });
 
+  /** One user per ratio: one set of 1 rep at 100 kg of body weight. */
+  const users = (ratios: readonly number[]) =>
+    ratios.map((ratio) => ({
+      sessions: [{ localDate: '2026-12-01', sets: [set(Math.round(ratio * 100), 1)] }],
+      weights: [],
+      profileWeightKg: 100,
+    }));
+
   it('leaves out a ratio above 1.5 × the reference highest point', () => {
-    const ratios = [...spread(60), 2.3];
     // The reference tops at 1.48: the bound is 2.22.
-    expect(cohortTable(ratios, 1.48).n).toBe(60);
-    expect(cohortTable([...spread(60), 2.22], 1.48).n).toBe(61);
+    expect(cohortTable(users([...spread(60), 2.3]), 1.48, today).n).toBe(60);
+    expect(cohortTable(users([...spread(60), 2.22]), 1.48, today).n).toBe(61);
   });
 
-  it('without a reference, leaves out a ratio above 1.5 × the app 95th percentile', () => {
-    const ratios = [...spread(99), 5];
-    const table = cohortTable(ratios, null);
-    expect(table.n).toBe(99);
+  it('counts a user with a typo with their best plausible set (M1)', () => {
+    const typo = {
+      sessions: [
+        { localDate: '2026-12-01', sets: [set(250, 1)] },
+        { localDate: '2026-12-08', sets: [set(120, 1)] },
+      ],
+      weights: [],
+      profileWeightKg: 100,
+    };
+    const table = cohortTable([...users(spread(60)), typo], 1.48, today);
+    expect(table.n).toBe(61);
+    expect(table.quantiles!['95']).toBeLessThan(2.22);
+  });
+
+  it('without a reference, leaves out a ratio above 1.5 × the 95th percentile of every best', () => {
+    expect(cohortTable(users([...spread(99), 5]), null, today).n).toBe(99);
   });
 
   it('returns no table below 50 users (AC14)', () => {
-    expect(cohortTable(spread(49), 1.48)).toEqual({ n: 49, quantiles: null });
+    expect(cohortTable(users(spread(49)), 1.48, today)).toEqual({ n: 49, quantiles: null });
   });
 });
 
-describe('cohortQuantiles (AC14)', () => {
-  it('stops at the 5th and the 95th percentiles below 200 users', () => {
-    const q = cohortQuantiles(spread(100))!;
+describe('cohortQuantiles (AC14, D9)', () => {
+  it('publishes every 5th percentile from the 5th to the 95th below 1,000 users', () => {
+    const q = cohortQuantiles(spread(999, 0.5, 0.001))!;
     expect(
       Object.keys(q)
         .map(Number)
         .sort((a, b) => a - b),
-    ).toEqual(Array.from({ length: 91 }, (_, i) => i + 5));
+    ).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95]);
   });
 
-  it('gives the 1st to the 99th from 200 users', () => {
-    const q = cohortQuantiles(spread(200))!;
-    expect(Object.keys(q)).toHaveLength(99);
-    expect(q['1']).toBeGreaterThan(0.51);
-    expect(q['99']).toBeLessThan(2.5);
+  it('adds the 1st and the 99th from 1,000 users', () => {
+    const q = cohortQuantiles(spread(1000, 0.5, 0.001))!;
+    expect(Object.keys(q)).toHaveLength(21);
+    expect(q['1']).toBeGreaterThan(0.5);
+    expect(q['99']).toBeLessThan(1.5);
   });
 
-  it('interpolates between the sorted ratios', () => {
-    // 0.51 … 1.50: the median is between 1.00 and 1.01.
-    expect(cohortQuantiles(spread(100))!['50']).toBeCloseTo(1.005, 3);
+  it('interpolates between the sorted ratios, to 0.01', () => {
+    // 0.51 … 1.51: the median is 1.01; the 25th is 0.76.
+    const q = cohortQuantiles(spread(101))!;
+    expect(q['50']).toBe(1.01);
+    expect(q['25']).toBe(0.76);
+    expect(Object.values(q).every((v) => Number(v.toFixed(2)) === v)).toBe(true);
   });
 
   it('is null below 50 users', () => {
@@ -444,15 +471,38 @@ describe('cohortQuantiles (AC14)', () => {
   });
 });
 
-describe('plausibleMaxRatio (Safety)', () => {
+describe('shouldRepublish (D9)', () => {
+  const table = (n: number) => ({ n, quantiles: n >= 50 ? { '5': 0.5, '95': 1.5 } : null });
+
+  it('publishes a first table, one that crosses 50 users, and a change of 10 users or more', () => {
+    expect(shouldRepublish(null, table(60))).toBe(true);
+    expect(shouldRepublish(table(45), table(50))).toBe(true);
+    expect(shouldRepublish(table(60), table(70))).toBe(true);
+    expect(shouldRepublish(table(70), table(60))).toBe(true);
+  });
+
+  it('keeps the stored table for a change of fewer than 10 users', () => {
+    expect(shouldRepublish(table(60), table(61))).toBe(false);
+    expect(shouldRepublish(table(60), table(69))).toBe(false);
+    expect(shouldRepublish(table(30), table(31))).toBe(false);
+  });
+});
+
+describe('plausibleMaxRatio and isPlausible (Safety)', () => {
   it('is 1.5 × the reference highest point, else 1.5 × the app 95th percentile', () => {
     expect(plausibleMaxRatio(BENCH_MEN, null)).toBeCloseTo(2.22);
     expect(plausibleMaxRatio(null, { '5': 0.6, '95': 1.4 })).toBeCloseTo(2.1);
     expect(plausibleMaxRatio(null, null)).toBeNull();
   });
+
+  it('takes a ratio on the bound as plausible, whatever the float error', () => {
+    expect(isPlausible(2.22, plausibleMaxRatio(BENCH_MEN, null))).toBe(true);
+    expect(isPlausible(2.23, plausibleMaxRatio(BENCH_MEN, null))).toBe(false);
+    expect(isPlausible(9, null)).toBe(true);
+  });
 });
 
-describe('standingStatus (AC5, AC13, D5)', () => {
+describe('standingStatus (AC5, AC13, D5, D10)', () => {
   const base = {
     sex: 'male' as const,
     birthDate: '1995-03-01',
@@ -470,6 +520,7 @@ describe('standingStatus (AC5, AC13, D5)', () => {
     expect(standingStatus({ ...base, safetyFlags: ['ed_soft_stop'] })).toBe('ed_soft_stop');
     expect(standingStatus({ ...base, safetyFlags: ['low_bmi'] })).toBe('low_bmi');
     expect(standingStatus({ ...base, safetyFlags: ['low_target_bmi'] })).toBe('low_bmi');
+    expect(standingStatus({ ...base, safetyFlags: ['pregnancy'] })).toBe('pregnancy');
     expect(
       standingStatus({
         ...base,
@@ -485,6 +536,56 @@ describe('standingStatus (AC5, AC13, D5)', () => {
     expect(
       standingStatus({ ...base, sex: 'other', comparison: { enabled: true, group: 'female' } }),
     ).toBe('on');
+  });
+});
+
+describe('effectiveStatus (M3)', () => {
+  const standing = {
+    status: 'on' as const,
+    comparison: { enabled: true, group: null },
+    group: 'male' as const,
+    overall: null,
+    lifts: [],
+    computedAt: '2026-12-14T08:00:00.000Z',
+  };
+  const profile = {
+    sex: 'male' as const,
+    birthDate: '1995-03-01',
+    safetyFlags: [],
+    heightCm: 180,
+  };
+  const today = '2026-12-14';
+
+  it('keeps on when the cached profile and the body weight allow it', () => {
+    expect(effectiveStatus({ standing, profile, bodyWeightKg: 80, today })).toBe('on');
+  });
+
+  it('reads the cached flags again: a flag raised after the standing turns it off', () => {
+    expect(
+      effectiveStatus({
+        standing,
+        profile: { ...profile, safetyFlags: ['ed_soft_stop'] },
+        bodyWeightKg: 80,
+        today,
+      }),
+    ).toBe('ed_soft_stop');
+  });
+
+  it('counts a body weight under the low-BMI threshold as low_bmi before the server says so', () => {
+    // 64 kg at 1.80 m: BMI 19.8, under 20.
+    expect(effectiveStatus({ standing, profile, bodyWeightKg: 64, today })).toBe('low_bmi');
+    expect(effectiveStatus({ standing, profile, bodyWeightKg: 65, today })).toBe('on');
+  });
+
+  it('keeps a status the server already gave', () => {
+    expect(
+      effectiveStatus({
+        standing: { ...standing, status: 'off' },
+        profile,
+        bodyWeightKg: 80,
+        today,
+      }),
+    ).toBe('off');
   });
 });
 
@@ -525,11 +626,41 @@ describe('buildStrengthStanding (AC9, AC10, AC12, AC14)', () => {
     comparison: { enabled: true, group: null },
     weights: [],
     lifts: [
-      { exerciseId: CURL, name: 'Curl de bíceps con barra', custom: false, sessions: one(40) },
-      { exerciseId: BENCH, name: 'Press de banca', custom: false, sessions: one(100) },
-      { exerciseId: OHP, name: 'Press militar', custom: false, sessions: one(60) },
-      { exerciseId: OWN, name: 'Mi press', custom: true, sessions: one(50) },
-      { exerciseId: SQUAT, name: 'Sentadilla', custom: false, sessions: one(300) },
+      {
+        exerciseId: CURL,
+        name: 'Curl de bíceps con barra',
+        custom: false,
+        tracking: 'weight_reps' as const,
+        sessions: one(40),
+      },
+      {
+        exerciseId: BENCH,
+        name: 'Press de banca',
+        custom: false,
+        tracking: 'weight_reps' as const,
+        sessions: one(100),
+      },
+      {
+        exerciseId: OHP,
+        name: 'Press militar',
+        custom: false,
+        tracking: 'weight_reps' as const,
+        sessions: one(60),
+      },
+      {
+        exerciseId: OWN,
+        name: 'Mi press',
+        custom: true,
+        tracking: 'weight_reps' as const,
+        sessions: one(50),
+      },
+      {
+        exerciseId: SQUAT,
+        name: 'Sentadilla',
+        custom: false,
+        tracking: 'weight_reps' as const,
+        sessions: one(300),
+      },
     ],
     references: [
       reference(BENCH, BENCH_MEN),
@@ -592,7 +723,8 @@ describe('buildStrengthStanding (AC9, AC10, AC12, AC14)', () => {
       league: null,
       table: null,
       reason: 'not_enough_data',
-      cohort: { n: 12, appWeight: 0 },
+      // A cohort below 50 users is reported as 0 (D9).
+      cohort: { n: 0, appWeight: 0 },
     });
     expect(byId.get(OWN)).toMatchObject({ percentile: null, reason: 'no_reference', table: null });
     // 300 kg at 80 kg: 3.75 × body weight, above 1.5 × 2 = 3.
@@ -645,6 +777,55 @@ describe('buildStrengthStanding (AC9, AC10, AC12, AC14)', () => {
     );
   });
 
+  it('ranks a lift with its best plausible set and flags the typo (M1)', () => {
+    const standing = buildStrengthStanding({
+      ...input,
+      lifts: [
+        {
+          exerciseId: SQUAT,
+          name: 'Sentadilla',
+          custom: false,
+          tracking: 'weight_reps',
+          sessions: [
+            { localDate: '2026-12-01', sets: [set(120, 1)] },
+            { localDate: '2026-12-10', sets: [set(300, 1)] },
+          ],
+        },
+      ],
+    });
+    // 300 kg (3.75) is above the bound of 3; 120 kg (1.5) ranks.
+    expect(standing.lifts[0]).toMatchObject({
+      bestE1rmKg: 120,
+      ratio: 1.5,
+      implausibleSet: true,
+      reason: null,
+      percentile: referencePercentile(1.5, { '10': 1, '90': 2 }),
+    });
+    expect(standing.overall?.exerciseIds).toEqual([SQUAT]);
+  });
+
+  it('flags an implausible-only lift without counting it in "Tu liga" (M1)', () => {
+    const squat = buildStrengthStanding(input).lifts.find((l) => l.exerciseId === SQUAT);
+    expect(squat).toMatchObject({ implausibleSet: true, percentile: null });
+    expect(buildStrengthStanding(input).overall?.exerciseIds).not.toContain(SQUAT);
+  });
+
+  it('skips exercises that are not weight ones', () => {
+    const standing = buildStrengthStanding({
+      ...input,
+      lifts: [
+        {
+          exerciseId: BENCH,
+          name: 'Press de banca',
+          custom: false,
+          tracking: 'reps',
+          sessions: one(100),
+        },
+      ],
+    });
+    expect(standing.lifts).toEqual([]);
+  });
+
   it('never reads a cohort below 50 users, even if one were given (AC14)', () => {
     const standing = buildStrengthStanding({
       ...input,
@@ -664,6 +845,7 @@ describe('buildStrengthStanding (AC9, AC10, AC12, AC14)', () => {
           exerciseId: BENCH,
           name: 'Press de banca',
           custom: false,
+          tracking: 'weight_reps' as const,
           sessions: [{ localDate: '2025-01-01', sets: [set(100, 1)] }],
         },
       ],
