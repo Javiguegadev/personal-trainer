@@ -22,5 +22,6 @@ export * from './review';
 export * from './safety';
 export * from './training';
 export * from './voice';
+export * from './water';
 export * from './weight';
 export * from './workout-draft';

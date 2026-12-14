@@ -205,8 +205,32 @@ sets `contains_alcohol`.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Branch `feat/spec-023-water`, from `feat/spec-025-meal-plans` (the export and the consent changed in
+  specs 022 and 025, not merged yet).
 - Draft domain review (2026-12-08) applied: no computed target with `pregnancy` (it covers
   breastfeeding and the app shows no targets with it); the caution also for 1 L within 60 min, worded
   for sport and heat too; parts shown to 0.1 L adding up to the total.
-- Decisions taken during implementation:
+- Decisions taken during implementation (the human approved D1–D8 on 2026-12-14):
+  - D1. The intensity of a session: a logged one with a session RPE reads it (1–4 light, 5–7
+    moderate, 8–10 hard); without an RPE, and for a planned one, the intensity of the profile activity
+    of the same kind (gym = strength); none: moderate. A planned gym session without minutes counts
+    the minutes of the profile's strength activity, or 60.
+  - D2. Sex `other`: the mean of both bases, 1.8 L with a 65 kg reference (as the energy targets).
+  - D3. The 4.5 L bound shows as a part of its own, `cap` ("Tope diario de la app: −0,3 L"): the base
+    only takes the rounding difference.
+  - D4. Open Food Facts products in ml are marked alcoholic when read (category
+    `en:alcoholic-beverages` or alcohol above 0.5 %).
+  - D5. On a past day only the logged training counts: a plan not done does not raise its target.
+  - D6. The day's response lists the counted drinks of the food log (`foodDrinks`: item id, meal,
+    name, ml), so a meal item deleted offline stops counting at once (AC6).
+  - D7. A recipe in ml does not count when one of its ingredients is alcoholic (read when the day is
+    read, so no flag goes stale).
+  - D8. No purge job exists for tombstones: a write purges the user's water tombstones older than
+    30 days.
+  - D9. The day's response also carries `targetInput` (the formula's input without the hot day), so the
+    app recomputes the target with `waterTarget` when the chip or the own target changes offline.
+  - D10. A `water_days` row is kept when the chip is turned off (`hot_day = false`), so an older write
+    from another device cannot turn it back on (last write wins).
+  - D11. The export change (`waterEntries`, `waterDays`, `waterTargetMl`) lands with the API step, where
+    the store fills it.
