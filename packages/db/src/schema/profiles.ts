@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   numeric,
   smallint,
@@ -60,6 +61,12 @@ export const profiles = pgTable(
     energyCalibratedAt: timestamp('energy_calibrated_at', { withTimezone: true }),
     /** The user's own daily water target in ml (spec 023 AC3); null means the computed one. */
     waterTargetMl: smallint('water_target_ml'),
+    /** "Comparaciones con otros usuarios" (spec 024 AC13): off, the user leaves the next cohort. */
+    compareStrength: boolean('compare_strength').notNull().default(true),
+    /** The group a user with sex `other` is compared with (spec 024 D5); null until chosen. */
+    strengthGroup: sexEnum('strength_group'),
+    /** A synthetic user of the dev seed (spec 024 AC16); never in production. */
+    synthetic: boolean('synthetic').notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -78,6 +85,10 @@ export const profiles = pgTable(
     check(
       'profiles_water_target_ml_range',
       sql`${t.waterTargetMl} is null or ${t.waterTargetMl} between 500 and 5000`,
+    ),
+    check(
+      'profiles_strength_group',
+      sql`${t.strengthGroup} is null or ${t.strengthGroup} <> 'other'`,
     ),
     pgPolicy('profiles_select_own', {
       for: 'select',
