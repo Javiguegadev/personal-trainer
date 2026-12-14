@@ -252,8 +252,16 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [x] contracts · [x] core · [x] db · [x] api · [x] client · [x] ui · [ ] e2e · [ ] ai (part c, E7) ·
+- [x] contracts · [x] core · [x] db · [x] api · [x] client · [x] ui · [x] e2e · [ ] ai (part c, E7) ·
       [ ] eval (part c)
+- Parts (a) and (b) complete on 2026-12-14: AC1–AC9 and AC14–AC16 covered by tests (AC1 and AC6 in
+  `packages/db/src/knowledge/dishes/*.test.ts` on the real catalog, the rules in
+  `packages/core/src/plan/*.test.ts`, the journeys in `apps/e2e/tests/meal-plan.spec.ts`). AC10–AC13
+  are part (c), E7. Left for the human: the phone check in Expo Go (the dish screen's version cards
+  at 360 px, the form's day toggles, the menu's "Cambiar" inline and its long scroll, the 10-second
+  "Deshacer", AC5's "under a second" on a phone); a read of the `dishes.*` and `mealPlan.*` copy in
+  es and en; the professional review (`docs/knowledge/dish-review.md` and the Open questions);
+  before merging, migration `0022`, `import:foods` and `import:dishes` on production.
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three
@@ -315,6 +323,13 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   by, "Otra propuesta", the notes first; "Añadir al plan" writes once and offers "Deshacer" for 10 s
   (AC8). Checked on web at 390 px, light and dark: 7 days, 25 meals, undo removes exactly them (D27–D30).
   Next, e2e (`meal-plan.spec.ts`).
+- 2026-12-14: e2e. `apps/e2e/tests/meal-plan.spec.ts` (5 journeys, 15 s): a dish found by search,
+  its screen, a version logged (input method `search`) and one planned from the dish opened alone
+  (AC2, AC3, the AC15 mark); the form, the menu within tolerance every day, "Cambiar", "Quitar",
+  "Otra propuesta" on one day only, nothing written before "Añadir al plan", one write of 14 meals
+  and "Deshacer" (AC4–AC8); "lactosa, kiwi": the by-name note and no milk or kiwi dish (AC6, AC9);
+  no menus with `ed_soft_stop` (AC14) or in pregnancy (AC15). The related suites pass (planner,
+  food, recipes, feedback: 19/19).
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,

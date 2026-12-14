@@ -170,11 +170,17 @@ pnpm format
   95.8 %) after moving the reading to a non-strict `answer` tool (D33: the strict schema was past the
   structured-output limits). Left: the iPhone development build of spec 016 and the phone check, a
   read of the summary and spoken sentences, the professional review (Open questions).
-- Specs 023–026 approved on 2026-12-08 with the human's answers, not started (implemented in numeric
-  order after spec 022): 023 water target and counter, 024 record celebration with a percentile among
-  users and strength leagues (about 40 lifts with approximate references), 025 meal plans (dishes
-  written by Claude with goal variants, a free plan from `core`, an AI plan for premium in E7), 026
-  community recipes (alias, stars, reports, benefit filters).
+- Specs 023–026 approved on 2026-12-08 with the human's answers (the human chose 025 first): 023
+  water target and counter, 024 record celebration with a percentile among users and strength
+  leagues (about 40 lifts with approximate references), 025 meal plans (dishes written by Claude with
+  goal variants, a free plan from `core`, an AI plan for premium in E7), 026 community recipes
+  (alias, stars, reports, benefit filters).
+- Spec 025 parts (a) and (b) (the dish catalog: 60 dishes, 213 versions as `dish` foods; the dish
+  screen; "Proponer menú" built on the device, previewed, accepted into the planner with undo): done
+  with E2E on 2026-12-14 on `feat/spec-025-meal-plans`; migration `0022` applied and the dishes
+  imported on dev; no consent change. Left: the phone check, a read of the copy, the professional
+  review (`docs/knowledge/dish-review.md`), `0022` and the imports on production. Part (c) (the AI
+  plan) waits for E7.
 - Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
   targets; stage E11): part (a) (the request checked by hand with `pro:review`, link codes, the
   client's decision with scopes, "Panel profesional", the client's read-only screen and day) done with
