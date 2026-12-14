@@ -205,7 +205,21 @@ sets `contains_alcohol`.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e
+- Complete on 2026-12-14: AC1–AC13 covered by tests. AC1, AC2 and the formula in
+  `packages/core/src/water/target.test.ts`; the totals, the caution, `ed_soft_stop` and the write
+  checks (AC5, AC6, AC9–AC12) in `packages/core/src/water/{totals,write,day}.test.ts`; the routes
+  (200 / 400 / 401 / 403, the 10 L limit, the dates, the export and the deletion, AC12, AC13) in
+  `apps/api/src/routes/me/water.test.ts`; the optimistic and queued writes (AC4, AC8, D22) in
+  `packages/api-client/src/water.test.ts`; the journeys in `apps/e2e/tests/water.spec.ts` (4 tests:
+  the card, other drinks, the hot day, "Objetivo cumplido", the detail, delete and undo, yesterday,
+  the 10 L refusal, a read-only day, "Tus datos" (AC1, AC4–AC7, AC9, AC10, AC12); offline (AC8);
+  pregnancy and the own target (AC3); `ed_soft_stop` (AC11)). Left for the human: the phone check in
+  Expo Go (the decimal keyboard of "Otra cantidad" and of the own target, the quick buttons with one
+  thumb at 360 px, the 5-second "Deshacer", the detail and its back gesture); a read of the
+  `water.*` copy in es and en (and `food.custom.containsAlcohol`); the professional review (Open
+  questions); before merging, migration `0023`, `import:foods` and `off:alcohol` on production
+  (consent `2026-12-v14`).
 - Branch `feat/spec-023-water`, from `feat/spec-025-meal-plans` (the export and the consent changed in
   specs 022 and 025, not merged yet).
 - Draft domain review (2026-12-08) applied: no computed target with `pregnancy` (it covers
@@ -271,3 +285,6 @@ sets `contains_alcohol`.
   - UI part 2 (the day's detail `water/[date]`, the card's link to it, the line in "Tus datos") done on
     2026-12-14.
   - UI part 3 ("Contiene alcohol" in the own food form, D14) done on 2026-12-14.
+- 2026-12-14: e2e. `apps/e2e/tests/water.spec.ts` (4 journeys, about 1 min) on a clock fixed to a
+  Monday at noon. The related suites pass (drinks, barcode, recipes, food, weight, soft-stop,
+  privacy, onboarding: 27/27).

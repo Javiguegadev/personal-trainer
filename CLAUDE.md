@@ -181,6 +181,12 @@ pnpm format
   imported on dev; no consent change. Left: the phone check, a read of the copy, the professional
   review (`docs/knowledge/dish-review.md`), `0022` and the imports on production. Part (c) (the AI
   plan) waits for E7.
+- Spec 023 (water: a daily target in litres from `water-v1` in `@pt/core`, a counter on Today with
+  quick buttons and undo, the drinks of the food log without alcohol, the hot-day chip, the user's
+  own target, the day's detail `water/[date]`, "Contiene alcohol" on own foods in ml): done with E2E
+  on 2026-12-14 on `feat/spec-023-water` (from the spec 025 branch); migration `0023` applied and the
+  foods imported again on dev; consent `2026-12-v14`. Left: the phone check, a read of the copy, the
+  professional review (Open questions), `0023`, `import:foods` and `off:alcohol` on production.
 - Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
   targets; stage E11): part (a) (the request checked by hand with `pro:review`, link codes, the
   client's decision with scopes, "Panel profesional", the client's read-only screen and day) done with
