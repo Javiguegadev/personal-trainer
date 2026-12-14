@@ -6,3 +6,4 @@ coverage/
 .agents/
 .aider-desk/
 packages/api-client/src/mock/dishes.json
+packages/api-client/src/mock/strength.json

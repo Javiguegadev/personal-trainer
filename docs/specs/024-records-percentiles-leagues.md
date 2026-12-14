@@ -280,7 +280,7 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] data · [x] api · [x] seed · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] data · [x] api · [x] seed · [x] client · [ ] ui · [ ] e2e
 - Done on 2026-12-15: contracts (consent `2026-12-v15`), db (migration `0024` applied on dev), core
   (`training/standing`, `training/celebration`), data (`import:strength` on dev: 730 rows, 73 lifts;
   17 machine and cable lifts wait for the professional; review in
@@ -306,8 +306,20 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
   `--remove` too. Tests: the plan (AC16, sampled percentiles around the reference's median, the
   checks of the tables), the actions of a run, the environment guard (D3). **Not run on dev yet**:
   `.env` has no `DEV_SUPABASE_REF` (the guard refused, as it should).
-- Next: client (+ mock: the standing built with `buildStrengthStanding` from the mock's own data,
-  synthetic cohorts optional), UI in five parts, e2e.
+- Client done on 2026-12-15 (`packages/api-client/src/strength.ts`): `getStrengthStanding`,
+  `setStrengthComparison`; one cached standing per locale, no day in the key, kept in the offline cache
+  (AC15); `useStrengthStanding`, `useSetStrengthComparison` (optimistic, queued offline in the
+  `strength` scope, undone and reported when refused), `useApplySetToStanding` (a completed set placed
+  with `standingWithRecord`), `strengthDeviceContext` (the cached profile and today's body weight, for
+  `effectiveStatus` and the celebration). Mock: `strength:snapshot` writes `mock/strength.json` (the
+  anchor curves and the derived ratios; a test fails when it is out of date), the mock builds the
+  standing with `buildStrengthStanding` as the API, with cohorts of 320 men and 180 women per anchor
+  and 140 and 70 per derived lift; lifts without a reference have none (AC9).
+  - D12. Writes that change the standing: a saved or deleted workout and a weight write refetch it; a
+    profile save drops it (`resetQueries`) and fetches it again (sex, birth date or a flag can change
+    the status). Offline, a queued weight keeps the cached standing and the device reads the flags and
+    the body weight again (`effectiveStatus`, M3).
+- Next: UI in five parts, e2e.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the

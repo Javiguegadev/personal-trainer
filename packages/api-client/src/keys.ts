@@ -20,3 +20,9 @@ export const proposalsKey = ['proposals'] as const;
  * training of the day raises its target, so those writes refetch it.
  */
 export const waterKey = ['water'] as const;
+
+/**
+ * Prefix of `GET /me/strength/standing` (spec 024). A saved workout or a weight changes the ratios, and
+ * a profile change can change the status, so those writes refetch it.
+ */
+export const strengthKey = ['strength'] as const;

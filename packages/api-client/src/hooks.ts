@@ -27,6 +27,8 @@ import type {
   WaterEntrySaveResponse,
   WaterHotDayResponse,
   WaterOwnTargetResponse,
+  SetValues,
+  StrengthComparison,
   WeekRequest,
   WeightSaveResponse,
 } from '@pt/contracts';
@@ -99,7 +101,7 @@ import {
   type SaveTrainingProfileVariables,
   type SaveWorkoutVariables,
 } from './training';
-import { meKey } from './keys';
+import { meKey, strengthKey } from './keys';
 import { mealPlanSourcesState, recipeIdsOf, type MealPlanSourcesState } from './meal-plan';
 import {
   dismissRejectedPlanWrite,
@@ -172,6 +174,15 @@ import {
   type SetWaterHotDayVariables,
   type SetWaterTargetVariables,
 } from './water';
+import {
+  applySetToStanding,
+  dismissStrengthRejection,
+  strengthKeys,
+  strengthStandingQueryOptions,
+  type RejectedStrengthWrite,
+  type SetStrengthComparisonVariables,
+} from './strength';
+import type { DeviceContext } from '@pt/core';
 
 export const queryKeys = {
   me: meKey,
@@ -208,9 +219,14 @@ export async function afterConsent(queryClient: QueryClient): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: queryKeys.me });
 }
 
-/** `PUT /me/profile` returns the new `/me`: write it to the cache instead of refetching. */
+/**
+ * `PUT /me/profile` returns the new `/me`: write it to the cache instead of refetching. The sex, the
+ * birth date or a flag can change whether and how the user is compared (spec 024 AC5): the cached
+ * standing is dropped and fetched again.
+ */
 export function afterProfileSaved(queryClient: QueryClient, me: MeResponse): void {
   queryClient.setQueryData(queryKeys.me, me);
+  void queryClient.resetQueries({ queryKey: strengthKey });
 }
 
 /**
@@ -402,6 +418,51 @@ export function createApiHooks(api: ApiClient) {
         initialData: null,
       });
       return { rejected: data, dismiss: () => dismissWaterRejection(queryClient) };
+    },
+
+    /**
+     * The strength standing: status, lifts with percentile, league and blended table, "Tu liga" (spec
+     * 024). Cached offline (AC15): with no coverage the last one shows, with its `computedAt`.
+     */
+    useStrengthStanding: (locale: Locale, today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({
+        ...strengthStandingQueryOptions(api, locale, today),
+        enabled: options.enabled ?? true,
+      }),
+
+    /**
+     * "Comparaciones con otros usuarios" and the group of sex `other` (AC13, D5): optimistic and
+     * offline-safe, from the defaults registered with `registerStrengthMutations`.
+     */
+    useSetStrengthComparison: () =>
+      useMutation<StrengthComparison, unknown, SetStrengthComparisonVariables>({
+        mutationKey: strengthKeys.comparison,
+      }),
+
+    /** How many strength writes have not reached the server yet. */
+    usePendingStrengthWrites: (): number =>
+      useMutationState({
+        filters: { mutationKey: strengthKeys.mutations, status: 'pending' },
+        select: (mutation) => mutation.mutationId,
+      }).length,
+
+    /** The last strength write the API rejected, and how to dismiss it. */
+    useRejectedStrengthWrite: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<RejectedStrengthWrite | null>({
+        queryKey: strengthKeys.rejected,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return { rejected: data, dismiss: () => dismissStrengthRejection(queryClient) };
+    },
+
+    /** AC15: places a completed set in the cached standing, offline too (see `applySetToStanding`). */
+    useApplySetToStanding: () => {
+      const queryClient = useQueryClient();
+      return (record: { exerciseId: string; set: SetValues }, context: DeviceContext) =>
+        applySetToStanding(queryClient, record, context);
     },
 
     /** The food log of the last 8 days (spec 005 AC15, AC13). */

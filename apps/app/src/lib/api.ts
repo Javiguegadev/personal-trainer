@@ -5,6 +5,7 @@ import {
   registerCustomFoodMutations,
   registerFoodMutations,
   registerPlanMutations,
+  registerStrengthMutations,
   registerTrainingMutations,
   registerWaterMutations,
   registerWeightMutations,
@@ -47,6 +48,7 @@ registerTrainingMutations(queryClient, api);
 registerCheckinMutations(queryClient, api);
 registerPlanMutations(queryClient, api);
 registerWaterMutations(queryClient, api);
+registerStrengthMutations(queryClient, api);
 setupOnlineManager();
 
 export const {
@@ -112,6 +114,11 @@ export const {
   useSetWaterTarget,
   usePendingWaterWrites,
   useRejectedWaterWrite,
+  useStrengthStanding,
+  useSetStrengthComparison,
+  usePendingStrengthWrites,
+  useRejectedStrengthWrite,
+  useApplySetToStanding,
   useWeekLog,
   useSaveWeek,
   usePlan,

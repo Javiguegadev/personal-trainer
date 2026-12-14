@@ -421,6 +421,28 @@ describe('createApiClient', () => {
         body: { ml: 2000 },
         res: () => Response.json({ ml: 2000 }),
       },
+      // Spec 024: the strength standing and the comparison setting.
+      {
+        run: (a: Api) => a.getStrengthStanding({ locale: 'en', today: '2026-11-11' }),
+        method: 'GET',
+        path: '/me/strength/standing?locale=en&today=2026-11-11',
+        res: () =>
+          Response.json({
+            status: 'off',
+            comparison: { enabled: false, group: null },
+            group: null,
+            overall: null,
+            lifts: [],
+            computedAt: '2026-11-11T10:00:00.000Z',
+          }),
+      },
+      {
+        run: (a: Api) => a.setStrengthComparison({ enabled: true, group: 'female' }),
+        method: 'PUT',
+        path: '/me/strength/comparison',
+        body: { enabled: true, group: 'female' },
+        res: () => Response.json({ enabled: true, group: 'female' }),
+      },
       // Spec 014: weekly review, decision and calibration reset.
       {
         run: (a: Api) => a.getReview({ today: '2026-11-25' }),

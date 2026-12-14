@@ -111,7 +111,11 @@ import {
   WaterEntryUpsertRequestSchema,
   WaterHotDayRequestSchema,
   WaterOwnTargetRequestSchema,
+  STRENGTH_LIMITS,
+  StrengthComparisonRequestSchema,
+  StrengthStandingQuerySchema,
   type StrengthComparison,
+  type StrengthStandingResponse,
   type WaterDay,
   type WaterDayResponse,
   type WaterEntry,
@@ -120,6 +124,12 @@ import {
   USUAL_SLEEP,
   WEIGHT_TREND_RULES,
   addDays,
+  buildStrengthStanding,
+  cohortGroup,
+  labelFor,
+  standingStatus,
+  type RatioSession,
+  type StandingLiftInput,
   applyLatestWeight,
   assistantBreakdown,
   clientToday,
@@ -227,6 +237,7 @@ import {
   mockStreamScript,
 } from './assistant';
 import { mockVoiceReading } from './voice';
+import { mockStrengthCohorts, mockStrengthReferences } from './strength';
 import { mockProduct, mockProductById, mockProductContainsAlcohol } from './products';
 import { parseMockToken, type MockUser } from './identity';
 import { createMockProfessional, type MockProRecord } from './professional';
@@ -763,6 +774,80 @@ export function createMockApiClient({
       checkins: record.checkins.filter((c) => c.deletedAt === null && inRange(c.localDate)),
       logged: record.workouts.filter((w) => !w.deleted && inRange(w.localDate)),
       planned: record.plannedWorkouts.filter((w) => w.deletedAt === null && inRange(w.localDate)),
+    });
+  };
+
+  /**
+   * `GET /me/strength/standing` (spec 024), as the API's `loadStrengthStanding`: the user's weight
+   * lifts of the 365 days ending on `today`, their weight log, the references of the mock catalog's
+   * lifts and the mock's cohorts (`mock/strength.ts`). Nothing is read unless the status is `on`.
+   */
+  const strengthStandingOf = (
+    record: UserRecord,
+    profile: Profile,
+    today: string,
+    locale: Locale,
+  ): StrengthStandingResponse => {
+    const computedAt = now().toISOString();
+    const base = {
+      today,
+      computedAt,
+      profile: {
+        sex: profile.sex,
+        birthDate: profile.birthDate,
+        safetyFlags: profile.safetyFlags,
+        weightKg: profile.weightKg,
+      },
+      comparison: record.strengthComparison,
+    };
+    const status = standingStatus({ ...base.profile, comparison: base.comparison, today });
+    const group = cohortGroup(profile.sex, base.comparison.group);
+    const empty = { weights: [], lifts: [], references: [], cohorts: [], names: {} };
+    if (status !== 'on' || group === null) return buildStrengthStanding({ ...base, ...empty });
+    const from = addDays(today, -(STRENGTH_LIMITS.windowDays - 1));
+    const workouts = record.workouts
+      .filter((w) => !w.deleted && w.localDate >= from && w.localDate <= today)
+      .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    const sessions = new Map<string, RatioSession[]>();
+    for (const workout of workouts) {
+      for (const exercise of workout.exercises) {
+        if (exercise.exerciseId === null || exercise.tracking !== 'weight_reps') continue;
+        const list = sessions.get(exercise.exerciseId) ?? [];
+        list.push({ localDate: workout.localDate, sets: exercise.sets });
+        sessions.set(exercise.exerciseId, list);
+      }
+    }
+    const own = new Map(ownExercises(record).map((e) => [e.id, e]));
+    const lifts = [...sessions].flatMap(([exerciseId, liftSessions]): StandingLiftInput[] => {
+      const exercise = exerciseById.get(exerciseId) ?? own.get(exerciseId);
+      if (!exercise) return [];
+      return [
+        {
+          exerciseId,
+          name: labelFor(exercise, locale),
+          custom: !exerciseById.has(exerciseId),
+          tracking: 'weight_reps',
+          sessions: liftSessions,
+        },
+      ];
+    });
+    const compared = lifts.filter((l) => !l.custom).map((l) => l.exerciseId);
+    const references = mockStrengthReferences(group, compared);
+    const names: Record<string, string> = {};
+    for (const reference of references) {
+      const anchor = reference.anchorExerciseId && exerciseById.get(reference.anchorExerciseId);
+      if (anchor) names[anchor.id] = labelFor(anchor, locale);
+    }
+    const weightsFrom = addDays(from, -STRENGTH_LIMITS.bodyWeightWindowDays);
+    return buildStrengthStanding({
+      ...base,
+      weights: record.weights
+        .filter((w) => w.localDate >= weightsFrom && w.localDate <= today)
+        .map((w) => ({ localDate: w.localDate, weightKg: w.weightKg })),
+      lifts,
+      references,
+      cohorts: mockStrengthCohorts(group, compared, computedAt),
+      names,
     });
   };
 
@@ -1875,6 +1960,31 @@ export function createMockApiClient({
       record.waterTargetMl = ml;
       persist();
       return { ml };
+    },
+
+    getStrengthStanding: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { locale, today } = parse(StrengthStandingQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      return strengthStandingOf(record, record.profile, today, locale);
+    },
+
+    // As the API's `saveStrengthComparison`: a group only from sex `other` (D5).
+    setStrengthComparison: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(StrengthComparisonRequestSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      const other = record.profile.sex === 'other';
+      if (!other && request.group != null) throw fail('validation_error', { group: 'not_allowed' });
+      const current = record.strengthComparison;
+      record.strengthComparison = {
+        enabled: request.enabled,
+        group: other ? (request.group === undefined ? current.group : request.group) : null,
+      };
+      persist();
+      return record.strengthComparison;
     },
 
     searchFoods: async (q, locale) => {

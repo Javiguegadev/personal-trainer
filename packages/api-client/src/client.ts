@@ -1,4 +1,10 @@
 import {
+  StrengthComparisonSchema,
+  StrengthStandingResponseSchema,
+  type StrengthComparison,
+  type StrengthComparisonRequest,
+  type StrengthStandingQuery,
+  type StrengthStandingResponse,
   WaterDayResponseSchema,
   WaterEntrySaveResponseSchema,
   WaterHotDayResponseSchema,
@@ -408,6 +414,23 @@ export function createApiClient({
     /** `PUT /me/water/target`: the user's own target, or null for the computed one (AC3). */
     setWaterTarget: (body: WaterOwnTargetRequest): Promise<WaterOwnTargetResponse> =>
       request('/me/water/target', WaterOwnTargetResponseSchema, { method: 'PUT', json: body }),
+
+    /**
+     * `GET /me/strength/standing`: the status, each weight lift with its percentile, league and blended
+     * table, and "Tu liga" (spec 024). `today` is the device's day (D11).
+     */
+    getStrengthStanding: ({
+      locale,
+      today,
+    }: StrengthStandingQuery): Promise<StrengthStandingResponse> =>
+      request(
+        `/me/strength/standing?locale=${locale}&today=${today}`,
+        StrengthStandingResponseSchema,
+      ),
+
+    /** `PUT /me/strength/comparison`: "Comparaciones con otros usuarios" and the group (AC13, D5). */
+    setStrengthComparison: (body: StrengthComparisonRequest): Promise<StrengthComparison> =>
+      request('/me/strength/comparison', StrengthComparisonSchema, { method: 'PUT', json: body }),
 
     /** `GET /foods/search`: at most 25 foods, best first (spec 005 AC4). */
     searchFoods: (q: string, locale: Locale): Promise<FoodSearchResponse> =>

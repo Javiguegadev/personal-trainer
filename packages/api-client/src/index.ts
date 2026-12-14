@@ -16,6 +16,7 @@ export * from './professional';
 export * from './proposals';
 export * from './review';
 export * from './safety';
+export * from './strength';
 export * from './training';
 export * from './voice';
 export * from './water';
