@@ -11,11 +11,15 @@ import { ProfileForm } from '@/components/ProfileForm';
 import { SafetyNotices } from '@/components/SafetyNotices';
 import { Screen } from '@/components/Screen';
 import { TargetsCard } from '@/components/TargetsCard';
+import { WaterTargetLine } from '@/components/WaterTargetLine';
 import { useI18n } from '@/hooks/useI18n';
 import { useProfileEditor } from '@/hooks/useProfileEditor';
 import { useMe } from '@/lib/api';
 
-/** AC16: edit the profile; targets are recomputed and stored as a new row (old ones keep `valid_to`). */
+/**
+ * AC16: edit the profile; targets are recomputed and stored as a new row (old ones keep `valid_to`).
+ * Today's water target follows the targets, with a link to its detail (spec 023).
+ */
 export default function ProfileSettingsScreen() {
   const me = useMe();
   const profile = me.data?.profile;
@@ -87,6 +91,7 @@ function ProfileSettings({
             />
           ) : null}
           <SafetyNotices notices={editor.notices} floorKcal={editor.floorKcal} />
+          <WaterTargetLine units={profile.units} />
         </>
       )}
       <ProfileForm

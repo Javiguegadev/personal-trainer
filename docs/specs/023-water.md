@@ -263,3 +263,10 @@ sets `contains_alcohol`.
     users). An entry that would take the day above 10 L is refused on the device with the reason
     (AC10), before the API's 400.
   - UI part 1 (Today's card) done on 2026-12-14.
+  - D20. The detail says "Te faltan" only on today: on a day gone by it is not something to act on.
+  - D21. Over the user's own target the detail offers "Cambiar mi objetivo" and "Volver al
+    calculado"; with no computed target (AC3) the second reads "Quitar mi objetivo".
+  - D22. A delete answered while its "Deshacer" is still queued does not touch the cached day
+    (`@pt/api-client`): the entry no longer vanishes for a moment before it comes back.
+  - UI part 2 (the day's detail `water/[date]`, the card's link to it, the line in "Tus datos") done on
+    2026-12-14.

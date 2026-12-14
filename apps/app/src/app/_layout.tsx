@@ -133,6 +133,7 @@ function RootNavigator() {
           <Stack.Screen name="voice" options={{ presentation: 'modal' }} />
           <Stack.Screen name="day/[date]" />
           <Stack.Screen name="checkin/[date]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="water/[date]" />
           <Stack.Screen name="plan/item/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/workout" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/copy" options={{ presentation: 'modal' }} />

@@ -155,10 +155,20 @@ export function registerWaterMutations(queryClient: QueryClient, api: ApiClient)
     );
     reject(variables.localDate, error);
   };
+  /** The writes of one entry still waiting, the one being answered included. */
+  const queuedWrites = (id: string) =>
+    queryClient
+      .getMutationCache()
+      .findAll({ mutationKey: waterKeys.mutations, status: 'pending' })
+      .filter((mutation) => (mutation.state.variables as { id?: unknown } | undefined)?.id === id)
+      .length;
   const entryOnSuccess = (
     data: WaterEntrySaveResponse,
     variables: { id: string; localDate: string },
   ) => {
+    // A later write of the same entry is queued ("Deshacer" after a delete, D18): its optimistic
+    // state stays until it is answered.
+    if (queuedWrites(variables.id) > 1) return;
     // The stored entry can differ from the one sent: a later write from another device wins.
     updateDay(variables.localDate, (day) => withWaterEntry(day, variables.id, data.entry));
   };

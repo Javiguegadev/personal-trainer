@@ -117,6 +117,34 @@ describe('water mutations (spec 023 AC8)', () => {
     expect((await stored(api)).entries).toEqual([]);
   });
 
+  it('keeps an entry brought back by "Deshacer" while its delete is answered (D18)', async () => {
+    const { api, queryClient, save, remove, cached, load } = await setup();
+    await load();
+    await save(saveVars(1, { recordedAt: at(10) }));
+    // Both wait for the connection, so the delete is answered while the undo is still queued.
+    onlineManager.setOnline(false);
+    const deleted = remove({ id: ENTRY(1), localDate: TODAY, recordedAt: at(20), today: TODAY });
+    const restored = save(saveVars(1, { recordedAt: at(30) }));
+    await tick();
+    expect(cached()?.entries.map((e) => e.id)).toEqual([ENTRY(1)]);
+    // Every change of the cached day from here on shows the entry: the delete's answer does not
+    // overwrite the queued write that brings it back.
+    const seen: string[][] = [];
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.query.queryKey.join() !== waterKeys.day(TODAY).join())
+        return;
+      const day = event.query.state.data as WaterDayResponse | undefined;
+      if (day) seen.push(day.entries.map((e) => e.id));
+    });
+    onlineManager.setOnline(true);
+    await queryClient.resumePausedMutations();
+    await Promise.all([deleted, restored]);
+    unsubscribe();
+    expect(seen.every((ids) => ids.includes(ENTRY(1)))).toBe(true);
+    expect(cached()?.entries.map((e) => e.id)).toEqual([ENTRY(1)]);
+    expect((await stored(api)).entries.map((e) => e.id)).toEqual([ENTRY(1)]);
+  });
+
   it('queues writes made offline and sends them once after a restart', async () => {
     const { api, queryClient, save, remove, cached, load } = await setup();
     await load();
