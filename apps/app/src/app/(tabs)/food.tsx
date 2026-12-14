@@ -10,6 +10,7 @@ import {
 import {
   dailyTotals,
   lastDays,
+  mealPlanAvailability,
   pendingPlannedItems,
   repeatableMeal,
   showsFoodNumbers,
@@ -162,6 +163,16 @@ function FoodLog({
             }
           />
         ))}
+        {/* The planner says why there are no menus with a safety flag (spec 025 AC14, AC15). */}
+        {mealPlanAvailability(profile.safetyFlags, targets !== null) === 'ok' ? (
+          <Button
+            variant="secondary"
+            label={t.mealPlan.open}
+            accessibilityLabel={t.mealPlan.openLabel}
+            onPress={() => router.push('/plan/menu')}
+            testID="food-meal-plan"
+          />
+        ) : null}
       </>
     );
   }

@@ -252,7 +252,7 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [x] contracts · [x] core · [x] db · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
+- [x] contracts · [x] core · [x] db · [x] api · [x] client · [x] ui · [ ] e2e · [ ] ai (part c, E7) ·
       [ ] eval (part c)
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
@@ -304,6 +304,17 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   the time and meals, the allergens (or "none of the 14") with "check the labels", the diets, and "No
   recomendado en el embarazo" on `pregnancy_avoid` dishes; loading, error with retry and a gone dish.
   Checked on web at 390 px, light and dark (D25, D26). Next, ui part 2 ("Proponer menú" and its form).
+- 2026-12-14: ui parts 2 and 3, in one commit (the form is not usable without its preview).
+  `mealPlanDayChoices`, `togglePlanDay` and `mealPlanDays` in `@pt/core` (the form's days, tested).
+  "Proponer menú" in the planner (the week view, current and later weeks) and under the meals of the
+  Food tab; with `ed_soft_stop` or `pregnancy` the planner shows the line of AC14 or AC15 instead.
+  `plan/menu`: the form (AC4: days, meals a day with their names, time per meal, own recipes, the
+  profile's diet, allergies and dislikes read-only with "Cambiar en tu perfil"), its loading, offline
+  and error (with retry) states, then the proposed menu (AC5, AC7, AC9): each day with its meals,
+  "Cambiar" (the alternatives inline), "Quitar", the totals against the targets, what a day misses
+  by, "Otra propuesta", the notes first; "Añadir al plan" writes once and offers "Deshacer" for 10 s
+  (AC8). Checked on web at 390 px, light and dark: 7 days, 25 meals, undo removes exactly them (D27–D30).
+  Next, e2e (`meal-plan.spec.ts`).
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
@@ -392,3 +403,13 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   - D26. The dish screen does not warn about the user's own allergies (AC3 does not ask for it): the
     plan checks them (AC6), and a dish found by search is logged like any food. Worth adding after
     the professional review if they want it.
+  - D27. The form's days count from today: "Lo que queda de semana" is today to Sunday (today only
+    on a Sunday), "La semana que viene" next Monday to Sunday, "Elegir días" any days of the plan
+    horizon up to 7. Opened from next week in the planner, it starts on "La semana que viene". The
+    first proposal uses seed 0; "Otra propuesta" moves that day's seed on by one.
+  - D28. In the preview a dish's name opens its screen to read only (`?mode=view`: no add buttons).
+  - D29. "Añadir al plan" builds the input again from what the device holds then (D14); meals that
+    no longer fit are skipped and the toast says how many. The menu closes, and the planner or the
+    Food tab underneath shows "Deshacer" for 10 s (`MENU_UNDO_MS`; other plan changes keep 5 s).
+  - D30. The Food tab offers "Proponer menú" under the meals only when menus are available; the
+    lines of AC14 and AC15 are the planner's, as the ACs say.

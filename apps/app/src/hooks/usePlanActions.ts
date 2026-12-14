@@ -43,9 +43,9 @@ export function usePlanActions() {
     save: (changes: PlanChanges) => savePlan(changes, locale),
 
     /** A change with 5 seconds to undo it (AC6, AC11, AC12, AC20). */
-    saveWithUndo(changes: PlanChanges, undo: PlanChanges, message: string) {
+    saveWithUndo(changes: PlanChanges, undo: PlanChanges, message: string, undoMs?: number) {
       savePlan(changes, locale);
-      offerPlanUndo({ message, undo });
+      offerPlanUndo({ message, undo }, undoMs);
     },
 
     /** "Deshacer": the undo stamped now, so it wins over the change it undoes. */

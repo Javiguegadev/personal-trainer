@@ -137,6 +137,7 @@ function RootNavigator() {
           <Stack.Screen name="plan/workout" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/copy" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/fill" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="plan/menu" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pro/index" />
           <Stack.Screen name="pro/add" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pro/client/[clientId]/index" />

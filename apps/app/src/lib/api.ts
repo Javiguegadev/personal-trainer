@@ -80,6 +80,7 @@ export const {
   useBarcodeLookup,
   useDishes,
   useDish,
+  useMealPlanSources,
   useScanLabel,
   useMealDraft,
   useWorkoutDraft,

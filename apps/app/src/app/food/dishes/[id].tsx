@@ -34,14 +34,17 @@ import { useDish, useMe } from '@/lib/api';
 import { announceDishChoice } from '@/lib/dishChoice';
 import { queryClient } from '@/lib/query';
 
-/** What the add screen underneath does with the version chosen here; absent when opened alone. */
-type Mode = 'log' | 'plan';
+/**
+ * What the add screen underneath does with the version chosen here (`log`, `plan`); `view`: opened
+ * from a proposed menu, to read only. Absent when opened alone.
+ */
+type Mode = 'log' | 'plan' | 'view';
 
 /**
  * A dish (spec 025 AC3): its versions side by side with their kcal and macros per serving, the
  * ingredients and steps of the chosen one, the time, the allergens and the diets, and "Añadir al
  * registro" / "Planificar". `?variant=` opens on a version; `?mode=` says it was opened from the add
- * screen, which takes the chosen version back (`dishChoice`) in its own mode.
+ * screen, which takes the chosen version back (`dishChoice`) in its own mode, or from a menu.
  */
 export default function DishRoute() {
   const { t, locale } = useI18n();
@@ -77,7 +80,8 @@ export default function DishRoute() {
     );
   }
   const variant = DishVariantSchema.safeParse(params.variant);
-  const mode = params.mode === 'log' || params.mode === 'plan' ? params.mode : null;
+  const mode =
+    params.mode === 'log' || params.mode === 'plan' || params.mode === 'view' ? params.mode : null;
   return (
     <DishView
       dish={dish.data}
@@ -168,7 +172,7 @@ function DishView({
               layout="scroll"
               testID="dish-plan-day"
             />
-          ) : mode ? (
+          ) : mode === 'view' ? null : mode ? (
             <Button
               label={mode === 'plan' ? t.plan.addToPlan : d.addToLog}
               onPress={choose}
