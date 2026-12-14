@@ -82,10 +82,58 @@ export const PT_DISHES: KnowledgeSourceDefinition = {
     'Dishes and their variants: our own work. Their nutrition values are computed from their ingredients (Ciqual 2025, Anses, Licence Ouverte / Etalab 2.0).',
 };
 
+/**
+ * Spec 024: the upper tail of the strength references and the squat/bench and deadlift/bench ratios
+ * (D2, D4, D7), from raw full-power meets since 2012. Public domain; attribution suggested.
+ */
+export const OPENPOWERLIFTING: KnowledgeSourceDefinition = {
+  id: 'openpowerlifting',
+  name: 'OpenPowerlifting',
+  url: 'https://www.openpowerlifting.org',
+  license: 'Public domain (all rights waived)',
+  version: '2026-12-12',
+  attributionEs:
+    'Referencias de fuerza: usa datos del proyecto OpenPowerlifting (https://www.openpowerlifting.org), de dominio público. Puedes descargar una copia en https://gitlab.com/openpowerlifting/opl-data.',
+  attributionEn:
+    'Strength references: this page uses data from the OpenPowerlifting project (https://www.openpowerlifting.org), in the public domain. You may download a copy of the data at https://gitlab.com/openpowerlifting/opl-data.',
+};
+
+/**
+ * Spec 024: the general-population norms of the bench press and the leg press (D4), quoted with their
+ * citation. The license to quote them is pending (spec 024 Open questions).
+ */
+export const ACSM_COOPER_NORMS: KnowledgeSourceDefinition = {
+  id: 'acsm-cooper-norms',
+  name: 'The Cooper Institute norms (ACSM)',
+  url: 'https://www.acsm.org',
+  license: 'Quoted with citation (license check pending)',
+  version: 'reproduced tables (check against the book pending)',
+  attributionEs:
+    'Referencias de fuerza de press banca y prensa: normas de The Cooper Institute, recogidas en ACSM’s Guidelines for Exercise Testing and Prescription (American College of Sports Medicine).',
+  attributionEn:
+    'Bench press and leg press strength references: The Cooper Institute norms, as published in ACSM’s Guidelines for Exercise Testing and Prescription (American College of Sports Medicine).',
+};
+
+/** Spec 024: the ratios of the derived lifts to their anchors (approximate, our own estimates). */
+export const PT_STRENGTH_RATIOS: KnowledgeSourceDefinition = {
+  id: 'strength-ratios-v1',
+  name: 'Personal Trainer strength ratios',
+  url: 'https://personal-trainer-app.es',
+  license: 'Own content',
+  version: 'strength-v1',
+  attributionEs:
+    'Referencias aproximadas del resto de ejercicios: elaboración propia, a partir de su relación con el press banca, la sentadilla, el peso muerto o la prensa.',
+  attributionEn:
+    'Approximate references of the other exercises: our own work, from their relation with the bench press, the squat, the deadlift or the leg press.',
+};
+
 export const KNOWLEDGE_SOURCES = [
   CIQUAL_2025,
   OPEN_FOOD_FACTS,
   USER_SOURCE,
   FREE_EXERCISE_DB,
   PT_DISHES,
+  OPENPOWERLIFTING,
+  ACSM_COOPER_NORMS,
+  PT_STRENGTH_RATIOS,
 ] as const;

@@ -58,6 +58,7 @@ export type StrengthGroup = z.infer<typeof StrengthGroupSchema>;
 /** The age bands of the general-population norms (ACSM / Cooper Institute); 18–19 take 20–29's. */
 export const AgeBandSchema = z.enum(['18-29', '30-39', '40-49', '50-59', '60+']);
 export type AgeBand = z.infer<typeof AgeBandSchema>;
+export const AGE_BANDS = AgeBandSchema.options;
 
 const percentKey = z.string().regex(/^[1-9]\d?$/);
 
