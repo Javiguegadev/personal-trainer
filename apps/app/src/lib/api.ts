@@ -78,6 +78,8 @@ export const {
   useRecipe,
   useSaveRecipe,
   useBarcodeLookup,
+  useDishes,
+  useDish,
   useScanLabel,
   useMealDraft,
   useWorkoutDraft,

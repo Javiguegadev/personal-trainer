@@ -104,6 +104,8 @@ export function PortionSheet({
   const n = (value: number, decimals = 0) => formatNumber(value, locale, decimals);
   const quantityLabel = food.unit === 'ml' ? p.millilitres : p.grams;
   const r = t.food.recipe;
+  // A dish variant is a catalog recipe: "Plato · 6 ingredientes" (spec 025 AC2).
+  const dish = food.origin === 'dish';
   const recipeCount = food.recipe
     ? food.recipe.ingredients === 1
       ? r.ingredientsOne
@@ -112,7 +114,11 @@ export function PortionSheet({
   // Without a final weight its values are per 100 g of raw ingredients: grams of the cooked dish do
   // not match (spec 020 AC15). Not prompted with an eating-disorder signal (AC20).
   const gramsHint =
-    food.recipe && food.recipe.totalQuantity === null && showNumbers ? r.gramsHint : undefined;
+    food.recipe && food.recipe.totalQuantity === null && showNumbers
+      ? dish
+        ? t.dishes.gramsHint
+        : r.gramsHint
+      : undefined;
   const macros = preview
     ? [
         { key: 'protein', label: t.targets.protein, value: preview.nutrients.proteinG },
@@ -141,7 +147,7 @@ export function PortionSheet({
           ) : null}
           {recipeCount ? (
             <AppText tone="muted" testID="portion-recipe">
-              {format(r.summary, { count: recipeCount })}
+              {format(dish ? t.dishes.summary : r.summary, { count: recipeCount })}
             </AppText>
           ) : null}
         </View>

@@ -20,7 +20,7 @@ interface FoodRowProps {
 
 /**
  * A food in search results, recents, favourites or "Mis alimentos": name, brand, portion, kcal and its
- * star (AC14). A recipe is tagged "Receta" (spec 020 AC7).
+ * star (AC14). A recipe is tagged "Receta" (spec 020 AC7), a dish variant "Plato" (spec 025 AC2).
  */
 export function FoodRow({
   food,
@@ -41,9 +41,9 @@ export function FoodRow({
           kcal: formatNumber(Math.round(preview.nutrients.kcal), locale),
         })
       : portionText;
-  const caption = [food.brand, food.recipe ? t.food.recipe.tag : null, detail]
-    .filter(Boolean)
-    .join(' · ');
+  // A dish variant is a catalog recipe: "Plato", not "Receta" (spec 025 AC2).
+  const tag = food.origin === 'dish' ? t.dishes.tag : food.recipe ? t.food.recipe.tag : null;
+  const caption = [food.brand, tag, detail].filter(Boolean).join(' · ');
 
   return (
     <View style={[styles.row, { borderBottomColor: colors.border }]} testID={`food-${food.key}`}>

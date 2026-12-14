@@ -297,6 +297,13 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   serves the 60 real dishes (D22), finds the variants in the user's search but not in the drafts
   (D20), and logs and plans them; a mock test builds 7 days for the default profile with no misses,
   accepts them and undoes them. Next, ui part 1 (the dish screen and the search results).
+- 2026-12-14: ui part 1. A dish variant is tagged "Plato" in the food lists and "Plato · 4
+  ingredientes" in its portion sheet, with its own grams hint (AC2); the sheet offers "Ver el plato"
+  once the device has the dish catalog. `food/dishes/[id]` (AC3): the versions side by side (kcal and
+  macros per serving, none with an eating-disorder signal), the chosen one's ingredients, the steps,
+  the time and meals, the allergens (or "none of the 14") with "check the labels", the diets, and "No
+  recomendado en el embarazo" on `pregnancy_avoid` dishes; loading, error with retry and a gone dish.
+  Checked on web at 390 px, light and dark (D25, D26). Next, ui part 2 ("Proponer menú" and its form).
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
@@ -377,3 +384,11 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
     out of the plan, never checked by its name alone.
   - D24. A dish variant is a catalog recipe, so spec 020's rule holds: it is not an ingredient of a
     user's recipe (`recipe_in_recipe`), and the recipe's food picker does not list it.
+  - D25. The dish screen opened from the add screen (`?mode=log|plan`) has one button, "Añadir al
+    registro" or "Añadir al plan": the chosen version goes back to the add screen (`dishChoice`), which
+    opens its portion in its own mode and day. Opened alone (a link, the plan preview later), "Añadir
+    al registro" opens the add screen on one serving of that version, and "Planificar" asks the day
+    first (the plan horizon) and opens it in plan mode; the logged item's input method is `search`.
+  - D26. The dish screen does not warn about the user's own allergies (AC3 does not ask for it): the
+    plan checks them (AC6), and a dish found by search is logged like any food. Worth adding after
+    the professional review if they want it.
