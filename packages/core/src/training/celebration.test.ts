@@ -1,0 +1,294 @@
+import type {
+  ExerciseStats,
+  PersonalBests,
+  StrengthLiftStanding,
+  StrengthStandingResponse,
+  Workout,
+  WorkoutSet,
+} from '@pt/contracts';
+import { describe, expect, it } from 'vitest';
+import { NO_BESTS } from './bests';
+import { recordCelebration, standingWithRecord, workoutRecords } from './celebration';
+import { tablePercentile } from './standing';
+
+const BENCH = '00000000-0000-4000-8000-000000000001';
+const SQUAT = '00000000-0000-4000-8000-000000000002';
+const CURL = '00000000-0000-4000-8000-000000000003';
+const PLANK = '00000000-0000-4000-8000-000000000004';
+
+const set = (weightKg: number | null, reps: number | null, setNumber = 1): WorkoutSet => ({
+  reps,
+  weightKg,
+  durationS: null,
+  distanceM: null,
+  restS: null,
+  setNumber,
+});
+
+const bests = (heaviestKg: number, oneRepMaxKg: number): PersonalBests => ({
+  ...NO_BESTS,
+  heaviestKg: { value: heaviestKg, localDate: '2026-11-01' },
+  oneRepMaxKg: { value: oneRepMaxKg, localDate: '2026-11-01' },
+});
+
+/** Bench: 1.0 → 40 %, 1.25 → 64 %, 1.5 → 85 %; squat at 70 %. */
+const benchLift: StrengthLiftStanding = {
+  exerciseId: BENCH,
+  name: 'Press de banca',
+  bestE1rmKg: 80,
+  bestDate: '2026-11-01',
+  bestSet: { weightKg: 80, reps: 1 },
+  bodyWeightKg: 80,
+  ratio: 1,
+  percentile: { value: 40, bound: 'exact' },
+  approximate: false,
+  anchor: null,
+  league: 'gold',
+  maxRatio: 2.4,
+  cohort: { n: 0, appWeight: 0 },
+  table: [
+    { ratio: 0.6, percentile: 5 },
+    { ratio: 1, percentile: 40 },
+    { ratio: 1.25, percentile: 64 },
+    { ratio: 1.5, percentile: 85 },
+    { ratio: 1.6, percentile: 95 },
+  ],
+  reason: null,
+};
+
+const squatLift: StrengthLiftStanding = {
+  ...benchLift,
+  exerciseId: SQUAT,
+  name: 'Sentadilla',
+  percentile: { value: 70, bound: 'exact' },
+  league: 'platinum',
+};
+
+const standing: StrengthStandingResponse = {
+  status: 'on',
+  comparison: { enabled: true, group: null },
+  group: 'male',
+  overall: { league: 'gold', percentile: 55, exerciseIds: [SQUAT, BENCH] },
+  lifts: [squatLift, benchLift],
+  computedAt: '2026-12-14T08:00:00.000Z',
+};
+
+describe('recordCelebration (AC1–AC3, AC5)', () => {
+  const base = {
+    exerciseId: BENCH,
+    tracking: 'weight_reps' as const,
+    before: bests(80, 80),
+    standing,
+    bodyWeightKg: 80,
+    celebrated: new Set<string>(),
+  };
+
+  it('celebrates a heavier weight with the old value (AC1)', () => {
+    const celebration = recordCelebration({ ...base, set: set(82.5, 1) });
+    expect(celebration?.records).toEqual([
+      { kind: 'heaviestKg', value: 82.5, previous: 80 },
+      { kind: 'oneRepMaxKg', value: 82.5, previous: 80 },
+    ]);
+  });
+
+  it('celebrates a better estimated 1RM with a lighter weight (AC1)', () => {
+    const celebration = recordCelebration({ ...base, set: set(75, 5) });
+    // 75 × (1 + 5/30) = 87.5.
+    expect(celebration?.records).toEqual([{ kind: 'oneRepMaxKg', value: 87.5, previous: 80 }]);
+  });
+
+  it('celebrates nothing on a tie, a first time or a second record of the session (AC2)', () => {
+    expect(recordCelebration({ ...base, set: set(80, 1) })).toBeNull();
+    expect(recordCelebration({ ...base, before: NO_BESTS, set: set(100, 1) })).toBeNull();
+    expect(
+      recordCelebration({ ...base, set: set(90, 1), celebrated: new Set([BENCH]) }),
+    ).toBeNull();
+  });
+
+  it('celebrates weight exercises only', () => {
+    expect(
+      recordCelebration({
+        ...base,
+        exerciseId: PLANK,
+        tracking: 'duration',
+        before: { ...NO_BESTS, longestS: { value: 60, localDate: '2026-11-01' } },
+        set: { ...set(null, null), durationS: 90 },
+      }),
+    ).toBeNull();
+  });
+
+  it('adds the new percentile from the cached table (AC3, AC15)', () => {
+    // 100 kg at 80 kg: 1.25 × body weight → 64 %.
+    const celebration = recordCelebration({ ...base, set: set(100, 1) });
+    expect(celebration).toMatchObject({
+      percentile: { value: 64, bound: 'exact' },
+      group: 'male',
+      approximate: false,
+    });
+  });
+
+  it('adds a league rise of the lift and of "Tu liga" (AC3)', () => {
+    // 1.25 → 64 %: Oro → Platino; "Tu liga" (70 + 64) / 2 = 67: Oro → Platino.
+    expect(recordCelebration({ ...base, set: set(100, 1) })?.rise).toEqual({
+      lift: 'platinum',
+      overall: 'platinum',
+    });
+    // 82.5 kg: 1.03 → 43 %, still Oro: no rise.
+    expect(recordCelebration({ ...base, set: set(82.5, 1) })?.rise).toEqual({
+      lift: null,
+      overall: null,
+    });
+  });
+
+  it('keeps the current percentile when the set does not raise the ranking', () => {
+    // 11 reps beat the 1RM record but the ranking reads 1–10 reps.
+    const celebration = recordCelebration({ ...base, set: set(70, 11) });
+    expect(celebration?.records).toEqual([{ kind: 'oneRepMaxKg', value: 95.5, previous: 80 }]);
+    expect(celebration?.percentile).toEqual({ value: 40, bound: 'exact' });
+    expect(celebration?.rise).toEqual({ lift: null, overall: null });
+  });
+
+  it('gives no percentile line to a record that is not plausible (Safety)', () => {
+    const celebration = recordCelebration({ ...base, set: set(250, 1) });
+    expect(celebration?.records).toHaveLength(2);
+    expect(celebration?.percentile).toBeNull();
+    expect(celebration?.rise).toEqual({ lift: null, overall: null });
+  });
+
+  it('keeps the record but no percentile without comparisons (AC5)', () => {
+    for (const status of ['ed_soft_stop', 'teen', 'low_bmi', 'off'] as const) {
+      const celebration = recordCelebration({
+        ...base,
+        standing: { ...standing, status, lifts: [], overall: null, group: null },
+        set: set(100, 1),
+      });
+      expect(celebration?.records).toHaveLength(2);
+      expect(celebration?.percentile).toBeNull();
+      expect(celebration?.group).toBeNull();
+    }
+    expect(recordCelebration({ ...base, standing: null, set: set(100, 1) })?.percentile).toBeNull();
+  });
+
+  it('says approximate for a derived lift (AC10)', () => {
+    const celebration = recordCelebration({
+      ...base,
+      standing: { ...standing, lifts: [{ ...benchLift, approximate: true }] },
+      set: set(100, 1),
+    });
+    expect(celebration?.approximate).toBe(true);
+  });
+});
+
+describe('standingWithRecord (AC15)', () => {
+  const record = { exerciseId: BENCH, set: set(100, 1), localDate: '2026-12-14', bodyWeightKg: 80 };
+
+  it('updates the lift, its league and "Tu liga" on the device', () => {
+    const next = standingWithRecord(standing, record);
+    const bench = next.lifts.find((l) => l.exerciseId === BENCH)!;
+    expect(bench).toMatchObject({
+      bestE1rmKg: 100,
+      bestDate: '2026-12-14',
+      bestSet: { weightKg: 100, reps: 1 },
+      bodyWeightKg: 80,
+      ratio: 1.25,
+      percentile: tablePercentile(1.25, benchLift.table!),
+      league: 'platinum',
+    });
+    expect(next.overall).toEqual({
+      league: 'platinum',
+      percentile: 67,
+      exerciseIds: [SQUAT, BENCH],
+    });
+    // Still sorted: squat 70, bench 64.
+    expect(next.lifts.map((l) => l.exerciseId)).toEqual([SQUAT, BENCH]);
+  });
+
+  it('changes nothing when the ranking does not rise or comparisons are off', () => {
+    expect(standingWithRecord(standing, { ...record, set: set(80, 1) })).toBe(standing);
+    expect(standingWithRecord(standing, { ...record, set: set(70, 11) })).toBe(standing);
+    expect(standingWithRecord(standing, { ...record, exerciseId: CURL })).toBe(standing);
+    const off = { ...standing, status: 'off' as const, lifts: [], overall: null };
+    expect(standingWithRecord(off, record)).toBe(off);
+  });
+
+  it('marks a ratio that is not plausible as such', () => {
+    const next = standingWithRecord(standing, { ...record, set: set(250, 1) });
+    expect(next.lifts.find((l) => l.exerciseId === BENCH)).toMatchObject({
+      ratio: 3.13,
+      percentile: null,
+      league: null,
+      reason: 'implausible',
+    });
+    expect(next.overall).toEqual({ league: 'platinum', percentile: 70, exerciseIds: [SQUAT] });
+  });
+});
+
+describe('workoutRecords (AC4)', () => {
+  const workout = (exercises: Workout['exercises']): Workout => ({
+    id: '00000000-0000-4000-8000-0000000000aa',
+    localDate: '2026-12-14',
+    kind: 'gym',
+    activity: null,
+    name: null,
+    startedAt: '2026-12-14T18:00:00.000Z',
+    minutes: 60,
+    sessionRpe: null,
+    inputMethod: 'manual',
+    programSessionId: null,
+    plannedWorkoutId: null,
+    exercises,
+    recordedAt: '2026-12-14T19:00:00.000Z',
+  });
+  const stats = (exerciseId: string, b: PersonalBests): ExerciseStats => ({
+    exerciseId,
+    last: { workoutId: '00000000-0000-4000-8000-0000000000bb', localDate: '2026-11-01', sets: [] },
+    bests: b,
+    lastDoneAt: '2026-11-01T18:00:00.000Z',
+  });
+
+  it('lists one record per exercise, the weight first, in the workout order', () => {
+    const records = workoutRecords(
+      [stats(BENCH, bests(80, 80)), stats(SQUAT, bests(100, 120)), stats(CURL, bests(40, 45))],
+      workout([
+        { exerciseId: SQUAT, label: 'Sentadilla', tracking: 'weight_reps', sets: [set(100, 8)] },
+        {
+          exerciseId: BENCH,
+          label: 'Press de banca',
+          tracking: 'weight_reps',
+          sets: [set(82.5, 1), set(85, 1, 2)],
+        },
+        { exerciseId: CURL, label: 'Curl', tracking: 'weight_reps', sets: [set(40, 8)] },
+      ]),
+    );
+    // Squat: 100 × 8 → 126.5 (1RM); bench: 85 kg (weight); curl: a tie on the weight, 40 × 8 → 50.5.
+    expect(records).toEqual([
+      { exerciseId: SQUAT, label: 'Sentadilla', kind: 'oneRepMaxKg', value: 126.5 },
+      { exerciseId: BENCH, label: 'Press de banca', kind: 'heaviestKg', value: 85 },
+      { exerciseId: CURL, label: 'Curl', kind: 'oneRepMaxKg', value: 50.5 },
+    ]);
+  });
+
+  it('lists nothing for a first time, a tie or an exercise that is not a weight one', () => {
+    expect(
+      workoutRecords(
+        [stats(BENCH, bests(80, 80))],
+        workout([
+          {
+            exerciseId: BENCH,
+            label: 'Press de banca',
+            tracking: 'weight_reps',
+            sets: [set(80, 1)],
+          },
+          { exerciseId: SQUAT, label: 'Sentadilla', tracking: 'weight_reps', sets: [set(200, 1)] },
+          { exerciseId: null, label: 'Borrado', tracking: 'weight_reps', sets: [set(200, 1)] },
+          {
+            exerciseId: PLANK,
+            label: 'Plancha',
+            tracking: 'duration',
+            sets: [{ ...set(null, null), durationS: 600 }],
+          },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+});

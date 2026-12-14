@@ -158,6 +158,11 @@ export const StrengthLiftStandingSchema = z.object({
   /** A derived lift's anchor ("calculado a partir del press banca", AC10). */
   anchor: z.object({ exerciseId: z.uuid(), name: z.string() }).nullable(),
   league: LeagueSchema.nullable(),
+  /**
+   * The plausibility bound: 1.5 × the reference's highest point (or the app's 95th percentile). A new
+   * record above it gets no percentile line (Safety); null without a reference nor a cohort.
+   */
+  maxRatio: z.number().positive().nullable(),
   /** The app's users of the lift and group, and their weight in the blend (0 below 50). */
   cohort: z.object({ n: z.number().int().nonnegative(), appWeight: z.number().min(0).max(1) }),
   table: PercentileTableSchema.nullable(),

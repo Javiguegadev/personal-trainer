@@ -43,6 +43,7 @@ const standing: StrengthStandingResponse = {
       approximate: false,
       anchor: null,
       league: 'platinum',
+      maxRatio: 2.22,
       cohort: { n: 320, appWeight: 0.39 },
       table: [
         { ratio: 0.8, percentile: 10 },
