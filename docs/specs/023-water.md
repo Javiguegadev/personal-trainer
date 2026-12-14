@@ -205,7 +205,7 @@ sets `contains_alcohol`.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e
 - Branch `feat/spec-023-water`, from `feat/spec-025-meal-plans` (the export and the consent changed in
   specs 022 and 025, not merged yet).
 - Draft domain review (2026-12-08) applied: no computed target with `pregnancy` (it covers
@@ -270,3 +270,4 @@ sets `contains_alcohol`.
     (`@pt/api-client`): the entry no longer vanishes for a moment before it comes back.
   - UI part 2 (the day's detail `water/[date]`, the card's link to it, the line in "Tus datos") done on
     2026-12-14.
+  - UI part 3 ("Contiene alcohol" in the own food form, D14) done on 2026-12-14.

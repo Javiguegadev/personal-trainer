@@ -1047,6 +1047,8 @@ export const es = {
       basis: 'Los valores son',
       per100g: 'Por 100 g',
       per100ml: 'Por 100 ml',
+      containsAlcohol: 'Contiene alcohol',
+      containsAlcoholHint: 'Una bebida con alcohol no cuenta en tu agua del día.',
       kcal: 'Calorías (kcal)',
       protein: 'Proteínas (g)',
       carbs: 'Hidratos de carbono (g)',

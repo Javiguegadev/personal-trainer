@@ -28,6 +28,7 @@ import { newId } from '@/lib/id';
 import { pickPhoto } from '@/lib/photo';
 import { AppText } from './AppText';
 import { Button } from './Button';
+import { Checkbox } from './Checkbox';
 import { ChoiceGroup } from './ChoiceGroup';
 import { Notice } from './Notice';
 import { Screen } from './Screen';
@@ -310,6 +311,20 @@ export function CustomFoodForm({
         onChange={(unit) => setFields({ ...fields, unit })}
         testID="custom-food-unit"
       />
+      {/* Only a drink in ml can count as water (spec 023 D14); the label photo does not tick it. */}
+      {fields.unit === 'ml' ? (
+        <View>
+          <Checkbox
+            label={c.containsAlcohol}
+            checked={fields.containsAlcohol}
+            onChange={(containsAlcohol) => setFields({ ...fields, containsAlcohol })}
+            testID="custom-food-alcohol"
+          />
+          <AppText variant="caption" tone="muted">
+            {c.containsAlcoholHint}
+          </AppText>
+        </View>
+      ) : null}
       {field('kcal', c.kcal, 'custom-food-kcal')}
       {field('protein', c.protein, 'custom-food-protein')}
       {field('carbs', c.carbs, 'custom-food-carbs')}

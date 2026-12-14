@@ -162,14 +162,16 @@ function WaterDayScreen({ date, profile }: { date: string; profile: Profile }) {
             <AppText weight="semibold" testID="water-drinks-total">
               {format(d.otherDrinksTotal, fmt.parts(view.foodLogMl))}
             </AppText>
-            {view.drinks.map((drink) => (
-              <View key={drink.mealItemId} style={styles.row}>
-                <AppText style={styles.grow}>
-                  {format(d.drink, { label: drink.label, meal: t.food.meals[drink.mealType] })}
-                </AppText>
-                <AppText tone="muted">{fmt.entry(drink.ml)}</AppText>
-              </View>
-            ))}
+            <View>
+              {view.drinks.map((drink) => (
+                <View key={drink.mealItemId} style={styles.row}>
+                  <AppText style={styles.grow}>
+                    {format(d.drink, { label: drink.label, meal: t.food.meals[drink.mealType] })}
+                  </AppText>
+                  <AppText tone="muted">{fmt.entry(drink.ml)}</AppText>
+                </View>
+              ))}
+            </View>
             <AppText variant="caption" tone="muted">
               {d.otherDrinksHint}
             </AppText>

@@ -1040,6 +1040,8 @@ export const en: DeepStringRecord<typeof es> = {
       basis: 'The values are',
       per100g: 'Per 100 g',
       per100ml: 'Per 100 ml',
+      containsAlcohol: 'Contains alcohol',
+      containsAlcoholHint: "An alcoholic drink doesn't count towards your water of the day.",
       kcal: 'Calories (kcal)',
       protein: 'Protein (g)',
       carbs: 'Carbohydrates (g)',
