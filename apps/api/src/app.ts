@@ -8,6 +8,7 @@ import { errorBody } from './http';
 import { silentMonitor, type Monitor } from './monitor';
 import { withAiBudget } from './services/ai-budget';
 import { healthRoutes } from './routes/health';
+import { communityRoutes } from './routes/community';
 import { foodRoutes } from './routes/foods';
 import { dishRoutes } from './routes/foods/dishes';
 import { draftRoutes } from './routes/foods/drafts';
@@ -79,6 +80,7 @@ export function createApp(config: AppConfig) {
     app.route('/', trainingRoutes(deps));
     app.route('/', planRoutes(deps));
     app.route('/', proRoutes(deps));
+    app.route('/', communityRoutes(deps));
   }
 
   app.doc('/openapi.json', {

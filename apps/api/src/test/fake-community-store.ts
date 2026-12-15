@@ -122,6 +122,13 @@ export class FakeCommunityStore implements Pick<
   ) {
     const recipe = this.host.recipe(foodId);
     if (!recipe || recipe.food.ownerId !== userId) return null;
+    // published_recipes_removed: a removal exactly when removed.
+    if (
+      (write.status === 'removed') !==
+      (write.removedAt !== null && write.removedReason !== null)
+    ) {
+      throw new Error('published_recipes_removed check violated');
+    }
     const saved = { ...structuredClone(write), foodId, authorId: userId, updatedAt: at };
     this.publications.set(foodId, saved);
     return this.withoutAuthor(saved);

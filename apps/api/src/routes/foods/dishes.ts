@@ -4,11 +4,12 @@ import {
   DishIdParamSchema,
   DishListQuerySchema,
   DishListResponseSchema,
-  DishResponseSchema,
+  DishWithRatingResponseSchema,
 } from '@pt/contracts';
 import type { Deps } from '../../deps';
 import { apiError, createRouter } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
+import { dishRating } from '../../services/community';
 import { createDishCache, listDishes, toDish } from '../../services/dishes';
 import { createCatalogCache } from '../../services/foods';
 
@@ -53,7 +54,10 @@ export function dishRoutes(deps: Deps) {
     middleware: [auth, consent] as const,
     request: { params: DishIdParamSchema, query: DishListQuerySchema },
     responses: {
-      200: json('The dish, its variants, ingredients and steps (AC3)', DishResponseSchema),
+      200: json(
+        'The dish, its variants, ingredients and steps (AC3), its stars and saves (spec 026 D8)',
+        DishWithRatingResponseSchema,
+      ),
       400: error('Invalid id or locale'),
       401: error('Unauthenticated'),
       403: error('Consent required'),
@@ -73,7 +77,8 @@ export function dishRoutes(deps: Deps) {
       const [dishes, foods] = await Promise.all([getDishes(), getCatalog()]);
       const stored = dishes.byId.get(id);
       const dish = stored ? toDish(stored, foods, locale) : null;
-      if (!dish) return apiError(c, 404, 'not_found', { id: 'not_found' });
-      return c.json({ dish }, 200);
+      if (!stored || !dish) return apiError(c, 404, 'not_found', { id: 'not_found' });
+      const { rating, saveCount } = await dishRating(deps, c.var.user.userId, stored);
+      return c.json({ dish, rating, saveCount }, 200);
     });
 }

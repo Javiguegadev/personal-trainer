@@ -8,7 +8,7 @@
  * are set. Never point it at production.
  */
 import { CONSENT_VERSION, type ProScope } from '@pt/contracts';
-import { addDays, targetsOnly } from '@pt/core';
+import { addDays, aliasKey, statusAfterReport, targetsOnly } from '@pt/core';
 import { createDb, eq, inArray, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
 import { silentMonitor } from '../monitor';
@@ -67,6 +67,10 @@ const COVERED_USER_TABLES = [
   // Spec 023: the water counter and the hot days.
   'water_entries',
   'water_days',
+  // Spec 026: the publications (`author_id`), the stars given and the reports made (`reporter_id`).
+  'published_recipes',
+  'recipe_ratings',
+  'recipe_reports',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
@@ -1379,6 +1383,64 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     ]);
     expect(exportedWater.waterTargetMl).toBe(2200);
 
+    // Spec 026 AC16: the alias, the user's publication, the stars given and the reports made go with
+    // the account; the other account's recipe stays, without the user's report or stars.
+    const alias = `AC16.${crypto.randomUUID().slice(0, 6)}`;
+    expect(await store.setAlias(id, alias, aliasKey(alias), now)).toBe(true);
+    const publication = {
+      description: null,
+      steps: null,
+      mealTypes: ['lunch' as const],
+      declaredDiet: null,
+      prepMinutes: null,
+      status: 'published' as const,
+      removedReason: null,
+      removedAt: null,
+      withdrawnAt: null,
+      publishedAt: now,
+    };
+    expect(await store.savePublication(id, recipeId, publication, now)).toMatchObject({
+      foodId: recipeId,
+      status: 'published',
+    });
+    const otherRecipe = crypto.randomUUID();
+    const [firstFood, secondFood] = catalog;
+    expect(
+      await store.upsertRecipe(
+        otherUser,
+        otherRecipe,
+        {
+          ...recipeWrite,
+          name: 'Receta AC16',
+          servings: [{ ...recipeWrite.servings[0]!, id: crypto.randomUUID() }],
+          ingredients: [
+            ingredient(firstFood!.id, firstFood!.nameEs),
+            ingredient(secondFood!.id, secondFood!.nameEs),
+          ],
+        },
+        now,
+      ),
+    ).toMatchObject({ id: otherRecipe });
+    expect(await store.savePublication(otherUser, otherRecipe, publication, now)).not.toBeNull();
+    const [ratedDish] = await db.select({ id: schema.dishes.id }).from(schema.dishes).limit(1);
+    expect(ratedDish, 'run import:dishes').toBeDefined();
+    await store.setRating(id, { foodId: otherRecipe }, 4, now);
+    await store.setRating(id, { dishId: ratedDish!.id }, 5, now);
+    expect(
+      await store.addReport(
+        id,
+        otherRecipe,
+        { reason: 'spam', note: 'AC16' },
+        now,
+        statusAfterReport,
+      ),
+    ).toBe('added');
+    expect((await store.exportUser(id)).community).toMatchObject({
+      alias,
+      publications: [{ recipeId, status: 'published' }],
+      reports: [{ foodId: otherRecipe, reason: 'spam' }],
+    });
+
     // Spec 002 AC16: the list of user tables comes from the database, so a new table with a user
     // column that is not covered below fails this test.
     const userTables = await db.execute<{ table_name: string; column_name: string }>(sql`
@@ -1387,7 +1449,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       join information_schema.tables t
         on t.table_schema = c.table_schema and t.table_name = c.table_name
       where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
-        and (c.column_name in ('user_id', 'owner_id', 'client_id', 'pro_id')
+        and (c.column_name in ('user_id', 'owner_id', 'client_id', 'pro_id', 'author_id', 'reporter_id')
           or (c.table_name = 'profiles' and c.column_name = 'id'))
       order by c.table_name`);
     expect([...new Set(userTables.map((t) => t.table_name))]).toEqual(
@@ -1453,6 +1515,13 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       sql`select count(*)::int as n from recipe_ingredients where recipe_id = ${recipeId}`,
     );
     expect(ingredientsLeft?.n).toBe(0);
+    // Spec 026 AC16: the other account's recipe stays, without the user's stars or report.
+    expect((await store.getPublication(otherUser, otherRecipe))?.status).toBe('published');
+    expect(await store.getRatingTotals({ foodId: otherRecipe })).toEqual({ sum: 0, count: 0 });
+    const [reportsLeft] = await db.execute<{ n: number }>(
+      sql`select count(*)::int as n from recipe_reports where food_id = ${otherRecipe}`,
+    );
+    expect(reportsLeft?.n).toBe(0);
 
     const [kept] = await db
       .select({ userId: schema.aiUsage.userId })
