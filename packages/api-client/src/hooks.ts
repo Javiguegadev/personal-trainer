@@ -548,6 +548,20 @@ export function createApiHooks(api: ApiClient) {
       useMutation<Recipe, unknown, SaveRecipeVariables>({ mutationKey: foodKeys.saveRecipe }),
 
     /**
+     * A save of this recipe is still queued or being sent: publishing now would publish the version
+     * the API holds (spec 026 AC1, AC4).
+     */
+    useRecipeSaving: (id: string | null): boolean =>
+      useMutationState({
+        filters: {
+          mutationKey: foodKeys.saveRecipe,
+          status: 'pending',
+          predicate: (mutation) =>
+            id !== null && (mutation.state.variables as SaveRecipeVariables | undefined)?.id === id,
+        },
+      }).length > 0,
+
+    /**
      * The dish catalog in the user's language (spec 025), kept offline in that language only: the
      * free plan is built from it on the device (AC5), and the food search opens a variant's dish.
      */

@@ -11,6 +11,7 @@ import {
   declaredDietFits,
   matchesCommunityFilters,
   nextAliasChange,
+  parsePublicationForm,
   publicationProblem,
   ratingMean,
   recipeBenefits,
@@ -527,5 +528,101 @@ describe('sortCommunityRecipes (AC6, AC10)', () => {
   it('does not change the list it is given', () => {
     sortCommunityRecipes(list, 'newest');
     expect(list[0]?.id).toBe('one-five');
+  });
+});
+
+describe('parsePublicationForm', () => {
+  const fields = {
+    alias: null,
+    description: '',
+    steps: '',
+    mealTypes: [],
+    declaredDiet: null,
+    prepMinutes: '',
+  } as const;
+
+  it('turns empty texts and time into null', () => {
+    expect(parsePublicationForm(fields)).toEqual({
+      ok: true,
+      alias: null,
+      request: {
+        description: null,
+        steps: null,
+        mealTypes: [],
+        declaredDiet: null,
+        prepMinutes: null,
+      },
+    });
+  });
+
+  it('trims the texts and the alias, and keeps the diet', () => {
+    const parsed = parsePublicationForm({
+      ...fields,
+      alias: '  cocina_lenta ',
+      description: '  Rápida y jugosa. ',
+      steps: ' Batir los huevos.\nCuajar. ',
+      declaredDiet: 'vegetarian',
+      prepMinutes: ' 25 ',
+    });
+    expect(parsed).toEqual({
+      ok: true,
+      alias: 'cocina_lenta',
+      request: {
+        description: 'Rápida y jugosa.',
+        steps: 'Batir los huevos.\nCuajar.',
+        mealTypes: [],
+        declaredDiet: 'vegetarian',
+        prepMinutes: 25,
+      },
+    });
+  });
+
+  it('orders the meals as the day goes and drops repeats', () => {
+    const parsed = parsePublicationForm({
+      ...fields,
+      mealTypes: ['dinner', 'breakfast', 'dinner'],
+    });
+    expect(parsed.ok && parsed.request.mealTypes).toEqual(['breakfast', 'dinner']);
+  });
+
+  it.each(['ab', 'a'.repeat(25), 'con espacio', 'mal@alias', ''])(
+    'refuses the alias %j by its format',
+    (alias) => {
+      expect(parsePublicationForm({ ...fields, alias })).toEqual({
+        ok: false,
+        errors: { alias: 'alias_format' },
+      });
+    },
+  );
+
+  it('screens the alias and the texts', () => {
+    expect(
+      parsePublicationForm({
+        ...fields,
+        alias: 'nutricionista_ana',
+        description: 'Escríbeme a ana@correo.es',
+        steps: 'Mezclar. Llama al 600 123 456',
+      }),
+    ).toEqual({
+      ok: false,
+      errors: { alias: 'reserved', description: 'contact_details', steps: 'contact_details' },
+    });
+  });
+
+  it.each(['0', '241', '12,5', 'veinte', '-3'])('refuses %j minutes', (prepMinutes) => {
+    expect(parsePublicationForm({ ...fields, prepMinutes })).toEqual({
+      ok: false,
+      errors: { prepMinutes: 'prep_minutes' },
+    });
+  });
+
+  it('accepts 1 and 240 minutes', () => {
+    for (const [text, minutes] of [
+      ['1', 1],
+      ['240', 240],
+    ] as const) {
+      const parsed = parsePublicationForm({ ...fields, prepMinutes: text });
+      expect(parsed.ok && parsed.request.prepMinutes).toBe(minutes);
+    }
   });
 });

@@ -1,5 +1,7 @@
 import {
+  ALIAS_PATTERN,
   COMMUNITY_LIMITS,
+  MEAL_TYPES,
   RECIPE_BENEFITS,
   type CommunitySort,
   type CommunityStatus,
@@ -9,6 +11,7 @@ import {
   type EuAllergen,
   type MealType,
   type NotPublishableReason,
+  type PublicationRequest,
   type Nutrients,
   type RecipeBenefit,
   type SafetyFlag,
@@ -301,6 +304,83 @@ export function aliasProblems(alias: string): TextProblem[] {
     problems.push('reserved');
   }
   return problems;
+}
+
+// ── The "Publicar" sheet ─────────────────────────────────────────────────────────────────────────
+
+/** What the "Publicar en la comunidad" sheet holds as typed (AC1, decision D1). */
+export interface PublicationFormFields {
+  /** The alias typed, or null when the user has one already. */
+  alias: string | null;
+  description: string;
+  steps: string;
+  mealTypes: readonly MealType[];
+  declaredDiet: DeclaredDiet | null;
+  prepMinutes: string;
+}
+
+export type PublicationFormField = 'alias' | 'description' | 'steps' | 'prepMinutes';
+export type PublicationFormError = TextProblem | 'alias_format' | 'prep_minutes';
+
+export type ParsedPublicationForm =
+  | { ok: true; alias: string | null; request: PublicationRequest }
+  | { ok: false; errors: Partial<Record<PublicationFormField, PublicationFormError>> };
+
+const textOrNull = (text: string) => {
+  const trimmed = text.trim();
+  return trimmed === '' ? null : trimmed;
+};
+
+/**
+ * The sheet's fields as the API's request, screened as the API screens them (AC2), so the field says
+ * what to change before anything is sent. Empty texts and time are null; the meals follow the day.
+ */
+export function parsePublicationForm(fields: PublicationFormFields): ParsedPublicationForm {
+  const errors: Partial<Record<PublicationFormField, PublicationFormError>> = {};
+  const alias = fields.alias === null ? null : fields.alias.trim();
+  if (alias !== null) {
+    if (
+      alias.length < COMMUNITY_LIMITS.aliasMin ||
+      alias.length > COMMUNITY_LIMITS.aliasMax ||
+      !ALIAS_PATTERN.test(alias)
+    ) {
+      errors.alias = 'alias_format';
+    } else {
+      const problem = aliasProblems(alias)[0];
+      if (problem) errors.alias = problem;
+    }
+  }
+  const description = textOrNull(fields.description);
+  const steps = textOrNull(fields.steps);
+  for (const [field, text] of [
+    ['description', description],
+    ['steps', steps],
+  ] as const) {
+    const problem = text === null ? undefined : communityTextProblems(text)[0];
+    if (problem) errors[field] = problem;
+  }
+  const minutesText = fields.prepMinutes.trim();
+  let prepMinutes: number | null = null;
+  if (minutesText !== '') {
+    const minutes = /^\d+$/.test(minutesText) ? Number(minutesText) : Number.NaN;
+    if (minutes >= COMMUNITY_LIMITS.prepMinutesMin && minutes <= COMMUNITY_LIMITS.prepMinutesMax) {
+      prepMinutes = minutes;
+    } else {
+      errors.prepMinutes = 'prep_minutes';
+    }
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    alias,
+    request: {
+      description,
+      steps,
+      mealTypes: MEAL_TYPES.filter((meal) => fields.mealTypes.includes(meal)),
+      declaredDiet: fields.declaredDiet,
+      prepMinutes,
+    },
+  };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
