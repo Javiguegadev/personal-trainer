@@ -202,7 +202,19 @@ function FoodLog({
         ) : undefined)
       }
     >
-      <AppText variant="title">{f.title}</AppText>
+      <View style={styles.titleRow}>
+        <AppText variant="title" style={styles.title}>
+          {f.title}
+        </AppText>
+        {/* Community recipes, the app's dishes and the saved ones (spec 026 AC5). */}
+        <Button
+          variant="secondary"
+          label={t.community.browse.open}
+          accessibilityLabel={t.community.browse.openLabel}
+          onPress={() => router.push('/food/recipes')}
+          testID="food-recipes"
+        />
+      </View>
       <OfflineBanner />
       <FoodRejectedNotice />
       <PlanRejectedNotice />
@@ -222,6 +234,8 @@ function FoodLog({
 }
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm, flexWrap: 'wrap' },
+  title: { flex: 1 },
   loading: { marginVertical: tokens.space.xl },
   gap: { gap: tokens.space.sm },
 });

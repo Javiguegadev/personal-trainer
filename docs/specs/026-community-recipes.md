@@ -274,9 +274,19 @@ write policies (every write goes through the API). One new migration.
   publicación", "Retirar de la comunidad" with a confirmation, "Basada en una receta de @alias" under
   the title, offline disabled. Checked on web (390 px light and dark, 1280 px, offline) with the mock.
   "Basada en…" is seen once "Hacer una copia" exists (part 3).
-- Next, UI in parts: (2) Food tab → `food/recipes`: segments, search, filter
-  sheet (benefits, stars, meal, diet by default the profile's, sort, "Mostrar también…"), cards,
-  count, empty, loading, error, offline, AC14; (3) `food/recipes/[id]` and the dish screen: stars
+- UI part 2 done (2026-12-16): "Recetas" beside the Food tab's title opens `food/recipes`
+  (`food/recipes/index`): "Comunidad" / "De la app" / "Guardadas", the search by name, the count and
+  the order, "Filtros · n" opening `CommunityFilterSheet` (benefits, stars, meal, diet on the profile's
+  with "(la tuya)", order; each change applies at once and the count follows), the cards
+  (`CommunityRecipeCard`: alias or "De la app", "Tuya", time, stars and count, kcal and protein per
+  serving, benefit chips in text, "Guardada", "Contiene: …", "Alérgenos sin comprobar", "No
+  disponible" with "Quitar de guardadas"), "Ver más" by pages of 20, loading, error, empty states
+  with their way on, offline. `defaultCommunityDiet` and `communityFilterCount` in `@pt/core`;
+  `useCommunityText` (the rating, saves and count words, shared with `RecipeCommunitySection`).
+  Checked on web with the mock (390 px light and dark, 1280 px, offline, a vegetarian profile, a user
+  allergic to milk, `ed_soft_stop`). A dish card opens the dish screen; a community card opens
+  nothing until part 3.
+- Next, UI in parts: (3) `food/recipes/[id]` and the dish screen: stars
   (44 pt buttons with labels), "Guardar", "Añadir al registro", "Planificar", "Hacer una copia",
   "Denunciar" sheet, "No disponible"; the alias in Profile; consent text `consent.points.where` and
   `CONSENT_VERSION` (AC16), export copy. Then e2e.
@@ -348,3 +358,17 @@ write policies (every write goes through the API). One new migration.
     rejected-write notice with the text problem's wording.
   - **D22**: "En revisión" reads "La estamos revisando…" for both ways in (three reports, or published
     again after a removal), without saying who reported it.
+  - **D23**: "Recetas" is a button beside the Food tab's title. The filters apply as they are chosen
+    (AC6: the count follows each change); "Ver los resultados" only closes the sheet. The order sits in
+    the sheet, and the list says it under the count.
+  - **D24**: the diet filter follows the profile's diet until the user picks one (the profile read
+    from the cache can change once fetched); an omnivore or "otra" sets none, and the filter offers
+    pescatarian, vegetarian and vegan (every recipe fits an omnivore). "Quitar los filtros" clears it
+    too and keeps the order.
+  - **D25**: "Mostrar también las que pueden tener tus alérgenos" sits on the list, under the count of
+    the hidden ones, for a user with allergies only.
+  - **D26**: a "No disponible" card has "Quitar de guardadas" on the card itself (D16): the favourite
+    of spec 005 removed by the food's id (`FavouriteFoodVariables` takes `{ id }` to remove), queued
+    offline, and the card leaves "Guardadas" at once (`markSavedInCommunity`).
+  - **D27**: offline, a list never fetched for these filters shows "Sin conexión…" instead of the
+    previous filters' results.

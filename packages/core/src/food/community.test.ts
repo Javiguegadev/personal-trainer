@@ -4,11 +4,13 @@ import {
   aliasProblems,
   bayesianRating,
   canPublishAgain,
+  communityFilterCount,
   communityRecipeAllergens,
   communityRecipeDiets,
   communitySteps,
   communityTextProblems,
   declaredDietFits,
+  defaultCommunityDiet,
   matchesCommunityFilters,
   nextAliasChange,
   parsePublicationForm,
@@ -478,6 +480,35 @@ describe('matchesCommunityFilters (AC5, AC6)', () => {
     expect(matchesCommunityFilters(recipe(), { mealType: 'breakfast' })).toBe(false);
     expect(matchesCommunityFilters(recipe(), { diet: 'omnivore' })).toBe(true);
     expect(matchesCommunityFilters(recipe(), { diet: 'vegetarian' })).toBe(false);
+  });
+});
+
+describe('defaultCommunityDiet (AC6)', () => {
+  it('starts the diet filter on the profile’s diet', () => {
+    expect(defaultCommunityDiet('vegetarian')).toBe('vegetarian');
+    expect(defaultCommunityDiet('vegan')).toBe('vegan');
+    expect(defaultCommunityDiet('pescatarian')).toBe('pescatarian');
+  });
+
+  it('sets no diet for an omnivore (every recipe fits), "otra" or no profile diet', () => {
+    expect(defaultCommunityDiet('omnivore')).toBeUndefined();
+    expect(defaultCommunityDiet('other')).toBeUndefined();
+    expect(defaultCommunityDiet(null)).toBeUndefined();
+  });
+});
+
+describe('communityFilterCount', () => {
+  it('counts each benefit, the stars, the meal and the diet, never the search', () => {
+    expect(communityFilterCount({})).toBe(0);
+    expect(communityFilterCount({ query: 'pollo', benefits: [] })).toBe(0);
+    expect(
+      communityFilterCount({
+        benefits: ['high_protein', 'up_to_400_kcal'],
+        minStars: 4,
+        mealType: 'dinner',
+        diet: 'vegan',
+      }),
+    ).toBe(5);
   });
 });
 

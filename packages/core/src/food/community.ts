@@ -7,6 +7,7 @@ import {
   type CommunityStatus,
   type DeclaredDiet,
   type DietOrigin,
+  type DietType,
   type DishDiet,
   type EuAllergen,
   type MealType,
@@ -538,6 +539,26 @@ export interface CommunityFilters {
   minStars?: number;
   mealType?: MealType;
   diet?: DishDiet;
+}
+
+/**
+ * The diet filter's first value (AC6): the profile's diet. Every recipe fits an omnivore, and "otra"
+ * says nothing the filter can use, so neither sets one.
+ */
+export function defaultCommunityDiet(dietType: DietType | null): DishDiet | undefined {
+  return dietType === 'omnivore' || dietType === 'other' || dietType === null
+    ? undefined
+    : dietType;
+}
+
+/** The filters set, for the "Filtros" button: each benefit, the stars, the meal and the diet. */
+export function communityFilterCount(filters: CommunityFilters): number {
+  return (
+    (filters.benefits?.length ?? 0) +
+    (filters.minStars !== undefined ? 1 : 0) +
+    (filters.mealType ? 1 : 0) +
+    (filters.diet ? 1 : 0)
+  );
 }
 
 export interface FilterableRecipe {

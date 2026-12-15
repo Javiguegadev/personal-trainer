@@ -310,6 +310,34 @@ describe('community cache (spec 026)', () => {
     expect((await api.communityRecipe(RECIPE, 'es')).saved).toBe(true);
   });
 
+  it('removes a saved recipe no longer in the community by its id, from "Guardadas" at once (D16)', async () => {
+    const w = await publishedWorld();
+    const api = w.as(PRO);
+    await api.setFavouriteFood(RECIPE, true);
+    w.as(CLIENT);
+    await w.api().withdrawRecipe(RECIPE);
+    w.as(PRO);
+    const queryClient = new QueryClient();
+    registerFoodMutations(queryClient, api);
+    const list = communityListQueryOptions(api, filters({ source: 'saved' }));
+    await queryClient.fetchInfiniteQuery(list);
+    const page = () =>
+      queryClient.getQueryData<InfiniteData<CommunityListResponse>>(list.queryKey)?.pages[0];
+    expect(page()).toMatchObject({
+      recipes: [{ availability: 'unavailable', foodId: RECIPE }],
+      total: 1,
+    });
+
+    const removing = run(
+      queryClient,
+      { mutationKey: foodKeys.favourite },
+      { food: { id: RECIPE }, favourite: false, locale: 'es' as const },
+    );
+    await vi.waitFor(() => expect(page()).toMatchObject({ recipes: [], total: 0 }));
+    await removing;
+    expect((await api.communityRecipes(filters({ source: 'saved' }))).recipes).toEqual([]);
+  });
+
   it('shows the new stars and hides a reported recipe for its reporter (AC9, AC11)', async () => {
     const w = await publishedWorld();
     const api = w.as(PRO);

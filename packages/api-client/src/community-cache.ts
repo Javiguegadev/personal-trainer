@@ -76,4 +76,22 @@ export function markSavedInCommunity(
       ? { ...recipe, saved, saveCount: counted(recipe.saveCount, recipe.saved) }
       : recipe,
   );
+  if (saved) return;
+  // A "No disponible" card leaves "Guardadas" (D16).
+  const gone = (card: CommunityListResponse['recipes'][number]) =>
+    card.availability === 'unavailable' && card.foodId === foodId;
+  queryClient.setQueriesData<InfiniteData<CommunityListResponse, number>>(
+    { queryKey: communityKeys.listAll },
+    (data) =>
+      data?.pages.some((page) => page.recipes.some(gone))
+        ? {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              recipes: page.recipes.filter((card) => !gone(card)),
+              total: Math.max(0, page.total - 1),
+            })),
+          }
+        : data,
+  );
 }

@@ -117,6 +117,7 @@ function RootNavigator() {
           <Stack.Screen name="food/item/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="food/recipe" options={{ presentation: 'modal' }} />
           <Stack.Screen name="food/dishes/[id]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="food/recipes/index" />
           <Stack.Screen name="training/session" options={{ gestureEnabled: false }} />
           <Stack.Screen name="training/picker" options={{ presentation: 'modal' }} />
           <Stack.Screen name="training/activity" options={{ presentation: 'modal' }} />

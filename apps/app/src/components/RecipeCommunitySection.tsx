@@ -1,8 +1,8 @@
 import type { RecipePublicationState } from '@pt/api-client';
-import { formatNumber } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useCommunityText } from '@/hooks/useCommunityText';
 import { useI18n } from '@/hooks/useI18n';
 import { useOnline } from '@/hooks/useOnline';
 import { useTheme } from '@/hooks/useTheme';
@@ -38,7 +38,8 @@ export function RecipeCommunitySection({
   blocker,
   onPublish,
 }: RecipeCommunitySectionProps) {
-  const { t, format, locale } = useI18n();
+  const { t, format } = useI18n();
+  const text = useCommunityText();
   const { colors } = useTheme();
   const online = useOnline();
   const withdraw = useWithdrawRecipe();
@@ -104,22 +105,8 @@ export function RecipeCommunitySection({
   }
 
   const { status, rating, saveCount } = publication;
-  const ratings =
-    rating.mean === null || rating.count === 0
-      ? c.ratingNone
-      : format(c.rating, {
-          mean: formatNumber(rating.mean, locale, 1),
-          count:
-            rating.count === 1
-              ? c.ratingsOne
-              : format(c.ratingsOther, { count: formatNumber(rating.count, locale) }),
-        });
-  const saves =
-    saveCount === 0
-      ? c.savesNone
-      : saveCount === 1
-        ? c.savesOne
-        : format(c.savesOther, { count: formatNumber(saveCount, locale) });
+  const ratings = text.rating(rating);
+  const saves = text.saves(saveCount);
 
   const runWithdraw = () => {
     withdraw.mutate(recipeId, {

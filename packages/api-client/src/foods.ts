@@ -83,12 +83,18 @@ export interface DeleteMealItemVariables {
   recordedAt: string;
 }
 
-export interface FavouriteFoodVariables {
-  food: Food;
-  favourite: boolean;
-  /** Locale of the favourites list the food is added to. */
-  locale: Locale;
-}
+/**
+ * Save or remove a favourite. Removing needs only the food's id: a saved recipe no longer in the
+ * community has no food to show (spec 026 D16).
+ */
+export type FavouriteFoodVariables =
+  | {
+      food: Food;
+      favourite: boolean;
+      /** Locale of the favourites list the food is added to. */
+      locale: Locale;
+    }
+  | { food: { id: string }; favourite: false; locale: Locale };
 
 export interface SaveCustomFoodVariables {
   /** Client-generated food id. */
@@ -374,7 +380,9 @@ export function registerFoodMutations(queryClient: QueryClient, api: ApiClient):
       const previous = queryClient.getQueriesData<Food[]>({ queryKey: foodKeys.favouritesAll });
       // The food is added to the list of its locale; the other locales are refetched afterwards.
       queryClient.setQueryData<Food[]>(foodKeys.favourites(locale), (foods = []) =>
-        withFavourite(foods, food, favourite),
+        favourite && 'name' in food
+          ? withFavourite(foods, food, true)
+          : foods.filter((f) => f.id !== food.id),
       );
       if (!favourite) {
         queryClient.setQueriesData<Food[]>({ queryKey: foodKeys.favouritesAll }, (foods) =>

@@ -162,6 +162,12 @@ export const {
   useRecipePublication,
   usePublishRecipe,
   useWithdrawRecipe,
+  useCommunityList,
+  useCommunityRecipe,
+  useDishRating,
+  useRate,
+  useReportRecipe,
+  useCopyRecipe,
   useExportData,
   useDeleteAccount,
 } = createApiHooks(api);
