@@ -1,4 +1,25 @@
 import {
+  AliasResponseSchema,
+  CommunityListResponseSchema,
+  CommunityRecipeResponseSchema,
+  DishWithRatingResponseSchema,
+  OwnRecipeResponseSchema,
+  PublicationResponseSchema,
+  RatingResponseSchema,
+  type AliasResponse,
+  type CommunityListResponse,
+  type CommunityRecipe,
+  type CommunitySort,
+  type CommunitySource,
+  type DishDiet,
+  type DishWithRatingResponse,
+  type MealType,
+  type OwnRecipeResponse,
+  type Publication,
+  type PublicationRequest,
+  type RatingSummary,
+  type RecipeBenefit,
+  type ReportRequest,
   StrengthComparisonSchema,
   StrengthStandingResponseSchema,
   type StrengthComparison,
@@ -170,6 +191,38 @@ import {
 } from '@pt/contracts';
 import type { z } from 'zod';
 import { readSse } from './sse';
+
+/** The filters of `GET /community/recipes` (spec 026 AC5–AC7); the page is apart. */
+export interface CommunityListFilters {
+  source: CommunitySource;
+  query?: string;
+  /** Every one must hold. */
+  benefits?: readonly RecipeBenefit[];
+  minStars?: number;
+  mealType?: MealType;
+  diet?: DishDiet;
+  sort: CommunitySort;
+  /** "Mostrar también las que pueden tener tus alérgenos" (AC7). */
+  withAllergens?: boolean;
+  locale: Locale;
+}
+
+/** The query string of a list's page: only the filters set, in a fixed order. */
+export function communityListSearch(filters: CommunityListFilters, cursor?: number): string {
+  const params = new URLSearchParams({ source: filters.source, sort: filters.sort });
+  const query = filters.query?.trim();
+  if (query) params.set('query', query);
+  if (filters.benefits && filters.benefits.length > 0) {
+    params.set('benefits', filters.benefits.join(','));
+  }
+  if (filters.minStars !== undefined) params.set('minStars', String(filters.minStars));
+  if (filters.mealType) params.set('mealType', filters.mealType);
+  if (filters.diet) params.set('diet', filters.diet);
+  if (filters.withAllergens) params.set('withAllergens', 'true');
+  if (cursor) params.set('cursor', String(cursor));
+  params.set('locale', filters.locale);
+  return params.toString();
+}
 
 /** Code used when the response body is not an `ApiErrorSchema` body (proxy error, network, …). */
 const FALLBACK_CODES: Partial<Record<number, ApiErrorCode>> = {
@@ -512,13 +565,93 @@ export function createApiClient({
     recipe: async (id: string, locale: Locale): Promise<Recipe> =>
       (await request(`/me/recipes/${id}?locale=${locale}`, RecipeResponseSchema)).recipe,
 
+    /** `GET /me/recipes/:id` with its community publication and the recipe it copies (spec 026 D11). */
+    ownRecipe: (id: string, locale: Locale): Promise<OwnRecipeResponse> =>
+      request(`/me/recipes/${id}?locale=${locale}`, OwnRecipeResponseSchema),
+
     /**
      * `PUT /me/recipes/:id`: a recipe under a client id; idempotent. The API computes every value again
-     * (spec 020 AC13). 400 `recipe_in_recipe`, `food_limit_reached` or out of range, 404 (AC14).
+     * (spec 020 AC13). 400 `recipe_in_recipe`, `food_limit_reached` or out of range, 404 (AC14); for a
+     * published recipe, 400 `text_rejected` or `diet_mismatch` (spec 026 AC4, D2).
      */
     saveRecipe: async (id: string, body: RecipeUpsertRequest): Promise<Recipe> =>
       (await request(`/me/recipes/${id}`, RecipeResponseSchema, { method: 'PUT', json: body }))
         .recipe,
+
+    /** `GET /me/alias`: the public alias and when it can change again (spec 026 D3). */
+    alias: (): Promise<AliasResponse> => request('/me/alias', AliasResponseSchema),
+
+    /** `PUT /me/alias`: 400 `text_rejected`, 409 `alias_taken` or `alias_change_too_soon` (AC2). */
+    setAlias: (alias: string): Promise<AliasResponse> =>
+      request('/me/alias', AliasResponseSchema, { method: 'PUT', json: { alias } }),
+
+    /**
+     * `PUT /me/recipes/:id/publication` (spec 026 AC1, AC4): 400 `text_rejected` or `diet_mismatch`,
+     * 409 `alias_required` or `not_publishable` (reason in `fields.recipe`), 429 `daily_limit`.
+     */
+    publishRecipe: async (id: string, body: PublicationRequest): Promise<Publication | null> =>
+      (
+        await request(`/me/recipes/${id}/publication`, PublicationResponseSchema, {
+          method: 'PUT',
+          json: body,
+        })
+      ).publication,
+
+    /** `DELETE /me/recipes/:id/publication`: withdrawn at once (spec 026 AC3). */
+    withdrawRecipe: async (id: string): Promise<void> => {
+      await send(`/me/recipes/${id}/publication`, { method: 'DELETE' });
+    },
+
+    /** `GET /community/recipes`: a page of 20 cards and the count (spec 026 AC5–AC7). */
+    communityRecipes: (
+      filters: CommunityListFilters,
+      cursor?: number,
+    ): Promise<CommunityListResponse> =>
+      request(
+        `/community/recipes?${communityListSearch(filters, cursor)}`,
+        CommunityListResponseSchema,
+      ),
+
+    /** `GET /community/recipes/:id` (spec 026 AC8): 404 when it is no longer in the community. */
+    communityRecipe: async (id: string, locale: Locale): Promise<CommunityRecipe> =>
+      (await request(`/community/recipes/${id}?locale=${locale}`, CommunityRecipeResponseSchema))
+        .recipe,
+
+    /** `PUT` or, with null, `DELETE /community/recipes/:id/rating` (spec 026 AC9). */
+    rateRecipe: async (id: string, stars: number | null): Promise<RatingSummary> =>
+      (
+        await request(
+          `/community/recipes/${id}/rating`,
+          RatingResponseSchema,
+          stars === null ? { method: 'DELETE' } : { method: 'PUT', json: { stars } },
+        )
+      ).rating,
+
+    /** `PUT` or, with null, `DELETE /dishes/:id/rating` (spec 026 AC9, D8). */
+    rateDish: async (id: string, stars: number | null): Promise<RatingSummary> =>
+      (
+        await request(
+          `/dishes/${id}/rating`,
+          RatingResponseSchema,
+          stars === null ? { method: 'DELETE' } : { method: 'PUT', json: { stars } },
+        )
+      ).rating,
+
+    /** `GET /dishes/:id` with its stars and saves (spec 026 D8). */
+    dishWithRating: (id: string, locale: Locale): Promise<DishWithRatingResponse> =>
+      request(`/dishes/${id}?locale=${locale}`, DishWithRatingResponseSchema),
+
+    /** `POST /community/recipes/:id/reports`: 409 `already_reported`, 429 `daily_limit` (AC11). */
+    reportRecipe: async (id: string, body: ReportRequest): Promise<void> => {
+      await send(`/community/recipes/${id}/reports`, { method: 'POST', json: body });
+    },
+
+    /** `POST /community/recipes/:id/copy`: an independent copy under `newId` (spec 026 D6). */
+    copyRecipe: (id: string, newId: string, locale: Locale): Promise<OwnRecipeResponse> =>
+      request(`/community/recipes/${id}/copy`, OwnRecipeResponseSchema, {
+        method: 'POST',
+        json: { newId, locale },
+      }),
 
     /** `DELETE /me/foods/:id`: succeeds when the food does not exist (spec 006 AC12). */
     deleteCustomFood: async (id: string): Promise<void> => {

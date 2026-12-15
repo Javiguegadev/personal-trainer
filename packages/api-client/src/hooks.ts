@@ -36,6 +36,7 @@ import {
   keepPreviousData,
   skipToken,
   queryOptions,
+  useInfiniteQuery,
   useMutation,
   useMutationState,
   useQueries,
@@ -60,7 +61,20 @@ import {
   type AskAssistantVariables,
   type AssistantConversation,
 } from './assistant';
-import { isApiError, type ApiClient } from './client';
+import { isApiError, type ApiClient, type CommunityListFilters } from './client';
+import {
+  aliasQueryOptions,
+  communityListQueryOptions,
+  communityRecipeQueryOptions,
+  copyRecipeMutationOptions,
+  dishRatingQueryOptions,
+  publishRecipeMutationOptions,
+  rateMutationOptions,
+  recipePublicationQueryOptions,
+  reportRecipeMutationOptions,
+  setAliasMutationOptions,
+  withdrawRecipeMutationOptions,
+} from './community';
 import { dishesQueryOptions, dishQueryOptions } from './dishes';
 import { feedbackKeys, writeTouchesDay } from './feedback';
 import {
@@ -1105,6 +1119,65 @@ export function createApiHooks(api: ApiClient) {
     useWithdrawProposal: () => {
       const queryClient = useQueryClient();
       return useMutation(withdrawProposalMutationOptions(api, queryClient));
+    },
+
+    /** The public alias and when it can change again (spec 026 D3). */
+    useAlias: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...aliasQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Tu alias" (spec 026 AC1, AC2). Needs a connection. */
+    useSetAlias: () => {
+      const queryClient = useQueryClient();
+      return useMutation(setAliasMutationOptions(api, queryClient));
+    },
+
+    /** One of the user's recipes in the community, and the recipe it copies (AC3, AC13, D6). */
+    useRecipePublication: (id: string | null, locale: Locale) =>
+      useQuery(recipePublicationQueryOptions(api, id, locale)),
+
+    /** "Publicar" (AC1, AC4). Needs a connection. */
+    usePublishRecipe: () => {
+      const queryClient = useQueryClient();
+      return useMutation(publishRecipeMutationOptions(api, queryClient));
+    },
+
+    /** "Retirar de la comunidad" (AC3). Needs a connection. */
+    useWithdrawRecipe: () => {
+      const queryClient = useQueryClient();
+      return useMutation(withdrawRecipeMutationOptions(api, queryClient));
+    },
+
+    /** "Recetas": community, dishes or saved, filtered, sorted, by pages of 20 (AC5–AC7). */
+    useCommunityList: (filters: CommunityListFilters, options: { enabled?: boolean } = {}) =>
+      useInfiniteQuery({
+        ...communityListQueryOptions(api, filters),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** A community recipe's screen (AC8); a 404 means it is no longer there. */
+    useCommunityRecipe: (id: string | null, locale: Locale) =>
+      useQuery(communityRecipeQueryOptions(api, id, locale)),
+
+    /** A dish's stars and saves (AC9, D8). */
+    useDishRating: (id: string | null, locale: Locale) =>
+      useQuery(dishRatingQueryOptions(api, id, locale)),
+
+    /** The stars of a recipe or a dish, or null to remove them (AC9). Needs a connection. */
+    useRate: () => {
+      const queryClient = useQueryClient();
+      return useMutation(rateMutationOptions(api, queryClient));
+    },
+
+    /** "Denunciar" (AC11). Needs a connection. */
+    useReportRecipe: () => {
+      const queryClient = useQueryClient();
+      return useMutation(reportRecipeMutationOptions(api, queryClient));
+    },
+
+    /** "Hacer una copia" (D6). Needs a connection. */
+    useCopyRecipe: () => {
+      const queryClient = useQueryClient();
+      return useMutation(copyRecipeMutationOptions(api, queryClient));
     },
 
     useExportData: () => useMutation({ mutationFn: () => api.exportData() }),

@@ -6,6 +6,7 @@
 export * from './assistant';
 export * from './checkins';
 export * from './client';
+export * from './community';
 export * from './dishes';
 export * from './feedback';
 export * from './foods';

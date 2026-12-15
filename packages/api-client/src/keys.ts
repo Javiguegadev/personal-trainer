@@ -26,3 +26,10 @@ export const waterKey = ['water'] as const;
  * a profile change can change the status, so those writes refetch it.
  */
 export const strengthKey = ['strength'] as const;
+
+/**
+ * Prefix of the community's lists, recipes, ratings and the user's publications (spec 026). An edit or
+ * deletion of one of the user's recipes and a favourite change can change them, so those writes
+ * refetch it.
+ */
+export const communityKey = ['community'] as const;

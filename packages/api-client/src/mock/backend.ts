@@ -94,6 +94,7 @@ import {
   type Portion,
   type Recipe,
   type RecipeIngredient,
+  type RecipeUpsertRequest,
   type Profile,
   type RecentFood,
   type DailyCheckin,
@@ -240,6 +241,12 @@ import { mockVoiceReading } from './voice';
 import { mockStrengthCohorts, mockStrengthReferences } from './strength';
 import { mockProduct, mockProductById, mockProductContainsAlcohol } from './products';
 import { parseMockToken, type MockUser } from './identity';
+import {
+  createMockCommunity,
+  emptyCommunityRecord,
+  type MockCommunityRecord,
+  type StoreRecipeOptions,
+} from './community';
 import { createMockProfessional, type MockProRecord } from './professional';
 import { createMockProposals } from './proposals';
 
@@ -263,7 +270,7 @@ export interface MockApiClientOptions {
   sentenceMs?: number;
 }
 
-interface UserRecord extends MockProRecord {
+interface UserRecord extends MockProRecord, MockCommunityRecord {
   email: string | null;
   consents: ExportResponse['consents'];
   profile: Profile | null;
@@ -309,6 +316,7 @@ interface UserRecord extends MockProRecord {
   /** "Comparaciones con otros usuarios" and the group of sex `other` (spec 024 AC13, D5). */
   strengthComparison: StrengthComparison;
   // Spec 022: `professional`, `linkCode` and `proLinks` (links where the user is the client).
+  // Spec 026: `alias`, `publications`, `ratings`, `reports` and `copiedFrom`.
 }
 
 type PlanTable = 'plannedMealItems' | 'plannedWorkouts';
@@ -350,7 +358,7 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** Storage key of the mock database. The suffix changes with the shape of the stored rows (v17: spec 024). */
-export const MOCK_DB_KEY = 'pt.mock-db.v17';
+export const MOCK_DB_KEY = 'pt.mock-db.v18';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -613,6 +621,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   proLinks: [],
   proposals: [],
   targetOverride: null,
+  ...emptyCommunityRecord(),
 });
 
 /** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
@@ -728,7 +737,9 @@ export function createMockApiClient({
     const dishFood = MOCK_DISH_FOODS.get(id);
     if (dishFood) return dishFood[locale];
     const own = record.customFoods.find((f) => f.id === id);
-    return own ? recipeInLocale(own, locale) : mockProductById(id, locale);
+    if (own) return recipeInLocale(own, locale);
+    // Another user's recipe in the community (spec 026 AC8).
+    return mockProductById(id, locale) ?? community.publishedFood(id, locale);
   };
 
   /**
@@ -1469,6 +1480,90 @@ export function createMockApiClient({
       .sort((a, b) => a.localDate.localeCompare(b.localDate))
       .map(({ deletedAt: _, ...c }) => c);
 
+  /**
+   * `PUT /me/recipes/:id` (spec 020): 404, 400 and `food_limit_reached` as the API; a copy keeps the
+   * original's ingredients by id (spec 026 D6), and the guard refuses a published recipe's bad edit.
+   */
+  function storeRecipe(
+    userId: string,
+    record: UserRecord,
+    recipeId: string,
+    request: RecipeUpsertRequest,
+    options: StoreRecipeOptions & {
+      guard?: (name: string, ingredients: RecipeIngredient[]) => void;
+    } = {},
+  ): Recipe {
+    const existing = record.customFoods.find((f) => f.id === recipeId);
+    const isRecipe = existing?.origin === 'recipe';
+    // Any other food's id answers 404 (spec 020 AC14).
+    const taken =
+      (existing !== undefined && !isRecipe) ||
+      isCatalogId(recipeId) ||
+      mockProductById(recipeId, 'es') !== null ||
+      Object.entries(db).some(
+        ([owner, other]) => owner !== userId && other.customFoods.some((f) => f.id === recipeId),
+      );
+    if (taken) throw fail('not_found', { id: 'not_found' });
+    const stored: ReadonlyMap<string, RecipeIngredient> = isRecipe
+      ? new Map((record.recipeIngredients[recipeId] ?? []).map((i) => [i.id, i]))
+      : (options.kept ?? new Map());
+    const foods = new Map<string, Food>();
+    for (const input of request.ingredients) {
+      const foodId = input.kind === 'food' ? input.foodId : stored.get(input.id)?.foodId;
+      const food = foodId ? findFood(record, foodId, request.locale) : null;
+      if (food) foods.set(food.id, food);
+    }
+    const built = buildRecipe(recipeId, request, foods, stored);
+    if (!built.ok) {
+      const field = `ingredients.${built.index}`;
+      switch (built.error) {
+        case 'food_not_found':
+          throw fail('not_found', { [`${field}.foodId`]: 'not_found' });
+        case 'recipe_in_recipe':
+          throw fail('recipe_in_recipe');
+        case 'serving_not_found':
+          throw fail('validation_error', { [`${field}.portion`]: 'serving_not_found' });
+        case 'portion_too_large':
+          throw fail('validation_error', { [`${field}.portion`]: 'too_big' });
+        case 'kept_not_found':
+          throw fail('validation_error', { [`${field}.id`]: 'not_found' });
+      }
+    }
+    const { problems } = checkRecipe(built.computation);
+    if (problems.length > 0) {
+      const fields: Record<string, string> = {};
+      for (const problem of problems) {
+        if (problem === 'too_concentrated') fields.totalQuantity = problem;
+        else fields.servings = problem;
+      }
+      throw fail('validation_error', fields);
+    }
+    options.guard?.(request.name, built.ingredients);
+    if (!isRecipe && record.customFoods.length >= CUSTOM_FOOD_LIMITS.foodsMax) {
+      throw fail('food_limit_reached');
+    }
+    const food = recipeAsFood(recipeId, request, built.computation, 'es');
+    record.customFoods = [food, ...record.customFoods.filter((f) => f.id !== recipeId)];
+    record.recipeIngredients[recipeId] = built.ingredients;
+    community.recipeSaved(record, recipeId);
+    persist();
+    return recipeOf(record, food, built.ingredients, request.locale);
+  }
+
+  /** Community recipes (spec 026): publications, ratings and reports live on their users' records. */
+  const community = createMockCommunity<UserRecord>({
+    db,
+    now,
+    persist,
+    ...(storage ? { storage } : {}),
+    authenticateWithConsent,
+    fail,
+    parse,
+    findFood,
+    recipeOf,
+    storeRecipe,
+  });
+
   /** Professional accounts (spec 022 part a): the links live on the client's record. */
   const pro = createMockProfessional<UserRecord>({
     db,
@@ -1570,6 +1665,7 @@ export function createMockApiClient({
   return {
     ...pro.methods,
     ...proposals.methods,
+    ...community.methods,
 
     removeTargetOverride: async () => {
       const { user, record } = await authenticateWithConsent();
@@ -2585,6 +2681,8 @@ export function createMockApiClient({
       record.customFoods = record.customFoods.filter((f) => f.id !== foodId);
       // A recipe loses its ingredients; an ingredient of this food keeps its snapshot (spec 020 AC16).
       delete record.recipeIngredients[foodId];
+      // A published recipe leaves the community with it (spec 026).
+      community.recipeDeleted(record, foodId);
       for (const [recipeId, ingredients] of Object.entries(record.recipeIngredients)) {
         record.recipeIngredients[recipeId] = ingredients.map((i) =>
           i.foodId === foodId ? { ...i, foodId: null, servingId: null } : i,
@@ -2613,60 +2711,11 @@ export function createMockApiClient({
       const { user, record } = await authenticateWithConsent();
       const { id: recipeId } = parse(RecipeIdParamSchema, { id });
       const request = parse(RecipeUpsertRequestSchema, body);
-      const existing = record.customFoods.find((f) => f.id === recipeId);
-      const isRecipe = existing?.origin === 'recipe';
-      // Any other food's id answers 404 (spec 020 AC14).
-      const taken =
-        (existing !== undefined && !isRecipe) ||
-        isCatalogId(recipeId) ||
-        mockProductById(recipeId, 'es') !== null ||
-        Object.entries(db).some(
-          ([owner, other]) =>
-            owner !== user.userId && other.customFoods.some((f) => f.id === recipeId),
-        );
-      if (taken) throw fail('not_found', { id: 'not_found' });
-      const stored = new Map(
-        (isRecipe ? (record.recipeIngredients[recipeId] ?? []) : []).map((i) => [i.id, i]),
-      );
-      const foods = new Map<string, Food>();
-      for (const input of request.ingredients) {
-        const foodId = input.kind === 'food' ? input.foodId : stored.get(input.id)?.foodId;
-        const food = foodId ? findFood(record, foodId, request.locale) : null;
-        if (food) foods.set(food.id, food);
-      }
-      const built = buildRecipe(recipeId, request, foods, stored);
-      if (!built.ok) {
-        const field = `ingredients.${built.index}`;
-        switch (built.error) {
-          case 'food_not_found':
-            throw fail('not_found', { [`${field}.foodId`]: 'not_found' });
-          case 'recipe_in_recipe':
-            throw fail('recipe_in_recipe');
-          case 'serving_not_found':
-            throw fail('validation_error', { [`${field}.portion`]: 'serving_not_found' });
-          case 'portion_too_large':
-            throw fail('validation_error', { [`${field}.portion`]: 'too_big' });
-          case 'kept_not_found':
-            throw fail('validation_error', { [`${field}.id`]: 'not_found' });
-        }
-      }
-      const { problems } = checkRecipe(built.computation);
-      if (problems.length > 0) {
-        const fields: Record<string, string> = {};
-        for (const problem of problems) {
-          if (problem === 'too_concentrated') fields.totalQuantity = problem;
-          else fields.servings = problem;
-        }
-        throw fail('validation_error', fields);
-      }
-      if (!isRecipe && record.customFoods.length >= CUSTOM_FOOD_LIMITS.foodsMax) {
-        throw fail('food_limit_reached');
-      }
-      const food = recipeAsFood(recipeId, request, built.computation, 'es');
-      record.customFoods = [food, ...record.customFoods.filter((f) => f.id !== recipeId)];
-      record.recipeIngredients[recipeId] = built.ingredients;
-      persist();
-      return recipeOf(record, food, built.ingredients, request.locale);
+      return storeRecipe(user.userId, record, recipeId, request, {
+        // A published recipe's edit is screened again and keeps its diet (spec 026 AC4, D2).
+        guard: (name, ingredients) =>
+          community.guardRecipeSave(record, recipeId, name, ingredients),
+      });
     },
 
     scanLabel: async (body) => {
@@ -3010,13 +3059,7 @@ export function createMockApiClient({
         // The comparison setting (spec 024 AC14).
         strengthComparison: record.profile ? record.strengthComparison : null,
         // The community (spec 026 AC16).
-        community: {
-          alias: null,
-          aliasChangedAt: null,
-          publications: [],
-          ratings: [],
-          reports: [],
-        },
+        community: community.exportOf(record),
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
