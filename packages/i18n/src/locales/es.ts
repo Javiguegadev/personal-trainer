@@ -1652,6 +1652,41 @@ export const es = {
   },
   standing: {
     group: { male: 'de los hombres', female: 'de las mujeres' },
+    people: { male: 'hombres', female: 'mujeres' },
+    title: 'Tu posición',
+    percentile: {
+      exact: 'Superas al {value} % {group} de referencia',
+      below: 'Superas a menos del {value} % {group} de referencia',
+      above: 'Superas a más del {value} % {group} de referencia',
+    },
+    approximate: 'Aproximado',
+    ratio: '{ratio} × tu peso corporal',
+    bestSet: 'Mejor serie: {set} · {date}',
+    bodyWeight: '1RM estimado: {e1rm} · peso corporal: {weight}',
+    updated: 'Actualizado el {date}',
+    notEnoughData: 'Aún no hay suficientes datos para compararte.',
+    noReference: 'Los ejercicios que creas no se comparan con otros usuarios.',
+    implausible:
+      'Tu mejor marca parece un error al escribirla, así que no la comparamos. Revisa tus series.',
+    implausibleSet: 'Una serie parece un error al escribirla y no cuenta. Revísala.',
+    noRankingSet: 'Para compararte contamos tu mejor serie de 1 a 10 repeticiones del último año.',
+    chooseGroup: 'Elige con quién quieres compararte para ver tu posición.',
+    chooseGroupAction: 'Elegir en Privacidad',
+    loadError: 'No hemos podido cargar tu posición.',
+    howCalculated: '¿Cómo se calcula?',
+    hideCalculation: 'Ocultar el cálculo',
+    how: {
+      e1rm: 'Tu 1RM estimado sale de tu mejor serie de 1 a 10 repeticiones del último año (fórmula de Epley): no hace falta probar tu máximo.',
+      ratio:
+        'Lo dividimos por tu peso corporal de ese día (el registro más cercano o, si no hay, el de tu perfil): {ratio} × tu peso.',
+      reference: 'Te comparamos con estándares de fuerza publicados para {people}.',
+      app: 'Te comparamos con {n} {people} de la app.',
+      blend: 'Te comparamos con estándares de fuerza publicados y con {n} {people} de la app.',
+      derived: 'Es aproximado: la referencia sale de su relación con el ejercicio «{anchor}».',
+      modelled: 'Es aproximado: la referencia de este ejercicio se ha estimado a partir de otros.',
+      privacy:
+        'Nadie ve tus cifras ni las de otra persona: solo usamos datos anónimos y agregados.',
+    },
   },
   leagues: {
     names: {

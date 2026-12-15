@@ -344,7 +344,21 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
     before the save. Not a live session (each set was celebrated) nor an edit of a saved workout (its
     own old sets are in the bests, and a first session would count). "Deshacer" of the command clears
     it.
-- Next: UI parts 3–5 ("Tu posición" and its sheet; "Tu liga" and "Ligas"; the setting), e2e.
+- UI part 3 done on 2026-12-15 ("Tu posición", AC9, AC10, AC15): `StandingCard` on the exercise screen
+  of a weight exercise, after "Tus récords": the percentile in words with the league badge and
+  "Aproximado", the ratio, the best set with its date, the estimated 1RM and the body weight, "¿Cómo se
+  calcula?" (the estimated 1RM without testing a max, the ratio, the blend by `appWeight`, a derived
+  lift's anchor or a modelled reference, privacy), the reason instead of a percentile, and offline
+  "Actualizado el …". `useDeviceStanding` (the cached standing and `effectiveStatus`) serves the card
+  and part 4. Checked on web at 390 px (light, dark; anchor, derived, no reference, offline), no console
+  errors.
+  - D16. "Cómo se calcula" opens inside the card, as the targets card's "¿Cómo se calcula?" (spec 001),
+    instead of a sheet.
+  - D17. The card shows nothing with comparisons off or hidden (AC5, AC13) and for a weight exercise
+    never done; a weight exercise done without a set of 1–10 reps in the last year says which sets
+    count; sex `other` without a group (D5) gets "Elige con quién quieres compararte" with a link to
+    Privacidad; a lift whose only sets are implausible asks to check them, without numbers.
+- Next: UI parts 4–5 ("Tu liga" and "Ligas"; the setting), e2e.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the

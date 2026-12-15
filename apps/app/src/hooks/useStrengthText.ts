@@ -1,5 +1,5 @@
-import type { League, Percentile, StrengthGroup } from '@pt/contracts';
-import { nameInSentence } from '@pt/core';
+import type { League, Percentile, StrengthGroup, StrengthLiftStanding } from '@pt/contracts';
+import { formatDecimal, nameInSentence } from '@pt/core';
 import { useI18n } from './useI18n';
 
 /**
@@ -10,6 +10,7 @@ import { useI18n } from './useI18n';
  */
 export function useStrengthText() {
   const { t, format, locale } = useI18n();
+  const s = t.standing;
   const leagueName = (league: League) => t.leagues.names[league];
   return {
     leagueName,
@@ -27,5 +28,19 @@ export function useStrengthText() {
       });
       return input.approximate ? format(t.records.celebration.approximate, { line }) : line;
     },
+    /** "Superas al 68 % de los hombres de referencia" (AC10). */
+    percentile: (percentile: Percentile, group: StrengthGroup) =>
+      format(s.percentile[percentile.bound], { value: percentile.value, group: s.group[group] }),
+    /** "1,25 × tu peso corporal" (AC10). */
+    ratio: (ratio: number) => format(s.ratio, { ratio: formatDecimal(ratio, locale, 2) }),
+    /** Why a lift has no percentile (AC9, AC12). */
+    reason: (lift: Pick<StrengthLiftStanding, 'reason'>) =>
+      lift.reason === 'not_enough_data'
+        ? s.notEnoughData
+        : lift.reason === 'no_reference'
+          ? s.noReference
+          : lift.reason === 'implausible'
+            ? s.implausible
+            : null,
   };
 }

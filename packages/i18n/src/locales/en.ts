@@ -1642,6 +1642,40 @@ export const en: DeepStringRecord<typeof es> = {
   },
   standing: {
     group: { male: 'men', female: 'women' },
+    people: { male: 'men', female: 'women' },
+    title: 'Your standing',
+    percentile: {
+      exact: 'You outlift {value}% of reference {group}',
+      below: 'You outlift less than {value}% of reference {group}',
+      above: 'You outlift more than {value}% of reference {group}',
+    },
+    approximate: 'Approximate',
+    ratio: '{ratio} × your body weight',
+    bestSet: 'Best set: {set} · {date}',
+    bodyWeight: 'Estimated 1RM: {e1rm} · body weight: {weight}',
+    updated: 'Updated on {date}',
+    notEnoughData: 'There is not enough data to compare you yet.',
+    noReference: 'Exercises you create are not compared with other users.',
+    implausible:
+      'Your best mark looks like a typing mistake, so we do not compare it. Check your sets.',
+    implausibleSet: 'One set looks like a typing mistake and does not count. Check it.',
+    noRankingSet: 'To compare you, we count your best set of 1 to 10 reps from the last year.',
+    chooseGroup: 'Choose who you want to be compared with to see your standing.',
+    chooseGroupAction: 'Choose in Privacy',
+    loadError: 'We could not load your standing.',
+    howCalculated: 'How is it calculated?',
+    hideCalculation: 'Hide the calculation',
+    how: {
+      e1rm: 'Your estimated 1RM comes from your best set of 1 to 10 reps from the last year (Epley formula): there is no need to test your max.',
+      ratio:
+        'We divide it by your body weight on that day (the closest entry or, if there is none, your profile weight): {ratio} × your weight.',
+      reference: 'We compare you with published strength standards for {people}.',
+      app: 'We compare you with {n} {people} in the app.',
+      blend: 'We compare you with published strength standards and with {n} {people} in the app.',
+      derived: 'It is approximate: the reference comes from how it relates to "{anchor}".',
+      modelled: 'It is approximate: the reference for this exercise is estimated from others.',
+      privacy: "Nobody sees your numbers or anyone else's: we only use anonymous, aggregate data.",
+    },
   },
   leagues: {
     names: {
