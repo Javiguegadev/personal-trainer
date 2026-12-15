@@ -1,4 +1,10 @@
-import type { Quantiles, StrengthCohort, StrengthReference, WorkoutSet } from '@pt/contracts';
+import {
+  CONSENT_VERSION,
+  type Quantiles,
+  type StrengthCohort,
+  type StrengthReference,
+  type WorkoutSet,
+} from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   ageBand,
@@ -392,7 +398,7 @@ describe('cohortEligible and cohortTable (AC8)', () => {
     strengthGroup: null,
     safetyFlags: [],
     compareStrength: true,
-    consentVersion: '2026-12-v15',
+    consentVersion: CONSENT_VERSION,
     synthetic: false,
     sessions: 2,
   };

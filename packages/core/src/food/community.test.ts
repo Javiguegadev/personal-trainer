@@ -70,11 +70,20 @@ describe('recipeBenefits (spec 026 AC6, Assumptions)', () => {
   });
 });
 
+describe('valuesImplausible (domain review)', () => {
+  it('flags macros that bring more energy than the kcal allow', () => {
+    expect(recipeBenefits(serving(20, 50, 0, 0))).toEqual([]);
+    expect(recipeBenefits(serving(400, 30, 20, 20))).toContain('high_protein');
+  });
+});
+
 describe('visibleBenefits (AC14)', () => {
   it('drops "Hasta 400 kcal por ración" under ed_soft_stop', () => {
     expect(visibleBenefits(['high_protein', 'up_to_400_kcal'], ['ed_soft_stop'])).toEqual([
       'high_protein',
     ]);
+    expect(visibleBenefits(['up_to_400_kcal'], ['teen_limited'])).toEqual([]);
+    expect(visibleBenefits(['up_to_400_kcal'], ['low_bmi'])).toEqual([]);
     expect(visibleBenefits(['high_protein', 'up_to_400_kcal'], [])).toEqual([
       'high_protein',
       'up_to_400_kcal',
@@ -131,6 +140,22 @@ describe('communityTextProblems (AC2)', () => {
     expect(communityTextProblems(text)).toEqual(['contact_details']);
   });
 
+  it.each([
+    'Picar la cebolla.Es mejor fina',
+    'Hornear @180ºC',
+    'Para no saltarse comidas, prepárala el domingo',
+    'Dejar de comer carne es fácil con esta receta',
+    'El efecto laxante de las ciruelas',
+    'Panchitos de Kike',
+  ])('accepts ordinary cooking text: "%s"', (text) => {
+    expect(communityTextProblems(text)).toEqual([]);
+  });
+
+  it('reads letters written as digits', () => {
+    expect(communityTextProblems('pr0ana')).toEqual(['disordered_eating']);
+    expect(communityTextProblems('th1nsp0 bowl')).toEqual(['disordered_eating']);
+  });
+
   it('does not take a date or a short number for a phone', () => {
     expect(communityTextProblems('Receta de 2026-12-15, para 4 personas, 1200 g')).toEqual([]);
   });
@@ -149,6 +174,8 @@ describe('communityTextProblems (AC2)', () => {
     'Ideal para un ayuno extremo',
     'Thinspo bowl',
     'Truco: tomar laxantes después',
+    'Ayuno seco de 3 días',
+    'Pastillas para adelgazar',
     'Perfect to starve yourself',
   ])('finds a term that promotes disordered eating in "%s"', (text) => {
     expect(communityTextProblems(text)).toEqual(['disordered_eating']);
@@ -174,6 +201,12 @@ describe('aliasProblems (AC1, AC2)', () => {
     expect(aliasProblems('soporte_app')).toEqual(['reserved']);
     expect(aliasProblems('Personal-Trainer')).toEqual(['reserved']);
     expect(aliasProblems('moderador.ana')).toEqual(['reserved']);
+    expect(aliasProblems('dra.ana')).toEqual(['reserved']);
+    expect(aliasProblems('nutricionista_ana')).toEqual(['reserved']);
+  });
+
+  it('does not reserve a word that only holds a title', () => {
+    expect(aliasProblems('doctorpizza')).toEqual([]);
   });
 
   it('screens an alias as a text', () => {
@@ -181,6 +214,7 @@ describe('aliasProblems (AC1, AC2)', () => {
     expect(aliasProblems('ana612345678')).toEqual(['contact_details']);
     expect(aliasProblems('recetas.com')).toEqual(['contact_details']);
     expect(aliasProblems('thinspo_girl')).toEqual(['disordered_eating']);
+    expect(aliasProblems('ana_mia')).toEqual(['disordered_eating']);
   });
 });
 
@@ -213,10 +247,34 @@ describe('statusAfterReport (AC12)', () => {
 });
 
 describe('publicationProblem and canPublishAgain (AC1, AC13)', () => {
+  const oil = { kcal: 88.4, proteinG: 0, carbsG: 0, fatG: 10 };
+  const rice = { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3 };
+
   it('needs two ingredients, none of them deleted', () => {
-    expect(publicationProblem([{ foodId: 'a' }])).toBe('too_few_ingredients');
-    expect(publicationProblem([{ foodId: 'a' }, { foodId: null }])).toBe('deleted_ingredient');
-    expect(publicationProblem([{ foodId: 'a' }, { foodId: 'b' }])).toBeNull();
+    expect(publicationProblem([{ foodId: 'a', nutrients: rice }])).toBe('too_few_ingredients');
+    expect(
+      publicationProblem([
+        { foodId: 'a', nutrients: rice },
+        { foodId: null, nutrients: oil },
+      ]),
+    ).toBe('deleted_ingredient');
+    expect(
+      publicationProblem([
+        { foodId: 'a', nutrients: rice },
+        { foodId: 'b', nutrients: oil },
+      ]),
+    ).toBeNull();
+  });
+
+  it('refuses an ingredient whose macros bring more energy than its kcal (domain review)', () => {
+    // 50 g of protein is 200 kcal, not 20.
+    const fake = { kcal: 20, proteinG: 50, carbsG: 0, fatG: 0 };
+    expect(
+      publicationProblem([
+        { foodId: 'a', nutrients: rice },
+        { foodId: 'b', nutrients: fake },
+      ]),
+    ).toBe('implausible_values');
   });
 
   it('publishes a removed recipe again only after a change (D7)', () => {
@@ -264,20 +322,37 @@ const ingredient = (
 
 describe('communityRecipeAllergens (AC7)', () => {
   it('joins the curated tags and what the names say', () => {
-    const result = communityRecipeAllergens('Pasta con nata', [
-      ingredient('Pasta seca', ['en:gluten'], 'plant'),
-      ingredient('Nata para cocinar', [], 'dairy_egg'),
-    ]);
+    const result = communityRecipeAllergens(
+      ['Pasta con nata'],
+      [
+        ingredient('Pasta seca', ['en:gluten'], 'plant'),
+        ingredient('Nata para cocinar', [], 'dairy_egg'),
+      ],
+    );
     expect(result).toEqual({ allergens: ['en:gluten', 'en:milk'], unchecked: false });
   });
 
   it('is unchecked when an ingredient has no curated tags', () => {
-    const result = communityRecipeAllergens('Receta de la abuela', [
-      ingredient('Harina de trigo', ['en:gluten'], 'plant'),
-      ingredient('Mi mezcla secreta', null, null),
-    ]);
+    const result = communityRecipeAllergens(
+      ['Receta de la abuela'],
+      [
+        ingredient('Harina de trigo', ['en:gluten'], 'plant'),
+        ingredient('Mi mezcla secreta', null, null),
+      ],
+    );
     expect(result.unchecked).toBe(true);
     expect(result.allergens).toEqual(['en:gluten']);
+  });
+
+  it('reads the description and the steps too (domain review)', () => {
+    const result = communityRecipeAllergens(
+      ['Ensalada de lentejas', 'Servir con nueces picadas', 'Aliñar con salsa de soja'],
+      [ingredient('Lentejas', [], 'plant'), ingredient('Tomate', [], 'plant')],
+    );
+    expect(result).toEqual({
+      allergens: ['en:gluten', 'en:soybeans', 'en:nuts'],
+      unchecked: false,
+    });
   });
 });
 
@@ -307,10 +382,10 @@ describe('communityRecipeDiets (AC6, Assumptions)', () => {
     ).toEqual({ diets: ['omnivore', 'pescatarian', 'vegetarian'], byAuthor: false });
   });
 
-  it('reads an uncurated ingredient by its name', () => {
+  it('trusts no diet of a recipe by a stranger on its names alone (domain review)', () => {
     expect(
       communityRecipeDiets(
-        [ingredient('Lentejas', [], 'plant'), ingredient('Chorizo casero', null, null)],
+        [ingredient('Lentejas', [], 'plant'), ingredient('Mi caldo', null, null)],
         null,
       ),
     ).toEqual({ diets: ['omnivore'], byAuthor: false });
@@ -323,6 +398,15 @@ describe('communityRecipeDiets (AC6, Assumptions)', () => {
         'vegan',
       ),
     ).toEqual({ diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'], byAuthor: true });
+  });
+
+  it('keeps of the declaration only what the names allow', () => {
+    expect(
+      communityRecipeDiets(
+        [ingredient('Lentejas', [], 'plant'), ingredient('Queso de cabra', null, null)],
+        'vegan',
+      ),
+    ).toEqual({ diets: ['omnivore', 'pescatarian', 'vegetarian'], byAuthor: true });
   });
 
   it('keeps the checked diets when every ingredient is curated', () => {
@@ -343,6 +427,13 @@ describe('communitySteps', () => {
       'Servir',
     ]);
     expect(communitySteps(null)).toEqual([]);
+  });
+
+  it('keeps a quantity at the start of a step', () => {
+    expect(communitySteps('250-300 g de harina\n1.5 l de caldo')).toEqual([
+      '250-300 g de harina',
+      '1.5 l de caldo',
+    ]);
   });
 });
 

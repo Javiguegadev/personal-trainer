@@ -248,7 +248,7 @@ write policies (every write goes through the API). One new migration.
 
 ## Progress
 
-- [x] contracts · [x] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
   allergy dictionary).
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
@@ -288,3 +288,13 @@ write policies (every write goes through the API). One new migration.
     removed keeps its state when it is withdrawn and published again; `author_id` is kept on the row so
     its policy never reads `foods` (whose policy reads it). Migration `0025_community_recipes`, applied
     on dev on 2026-12-15.
+  - **D15** (domain review of the core, 2026-12-15): allergens are also read in the recipe's name,
+    description and steps; a stranger's recipe with an ingredient of no curated origin fits only
+    `omnivore` unless its author declares a diet, and then only as far as the names allow (a declaration
+    the names contradict is refused at publication); values whose macros bring more energy than
+    `1.2 × kcal + 10` give no benefit and an ingredient with them makes the recipe `not_publishable`
+    (`implausible_values`); the 400 kcal filter is also hidden for `teen_limited`, `low_bmi` and
+    `low_target_bmi`; the screening lists lost their false positives ("purgar las almejas", "dejar de
+    comer carne", "efecto laxante", "panchitos", "Kike", "cebolla.Es", "@180ºC"), gained pro-ED terms
+    and read letters written as digits; aliases may not hold a professional title. The API screens the
+    recipe's name and the names of custom ingredients too.

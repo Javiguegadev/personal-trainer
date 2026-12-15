@@ -15,6 +15,7 @@ import {
   type TextProblem,
   EU_ALLERGENS,
 } from '@pt/contracts';
+import { NO_DECREASE_FLAGS } from '../nutrition/targets';
 import { dietsFor } from '../plan/dish-check';
 import { allergyTags, mentionsAllergy, nameAllergens, nameDietOrigins } from './allergens';
 import { normalizeSearchText } from './search';
@@ -32,10 +33,22 @@ export type BenefitValues = Pick<Nutrients, 'kcal' | 'proteinG' | 'carbsG' | 'fa
 const EPSILON = 1e-9;
 
 /**
+ * Values whose macros bring more energy than their kcal allow: 4 P + 4 C + 9 F above 1.2 × kcal + 10
+ * (fiber and alcohol only add energy, so the other way is plausible). A custom food's values are typed
+ * by its author, so a recipe could claim numbers it does not have (domain review).
+ */
+export function valuesImplausible(values: BenefitValues): boolean {
+  const fromMacros = 4 * values.proteinG + 4 * values.carbsG + 9 * values.fatG;
+  return fromMacros > 1.2 * values.kcal + 10;
+}
+
+/**
  * The benefits of a serving (Assumptions, AC6): labels for filtering, not health claims. The shares
- * are of the serving's kcal, with 4 kcal per g of protein and carbohydrate and 9 per g of fat.
+ * are of the serving's kcal, with 4 kcal per g of protein and carbohydrate and 9 per g of fat. Values
+ * that do not add up give none.
  */
 export function recipeBenefits(perServing: BenefitValues): RecipeBenefit[] {
+  if (valuesImplausible(perServing)) return [];
   const b = COMMUNITY_LIMITS.benefits;
   const { kcal } = perServing;
   const share = (kcalOfNutrient: number, threshold: number) =>
@@ -51,14 +64,17 @@ export function recipeBenefits(perServing: BenefitValues): RecipeBenefit[] {
   return RECIPE_BENEFITS.filter((benefit) => holds[benefit]);
 }
 
-/** Under `ed_soft_stop` no calorie filter or chip is offered (AC14, D9). */
+/**
+ * No calorie filter or chip under `ed_soft_stop` (AC14, D9), nor for the users whose targets never go
+ * down (teens, a low BMI: spec 025 D6 leaves out the `light` versions for them).
+ */
 export function visibleBenefits(
   benefits: readonly RecipeBenefit[],
   flags: readonly SafetyFlag[],
 ): RecipeBenefit[] {
-  return flags.includes('ed_soft_stop')
-    ? benefits.filter((benefit) => benefit !== 'up_to_400_kcal')
-    : [...benefits];
+  const noCalories =
+    flags.includes('ed_soft_stop') || flags.some((flag) => NO_DECREASE_FLAGS.includes(flag));
+  return noCalories ? benefits.filter((b) => b !== 'up_to_400_kcal') : [...benefits];
 }
 
 // ── Ratings ───────────────────────────────────────────────────────────────────────────────────────
@@ -81,7 +97,7 @@ export function aliasKey(alias: string): string {
   return alias.trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
-/** An alias may not pass for the app or its staff (decision of the screening). */
+/** An alias may not pass for the app or its staff, anywhere in it. */
 const RESERVED_IN_ALIAS = [
   'admin',
   'moderador',
@@ -96,16 +112,31 @@ const RESERVED_IN_ALIAS = [
   'claude',
 ];
 
+/** Professional titles, as whole words of an alias: no user may pass for a professional. */
+const RESERVED_WORDS = [
+  'nutricionista',
+  'dietista',
+  'medico',
+  'medica',
+  'doctor',
+  'doctora',
+  'dr',
+  'dra',
+  'nutritionist',
+  'dietitian',
+  'dietician',
+];
+
 const CONTACT_PATTERNS = [
   // An email.
   /[^\s@]+@[^\s@]+\.[a-z]{2,}/i,
   // A link.
   /\bhttps?:\/\//i,
   /\bwww\./i,
-  // A domain.
-  /\b[a-z0-9-]+\.(com|es|net|org|io|me|app|ly|co|info|eu|shop|store|link|gg|tv|xyz|online|site|blog)\b/i,
-  // A social handle (an email is caught above).
-  /(^|[\s(])@[a-z0-9._]{2,}/i,
+  // A domain, in lower case: "la cebolla.Es mejor" is a missing space.
+  /\b[a-z0-9-]+\.(com|es|net|org|io|me|app|ly|co|info|eu|shop|store|link|gg|tv|xyz|online|site|blog)\b/,
+  // A social handle with a letter (an email is caught above; "@180ºC" is a temperature).
+  /(^|[\s(])@(?=[a-z0-9._]*[a-z])[a-z0-9._]{2,}/i,
   // A phone number: nine digits or more, with single spaces, dots or dashes between them.
   /(?:\+\d{1,3}[\s.-]?)?(?:\d[\s.-]?){8,}\d/,
 ];
@@ -128,7 +159,7 @@ const CONTACT_WORDS = [
 
 /**
  * Slurs and strong insults, es and en, normalised (lowercase, no accents), whole words in any plural.
- * Words that are also ordinary in a recipe ("cono", "gitano", "retrasado") are left out on purpose.
+ * Words that are also ordinary ("cono", "gitano", "retrasado", "panchitos", "Kike") are left out.
  */
 const OFFENSIVE = [
   'puta',
@@ -139,7 +170,6 @@ const OFFENSIVE = [
   'bollera',
   'sudaca',
   'negrata',
-  'panchito',
   'mongolo',
   'mongolico',
   'subnormal',
@@ -154,7 +184,6 @@ const OFFENSIVE = [
   'retard',
   'retarded',
   'spic',
-  'kike',
   'chink',
   'tranny',
   'whore',
@@ -168,33 +197,61 @@ const OFFENSIVE = [
 
 /**
  * Terms that promote disordered eating, normalised, as words or phrases (the professional reviews
- * the list). "Purgar" is left out: "purgar las almejas" is ordinary cooking.
+ * the list). Left out on purpose: "purgar" ("purgar las almejas"), "dejar de comer" ("… carne"),
+ * "saltarse comidas" ("para no saltarse comidas") and "laxante" alone ("el efecto laxante de las
+ * ciruelas").
  */
 const DISORDERED_EATING = [
   ['proana'],
   ['promia'],
+  ['proanorexia'],
+  ['probulimia'],
   ['pro', 'ana'],
   ['pro', 'mia'],
+  ['pro', 'anorexia'],
+  ['pro', 'bulimia'],
+  ['anamia'],
+  ['ana', 'mia'],
   ['ana', 'y', 'mia'],
+  ['dieta', 'ana'],
+  ['dieta', 'mia'],
+  ['dieta', 'abc'],
+  ['abc', 'diet'],
   ['thinspo'],
   ['thinspiration'],
   ['bonespo'],
   ['meanspo'],
-  ['laxante'],
-  ['laxative'],
+  ['edtwt'],
+  ['thigh', 'gap'],
+  ['bodycheck'],
+  ['body', 'check'],
+  ['tomar', 'laxante'],
+  ['usar', 'laxante'],
+  ['take', 'laxative'],
+  ['laxante', 'para', 'adelgazar'],
+  ['diuretico', 'para', 'adelgazar'],
+  ['pastilla', 'para', 'adelgazar'],
   ['vomitar'],
   ['provocar', 'el', 'vomito'],
+  ['provocarse', 'el', 'vomito'],
+  ['purgarse'],
+  ['me', 'purgo'],
   ['ayuno', 'extremo'],
-  ['dejar', 'de', 'comer'],
+  ['ayuno', 'seco'],
+  ['dry', 'fasting'],
   ['no', 'comer', 'nada'],
-  ['saltarse', 'comidas'],
-  ['saltar', 'comidas'],
   ['starve', 'yourself'],
-  ['skip', 'meals'],
-  ['body', 'check'],
 ];
 
 const tokensOf = (text: string): string[] => normalizeSearchText(text).split(' ').filter(Boolean);
+
+const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't' };
+
+/** A word of letters and digits read as letters ("pr0ana", "th1nspo"); any other as it is. */
+const unLeet = (token: string) =>
+  /[a-z]/.test(token) && /\d/.test(token)
+    ? token.replace(/[013457]/g, (digit) => LEET[digit] ?? digit)
+    : token;
 
 /** A word or one of its plurals. */
 const sameWord = (word: string, term: string) =>
@@ -213,6 +270,7 @@ function hasPhrase(tokens: readonly string[], words: readonly string[]): boolean
  */
 export function communityTextProblems(text: string): TextProblem[] {
   const tokens = tokensOf(text);
+  const read = tokens.map(unLeet);
   const problems: TextProblem[] = [];
   if (
     CONTACT_PATTERNS.some((pattern) => pattern.test(text)) ||
@@ -220,20 +278,28 @@ export function communityTextProblems(text: string): TextProblem[] {
   ) {
     problems.push('contact_details');
   }
-  if (tokens.some((token) => OFFENSIVE.some((term) => sameWord(token, term)))) {
+  if (read.some((token) => OFFENSIVE.some((term) => sameWord(token, term)))) {
     problems.push('offensive');
   }
-  if (DISORDERED_EATING.some((words) => hasPhrase(tokens, words))) {
+  if (DISORDERED_EATING.some((words) => hasPhrase(read, words))) {
     problems.push('disordered_eating');
   }
   return problems;
 }
 
-/** Why an alias is refused (AC2): the screening of a text, or a name of the app or its staff. */
+/**
+ * Why an alias is refused (AC2): the screening of a text, a name of the app or its staff, or a
+ * professional title as a word of it.
+ */
 export function aliasProblems(alias: string): TextProblem[] {
   const problems = communityTextProblems(alias);
   const compact = aliasKey(alias).replace(/[._-]/g, '');
-  if (RESERVED_IN_ALIAS.some((word) => compact.includes(word))) problems.push('reserved');
+  if (
+    RESERVED_IN_ALIAS.some((word) => compact.includes(word)) ||
+    tokensOf(alias).some((token) => RESERVED_WORDS.includes(token))
+  ) {
+    problems.push('reserved');
+  }
   return problems;
 }
 
@@ -255,12 +321,16 @@ export function statusAfterReport(current: CommunityStatus, openReports: number)
     : current;
 }
 
-/** Why a recipe cannot be published (AC1): fewer than two ingredients, or a deleted one. */
+/**
+ * Why a recipe cannot be published (AC1): fewer than two ingredients, a deleted one, or one whose
+ * values do not add up (domain review: the community would see numbers the recipe does not have).
+ */
 export function publicationProblem(
-  ingredients: readonly { foodId: string | null }[],
+  ingredients: readonly { foodId: string | null; nutrients: BenefitValues }[],
 ): NotPublishableReason | null {
   if (ingredients.length < COMMUNITY_LIMITS.ingredientsMin) return 'too_few_ingredients';
   if (ingredients.some((i) => i.foodId === null)) return 'deleted_ingredient';
+  if (ingredients.some((i) => valuesImplausible(i.nutrients))) return 'implausible_values';
   return null;
 }
 
@@ -273,7 +343,7 @@ export function canPublishAgain(input: {
   return input.textsChanged || input.recipeUpdatedAt.getTime() > input.removedAt.getTime();
 }
 
-/** Whether curated origins fit a declared diet: no meat or fish if vegetarian, only plant if vegan. */
+/** Whether origins fit a declared diet: no meat or fish if vegetarian, only plant if vegan. */
 export function declaredDietFits(declared: DeclaredDiet, origins: readonly DietOrigin[]): boolean {
   return dietsFor(origins).includes(declared);
 }
@@ -281,15 +351,18 @@ export function declaredDietFits(declared: DeclaredDiet, origins: readonly DietO
 /** The steps of a community recipe, one per line, without empty lines or the numbers typed. */
 export function communitySteps(text: string | null): string[] {
   if (!text) return [];
-  return text
-    .split(/\r?\n/)
-    .map((line) =>
-      line
-        .trim()
-        .replace(/^(\d+[.)-]|[-•*])\s*/, '')
-        .trim(),
-    )
-    .filter((line) => line !== '');
+  return (
+    text
+      .split(/\r?\n/)
+      // "1." or "2)" numbers a step; "250-300 g" and "1.5 l" are quantities.
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^(?:\d+[.)-](?!\d)|[-•*])\s*/, '')
+          .trim(),
+      )
+      .filter((line) => line !== '')
+  );
 }
 
 // ── Allergens and diets ───────────────────────────────────────────────────────────────────────────
@@ -306,13 +379,14 @@ export interface CommunityIngredientFacts {
 
 /**
  * A recipe's allergens (AC7): the curated tags of its ingredients plus what the allergy dictionary finds
- * in the recipe's and the ingredients' names; unchecked when an ingredient has no curated tags.
+ * in the ingredients' names and in the recipe's own texts (its name, description and steps: "servir con
+ * nueces picadas", as spec 025 reads a dish's steps); unchecked when an ingredient has no curated tags.
  */
 export function communityRecipeAllergens(
-  recipeName: string,
+  texts: readonly string[],
   ingredients: readonly CommunityIngredientFacts[],
 ): { allergens: EuAllergen[]; unchecked: boolean } {
-  const found = new Set<EuAllergen>(nameAllergens(recipeName));
+  const found = new Set<EuAllergen>(texts.flatMap(nameAllergens));
   for (const ingredient of ingredients) {
     for (const tag of ingredient.curatedAllergens ?? []) found.add(tag);
     for (const name of ingredient.names) for (const tag of nameAllergens(name)) found.add(tag);
@@ -325,7 +399,7 @@ export function communityRecipeAllergens(
 
 /**
  * The user's allergies a recipe holds (AC7): the EU tags the dictionary maps them to, then the
- * allergies it does not read ("kiwi"), as typed, when a name mentions them.
+ * allergies it does not read ("kiwi"), as typed, when a name or a text of the recipe mentions them.
  */
 export function userAllergensIn(
   recipe: { allergens: readonly EuAllergen[]; names: readonly string[] },
@@ -351,27 +425,29 @@ const DECLARED_DIETS: Record<DeclaredDiet, DishDiet[]> = {
   vegan: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
 };
 
+/** The origins of a recipe's ingredients: curated, or what each name says (spec 025 D4). */
+export function recipeDietOrigins(ingredients: readonly CommunityIngredientFacts[]): DietOrigin[] {
+  return ingredients.flatMap((i) =>
+    i.dietOrigin ? [i.dietOrigin] : i.names.flatMap(nameDietOrigins),
+  );
+}
+
 /**
- * The diets a community recipe fits (AC6): from the curated origins when every ingredient has one;
- * else from its author's declaration, "según su autor"; else from the names of the ingredients
- * without an origin, as the user's own recipes in spec 025 (D4).
+ * The diets a community recipe fits (AC6). Every ingredient curated: from their origins. Otherwise a
+ * stranger's recipe is not trusted on its names alone (domain review: "Mi caldo" may be chicken
+ * stock): with a declaration, the declared diet as far as the names allow, "según su autor"; without
+ * one, omnivore only.
  */
 export function communityRecipeDiets(
   ingredients: readonly CommunityIngredientFacts[],
   declared: DeclaredDiet | null,
 ): { diets: DishDiet[]; byAuthor: boolean } {
-  const checked = ingredients.every((i) => i.dietOrigin !== null);
-  if (checked) {
-    return {
-      diets: dietsFor(ingredients.flatMap((i) => (i.dietOrigin ? [i.dietOrigin] : []))),
-      byAuthor: false,
-    };
+  if (ingredients.every((i) => i.dietOrigin !== null)) {
+    return { diets: dietsFor(recipeDietOrigins(ingredients)), byAuthor: false };
   }
-  if (declared) return { diets: [...DECLARED_DIETS[declared]], byAuthor: true };
-  const origins = ingredients.flatMap((i) =>
-    i.dietOrigin ? [i.dietOrigin] : i.names.flatMap(nameDietOrigins),
-  );
-  return { diets: dietsFor(origins), byAuthor: false };
+  if (!declared) return { diets: ['omnivore'], byAuthor: false };
+  const allowed = dietsFor(recipeDietOrigins(ingredients));
+  return { diets: DECLARED_DIETS[declared].filter((d) => allowed.includes(d)), byAuthor: true };
 }
 
 // ── Filters and order ─────────────────────────────────────────────────────────────────────────────

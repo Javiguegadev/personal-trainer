@@ -105,6 +105,8 @@ export const NotPublishableReasonSchema = z.enum([
   'too_few_ingredients',
   'deleted_ingredient',
   'unchanged_after_removal',
+  /** An ingredient's values do not add up (domain review). */
+  'implausible_values',
 ]);
 export type NotPublishableReason = z.infer<typeof NotPublishableReasonSchema>;
 
