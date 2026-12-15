@@ -280,7 +280,33 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] data · [x] api · [x] seed · [x] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] data · [x] api · [x] seed · [x] client · [x] ui · [x] e2e
+- Complete on 2026-12-15: AC1–AC16 covered by tests. The ratio, the reference and blended
+  percentiles, the leagues and the eligibility (AC6, AC7, AC8, AC11) in
+  `packages/core/src/training/standing.test.ts`; the celebration on the device, one per exercise, the
+  rise and no drop (AC1–AC3, AC5) in `packages/core/src/training/celebration.test.ts`; the import's
+  rows, anchors, ratios and gaps (AC7b) in `packages/db/src/knowledge/strength/{build,opl,mock}.test.ts`;
+  the routes (200 / 400 / 401 / 403, the statuses, the reasons, the cohort minimum and D9's published
+  points, only the user's own values, the export: AC5, AC9, AC13, AC14) in
+  `apps/api/src/routes/me/strength.test.ts`; AC8 on the real SQL in
+  `apps/api/src/store/strength-store.integration.test.ts`; the seed's plan, idempotence, `--remove`
+  and environment guard (AC16) in `packages/db/src/scripts/strength-cohort-{plan,command}.test.ts`;
+  the cached standing, the optimistic and queued setting and a set placed on the device (AC13, AC15)
+  in `packages/api-client/src/strength.test.ts`; the journeys in `apps/e2e/tests/strength.spec.ts` (5
+  tests: the live celebration with its percentile and rise, its 3 s and the second record without one,
+  "Ligas" and "Tu posición" (AC1–AC3, AC10–AC12); the toast after a past session, a derived lift
+  "Aproximado" and a lift without a reference (AC4, AC9, AC10, AC12); offline with reduced motion
+  (AC3, AC15); the setting off and on (AC13); `low_bmi` (AC5)). Left for the human: add
+  `DEV_SUPABASE_REF` to `.env` and run `pnpm --filter @pt/db seed:strength-cohort` on dev (AC16, D3),
+  with `STRENGTH_COHORT_SYNTHETIC=include` in the API's dev env; the phone check in Expo Go (the
+  celebration's haptic and spring animation, with "reducir movimiento" on and off, and with VoiceOver
+  or TalkBack, where it stays until tapped; the toast; "Tu posición" and "¿Cómo se calcula?"; "Tu
+  liga" and "Ligas" at 360 px; the setting); a read of the `records.*`, `standing.*`, `leagues.*` and
+  `settings.compareStrength.*` copy in es and en; the professional review
+  (`docs/knowledge/strength-review.md` and Open questions: the ratio table, the 17 machine and cable
+  lifts, the sled factor of D6, the constants); the ACSM / Cooper license check (D4) and the legal
+  check (Open questions); before merging, migration `0024` and `import:strength` on production
+  (consent `2026-12-v15`), never `STRENGTH_COHORT_SYNTHETIC` nor the seed there.
 - Done on 2026-12-15: contracts (consent `2026-12-v15`), db (migration `0024` applied on dev), core
   (`training/standing`, `training/celebration`), data (`import:strength` on dev: 730 rows, 73 lifts;
   17 machine and cable lifts wait for the professional; review in
@@ -372,7 +398,13 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
   what it means; for sex `other`, "Compararme con: Hombres / Mujeres"; "Pendiente de sincronizar" and a
   refused write said and undone. Signing out counts the queued strength writes too. Checked on web at
   390 px (light, dark): off hides "Tu liga" and "Tu posición", on brings them back.
-- Next: e2e (`strength.spec.ts`), close.
+- 2026-12-15: e2e. `apps/e2e/tests/strength.spec.ts` (5 journeys, about 1 min), users of 25 (the
+  18–29 band) so the numbers do not depend on the day; the percentiles are the mock's, which builds
+  the standing with `buildStrengthStanding` as the API (the live celebration at 56 % and the offline
+  one at 61 %, the same as the server's 61 % once synced). The related suites pass (training,
+  workout-sentence: 11/11).
+  - D19. The reduced-motion path is rendered in the offline journey; that the card does not animate
+    is left to the phone check (the web test cannot tell an animation from a static card).
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the

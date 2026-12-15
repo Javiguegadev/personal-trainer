@@ -187,6 +187,14 @@ pnpm format
   on 2026-12-14 on `feat/spec-023-water` (from the spec 025 branch); migration `0023` applied and the
   foods imported again on dev; consent `2026-12-v14`. Left: the phone check, a read of the copy, the
   professional review (Open questions), `0023`, `import:foods` and `off:alcohol` on production.
+- Spec 024 (records celebrated in the live session, a toast after a save, the percentile among users
+  of the same sex from published references blended with the app's cohorts, six leagues, "Tu
+  posición", "Ligas", "Comparaciones con otros usuarios" in Privacidad): done with E2E on 2026-12-15
+  on `feat/spec-024-strength-leagues` (from the spec 023 branch); migration `0024` applied and
+  `import:strength` run on dev; consent `2026-12-v15`. Left: `DEV_SUPABASE_REF` and
+  `seed:strength-cohort` on dev, the phone check, a read of the copy, the professional review
+  (`docs/knowledge/strength-review.md`), the license and legal checks, `0024` and `import:strength`
+  on production.
 - Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
   targets; stage E11): part (a) (the request checked by hand with `pro:review`, link codes, the
   client's decision with scopes, "Panel profesional", the client's read-only screen and day) done with
