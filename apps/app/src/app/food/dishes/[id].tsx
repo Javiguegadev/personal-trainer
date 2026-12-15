@@ -27,10 +27,19 @@ import { ChoiceGroup } from '@/components/ChoiceGroup';
 import { useDayLabel } from '@/components/DaySelector';
 import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
+import { StarRating } from '@/components/StarRating';
+import { useCommunityText } from '@/hooks/useCommunityText';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
-import { useDish, useMe } from '@/lib/api';
+import {
+  useDish,
+  useDishRating,
+  useFavouriteFoods,
+  useMe,
+  useRate,
+  useSetFavouriteFood,
+} from '@/lib/api';
 import { announceDishChoice } from '@/lib/dishChoice';
 import { queryClient } from '@/lib/query';
 
@@ -42,8 +51,8 @@ type Mode = 'log' | 'plan' | 'view';
 
 /**
  * A dish (spec 025 AC3): its versions side by side with their kcal and macros per serving, the
- * ingredients and steps of the chosen one, the time, the allergens and the diets, and "Añadir al
- * registro" / "Planificar". `?variant=` opens on a version; `?mode=` says it was opened from the add
+ * ingredients and steps of the chosen one, the time, the allergens and the diets, "Guardar" and the
+ * stars (spec 026 AC8, AC9), and "Añadir al registro" / "Planificar". `?variant=` opens on a version; `?mode=` says it was opened from the add
  * screen, which takes the chosen version back (`dishChoice`) in its own mode, or from a menu.
  */
 export default function DishRoute() {
@@ -214,6 +223,8 @@ function DishView({
         </AppText>
       </View>
 
+      <DishSave dish={dish} />
+
       {dish.pregnancyAvoid ? (
         <Notice
           tone="warning"
@@ -294,7 +305,74 @@ function DishView({
           })}
         </AppText>
       ) : null}
+
+      <DishStars dishId={dish.id} />
     </Screen>
+  );
+}
+
+/**
+ * "Guardar" (spec 026 AC8, D8): the favourite of spec 005 on the dish's `balanced` version, queued
+ * offline too, with the count of saves.
+ */
+function DishSave({ dish }: { dish: Dish }) {
+  const { t, format, locale } = useI18n();
+  const favourites = useFavouriteFoods(locale);
+  const setFavourite = useSetFavouriteFood();
+  const rating = useDishRating(dish.id, locale);
+  const text = useCommunityText();
+  const r = t.community.recipe;
+  const food = (dish.variants.find((v) => v.variant === 'balanced') ?? dish.variants[0])?.food;
+  if (!food) return null;
+  const saved = favourites.data?.some((f) => f.id === food.id) ?? false;
+  return (
+    <View style={styles.section}>
+      <View style={styles.saveRow}>
+        <Button
+          variant="secondary"
+          label={saved ? `✓ ${r.saved}` : r.save}
+          accessibilityLabel={format(saved ? r.unsaveLabel : r.saveLabel, { name: dish.name })}
+          onPress={() => setFavourite.mutate({ food, favourite: !saved, locale })}
+          testID="dish-save"
+        />
+        {rating.data ? (
+          <AppText tone="muted" style={styles.grow} testID="dish-saves">
+            {text.saves(rating.data.saveCount)}
+          </AppText>
+        ) : null}
+      </View>
+      <AppText variant="caption" tone="muted">
+        {t.community.dishSaveHint}
+      </AppText>
+    </View>
+  );
+}
+
+/** The dish's stars (spec 026 AC9); the dishes are the app's, never the user's own. */
+function DishStars({ dishId }: { dishId: string }) {
+  const { t, locale } = useI18n();
+  const rating = useDishRating(dishId, locale);
+  const rate = useRate();
+  if (rating.data) {
+    return (
+      <StarRating
+        rating={rating.data.rating}
+        own={false}
+        onRate={(stars) => rate.mutate({ target: { kind: 'dish', id: dishId }, stars })}
+        pending={rate.isPending}
+        error={rate.error}
+        testID="dish-stars"
+      />
+    );
+  }
+  if (!rating.isError) return null;
+  return (
+    <View style={styles.section} testID="dish-stars-error">
+      <AppText tone="muted">{t.community.stars.loadError}</AppText>
+      <View style={styles.start}>
+        <Button variant="ghost" label={t.common.retry} onPress={() => void rating.refetch()} />
+      </View>
+    </View>
   );
 }
 
@@ -375,4 +453,6 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: tokens.space.sm },
   step: { flexDirection: 'row', gap: tokens.space.sm },
   grow: { flex: 1 },
+  saveRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm },
+  start: { alignSelf: 'flex-start' },
 });

@@ -64,7 +64,7 @@ export const en: DeepStringRecord<typeof es> = {
     points: {
       what: 'We store your profile (sex, date of birth, height, weight, goal, diet, allergies and injuries), what your job is like, your work and training hours, your weekly training and your routine, your weight log, what you eat (your food log and the foods you create), the water you drink, the workouts and activities you log (with the exercises you create), the meals and workouts you plan and, if you fill them in, your sleep and stress check-ins.',
       where:
-        'It is stored on servers in the European Union and only you can see it. If you give a verified nutritionist or trainer access, they see only the data of the part you allow (nutrition, training or both), never your email, your questions to the assistant or what the app knows about you, and they only propose changes: nothing changes until you accept it. You can remove their access at any time.',
+        'It is stored on servers in the European Union and only you can see it. If you give a verified nutritionist or trainer access, they see only the data of the part you allow (nutrition, training or both), never your email, your questions to the assistant or what the app knows about you, and they only propose changes: nothing changes until you accept it. You can remove their access at any time. If you publish a recipe in the community, other users see its name, ingredients and amounts, description and steps with your alias, never your name or email; your ratings and what you save only count in the totals, and nobody but us sees your reports.',
       use: 'We use it to calculate your targets and adapt your recommendations. To compare you with other users (your strength percentile and league), we use your best mark in each exercise and your weight anonymously and in aggregate: nobody sees your numbers or anyone else’s, and you can turn it off in Settings → Privacy. If you take a photo of a product label or of your plate, or describe a meal or a workout in a sentence, an AI provider (Anthropic) reads it, along with the names of the exercises you created: the photo and the sentence are not stored and travel without your profile or your targets. If you ask for the notes on your day, the same provider receives a summary of that day (what is missing or above your targets), the names of the foods you usually eat, your diet type, your allergies and your dislikes, to word them; it does not receive your name, age, weight or goal, and nothing is stored. If you ask the assistant a question, the same provider receives your question, the earlier ones of the conversation and a summary of your data to answer it: sex, age, height, weight, goal, activity, diet, allergies and dislikes, whether you have injuries (not which), your targets and how they are calculated, what you logged today, today’s session and check-in, your last weekly review and your weight trend; it does not receive your name or email, and nothing is stored. If you say what you did or will do with the microphone, or write it ("I had salmon for dinner", "move legs to Thursday"), your voice is transcribed on your phone and never sent; the same provider receives the text, your phone’s date and time and what it needs to understand it: names of foods and exercises, what you logged in the last few days and what you have planned (names and amounts), and a summary of your routine and your week; it does not receive your name, email, age, weight or targets, and nothing is stored. No AI provider processes the rest of your data; if that changes, we will ask for your consent again.',
       control: 'You can download or delete all your data at any time in Settings → Privacy.',
       advice: 'Recommendations are for guidance only and do not replace a healthcare professional.',
@@ -2509,6 +2509,7 @@ export const en: DeepStringRecord<typeof es> = {
       remove: 'Remove my rating',
       own: 'It is yours: you cannot rate it.',
       offline: 'You need a connection to rate.',
+      loadError: 'We could not load the ratings.',
     },
     recipe: {
       loadError: 'We could not load the recipe.',
@@ -2543,6 +2544,23 @@ export const en: DeepStringRecord<typeof es> = {
       reportLabel: 'Report the recipe {name}',
       reportedTitle: 'Thank you for telling us',
       reportedText: 'You will no longer see this recipe in the community.',
+    },
+    dishSaveHint: 'Its balanced version is saved: it shows in Saved and in your favourites.',
+    alias: {
+      title: 'Your community alias',
+      intro:
+        'It is the name others see on the recipes you publish. We never show your name or your email.',
+      current: 'Your alias',
+      none: 'You have no alias yet',
+      choose: 'Choose an alias',
+      change: 'New alias',
+      submit: 'Save the alias',
+      saved: 'Alias saved.',
+      nextChange:
+        'You can change it again from {date}: the alias changes at most once every 30 days.',
+      offline: 'You need a connection to change the alias.',
+      offlineLoad: 'No connection. You will see your alias when it is back.',
+      loadError: 'We could not load your alias.',
     },
     report: {
       title: 'Report the recipe',
@@ -2675,6 +2693,7 @@ export const en: DeepStringRecord<typeof es> = {
     details: 'My details',
     week: 'My week',
     aboutMe: 'What I know about you',
+    alias: 'Your community alias',
     privacy: 'Privacy and data',
     sources: 'Data sources',
     appearance: 'Appearance',
@@ -2710,13 +2729,13 @@ export const en: DeepStringRecord<typeof es> = {
     title: 'Privacy and data',
     export: {
       title: 'Download my data',
-      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities, exercises you created, your week, your routine, consents and assistant usage.',
+      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities, exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, consents and assistant usage.',
       button: 'Download my data',
       done: 'File ready: {file}',
     },
     delete: {
       title: 'Delete my account',
-      text: 'Your account and all your data will be deleted permanently. This cannot be undone.',
+      text: 'Your account and all your data will be deleted permanently, the recipes you published in the community too. This cannot be undone.',
       confirmLabel: 'Type {word} to confirm',
       word: 'DELETE',
       button: 'Delete my account forever',

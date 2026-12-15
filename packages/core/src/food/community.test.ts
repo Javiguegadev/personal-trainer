@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aliasFieldProblem,
   aliasKey,
   aliasProblems,
   bayesianRating,
@@ -218,6 +219,24 @@ describe('aliasProblems (AC1, AC2)', () => {
     expect(aliasProblems('recetas.com')).toEqual(['contact_details']);
     expect(aliasProblems('thinspo_girl')).toEqual(['disordered_eating']);
     expect(aliasProblems('ana_mia')).toEqual(['disordered_eating']);
+  });
+});
+
+describe('aliasFieldProblem (AC1, AC2)', () => {
+  it('accepts a valid alias, spaces around it ignored', () => {
+    expect(aliasFieldProblem(' cocina.ana ')).toBeNull();
+  });
+
+  it('asks for 3 to 24 letters, digits, ".", "_" or "-"', () => {
+    expect(aliasFieldProblem('ab')).toBe('alias_format');
+    expect(aliasFieldProblem('a'.repeat(25))).toBe('alias_format');
+    expect(aliasFieldProblem('ana cocina')).toBe('alias_format');
+    expect(aliasFieldProblem('ana@cocina')).toBe('alias_format');
+  });
+
+  it('gives the first screening problem of a well-formed alias', () => {
+    expect(aliasFieldProblem('Admin')).toBe('reserved');
+    expect(aliasFieldProblem('ana_mia')).toBe('disordered_eating');
   });
 });
 

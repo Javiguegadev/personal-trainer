@@ -25,7 +25,7 @@ import { setSpeakSummary, useSpeakSummary } from '@/lib/voicePrefs';
  * Profile tab (spec 003 AC2, AC22): the profile form, "Lo que sé de ti" (spec 014 AC11), privacy,
  * data sources (spec 005 AC3), appearance (system, light or dark, per device), "Leer el resumen en voz
  * alta" where the phone can listen (spec 021 AC16, per device), "Mis profesionales" and the
- * professional side (spec 022 AC1–AC3) and sign out. Signing out deletes the
+ * professional side (spec 022 AC1–AC3), the alias of the community (spec 026) and sign out. Signing out deletes the
  * queue of writes, so with writes waiting it asks first and says how many would be lost.
  */
 export default function ProfileTabScreen() {
@@ -64,6 +64,12 @@ export default function ProfileTabScreen() {
         label={p.aboutMe}
         onPress={() => router.push('/settings/about-me')}
         testID="open-about-me"
+      />
+      <Button
+        variant="secondary"
+        label={p.alias}
+        onPress={() => router.push('/settings/alias')}
+        testID="open-alias"
       />
       <Button
         variant="secondary"

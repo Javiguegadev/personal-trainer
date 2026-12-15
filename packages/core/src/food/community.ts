@@ -307,6 +307,22 @@ export function aliasProblems(alias: string): TextProblem[] {
   return problems;
 }
 
+/**
+ * What an alias field must change (AC1, AC2): its form (3–24 letters, digits, `.`, `_` or `-`), then
+ * the first screening problem; null when it can be sent. Spaces around it do not count.
+ */
+export function aliasFieldProblem(text: string): TextProblem | 'alias_format' | null {
+  const alias = text.trim();
+  if (
+    alias.length < COMMUNITY_LIMITS.aliasMin ||
+    alias.length > COMMUNITY_LIMITS.aliasMax ||
+    !ALIAS_PATTERN.test(alias)
+  ) {
+    return 'alias_format';
+  }
+  return aliasProblems(alias)[0] ?? null;
+}
+
 // ── The "Publicar" sheet ─────────────────────────────────────────────────────────────────────────
 
 /** What the "Publicar en la comunidad" sheet holds as typed (AC1, decision D1). */
@@ -340,16 +356,8 @@ export function parsePublicationForm(fields: PublicationFormFields): ParsedPubli
   const errors: Partial<Record<PublicationFormField, PublicationFormError>> = {};
   const alias = fields.alias === null ? null : fields.alias.trim();
   if (alias !== null) {
-    if (
-      alias.length < COMMUNITY_LIMITS.aliasMin ||
-      alias.length > COMMUNITY_LIMITS.aliasMax ||
-      !ALIAS_PATTERN.test(alias)
-    ) {
-      errors.alias = 'alias_format';
-    } else {
-      const problem = aliasProblems(alias)[0];
-      if (problem) errors.alias = problem;
-    }
+    const problem = aliasFieldProblem(alias);
+    if (problem) errors.alias = problem;
   }
   const description = textOrNull(fields.description);
   const steps = textOrNull(fields.steps);

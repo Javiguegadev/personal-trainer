@@ -61,7 +61,7 @@ export const es = {
     points: {
       what: 'Guardamos tu perfil (sexo, fecha de nacimiento, altura, peso, objetivo, dieta, alergias y lesiones), cómo es tu trabajo, tu horario de trabajo y de entrenamiento, tu entrenamiento semanal y tu rutina, tu registro de peso, lo que comes (tu registro de comidas y los alimentos que creas), el agua que bebes, los entrenamientos y actividades que registras (con los ejercicios que creas), las comidas y entrenamientos que planificas y, si los rellenas, tus registros de sueño y estrés.',
       where:
-        'Se guardan en servidores de la Unión Europea y solo tú puedes verlos. Si das acceso a un nutricionista o a un entrenador verificado, ve solo los datos de la parte que le permitas (nutrición, entrenamiento o ambas), nunca tu email, tus preguntas al asistente ni lo que la app sabe de ti, y solo te propone cambios: nada cambia hasta que tú lo aceptas. Puedes quitarle el acceso cuando quieras.',
+        'Se guardan en servidores de la Unión Europea y solo tú puedes verlos. Si das acceso a un nutricionista o a un entrenador verificado, ve solo los datos de la parte que le permitas (nutrición, entrenamiento o ambas), nunca tu email, tus preguntas al asistente ni lo que la app sabe de ti, y solo te propone cambios: nada cambia hasta que tú lo aceptas. Puedes quitarle el acceso cuando quieras. Si publicas una receta en la comunidad, los demás usuarios ven su nombre, sus ingredientes y cantidades, su descripción y sus pasos con tu alias, nunca tu nombre ni tu email; tus valoraciones y lo que guardas solo cuentan en los totales, y tus denuncias no las ve nadie más que nosotros.',
       use: 'Los usamos para calcular tus objetivos y adaptar tus recomendaciones. Para compararte con otros usuarios (tu percentil y tu liga de fuerza), usamos tu mejor marca de cada ejercicio y tu peso de forma anónima y agregada: nadie ve tus cifras ni las de otra persona, y puedes desactivarlo en Ajustes → Privacidad. Si haces una foto a la etiqueta de un producto o a tu plato, o describes una comida o un entreno con una frase, la lee un proveedor de IA (Anthropic), junto con los nombres de los ejercicios que hayas creado: la foto y la frase no se guardan y viajan sin tu perfil ni tus objetivos. Si pides las notas de tu día, el mismo proveedor recibe un resumen de ese día (lo que te falta o te sobra frente a tus objetivos), los nombres de los alimentos que sueles comer, tu tipo de dieta, tus alergias y lo que no te gusta, para redactarlas; no recibe tu nombre, edad, peso ni objetivo, y no se guarda nada. Si haces una pregunta al asistente, el mismo proveedor recibe tu pregunta, las anteriores de la conversación y un resumen de tus datos para responderla: sexo, edad, altura, peso, objetivo, actividad, dieta, alergias y lo que no te gusta, si tienes lesiones (no cuáles), tus objetivos y cómo se calculan, lo que has registrado hoy, tu sesión y tu check-in de hoy, tu última revisión semanal y la tendencia de tu peso; no recibe tu nombre ni tu email, y no se guarda nada. Si dices con el micrófono lo que has hecho o harás, o lo escribes («he cenado salmón», «pasa la pierna al jueves»), tu voz se transcribe en tu móvil y no se envía; el mismo proveedor recibe el texto, la fecha y la hora de tu móvil y lo que necesita para entenderlo: nombres de alimentos y ejercicios, lo que has registrado en los últimos días y lo que tienes planificado (nombres y cantidades), y un resumen de tu rutina y de tu semana; no recibe tu nombre, email, edad, peso ni objetivos, y no se guarda nada. Ningún proveedor de IA procesa el resto de tus datos; si eso cambia, te pediremos de nuevo el consentimiento.',
       control: 'Puedes descargar o borrar todos tus datos cuando quieras en Ajustes → Privacidad.',
       advice:
@@ -2522,6 +2522,7 @@ export const es = {
       remove: 'Quitar mi valoración',
       own: 'Es tuya: no puedes valorarla.',
       offline: 'Necesitas conexión para valorar.',
+      loadError: 'No hemos podido cargar las valoraciones.',
     },
     recipe: {
       loadError: 'No hemos podido cargar la receta.',
@@ -2556,6 +2557,23 @@ export const es = {
       reportLabel: 'Denunciar la receta {name}',
       reportedTitle: 'Gracias por avisarnos',
       reportedText: 'Ya no verás esta receta en la comunidad.',
+    },
+    dishSaveHint: 'Se guarda su versión equilibrada: sale en Guardadas y en tus favoritos.',
+    alias: {
+      title: 'Tu alias en la comunidad',
+      intro:
+        'Es el nombre con el que los demás ven las recetas que publicas. Nunca mostramos tu nombre ni tu email.',
+      current: 'Tu alias',
+      none: 'Aún no tienes alias',
+      choose: 'Elige un alias',
+      change: 'Nuevo alias',
+      submit: 'Guardar alias',
+      saved: 'Alias guardado.',
+      nextChange:
+        'Podrás cambiarlo de nuevo a partir del {date}: el alias cambia como mucho una vez cada 30 días.',
+      offline: 'Necesitas conexión para cambiar el alias.',
+      offlineLoad: 'Sin conexión. Podrás ver tu alias cuando vuelva.',
+      loadError: 'No hemos podido cargar tu alias.',
     },
     report: {
       title: 'Denunciar la receta',
@@ -2691,6 +2709,7 @@ export const es = {
     details: 'Mis datos',
     week: 'Mi semana',
     aboutMe: 'Lo que sé de ti',
+    alias: 'Tu alias en la comunidad',
     privacy: 'Privacidad y datos',
     sources: 'Fuentes de datos',
     appearance: 'Apariencia',
@@ -2726,13 +2745,13 @@ export const es = {
     title: 'Privacidad y datos',
     export: {
       title: 'Descargar mis datos',
-      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades, ejercicios que has creado, tu semana, tu rutina, consentimientos y uso del asistente.',
+      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades, ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, consentimientos y uso del asistente.',
       button: 'Descargar mis datos',
       done: 'Archivo preparado: {file}',
     },
     delete: {
       title: 'Borrar mi cuenta',
-      text: 'Se borrarán tu cuenta y todos tus datos de forma permanente. No se puede deshacer.',
+      text: 'Se borrarán tu cuenta y todos tus datos de forma permanente, también las recetas que has publicado en la comunidad. No se puede deshacer.',
       confirmLabel: 'Escribe {word} para confirmar',
       word: 'ELIMINAR',
       button: 'Borrar mi cuenta para siempre',
