@@ -92,9 +92,10 @@ export function recipePublicationQueryOptions(api: ApiClient, id: string | null,
   return queryOptions({
     queryKey: communityKeys.publication(id ?? ''),
     queryFn: id
-      ? async (): Promise<RecipePublicationState> => {
+      ? async () => {
           const { publication, basedOn } = await api.ownRecipe(id, locale);
-          return { publication, basedOn };
+          const state: RecipePublicationState = { publication, basedOn };
+          return state;
         }
       : skipToken,
     staleTime: PUBLICATION_STALE_MS,
@@ -107,9 +108,13 @@ export function dishRatingQueryOptions(api: ApiClient, id: string | null, locale
   return queryOptions({
     queryKey: communityKeys.dishRating(id ?? ''),
     queryFn: id
-      ? async (): Promise<Pick<DishWithRatingResponse, 'rating' | 'saveCount'>> => {
+      ? async () => {
           const { rating, saveCount } = await api.dishWithRating(id, locale);
-          return { rating, saveCount };
+          const summary: Pick<DishWithRatingResponse, 'rating' | 'saveCount'> = {
+            rating,
+            saveCount,
+          };
+          return summary;
         }
       : skipToken,
     retry,

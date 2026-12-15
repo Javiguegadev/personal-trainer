@@ -232,7 +232,8 @@ export function recipeQueryOptions(api: ApiClient, id: string | null, locale: Lo
   return queryOptions({
     queryKey: foodKeys.recipe(id ?? '', locale),
     queryFn: id
-      ? async ({ client }): Promise<Recipe> => {
+      ? // No return type here: Babel reads `(…): T =>` in a conditional as its `:` (Metro fails).
+        async ({ client }) => {
           const { recipe, publication, basedOn } = await api.ownRecipe(id, locale);
           client.setQueryData<RecipePublicationState>(communityKeys.publication(id), {
             publication,
