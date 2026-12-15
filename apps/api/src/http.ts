@@ -52,6 +52,15 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   proposals_limit: 'This link already has the most pending proposals',
   proposal_decided: 'The proposal is already decided or withdrawn',
   proposal_expired: 'The proposal has expired',
+  text_rejected: 'A text or the alias was refused: change what the field says',
+  diet_mismatch: 'An ingredient does not fit the declared diet',
+  alias_taken: 'Another user has this alias',
+  alias_change_too_soon: 'The alias can change once every 30 days',
+  alias_required: 'Choose an alias before publishing',
+  not_publishable: 'This recipe cannot be published',
+  own_recipe: 'You cannot rate or report your own recipe',
+  already_reported: 'You already reported this recipe',
+  daily_limit: 'The daily limit is reached, try again tomorrow',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

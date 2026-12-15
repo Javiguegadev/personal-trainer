@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CONSENT_VERSION } from './consent-version';
 import { ExportedCheckinSchema } from './checkin';
+import { CommunityExportSchema } from './community';
 import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profile';
 import { WeightEntrySchema } from './weight';
 import { FoodSchema, MealItemSchema, RecipeIngredientSchema } from './food';
@@ -69,6 +70,8 @@ export const ExportResponseSchema = z.object({
   waterTargetMl: z.number().int().nullable(),
   /** "Comparaciones con otros usuarios" and the group chosen (spec 024 AC14); null without a profile. */
   strengthComparison: StrengthComparisonSchema.nullable(),
+  /** The alias, the publications, the stars given and the reports made (spec 026 AC16). */
+  community: CommunityExportSchema,
   /** The professional side and the links, as a client and as a professional (spec 022 AC19). */
   professionals: ProfessionalExportSchema,
   consents: z.array(

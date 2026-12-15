@@ -268,6 +268,13 @@ describe('createApiClient', () => {
             waterDays: [],
             waterTargetMl: null,
             strengthComparison: null,
+            community: {
+              alias: null,
+              aliasChangedAt: null,
+              publications: [],
+              ratings: [],
+              reports: [],
+            },
             professionals: {
               profile: null,
               linkCodeExpiresAt: null,

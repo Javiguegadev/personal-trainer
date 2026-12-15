@@ -3,6 +3,7 @@
  * older version no longer counts, so the app asks again (spec 002 AC13, AC14). Spec 022 names the
  * professionals a user may give access to, and each link records the version it was accepted with.
  * Spec 023 names the water drunk. Spec 024 names the anonymous, aggregate use of the best marks and
- * the weight to compare users' strength.
+ * the weight to compare users' strength. Spec 026 says that published recipes are seen by other users
+ * with the alias.
  */
-export const CONSENT_VERSION = '2026-12-v15';
+export const CONSENT_VERSION = '2026-12-v16';

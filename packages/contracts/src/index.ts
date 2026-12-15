@@ -5,6 +5,7 @@
 export * from './assistant';
 export * from './auth';
 export * from './checkin';
+export * from './community';
 export * from './context';
 export * from './entitlements';
 export * from './errors';

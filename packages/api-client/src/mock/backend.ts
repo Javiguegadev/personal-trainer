@@ -501,6 +501,15 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   proposals_limit: 'This link already has the most pending proposals',
   proposal_decided: 'The proposal is already decided or withdrawn',
   proposal_expired: 'The proposal has expired',
+  text_rejected: 'A text or the alias was refused: change what the field says',
+  diet_mismatch: 'An ingredient does not fit the declared diet',
+  alias_taken: 'Another user has this alias',
+  alias_change_too_soon: 'The alias can change once every 30 days',
+  alias_required: 'Choose an alias before publishing',
+  not_publishable: 'This recipe cannot be published',
+  own_recipe: 'You cannot rate or report your own recipe',
+  already_reported: 'You already reported this recipe',
+  daily_limit: 'The daily limit is reached, try again tomorrow',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -544,6 +553,15 @@ const STATUS: Record<ApiErrorCode, number> = {
   proposals_limit: 409,
   proposal_decided: 409,
   proposal_expired: 409,
+  text_rejected: 400,
+  diet_mismatch: 400,
+  alias_taken: 409,
+  alias_change_too_soon: 409,
+  alias_required: 409,
+  not_publishable: 409,
+  own_recipe: 400,
+  already_reported: 409,
+  daily_limit: 429,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -2991,6 +3009,14 @@ export function createMockApiClient({
         waterTargetMl: record.waterTargetMl,
         // The comparison setting (spec 024 AC14).
         strengthComparison: record.profile ? record.strengthComparison : null,
+        // The community (spec 026 AC16).
+        community: {
+          alias: null,
+          aliasChangedAt: null,
+          publications: [],
+          ratings: [],
+          reports: [],
+        },
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,

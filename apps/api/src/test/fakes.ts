@@ -1161,6 +1161,8 @@ export class FakeStore implements Store {
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
       ...this.strength.export(userId),
+      // Spec 026 AC16: filled once the community store exists.
+      community: { alias: null, aliasChangedAt: null, publications: [], ratings: [], reports: [] },
       professionals: await this.pro.export(userId),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({

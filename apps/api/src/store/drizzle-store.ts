@@ -679,6 +679,14 @@ export function createDrizzleStore(db: Db): Store {
         checkins: await exportCheckins(db, userId),
         ...(await exportWater(db, userId)),
         strengthComparison: await exportStrengthComparison(db, userId),
+        // Spec 026 AC16: filled once the community tables exist.
+        community: {
+          alias: null,
+          aliasChangedAt: null,
+          publications: [],
+          ratings: [],
+          reports: [],
+        },
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
         safetyEvents: await loadSafetyEvents(db, userId),

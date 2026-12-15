@@ -248,9 +248,39 @@ write policies (every write goes through the API). One new migration.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
+  allergy dictionary).
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
   ingredient names, unchecked recipes hidden for users with allergies; "Hasta 400 kcal por ración"
   instead of "Baja en calorías" (a regulated claim); declared diets checked against the ingredients'
   origins; the diet filter defaults to the profile's diet.
 - Decisions taken during implementation:
+  - **D1** (human, 2026-12-15): the "Publicar" sheet asks for an optional "Tiempo de preparación"
+    (1–240 min); a card shows the time only when it is there (AC5 shows a time, and a user's recipe
+    had none).
+  - **D2** (human, 2026-12-15): an edit of a published recipe that breaks its declared diet (a
+    catalog ingredient of origin `meat` or `fish` under vegetarian, anything but `plant` under vegan)
+    is refused with 400 `diet_mismatch`; the author changes the declaration first.
+  - **D3**: `GET /me/alias` reads the alias and when it can change again (`AliasResponseSchema`); it
+    stays out of `GET /me` so `profile.ts` does not import the community contracts.
+  - **D4**: the ratings, saves and open reports are counted when read, without counter columns: the
+    deletion of an account removes its ratings and favourites by cascade, and stored counters on
+    other users' recipes would then be wrong without a trigger written by hand.
+  - **D5**: the alias is unique on `profiles.public_alias_key`, its normalised form (lower case,
+    without accents) written by the API with `aliasKey` of `@pt/core`.
+  - **D6**: a copy keeps `foods.based_on_recipe_id` (`on delete set null`), so "Basada en una receta de
+    @alias" shows while the original and its author's alias exist; the author's deletion clears it.
+  - **D7**: `published_recipes.removed_at`: a removed recipe is published again only when the recipe
+    was saved after the removal or the texts of the request differ from the stored ones (AC13).
+  - **D8**: "Guardar" on a dish stars its `balanced` version; the stars and "Guardar" join the dish
+    screen of spec 025, and `GET /dishes/:id` answers `DishWithRatingResponseSchema`.
+  - **D9**: under `ed_soft_stop` the API drops the `up_to_400_kcal` filter and chip as well as the app
+    (AC14); the numbers of the cards are hidden by the app, as in the food log.
+  - **D10**: `community:review` lives in `@pt/db` beside `pro:review` (the spec said `@pt/api`).
+  - **D11**: `GET` and `PUT /me/recipes/:id` and the copy answer `OwnRecipeResponseSchema` (the recipe,
+    its publication and `basedOn`).
+  - **D12**: a report answers 201 without a body: nothing tells the reporter whether the recipe went
+    to review (AC15).
+  - **D13**: publishing without an alias answers 409 `alias_required`; a recipe that cannot be
+    published answers 409 `not_publishable` with the reason in `fields.recipe`.

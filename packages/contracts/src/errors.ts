@@ -57,6 +57,18 @@ export const ApiErrorCodeSchema = z.enum([
   'proposals_limit',
   'proposal_decided',
   'proposal_expired',
+  // Community recipes (spec 026): a text or alias refused by the screening, a declared diet an
+  // ingredient breaks, an alias taken or changed too soon, no alias yet, a recipe that cannot be
+  // published, one's own recipe rated, a recipe reported twice, a daily limit reached
+  'text_rejected',
+  'diet_mismatch',
+  'alias_taken',
+  'alias_change_too_soon',
+  'alias_required',
+  'not_publishable',
+  'own_recipe',
+  'already_reported',
+  'daily_limit',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 
