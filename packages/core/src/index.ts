@@ -29,6 +29,7 @@ export * from './water/target';
 export * from './water/totals';
 export * from './water/write';
 export * from './food/allergens';
+export * from './food/community';
 export * from './food/barcode';
 export * from './food/custom-food';
 export * from './food/feedback';
