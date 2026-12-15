@@ -154,7 +154,10 @@ export default function FoodAddRoute() {
     plan?: string;
     describe?: string;
     pick?: string;
-    /** `dish`: the food and portion come from a dish screen opened alone (spec 025 AC3). */
+    /**
+     * `dish`: the food and portion come from a dish screen opened alone (spec 025 AC3); `community`:
+     * from a community recipe's screen (spec 026 AC8).
+     */
     via?: string;
   }>();
   // The meal is chosen once, when the screen opens: it must not change while the user adds foods.
@@ -180,6 +183,7 @@ export default function FoodAddRoute() {
         ? requestedDate.data
         : today;
   const requestedMeal = MealTypeSchema.safeParse(params.meal);
+  const fromRecipeScreen = params.via === 'dish' || params.via === 'community';
   return (
     <FoodAdd
       date={date}
@@ -187,16 +191,12 @@ export default function FoodAddRoute() {
       initialMeal={requestedMeal.success ? requestedMeal.data : timeMeal}
       mealFixed={requestedMeal.success}
       showNumbers={showsFoodNumbers(me.data.profile.safetyFlags)}
-      // A dish's "Planificar" brings its version to the plan of a day (spec 025 AC3); a feedback
-      // suggestion is for the log only.
+      // A dish's or a community recipe's "Planificar" brings it to the plan of a day (spec 025 AC3,
+      // spec 026 AC8); a feedback suggestion is for the log only.
       suggested={
-        pickMode || (planMode && params.via !== 'dish')
+        pickMode || (planMode && !fromRecipeScreen)
           ? null
-          : suggestedFood(
-              params.foodId,
-              params.portion,
-              params.via === 'dish' ? 'search' : 'recent',
-            )
+          : suggestedFood(params.foodId, params.portion, fromRecipeScreen ? 'search' : 'recent')
       }
       planMode={planMode}
       pickMode={pickMode}
@@ -575,7 +575,8 @@ function FoodAdd({
         {food.origin === 'dish' && !pickMode ? (
           <DishLink food={food} mode={planMode ? 'plan' : 'log'} />
         ) : null}
-        {isOwnFood(food) && !pickMode ? (
+        {/* Another user's recipe from the community is a recipe too, but not one to edit (spec 026). */}
+        {isOwnFood(food) && ownFoods.data?.some((f) => f.id === food.id) && !pickMode ? (
           <View style={styles.gap}>
             <Button
               variant="secondary"

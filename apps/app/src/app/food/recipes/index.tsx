@@ -115,11 +115,13 @@ function Recipes({ profile, prefs }: { profile: Profile; prefs: DietaryPrefs | n
 
   // "Quitar los filtros" clears the profile's diet too; the order stays.
   const reset = () => setPicked({ ...INITIAL_CHOICE, diet: undefined, sort: picked.sort });
-  /** A dish opens its screen (spec 025); a community recipe's screen comes with part 3. */
+  /** A dish opens its screen (spec 025), a community recipe its own (AC8). */
   const openOf = (card: Card) =>
-    card.availability === 'available' && card.source === 'dish'
-      ? () => router.push({ pathname: '/food/dishes/[id]', params: { id: card.id } })
-      : undefined;
+    card.availability === 'unavailable'
+      ? undefined
+      : card.source === 'dish'
+        ? () => router.push({ pathname: '/food/dishes/[id]', params: { id: card.id } })
+        : () => router.push({ pathname: '/food/recipes/[id]', params: { id: card.id } });
 
   if (filtering) {
     return (

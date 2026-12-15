@@ -1,11 +1,12 @@
 import type { CommunityRecipeCard as Card, SafetyFlag } from '@pt/contracts';
-import { allergenNames, formatList, formatNumber, visibleBenefits } from '@pt/core';
+import { allergenNames, formatList, formatNumber } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useCommunityText } from '@/hooks/useCommunityText';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { AppText } from './AppText';
+import { BenefitChips } from './BenefitChips';
 import { Button } from './Button';
 
 interface CommunityRecipeCardProps {
@@ -76,7 +77,6 @@ export function CommunityRecipeCard({
   ]
     .filter(Boolean)
     .join(' · ');
-  const benefits = visibleBenefits(card.benefits, safetyFlags);
 
   const body = (
     <>
@@ -113,23 +113,7 @@ export function CommunityRecipeCard({
           })}
         </AppText>
       ) : null}
-      {benefits.length > 0 ? (
-        <View style={styles.chips} testID="card-benefits">
-          {benefits.map((benefit) => (
-            <View
-              key={benefit}
-              style={[
-                styles.chip,
-                { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-              ]}
-            >
-              <AppText variant="caption" weight="semibold">
-                {t.community.benefits[benefit]}
-              </AppText>
-            </View>
-          ))}
-        </View>
-      ) : null}
+      <BenefitChips benefits={card.benefits} safetyFlags={safetyFlags} testID="card-benefits" />
       {card.userAllergens.length > 0 ? (
         <AppText variant="caption" weight="bold" tone="warning" testID="card-contains">
           {format(k.contains, {
@@ -172,12 +156,5 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space.sm },
   name: { flex: 1 },
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.xs },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.xs },
-  chip: {
-    borderWidth: 1,
-    borderRadius: tokens.radius.full,
-    paddingHorizontal: tokens.space.sm,
-    paddingVertical: 2,
-  },
   action: { alignSelf: 'flex-start' },
 });
