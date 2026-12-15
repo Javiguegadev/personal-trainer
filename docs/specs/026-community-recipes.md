@@ -251,6 +251,27 @@ write policies (every write goes through the API). One new migration.
 - [x] contracts · [x] db · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
   allergy dictionary).
+- Done (2026-12-15): contracts fd0cd6c · db 57c6c6b (0025 on dev) · core ec7515e + domain review
+  b6d7e55 · API store layer 2647d63 (`community-store.ts`, `test/fake-community-store.ts`, Store methods in
+  `deps.ts`, published recipes readable through `getFoods`, `CatalogFood.dietOrigin/allergensCurated`,
+  `RecipeWrite.basedOnRecipeId`, `StoredRecipe.updatedAt`, the export).
+- Next, API services and routes (`services/community.ts`, `routes/community/`): `GET/PUT /me/alias`
+  (aliasProblems → 400 `text_rejected`, 409 `alias_taken`, 409 `alias_change_too_soon`); `PUT/DELETE
+  /me/recipes/:id/publication` (409 `alias_required`, 409 `not_publishable` with `fields.recipe`, screen
+  the name, description, steps and the custom ingredients' labels, `declaredDietFits` on
+  `recipeDietOrigins`, daily limit 429, D7 and D14 rules); `GET /community/recipes` (visible list minus
+  own reports, saved = favourites incl. unavailable cards and dish variants, dishes from the dish cache
+  with `listDishRatings` and `countSaves` of the balanced foods, facts from the catalog cache with
+  `curatedAllergens` null unless `allergensCurated`, `visibleBenefits` with the profile's flags on
+  chips and filters, allergies from `dietary_prefs`, the diet filter, sort, page of 20, total,
+  hiddenByAllergens); `GET /community/recipes/:id` (404 unless visible or own; ingredient `foodId`
+  null when not a catalog food); ratings PUT/DELETE for recipes and `/dishes/:id/rating` (400
+  `own_recipe`, 429 at 200 a day); reports (201 no body, 409, 429, `statusAfterReport`); copy
+  (`saveRecipe` path with kept snapshots, `basedOnRecipeId`); `GET/PUT /me/recipes/:id` answer
+  `OwnRecipeResponseSchema` and a published recipe's edit is screened (400 `text_rejected`) and checked
+  against its declared diet (400 `diet_mismatch`, D2); `GET /dishes/:id` answers
+  `DishWithRatingResponseSchema`. Tests per route (200, 400, 401, 403 and the AC cases) and the
+  deletion (AC16). Then `community:review` in `@pt/db`, the client and mock, UI parts 1–3, e2e.
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
   ingredient names, unchecked recipes hidden for users with allergies; "Hasta 400 kcal por ración"
   instead of "Baja en calorías" (a regulated claim); declared diets checked against the ingredients'
