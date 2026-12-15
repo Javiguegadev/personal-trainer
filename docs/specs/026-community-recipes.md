@@ -248,7 +248,7 @@ write policies (every write goes through the API). One new migration.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e
 - Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
   allergy dictionary).
 - Done (2026-12-15): contracts fd0cd6c · db 57c6c6b (0025 on dev) · core ec7515e + domain review
@@ -273,7 +273,7 @@ write policies (every write goes through the API). One new migration.
   saves, "En revisión", "Retirada por moderación: …" with "Publicar de nuevo", "Cambiar la
   publicación", "Retirar de la comunidad" with a confirmation, "Basada en una receta de @alias" under
   the title, offline disabled. Checked on web (390 px light and dark, 1280 px, offline) with the mock.
-  "Basada en…" is seen once "Hacer una copia" exists (part 3).
+  "Basada en…" shows on a copy (part 3a).
 - UI part 2 done (2026-12-16): "Recetas" beside the Food tab's title opens `food/recipes`
   (`food/recipes/index`): "Comunidad" / "De la app" / "Guardadas", the search by name, the count and
   the order, "Filtros · n" opening `CommunityFilterSheet` (benefits, stars, meal, diet on the profile's
@@ -286,10 +286,22 @@ write policies (every write goes through the API). One new migration.
   Checked on web with the mock (390 px light and dark, 1280 px, offline, a vegetarian profile, a user
   allergic to milk, `ed_soft_stop`). A dish card opens the dish screen; a community card opens
   nothing until part 3.
-- Next, UI in parts: (3) `food/recipes/[id]` and the dish screen: stars
-  (44 pt buttons with labels), "Guardar", "Añadir al registro", "Planificar", "Hacer una copia",
-  "Denunciar" sheet, "No disponible"; the alias in Profile; consent text `consent.points.where` and
-  `CONSENT_VERSION` (AC16), export copy. Then e2e.
+- UI part 3a done (2026-12-16, 03df311): `food/recipes/[id]` (`StarRating`, `ReportRecipeSheet`,
+  `BenefitChips` shared with the card): the alias, time and meals, "Guardar" with the saves, the
+  description, benefits, allergens ("Contiene", "Alérgenos sin comprobar"), the stars, the values per
+  serving and per 100 g, ingredients, steps, diets ("según su autor"), "Hacer una copia", "Denunciar",
+  "Añadir al registro" and "Planificar" (the add screen with `via=community`); "No disponible", the
+  reported state, the author's "Editar la receta". UI part 3b done (2026-12-16, 639a861): "Guardar"
+  and the stars on the dish screen, "Tu alias en la comunidad" (`settings/alias`, `aliasFieldProblem`
+  in `@pt/core`), the consent, export and deletion texts. Checked on web with the mock (390 px light
+  and dark, 1280 px, offline; a stranger's recipe, the author's own, one with an own ingredient, a
+  report, a copy, a log, a dish, the alias taken, reserved and saved).
+- Next: e2e (`apps/e2e/tests/community.spec.ts`): an author publishes (alias in the sheet); a second
+  account finds it in "Recetas", rates it, saves it (and sees it in "Guardadas"), copies it, logs it;
+  a report hides it; three reports from three accounts send it to "En revisión" for its author; the
+  mock's review (`pt.mock-community-review.v1`) removes it with a reason ("Retirada por moderación: …")
+  and the saved card turns "No disponible". The seed used for the web check (a temporary vitest on
+  `test/pro-world` writing the mock DB, injected from `.playwright-mcp/seed-*.js`) is not committed.
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
   ingredient names, unchecked recipes hidden for users with allergies; "Hasta 400 kcal por ración"
   instead of "Baja en calorías" (a regulated claim); declared diets checked against the ingredients'
@@ -372,3 +384,17 @@ write policies (every write goes through the API). One new migration.
     offline, and the card leaves "Guardadas" at once (`markSavedInCommunity`).
   - **D27**: offline, a list never fetched for these filters shows "Sin conexión…" instead of the
     previous filters' results.
+  - **D28**: `food/recipes/[id]` is a screen of the stack ("← Volver"), with "Añadir al registro" and
+    "Planificar" (the day first) in its footer, as the dish screen. "Hacer una copia" opens the copy
+    in the recipe form; its id is made once per screen, so a second tap answers the same copy.
+  - **D29**: once reported, the screen says "Gracias por avisarnos" instead of the recipe (AC11); a
+    404 is "No disponible", with "Quitar de guardadas" when the recipe is among the favourites (D16).
+  - **D30**: the add screen offers "Editar" and "Borrar" only for a food in the user's own foods:
+    another user's recipe, opened from the community or the favourites, is of origin `recipe` too.
+  - **D31**: the alias has its own screen, "Tu alias en la comunidad" in Profile (`settings/alias`):
+    the alias, a field while it can change, otherwise the date it can change again.
+  - **D32**: on the dish screen "Guardar" sits under the title, saying that the balanced version is
+    saved (D8); the stars go after the diets.
+  - **D33**: the consent text grows in `consent.points.where` (the version moved to `2026-12-v16`
+    with the contracts); the export and deletion texts name the alias, publications, ratings and
+    reports.
