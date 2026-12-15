@@ -71,6 +71,7 @@ import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
 import { FakeProStore } from './fake-pro-store';
+import { FakeCommunityStore } from './fake-community-store';
 import { FakeStrengthStore } from './fake-strength-store';
 import { FakeWaterStore } from './fake-water-store';
 
@@ -126,6 +127,10 @@ export class FakeStore implements Store {
   extraFoods: CatalogFood[] = [];
   /** The ingredients of every recipe, by recipe id (spec 020). */
   recipeIngredients = new Map<string, RecipeIngredient[]>();
+  /** When each recipe was last saved (spec 026 D7). */
+  recipeSavedAt = new Map<string, Date>();
+  /** The community recipe each copy was made from (spec 026 D6). */
+  basedOnRecipe = new Map<string, string>();
   misses = new Map<string, { reason: BarcodeMissReason; checkedAt: Date }>();
   /** The dish catalog (spec 025); tests fill it and its foods with `dishFixture()`. */
   dishes: StoredDish[] = [];
@@ -215,6 +220,31 @@ export class FakeStore implements Store {
         ? { nameEs: own.exercise.nameEs, nameEn: own.exercise.nameEn, ownerId: own.ownerId }
         : null;
     },
+  });
+
+  /** Community recipes (spec 026). */
+  readonly community = new FakeCommunityStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+    recipe: (foodId) => {
+      const food = this.extraFoods.find((f) => f.id === foodId && f.origin === 'recipe');
+      return food
+        ? {
+            food,
+            ingredients: [...(this.recipeIngredients.get(foodId) ?? [])],
+            updatedAt: this.recipeSavedAt.get(foodId) ?? new Date(0),
+          }
+        : null;
+    },
+    favouriteCounts: (foodIds) => {
+      const counts = new Map<string, number>();
+      for (const rows of this.users.values()) {
+        for (const f of rows.favourites) {
+          if (foodIds.includes(f.foodId)) counts.set(f.foodId, (counts.get(f.foodId) ?? 0) + 1);
+        }
+      }
+      return counts;
+    },
+    basedOn: (recipeId) => this.basedOnRecipe.get(recipeId) ?? null,
   });
 
   rows(userId: string): UserRows {
@@ -440,7 +470,7 @@ export class FakeStore implements Store {
 
   private visible(userId: string): CatalogFood[] {
     return [...this.catalog, ...this.extraFoods].filter(
-      (f) => f.ownerId === null || f.ownerId === userId,
+      (f) => f.ownerId === null || f.ownerId === userId || this.community.isVisible(f.id),
     );
   }
 
@@ -553,10 +583,16 @@ export class FakeStore implements Store {
     const food = this.extraFoods.find(
       (f) => f.id === id && f.ownerId === userId && f.origin === 'recipe',
     );
-    return food ? { food, ingredients: [...(this.recipeIngredients.get(id) ?? [])] } : null;
+    return food
+      ? {
+          food,
+          ingredients: [...(this.recipeIngredients.get(id) ?? [])],
+          updatedAt: this.recipeSavedAt.get(id) ?? new Date(0),
+        }
+      : null;
   }
 
-  async upsertRecipe(userId: string, id: string, recipe: RecipeWrite, _at: Date) {
+  async upsertRecipe(userId: string, id: string, recipe: RecipeWrite, at: Date) {
     const existing = [...this.catalog, ...this.extraFoods].find((f) => f.id === id);
     if (existing && (existing.ownerId !== userId || existing.origin !== 'recipe')) {
       return 'not_owner' as const;
@@ -588,6 +624,8 @@ export class FakeStore implements Store {
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.id !== id), saved];
     this.recipeIngredients.set(id, recipe.ingredients);
+    this.recipeSavedAt.set(id, at);
+    if (!existing && recipe.basedOnRecipeId) this.basedOnRecipe.set(id, recipe.basedOnRecipeId);
     return saved;
   }
 
@@ -595,6 +633,7 @@ export class FakeStore implements Store {
     const owned = this.extraFoods.some((f) => f.id === id && f.ownerId === userId);
     if (!owned) return;
     this.extraFoods = this.extraFoods.filter((f) => f.id !== id);
+    this.community.deleteFood(id);
     // A recipe loses its ingredients; an ingredient of this food keeps its snapshot (spec 020 AC16).
     this.recipeIngredients.delete(id);
     for (const [recipeId, ingredients] of this.recipeIngredients) {
@@ -1161,8 +1200,7 @@ export class FakeStore implements Store {
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
       ...this.strength.export(userId),
-      // Spec 026 AC16: filled once the community store exists.
-      community: { alias: null, aliasChangedAt: null, publications: [], ratings: [], reports: [] },
+      ...this.community.export(userId),
       professionals: await this.pro.export(userId),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
@@ -1212,6 +1250,29 @@ export class FakeStore implements Store {
   setWaterHotDay: Store['setWaterHotDay'] = (...args) => this.water.setWaterHotDay(...args);
   getWaterTarget: Store['getWaterTarget'] = (userId) => this.water.getWaterTarget(userId);
   setWaterTarget: Store['setWaterTarget'] = (userId, ml) => this.water.setWaterTarget(userId, ml);
+  getAlias: Store['getAlias'] = (...args) => this.community.getAlias(...args);
+  setAlias: Store['setAlias'] = (...args) => this.community.setAlias(...args);
+  getPublication: Store['getPublication'] = (...args) => this.community.getPublication(...args);
+  savePublication: Store['savePublication'] = (...args) => this.community.savePublication(...args);
+  withdrawPublication: Store['withdrawPublication'] = (...args) =>
+    this.community.withdrawPublication(...args);
+  countPublicationsSince: Store['countPublicationsSince'] = (...args) =>
+    this.community.countPublicationsSince(...args);
+  listCommunityRecipes: Store['listCommunityRecipes'] = (...args) =>
+    this.community.listCommunityRecipes(...args);
+  listDishRatings: Store['listDishRatings'] = () => this.community.listDishRatings();
+  countSaves: Store['countSaves'] = (...args) => this.community.countSaves(...args);
+  getRatingTotals: Store['getRatingTotals'] = (...args) => this.community.getRatingTotals(...args);
+  listUserRatings: Store['listUserRatings'] = (...args) => this.community.listUserRatings(...args);
+  setRating: Store['setRating'] = (...args) => this.community.setRating(...args);
+  countRatingsSince: Store['countRatingsSince'] = (...args) =>
+    this.community.countRatingsSince(...args);
+  listReportedFoodIds: Store['listReportedFoodIds'] = (...args) =>
+    this.community.listReportedFoodIds(...args);
+  countReportsSince: Store['countReportsSince'] = (...args) =>
+    this.community.countReportsSince(...args);
+  addReport: Store['addReport'] = (...args) => this.community.addReport(...args);
+  getBasedOnAlias: Store['getBasedOnAlias'] = (...args) => this.community.getBasedOnAlias(...args);
   getStrengthComparison: Store['getStrengthComparison'] = (userId) =>
     this.strength.getStrengthComparison(userId);
   setStrengthComparison: Store['setStrengthComparison'] = (userId, comparison) =>
@@ -1456,6 +1517,18 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.pro.deleteUser(userId);
       store.water.deleteUser(userId);
       store.strength.deleteUser(userId);
+      // The user's foods go; other users' logs and plans keep their snapshots (spec 026 AC16).
+      const own = new Set(store.extraFoods.filter((f) => f.ownerId === userId).map((f) => f.id));
+      store.community.deleteUser(userId, own);
+      for (const rows of store.users.values()) {
+        for (const item of [...rows.mealItems, ...rows.plannedMealItems]) {
+          if (item.foodId && own.has(item.foodId)) {
+            item.foodId = null;
+            item.servingId = null;
+          }
+        }
+        rows.favourites = rows.favourites.filter((f) => !own.has(f.foodId));
+      }
       for (const f of store.extraFoods) {
         if (f.ownerId === userId) store.recipeIngredients.delete(f.id);
       }

@@ -30,6 +30,7 @@ const {
   foods,
   knowledgeSources,
   mealItems,
+  publishedRecipes,
   recipeIngredients,
 } = schema;
 
@@ -118,6 +119,8 @@ function toCatalogFood(row: FoodRow, servings: ServingRow[], ingredients: number
     fetchedAt: row.fetchedAt?.toISOString() ?? null,
     density: row.densityGMl,
     containsAlcohol: row.containsAlcohol,
+    dietOrigin: row.dietOrigin,
+    allergensCurated: row.allergensCurated,
     recipe:
       (row.origin === 'recipe' || row.origin === 'dish') && row.recipeServings !== null
         ? { servings: row.recipeServings, total: row.recipeTotal, ingredients }
@@ -168,8 +171,16 @@ function ingredientRow(ingredient: RecipeIngredient, sort: number) {
 
 const live = (userId: string) => and(eq(mealItems.userId, userId), isNull(mealItems.deletedAt));
 
-/** What a user may read: everything without an owner, and their own foods (spec 006 AC13). */
-const visibleTo = (userId: string) => or(isNull(foods.ownerId), eq(foods.ownerId, userId));
+/**
+ * What a user may read: everything without an owner, their own foods (spec 006 AC13), and the recipes
+ * published in the community (spec 026: published, not withdrawn).
+ */
+const visibleTo = (userId: string) =>
+  or(
+    isNull(foods.ownerId),
+    eq(foods.ownerId, userId),
+    sql`exists (select 1 from ${publishedRecipes} p where p.food_id = ${foods.id} and p.status = 'published' and p.withdrawn_at is null)`,
+  );
 
 type FoodStore = Pick<
   Store,
@@ -198,7 +209,7 @@ type FoodStore = Pick<
 type Reader = Pick<Db, 'select'>;
 
 /** Foods matching `where`, each with its servings in order. Most recently changed first. */
-async function loadFoods(db: Reader, where: SQL | undefined): Promise<CatalogFood[]> {
+export async function loadFoods(db: Reader, where: SQL | undefined): Promise<CatalogFood[]> {
   const [foodRows, servingRows] = await Promise.all([
     db.select().from(foods).where(where).orderBy(desc(foods.updatedAt), asc(foods.id)),
     db
@@ -520,12 +531,19 @@ export function createFoodStore(db: Db): FoodStore {
         and(eq(foods.id, id), eq(foods.ownerId, userId), eq(foods.origin, 'recipe')),
       );
       if (!food) return null;
-      const rows = await db
-        .select()
-        .from(recipeIngredients)
-        .where(eq(recipeIngredients.recipeId, id))
-        .orderBy(asc(recipeIngredients.sort));
-      return { food, ingredients: rows.map(toRecipeIngredient) };
+      const [rows, [saved]] = await Promise.all([
+        db
+          .select()
+          .from(recipeIngredients)
+          .where(eq(recipeIngredients.recipeId, id))
+          .orderBy(asc(recipeIngredients.sort)),
+        db.select({ updatedAt: foods.updatedAt }).from(foods).where(eq(foods.id, id)),
+      ]);
+      return {
+        food,
+        ingredients: rows.map(toRecipeIngredient),
+        updatedAt: saved?.updatedAt ?? new Date(0),
+      };
     },
 
     async upsertRecipe(userId, id, recipe, at) {
@@ -540,7 +558,13 @@ export function createFoodStore(db: Db): FoodStore {
         const row = recipeRow(userId, id, recipe);
         await tx
           .insert(foods)
-          .values({ id, ...row, createdAt: at, updatedAt: at })
+          .values({
+            id,
+            ...row,
+            basedOnRecipeId: recipe.basedOnRecipeId ?? null,
+            createdAt: at,
+            updatedAt: at,
+          })
           .onConflictDoUpdate({ target: foods.id, set: { ...row, updatedAt: at } });
 
         const servingIds = recipe.servings.map((s) => s.id);

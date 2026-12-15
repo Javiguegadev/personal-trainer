@@ -33,6 +33,7 @@ import type {
   FoodOrigin,
   QuantityUnit,
   RecipeIngredient,
+  ReportRequest,
   CustomExerciseUpsertRequest,
   Exercise,
   Workout,
@@ -59,6 +60,9 @@ import type {
   ProScope,
   ProStatus,
   RoutineBase,
+  CommunityStatus,
+  DeclaredDiet,
+  DietOrigin,
   DishDiet,
   DishVariant,
   EuAllergen,
@@ -257,6 +261,10 @@ export interface CatalogFood {
   recipe: { servings: number; total: number | null; ingredients: number } | null;
   /** An alcoholic drink (spec 023); read from the database, absent in test fixtures. */
   containsAlcohol?: boolean;
+  /** Curated origin of a dish ingredient (spec 025), for the community's diets (spec 026). */
+  dietOrigin?: DietOrigin | null;
+  /** `allergens` holds the curated EU-14 tags, traces included (spec 025 AC1). */
+  allergensCurated?: boolean;
 }
 
 /** A recipe as written by `PUT /me/recipes/:id` (spec 020 AC13): values computed by `@pt/core`. */
@@ -271,13 +279,59 @@ export interface RecipeWrite {
   recipeTotal: number | null;
   /** In order, with their snapshots. */
   ingredients: RecipeIngredient[];
+  /** The community recipe it copies (spec 026 D6), set when it is created. */
+  basedOnRecipeId?: string;
 }
 
 /** A stored recipe: the food and its ingredients in order. */
 export interface StoredRecipe {
   food: CatalogFood;
   ingredients: RecipeIngredient[];
+  /** The last save of the recipe (spec 026 D7). */
+  updatedAt: Date;
 }
+
+/** A recipe's publication in the community (spec 026), as stored. */
+export interface StoredPublication {
+  foodId: string;
+  description: string | null;
+  steps: string | null;
+  mealTypes: MealType[];
+  declaredDiet: DeclaredDiet | null;
+  prepMinutes: number | null;
+  status: CommunityStatus;
+  removedReason: string | null;
+  removedAt: Date | null;
+  /** Withdrawn by its author (D14): hidden, its state kept. */
+  withdrawnAt: Date | null;
+  publishedAt: Date;
+  updatedAt: Date;
+}
+
+/** What `savePublication` writes: every field but the ids (the service decides each one). */
+export type PublicationWrite = Omit<StoredPublication, 'foodId' | 'updatedAt'>;
+
+/** Ratings as a sum and a count (D4: counted when read). */
+export interface RatingTotals {
+  sum: number;
+  count: number;
+}
+
+/**
+ * A published recipe as the community reads it (spec 026): its publication, its author's alias (never
+ * the author's id beyond the store), the recipe and its counts.
+ */
+export interface CommunityRecord {
+  publication: StoredPublication;
+  authorId: string;
+  alias: string | null;
+  recipe: StoredRecipe;
+  rating: RatingTotals;
+  saveCount: number;
+}
+
+/** A rating's subject: a community recipe or a dish of the app. */
+export type RatingTarget = { foodId: string } | { dishId: string };
 
 /**
  * A dish of the catalog in both languages, as stored (spec 025): each variant is a `dish` food of the
@@ -444,6 +498,63 @@ export interface Store {
    * with every import (AC1). The variants' foods are catalog foods (`listCatalog`).
    */
   listDishes(): Promise<{ dishes: StoredDish[]; version: string }>;
+
+  // Community recipes (spec 026)
+  /** The user's alias and when it last changed. */
+  getAlias(userId: string): Promise<{ alias: string | null; changedAt: Date | null }>;
+  /** Sets the alias and its normalised key; false when another user holds the key (AC2). */
+  setAlias(userId: string, alias: string, key: string, at: Date): Promise<boolean>;
+  /** The user's own publication of a recipe of theirs, withdrawn or not; null if never published. */
+  getPublication(userId: string, foodId: string): Promise<StoredPublication | null>;
+  /** Writes the publication of one of the user's recipes; null when it is not theirs. */
+  savePublication(
+    userId: string,
+    foodId: string,
+    write: PublicationWrite,
+    at: Date,
+  ): Promise<StoredPublication | null>;
+  /** Marks the user's publication withdrawn (AC3); false when there is none to withdraw. */
+  withdrawPublication(userId: string, foodId: string, at: Date): Promise<boolean>;
+  /** Publications the user made (published again included) from `since` on: the daily limit. */
+  countPublicationsSince(userId: string, since: Date): Promise<number>;
+  /**
+   * Community recipes with their recipe, alias and counts: every visible one (published, not
+   * withdrawn), or these ids whatever their state (a user's saved list, one recipe's screen).
+   */
+  listCommunityRecipes(
+    query: { visible: true } | { foodIds: readonly string[] },
+  ): Promise<CommunityRecord[]>;
+  /** The ratings of every dish, by dish id (D4). */
+  listDishRatings(): Promise<Map<string, RatingTotals>>;
+  /** How many users saved each of these foods (favourites, D4). */
+  countSaves(foodIds: readonly string[]): Promise<Map<string, number>>;
+  /** The ratings of one recipe or dish. */
+  getRatingTotals(target: RatingTarget): Promise<RatingTotals>;
+  /** The user's own stars: recipe ratings by food id, dish ratings by dish id. */
+  listUserRatings(
+    userId: string,
+  ): Promise<{ foodId: string | null; dishId: string | null; stars: number }[]>;
+  /** Sets the user's stars (replacing earlier ones) or removes them (`null`) (AC9). */
+  setRating(userId: string, target: RatingTarget, stars: number | null, at: Date): Promise<void>;
+  /** Ratings the user gave or changed from `since` on: the daily limit. */
+  countRatingsSince(userId: string, since: Date): Promise<number>;
+  /** The recipes the user reported (AC11): hidden for them. */
+  listReportedFoodIds(userId: string): Promise<string[]>;
+  /** Reports the user made from `since` on: the daily limit. */
+  countReportsSince(userId: string, since: Date): Promise<number>;
+  /**
+   * Adds a report and, in the same transaction, sets the recipe's state from its open reports with
+   * `decide` (AC12); `duplicate` when the user already reported it.
+   */
+  addReport(
+    userId: string,
+    foodId: string,
+    report: ReportRequest,
+    at: Date,
+    decide: (current: CommunityStatus, openReports: number) => CommunityStatus,
+  ): Promise<'added' | 'duplicate'>;
+  /** The alias of the author of the recipe this one copies, while both exist (D6). */
+  getBasedOnAlias(userId: string, recipeId: string): Promise<string | null>;
   /** Calls of a feature by the user from `since` on, whatever their outcome (AC18). */
   countAiUsage(
     userId: string,

@@ -378,7 +378,11 @@ export const CommunityExportSchema = z.object({
   alias: z.string().nullable(),
   aliasChangedAt: datetime.nullable(),
   publications: z.array(
-    PublicationSchema.omit({ rating: true, saveCount: true }).extend({ recipeId: z.uuid() }),
+    PublicationSchema.omit({ rating: true, saveCount: true }).extend({
+      recipeId: z.uuid(),
+      /** Withdrawn by the user (decision D14). */
+      withdrawnAt: datetime.nullable(),
+    }),
   ),
   /** The stars the user gave. */
   ratings: z.array(
