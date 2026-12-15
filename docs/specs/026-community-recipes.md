@@ -248,30 +248,22 @@ write policies (every write goes through the API). One new migration.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e
 - Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
   allergy dictionary).
 - Done (2026-12-15): contracts fd0cd6c · db 57c6c6b (0025 on dev) · core ec7515e + domain review
   b6d7e55 · API store layer 2647d63 (`community-store.ts`, `test/fake-community-store.ts`, Store methods in
   `deps.ts`, published recipes readable through `getFoods`, `CatalogFood.dietOrigin/allergensCurated`,
   `RecipeWrite.basedOnRecipeId`, `StoredRecipe.updatedAt`, the export).
-- Next, API services and routes (`services/community.ts`, `routes/community/`): `GET/PUT /me/alias`
-  (aliasProblems → 400 `text_rejected`, 409 `alias_taken`, 409 `alias_change_too_soon`); `PUT/DELETE
-  /me/recipes/:id/publication` (409 `alias_required`, 409 `not_publishable` with `fields.recipe`, screen
-  the name, description, steps and the custom ingredients' labels, `declaredDietFits` on
-  `recipeDietOrigins`, daily limit 429, D7 and D14 rules); `GET /community/recipes` (visible list minus
-  own reports, saved = favourites incl. unavailable cards and dish variants, dishes from the dish cache
-  with `listDishRatings` and `countSaves` of the balanced foods, facts from the catalog cache with
-  `curatedAllergens` null unless `allergensCurated`, `visibleBenefits` with the profile's flags on
-  chips and filters, allergies from `dietary_prefs`, the diet filter, sort, page of 20, total,
-  hiddenByAllergens); `GET /community/recipes/:id` (404 unless visible or own; ingredient `foodId`
-  null when not a catalog food); ratings PUT/DELETE for recipes and `/dishes/:id/rating` (400
-  `own_recipe`, 429 at 200 a day); reports (201 no body, 409, 429, `statusAfterReport`); copy
-  (`saveRecipe` path with kept snapshots, `basedOnRecipeId`); `GET/PUT /me/recipes/:id` answer
-  `OwnRecipeResponseSchema` and a published recipe's edit is screened (400 `text_rejected`) and checked
-  against its declared diet (400 `diet_mismatch`, D2); `GET /dishes/:id` answers
-  `DishWithRatingResponseSchema`. Tests per route (200, 400, 401, 403 and the AC cases) and the
-  deletion (AC16). Then `community:review` in `@pt/db`, the client and mock, UI parts 1–3, e2e.
+- API services and routes done (2026-12-15): `services/community.ts`, `routes/community/` (alias,
+  publication, list, screen, stars of recipes and dishes, reports, copy), `GET`/`PUT /me/recipes/:id`
+  answer `OwnRecipeResponseSchema` with a published recipe's edit screened and checked against its diet,
+  `GET /dishes/:id` answers `DishWithRatingResponseSchema`; 67 route tests. `community:review` in
+  `@pt/db` (list, restore, remove with a reason ≤ 300), tried on dev. The integration tests pass on dev,
+  the account deletion now covering `published_recipes`, `recipe_ratings` and `recipe_reports`.
+- Next: the client and the mock (`packages/api-client`), then UI parts 1–3 (recipe screen publication
+  sheet and states, `food/recipes` list with filters, `food/recipes/[id]` with stars, save, copy and
+  report, the alias in Profile, consent and export copy), then e2e.
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
   ingredient names, unchecked recipes hidden for users with allergies; "Hasta 400 kcal por ración"
   instead of "Baja en calorías" (a regulated claim); declared diets checked against the ingredients'
@@ -319,3 +311,9 @@ write policies (every write goes through the API). One new migration.
     comer carne", "efecto laxante", "panchitos", "Kike", "cebolla.Es", "@180ºC"), gained pro-ED terms
     and read letters written as digits; aliases may not hold a professional title. The API screens the
     recipe's name and the names of custom ingredients too.
+  - **D16**: in "Guardadas" a saved recipe no longer visible (withdrawn, in review, removed or
+    reported by the user) is a "No disponible" card after the others, whatever the filters, so the user
+    can still remove it; the author's own recipe out of the community is not listed there (it is one of
+    their recipes).
+  - **D17**: `community:review remove` also works on a published recipe (a takedown without three
+    reports), and `restore` on a removed one; both close the open reports.

@@ -22,6 +22,7 @@
     "strength:snapshot": "node node_modules/tsx/dist/cli.mjs src/knowledge/strength-snapshot.ts",
     "beta:invite": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/beta-invite.ts",
     "pro:review": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/pro-review.ts",
+    "community:review": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/community-review.ts",
     "seed:strength-cohort": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/seed-strength-cohort.ts"
   },
   "devDependencies": {

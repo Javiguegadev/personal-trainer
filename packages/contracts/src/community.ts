@@ -31,6 +31,8 @@ export const COMMUNITY_LIMITS = {
   /** A published recipe has at least this many ingredients, none of them deleted (AC1). */
   ingredientsMin: 2,
   reportNoteMax: 300,
+  /** The moderator's reason a removed recipe shows its author (AC13). */
+  removedReasonMax: 300,
   /** Open reports from different users that send a recipe to review (AC12). */
   reportThreshold: 3,
   /** Per user and 24 hours. */
