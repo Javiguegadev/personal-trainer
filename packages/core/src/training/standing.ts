@@ -338,6 +338,17 @@ export function leagueOf(percentile: number): League {
 export const leagueRank = (league: League): number => LEAGUES.indexOf(league);
 
 /**
+ * AC12: the leagues with their thresholds, lowest first: the first percentile of each and its last
+ * (null for Élite, which has no top).
+ */
+export function leagueRanges(): { league: League; from: number; to: number | null }[] {
+  return LEAGUES.map((league, i) => {
+    const next = LEAGUES[i + 1];
+    return { league, from: LEAGUE_FLOORS[league], to: next ? LEAGUE_FLOORS[next] - 1 : null };
+  });
+}
+
+/**
  * AC11: "Tu liga", the league of the mean percentile of the best three lifts (one or two when that is
  * all there is), rounded to a whole percent; null without a lift with a percentile.
  */

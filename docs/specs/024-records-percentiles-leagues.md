@@ -358,7 +358,16 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
     never done; a weight exercise done without a set of 1–10 reps in the last year says which sets
     count; sex `other` without a group (D5) gets "Elige con quién quieres compararte" with a link to
     Privacidad; a lift whose only sets are implausible asks to check them, without numbers.
-- Next: UI parts 4–5 ("Tu liga" and "Ligas"; the setting), e2e.
+- UI part 4 done on 2026-12-15 ("Tu liga" and "Ligas", AC12, AC15): `LeagueRow` on the Training tab
+  (under "Registrar entreno pasado"; the badge, or "Registra un ejercicio básico…"), the
+  `training/leagues` screen ("Tu liga" from the lifts it averages, the lifts with their league and
+  percentile best first with "aproximado", "Sin comparación" with the reasons, the six leagues with
+  their thresholds from `leagueRanges` in `@pt/core`, "solo miden tu fuerza", offline "Actualizado el
+  …"); each lift opens its exercise. Checked on web at 390 px (light, dark), no console errors.
+  - D18. Off, the row is hidden and "Ligas" says comparisons are off with a link to Privacidad; a
+    safety status hides the row and "Ligas" says only that leagues are not available (AC5: no reason
+    spelled out); sex `other` without a group (D5) gets a row that opens Privacidad.
+- Next: UI part 5 (the setting), e2e.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the

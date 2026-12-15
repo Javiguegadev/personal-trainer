@@ -15,6 +15,7 @@ import {
   isPlausible,
   shouldRepublish,
   leagueOf,
+  leagueRanges,
   overallLeague,
   percentileTable,
   plausibleMaxRatio,
@@ -327,6 +328,22 @@ describe('derivedQuantiles (AC7)', () => {
 });
 
 describe('leagueOf and overallLeague (AC11)', () => {
+  it('gives the thresholds of "Ligas", matching leagueOf (AC12)', () => {
+    const ranges = leagueRanges();
+    expect(ranges).toEqual([
+      { league: 'bronze', from: 0, to: 19 },
+      { league: 'silver', from: 20, to: 39 },
+      { league: 'gold', from: 40, to: 59 },
+      { league: 'platinum', from: 60, to: 79 },
+      { league: 'diamond', from: 80, to: 94 },
+      { league: 'elite', from: 95, to: null },
+    ]);
+    for (const { league, from, to } of ranges) {
+      expect(leagueOf(from)).toBe(league);
+      if (to !== null) expect(leagueOf(to)).toBe(league);
+    }
+  });
+
   it('maps the boundaries', () => {
     expect(leagueOf(0)).toBe('bronze');
     expect(leagueOf(19)).toBe('bronze');

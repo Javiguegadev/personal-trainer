@@ -16,6 +16,7 @@ import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { DescribeWorkoutButton } from '@/components/DescribeWorkoutButton';
+import { LeagueRow } from '@/components/LeagueRow';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { RoutineCard } from '@/components/RoutineCard';
@@ -203,6 +204,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
         onPress={() => draftGuard.guard(startPast)}
         testID="training-log-past"
       />
+      <LeagueRow />
       {shortcuts.length ? (
         <Card title={tr.repeatTitle} testID="training-repeat">
           {shortcuts.map((workout, index) => (
