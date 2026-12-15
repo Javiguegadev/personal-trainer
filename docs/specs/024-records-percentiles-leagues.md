@@ -367,7 +367,12 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
   - D18. Off, the row is hidden and "Ligas" says comparisons are off with a link to Privacidad; a
     safety status hides the row and "Ligas" says only that leagues are not available (AC5: no reason
     spelled out); sex `other` without a group (D5) gets a row that opens Privacidad.
-- Next: UI part 5 (the setting), e2e.
+- UI part 5 done on 2026-12-15 (the setting, AC13, D1, D5): `CompareStrengthCard` first in Profile →
+  Privacidad: "Compararme con otros usuarios" (on by default) with the anonymous, aggregate use; off,
+  what it means; for sex `other`, "Compararme con: Hombres / Mujeres"; "Pendiente de sincronizar" and a
+  refused write said and undone. Signing out counts the queued strength writes too. Checked on web at
+  390 px (light, dark): off hides "Tu liga" and "Tu posición", on brings them back.
+- Next: e2e (`strength.spec.ts`), close.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the

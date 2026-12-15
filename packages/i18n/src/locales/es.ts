@@ -2476,6 +2476,18 @@ export const es = {
       save: 'Guardar cambios',
       saved: 'Cambios guardados. Tus objetivos están actualizados.',
     },
+    compareStrength: {
+      title: 'Comparaciones con otros usuarios',
+      label: 'Compararme con otros usuarios',
+      note: 'Para calcular tu percentil y tu liga de fuerza usamos tu mejor marca de cada ejercicio y tu peso de forma anónima y agregada: nadie ve tus cifras ni las de otra persona.',
+      offNote:
+        'Desactivado: tus datos salen de la próxima comparación y no verás percentiles ni ligas.',
+      group: 'Compararme con',
+      groups: { male: 'Hombres', female: 'Mujeres' },
+      groupHint: 'Los estándares de fuerza publicados separan a hombres y mujeres.',
+      loadError: 'No hemos podido cargar este ajuste.',
+      rejected: 'No hemos podido guardar el cambio: {reason}',
+    },
   },
   privacy: {
     title: 'Privacidad y datos',

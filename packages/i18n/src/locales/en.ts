@@ -2460,6 +2460,18 @@ export const en: DeepStringRecord<typeof es> = {
       save: 'Save changes',
       saved: 'Changes saved. Your targets are up to date.',
     },
+    compareStrength: {
+      title: 'Comparisons with other users',
+      label: 'Compare me with other users',
+      note: "To work out your strength percentile and league we use your best mark on each exercise and your weight, anonymously and in aggregate: nobody sees your numbers or anyone else's.",
+      offNote:
+        'Off: your data leave the next comparison and you will not see percentiles or leagues.',
+      group: 'Compare me with',
+      groups: { male: 'Men', female: 'Women' },
+      groupHint: 'Published strength standards separate men and women.',
+      loadError: 'We could not load this setting.',
+      rejected: 'We could not save the change: {reason}',
+    },
   },
   privacy: {
     title: 'Privacy and data',
