@@ -176,6 +176,13 @@
       "when": 1797287799340,
       "tag": "0024_strength_standing",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797346481558,
+      "tag": "0025_community_recipes",
+      "breakpoints": true
     }
   ]
 }

@@ -27,6 +27,14 @@ import {
 import { proProposals } from './professional';
 import { profiles } from './profiles';
 
+/**
+ * A recipe visible in the community (spec 026): published and not withdrawn. Plain SQL on the table's
+ * name, so this file does not import the community tables, whose policy never reads `foods` (no
+ * recursion between the two policies).
+ */
+const publishedFood = (foodId: string) =>
+  `exists (select 1 from published_recipes p where p.food_id = ${foodId} and p.status = 'published' and p.withdrawn_at is null)`;
+
 const nutrient = (name: string) => numeric(name, { precision: 6, scale: 2, mode: 'number' });
 const snapshot = (name: string) => numeric(name, { precision: 7, scale: 2, mode: 'number' });
 
@@ -123,6 +131,13 @@ export const foods = pgTable(
      * when the water is read, never stored).
      */
     containsAlcohol: boolean('contains_alcohol').notNull().default(false),
+    /**
+     * The community recipe a recipe was copied from (spec 026 D6): "Basada en una receta de @alias"
+     * while it exists; the author's deletion clears it.
+     */
+    basedOnRecipeId: uuid('based_on_recipe_id').references((): AnyPgColumn => foods.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
@@ -153,11 +168,16 @@ export const foods = pgTable(
       'foods_recipe_fields',
       sql`(${t.recipeServings} is not null) = (${t.origin}::text in ('recipe', 'dish')) and (${t.recipeServings} is null or ${t.recipeServings} between 1 and 20) and (${t.recipeTotal} is null or (${t.recipeServings} is not null and ${t.recipeTotal} between 1 and 20000))`,
     ),
-    // The name dates from spec 005, when every row was public; a custom food is read by its owner only.
+    check(
+      'foods_based_on_recipe',
+      sql`${t.basedOnRecipeId} is null or ${t.origin}::text = 'recipe'`,
+    ),
+    // The name dates from spec 005, when every row was public; a custom food is read by its owner
+    // only, and a recipe published in the community (spec 026) by every signed-in user.
     pgPolicy('foods_select_all', {
       for: 'select',
       to: authenticatedRole,
-      using: sql`${t.ownerId} is null or ${t.ownerId} = ${authUid}`,
+      using: sql`${t.ownerId} is null or ${t.ownerId} = ${authUid} or ${sql.raw(publishedFood('foods.id'))}`,
     }),
   ],
 );
@@ -181,7 +201,7 @@ export const foodServings = pgTable(
     pgPolicy('food_servings_select_all', {
       for: 'select',
       to: authenticatedRole,
-      using: sql`exists (select 1 from ${foods} f where f.id = ${t.foodId} and (f.owner_id is null or f.owner_id = ${authUid}))`,
+      using: sql`exists (select 1 from ${foods} f where f.id = ${t.foodId} and (f.owner_id is null or f.owner_id = ${authUid} or ${sql.raw(publishedFood('f.id'))}))`,
     }),
   ],
 );
@@ -348,11 +368,12 @@ export const recipeIngredients = pgTable(
       'recipe_ingredients_nutrients_non_negative',
       sql`${t.kcal} >= 0 and ${t.proteinG} >= 0 and ${t.carbsG} >= 0 and ${t.fatG} >= 0 and (${t.fiberG} is null or ${t.fiberG} >= 0)`,
     ),
-    // The name dates from spec 020; a dish of the catalog (spec 025) has no owner and is public.
+    // The name dates from spec 020; a dish of the catalog (spec 025) has no owner and is public, and a
+    // recipe published in the community (spec 026) is read by every signed-in user.
     pgPolicy('recipe_ingredients_select_own', {
       for: 'select',
       to: authenticatedRole,
-      using: sql`exists (select 1 from ${foods} r where r.id = ${t.recipeId} and (r.owner_id is null or r.owner_id = ${authUid}))`,
+      using: sql`exists (select 1 from ${foods} r where r.id = ${t.recipeId} and (r.owner_id is null or r.owner_id = ${authUid} or ${sql.raw(publishedFood('r.id'))}))`,
     }),
   ],
 );

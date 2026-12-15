@@ -67,6 +67,12 @@ export const profiles = pgTable(
     strengthGroup: sexEnum('strength_group'),
     /** A synthetic user of the dev seed (spec 024 AC16); never in production. */
     synthetic: boolean('synthetic').notNull().default(false),
+    /** The public alias of the community (spec 026 AC1): never the real name or the email. */
+    publicAlias: text('public_alias'),
+    /** The alias without case or accents (`aliasKey` of @pt/core): unique (decision D5). */
+    publicAliasKey: text('public_alias_key').unique('profiles_public_alias_key_key'),
+    /** When the alias last changed: once every 30 days (Assumptions). */
+    aliasChangedAt: timestamp('alias_changed_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
@@ -85,6 +91,10 @@ export const profiles = pgTable(
     check(
       'profiles_water_target_ml_range',
       sql`${t.waterTargetMl} is null or ${t.waterTargetMl} between 500 and 5000`,
+    ),
+    check(
+      'profiles_public_alias',
+      sql`(${t.publicAlias} is null) = (${t.publicAliasKey} is null) and (${t.publicAlias} is null or char_length(${t.publicAlias}) between 3 and 24)`,
     ),
     check(
       'profiles_strength_group',

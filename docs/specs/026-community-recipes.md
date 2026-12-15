@@ -248,7 +248,7 @@ write policies (every write goes through the API). One new migration.
 
 ## Progress
 
-- [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
   allergy dictionary).
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
@@ -284,3 +284,7 @@ write policies (every write goes through the API). One new migration.
     to review (AC15).
   - **D13**: publishing without an alias answers 409 `alias_required`; a recipe that cannot be
     published answers 409 `not_publishable` with the reason in `fields.recipe`.
+  - **D14**: withdrawing keeps the `published_recipes` row with `withdrawn_at`, so a recipe in review or
+    removed keeps its state when it is withdrawn and published again; `author_id` is kept on the row so
+    its policy never reads `foods` (whose policy reads it). Migration `0025_community_recipes`, applied
+    on dev on 2026-12-15.

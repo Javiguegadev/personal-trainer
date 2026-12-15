@@ -1,6 +1,7 @@
 import {
   ActivityKindSchema,
   CheckinSourceSchema,
+  CommunityStatusSchema,
   ConsentKindSchema,
   FoodInputMethodSchema,
   FoodOriginSchema,
@@ -35,6 +36,8 @@ import {
   ProposalKindSchema,
   ProposalStatusSchema,
   ProStatusSchema,
+  ReportReasonSchema,
+  ReportResolutionSchema,
 } from '@pt/contracts';
 import { pgEnum } from 'drizzle-orm/pg-core';
 
@@ -89,3 +92,7 @@ export const proProposalStatusEnum = pgEnum('pro_proposal_status', values(Propos
 /** Meal plans (spec 025): the versions of a dish by goal, and where a dish ingredient comes from. */
 export const dishVariantEnum = pgEnum('dish_variant', values(DishVariantSchema));
 export const dietOriginEnum = pgEnum('diet_origin', values(DietOriginSchema));
+/** Community recipes (spec 026): the moderation state, a report's reason and how it was resolved. */
+export const communityStatusEnum = pgEnum('community_status', values(CommunityStatusSchema));
+export const reportReasonEnum = pgEnum('report_reason', values(ReportReasonSchema));
+export const reportResolutionEnum = pgEnum('report_resolution', values(ReportResolutionSchema));
