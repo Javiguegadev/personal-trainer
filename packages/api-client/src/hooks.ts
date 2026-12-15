@@ -965,9 +965,10 @@ export function createApiHooks(api: ApiClient) {
           saveWeek: (request) => saveWeek.mutateAsync(request),
         });
       return {
+        /** `writes`: what the command saves (its new records, spec 024 AC4). */
         apply: (operations: readonly VoiceOperation[], stamp: VoiceStamp) => {
           const { writes, undo } = voiceWrites(operations, stamp);
-          return { undo, done: run(writes, stamp.locale) };
+          return { writes, undo, done: run(writes, stamp.locale) };
         },
         undo: (writes: readonly VoiceWrite[], recordedAt: string, locale: Locale) =>
           run(restampVoiceWrites(writes, recordedAt), locale),

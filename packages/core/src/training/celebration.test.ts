@@ -317,16 +317,18 @@ describe('workoutRecords (AC4)', () => {
   it('lists one record per exercise, the weight first, in the workout order', () => {
     const records = workoutRecords(
       [stats(BENCH, bests(80, 80)), stats(SQUAT, bests(100, 120)), stats(CURL, bests(40, 45))],
-      workout([
-        { exerciseId: SQUAT, label: 'Sentadilla', tracking: 'weight_reps', sets: [set(100, 8)] },
-        {
-          exerciseId: BENCH,
-          label: 'Press de banca',
-          tracking: 'weight_reps',
-          sets: [set(82.5, 1), set(85, 1, 2)],
-        },
-        { exerciseId: CURL, label: 'Curl', tracking: 'weight_reps', sets: [set(40, 8)] },
-      ]),
+      [
+        workout([
+          { exerciseId: SQUAT, label: 'Sentadilla', tracking: 'weight_reps', sets: [set(100, 8)] },
+          {
+            exerciseId: BENCH,
+            label: 'Press de banca',
+            tracking: 'weight_reps',
+            sets: [set(82.5, 1), set(85, 1, 2)],
+          },
+          { exerciseId: CURL, label: 'Curl', tracking: 'weight_reps', sets: [set(40, 8)] },
+        ]),
+      ],
     );
     // Squat: 100 × 8 → 126.5 (1RM); bench: 85 kg (weight); curl: a tie on the weight, 40 × 8 → 50.5.
     expect(records).toEqual([
@@ -336,26 +338,64 @@ describe('workoutRecords (AC4)', () => {
     ]);
   });
 
-  it('lists nothing for a first time, a tie or an exercise that is not a weight one', () => {
-    expect(
-      workoutRecords(
-        [stats(BENCH, bests(80, 80))],
+  it('makes one record of an exercise on several cards or in several workouts', () => {
+    const records = workoutRecords(
+      [stats(BENCH, bests(80, 80)), stats(SQUAT, bests(100, 120))],
+      [
         workout([
           {
             exerciseId: BENCH,
             label: 'Press de banca',
             tracking: 'weight_reps',
-            sets: [set(80, 1)],
+            sets: [set(70, 12)],
           },
-          { exerciseId: SQUAT, label: 'Sentadilla', tracking: 'weight_reps', sets: [set(200, 1)] },
-          { exerciseId: null, label: 'Borrado', tracking: 'weight_reps', sets: [set(200, 1)] },
+          { exerciseId: SQUAT, label: 'Sentadilla', tracking: 'weight_reps', sets: [set(90, 5)] },
           {
-            exerciseId: PLANK,
-            label: 'Plancha',
-            tracking: 'duration',
-            sets: [{ ...set(null, null), durationS: 600 }],
+            exerciseId: BENCH,
+            label: 'Press de banca',
+            tracking: 'weight_reps',
+            sets: [set(82.5, 1)],
           },
         ]),
+        workout([
+          { exerciseId: SQUAT, label: 'Sentadilla', tracking: 'weight_reps', sets: [set(105, 3)] },
+        ]),
+      ],
+    );
+    // Bench: 70 × 12 → 98 (1RM) on the first card, 82.5 kg (weight) on the second: the weight wins.
+    expect(records).toEqual([
+      { exerciseId: BENCH, label: 'Press de banca', kind: 'heaviestKg', value: 82.5 },
+      { exerciseId: SQUAT, label: 'Sentadilla', kind: 'heaviestKg', value: 105 },
+    ]);
+  });
+
+  it('lists nothing for a first time, a tie or an exercise that is not a weight one', () => {
+    expect(
+      workoutRecords(
+        [stats(BENCH, bests(80, 80))],
+        [
+          workout([
+            {
+              exerciseId: BENCH,
+              label: 'Press de banca',
+              tracking: 'weight_reps',
+              sets: [set(80, 1)],
+            },
+            {
+              exerciseId: SQUAT,
+              label: 'Sentadilla',
+              tracking: 'weight_reps',
+              sets: [set(200, 1)],
+            },
+            { exerciseId: null, label: 'Borrado', tracking: 'weight_reps', sets: [set(200, 1)] },
+            {
+              exerciseId: PLANK,
+              label: 'Plancha',
+              tracking: 'duration',
+              sets: [{ ...set(null, null), durationS: 600 }],
+            },
+          ]),
+        ],
       ),
     ).toEqual([]);
   });

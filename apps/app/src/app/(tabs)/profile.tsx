@@ -12,7 +12,7 @@ import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
 import { VoiceButton } from '@/components/VoiceButton';
-import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
+import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useCanListen } from '@/hooks/useCanListen';
 import { useI18n } from '@/hooks/useI18n';
 import { useProfessional } from '@/lib/api';
@@ -31,7 +31,7 @@ import { setSpeakSummary, useSpeakSummary } from '@/lib/voicePrefs';
 export default function ProfileTabScreen() {
   const { t, format } = useI18n();
   const themePreference = useThemePreference();
-  const voiceToast = useVoiceUndoToast();
+  const tabToasts = useTabToasts();
   const canListen = useCanListen();
   const speakSummary = useSpeakSummary();
   const router = useRouter();
@@ -43,7 +43,7 @@ export default function ProfileTabScreen() {
   const p = t.profileTab;
 
   return (
-    <Screen testID="profile-tab-screen" floating={<VoiceButton />} footer={voiceToast ?? undefined}>
+    <Screen testID="profile-tab-screen" floating={<VoiceButton />} footer={tabToasts ?? undefined}>
       <AppText variant="title">{p.title}</AppText>
       <OfflineBanner />
       <Button

@@ -7,6 +7,7 @@ import {
 } from '@pt/contracts';
 import { voiceCommandFailure } from '@pt/api-client';
 import {
+  savedWorkouts,
   shouldListenForConfirm,
   shouldSpeakSummary,
   showsFoodNumbers,
@@ -15,6 +16,7 @@ import {
   voiceConfirmPending,
   voiceListenMode,
   voiceNeedsConnection,
+  workoutRecords,
 } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
@@ -49,7 +51,7 @@ import { useOnline } from '@/hooks/useOnline';
 import { useSoftStop } from '@/hooks/useSoftStop';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
-import { useStartVoiceWorkout } from '@/hooks/useTraining';
+import { useExerciseLookups, useStartVoiceWorkout } from '@/hooks/useTraining';
 import { useApplyVoiceCommand, useMe, useVoiceCommand } from '@/lib/api';
 import { newId } from '@/lib/id';
 import { setRoutineDraft } from '@/lib/routineDraft';
@@ -62,6 +64,7 @@ import {
   type VoiceSummary,
 } from '@/lib/voiceDraft';
 import { useSpeakSummary } from '@/lib/voicePrefs';
+import { offerRecordToast } from '@/lib/recordToast';
 import { openAssistantWith, openVoiceScreen } from '@/lib/voiceScreens';
 import { offerVoiceUndo } from '@/lib/voiceUndo';
 
@@ -108,6 +111,7 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
   const paths = useSoftStop(softStop);
   const command = useVoiceCommand();
   const startVoiceWorkout = useStartVoiceWorkout();
+  const { statsList } = useExerciseLookups();
   const [text, setText] = useState('');
   const [tooShort, setTooShort] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
@@ -175,8 +179,11 @@ function VoiceSheet({ profile, softStop }: { profile: Profile; softStop: SoftSto
       newId,
       startedAt: (day, time) => draftStart(day, time, today, now),
     });
+    // Against the bests before the save, as a past session's (spec 024 AC4).
+    const records = workoutRecords(statsList, savedWorkouts(applied.writes));
     applied.done.then(
       () => {
+        offerRecordToast(records);
         offerVoiceUndo({
           count: voiceChangeCount(operations),
           undo: applied.undo,

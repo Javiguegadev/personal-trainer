@@ -331,8 +331,20 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
     reader it is announced and stays until tapped (3 s is too short to hear it). A one-rep set says
     its 1RM once (the same value as its weight). When "Tu liga" rises to the lift's new league, the
     badge shows once.
-- Next: UI parts 2–5 (the toast after a save; "Tu posición" and its sheet; "Tu liga" and "Ligas";
-  the setting), e2e.
+- UI part 2 done on 2026-12-15 (the toast after a save, AC4): `RecordToast` ("Nuevo récord en press de
+  banca: 82,5 kg", "… de 1RM estimado" when only the estimate rose, "y 2 más"; a tap opens the first
+  exercise) for 8 s (`lib/recordToast.ts`), in the footer of every tab with the voice undo
+  (`useTabToasts`, which replaces `useVoiceUndoToast`); on Training a deleted workout's undo stays under
+  it. `workoutRecords` takes several workouts and makes one record of an exercise on several cards;
+  `savedWorkouts` gives the workouts of a command's writes (`useApplyVoiceCommand().apply` returns
+  them). Checked on web at 390 px (light, dark), no console errors; the training, sentence and voice
+  E2E pass.
+  - D15. The toast follows a session saved from the `draft` slot in mode `manual` (a past session, a
+    sentence draft, a planned session logged) and the gym workouts of a voice command, against the bests
+    before the save. Not a live session (each set was celebrated) nor an edit of a saved workout (its
+    own old sets are in the bests, and a first session would count). "Deshacer" of the command clears
+    it.
+- Next: UI parts 3–5 ("Tu posición" and its sheet; "Tu liga" and "Ligas"; the setting), e2e.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the

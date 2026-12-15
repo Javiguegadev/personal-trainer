@@ -1633,6 +1633,12 @@ export const en: DeepStringRecord<typeof es> = {
       riseOverall: 'Your league moves up to {league}!',
       dismiss: 'Tap to close',
     },
+    toast: {
+      heaviestKg: 'New record on {name}: {value}',
+      oneRepMaxKg: 'New record on {name}: {value} estimated 1RM',
+      more: '{line} and {count} more',
+      openHint: 'Opens the exercise',
+    },
   },
   standing: {
     group: { male: 'men', female: 'women' },

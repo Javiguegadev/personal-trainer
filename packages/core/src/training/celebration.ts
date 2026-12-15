@@ -240,40 +240,41 @@ export interface WorkoutRecord {
 }
 
 /**
- * AC4: the records of a workout saved after the fact, from a sentence or from a voice command: one per
- * weight exercise done before whose bests it beats (the heaviest weight first, else the estimated 1RM),
- * in the workout's order. `stats` are the exercise stats before the save.
+ * AC4: the records of the workouts saved at once after the fact, from a sentence or from a voice
+ * command: one per weight exercise done before whose bests they beat (the heaviest weight first, else
+ * the estimated 1RM), in the order the exercises first appear. An exercise on several cards, or in
+ * several workouts, is one record. `stats` are the exercise stats before the save.
  */
 export function workoutRecords(
   stats: readonly ExerciseStats[],
-  workout: Pick<Workout, 'exercises'>,
+  workouts: readonly Pick<Workout, 'exercises'>[],
 ): WorkoutRecord[] {
   const bestsOf = new Map(stats.map((s) => [s.exerciseId, s.bests]));
-  const records: WorkoutRecord[] = [];
-  for (const exercise of workout.exercises) {
+  const beatenOf = new Map<string, { label: string; beaten: Map<WeightBest, number> }>();
+  for (const exercise of workouts.flatMap((w) => w.exercises)) {
     if (exercise.exerciseId === null || exercise.tracking !== 'weight_reps') continue;
     const bests = bestsOf.get(exercise.exerciseId);
     if (!bests) continue;
-    const beaten = new Map<WeightBest, number>();
+    const entry = beatenOf.get(exercise.exerciseId) ?? {
+      label: exercise.label,
+      beaten: new Map<WeightBest, number>(),
+    };
+    beatenOf.set(exercise.exerciseId, entry);
     for (const set of exercise.sets) {
       for (const record of newBests(set, exercise.tracking, bests)) {
         if (record.kind !== 'heaviestKg' && record.kind !== 'oneRepMaxKg') continue;
-        beaten.set(record.kind, Math.max(beaten.get(record.kind) ?? 0, record.value));
+        entry.beaten.set(record.kind, Math.max(entry.beaten.get(record.kind) ?? 0, record.value));
       }
     }
+  }
+  const records: WorkoutRecord[] = [];
+  for (const [exerciseId, { label, beaten }] of beatenOf) {
     const kind: WeightBest | null = beaten.has('heaviestKg')
       ? 'heaviestKg'
       : beaten.has('oneRepMaxKg')
         ? 'oneRepMaxKg'
         : null;
-    if (kind !== null) {
-      records.push({
-        exerciseId: exercise.exerciseId,
-        label: exercise.label,
-        kind,
-        value: beaten.get(kind)!,
-      });
-    }
+    if (kind !== null) records.push({ exerciseId, label, kind, value: beaten.get(kind)! });
   }
   return records;
 }

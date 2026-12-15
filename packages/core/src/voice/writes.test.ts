@@ -27,7 +27,13 @@ import {
 import { programToDraft, programToRequest } from '../training/program';
 import { weekToRequest } from '../week/typical';
 import { validateVoiceOperations } from './operations';
-import { restampVoiceWrites, voiceWrites, type VoiceStamp, type VoiceWrite } from './writes';
+import {
+  restampVoiceWrites,
+  savedWorkouts,
+  voiceWrites,
+  type VoiceStamp,
+  type VoiceWrite,
+} from './writes';
 
 const CONFIRMED = '2026-11-25T21:31:00.000Z';
 const UNDONE = '2026-11-25T21:31:08.000Z';
@@ -252,6 +258,9 @@ describe('voiceWrites: what "Confirmar" sends (spec 021 AC18)', () => {
     });
     expect(save.preview.exercises[0]).toMatchObject({ label: 'Bench press', exerciseId: BENCH.id });
     expect(undo).toEqual([{ type: 'delete_workout', id: save.id, recordedAt: CONFIRMED }]);
+    // Its new records come from the workout it saves (spec 024 AC4); the undo saves none.
+    expect(savedWorkouts(writes)).toEqual([save.preview]);
+    expect(savedWorkouts(undo)).toEqual([]);
   });
 
   it('logs an activity through the same write', () => {

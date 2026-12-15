@@ -34,7 +34,7 @@ import { Screen } from '@/components/Screen';
 import { TargetOverrideNotice } from '@/components/TargetOverrideNotice';
 import { UndoToast } from '@/components/UndoToast';
 import { VoiceButton } from '@/components/VoiceButton';
-import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
+import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
@@ -83,7 +83,7 @@ function FoodLog({
   const planActions = usePlanActions();
   const undo = useFoodUndo();
   const planUndo = usePlanUndo();
-  const voiceToast = useVoiceUndoToast();
+  const tabToasts = useTabToasts();
   const [day, setDay] = useState(today);
   const f = t.food;
 
@@ -182,7 +182,7 @@ function FoodLog({
       testID="food-screen"
       floating={<VoiceButton />}
       footer={
-        voiceToast ??
+        tabToasts ??
         (undo ? (
           <UndoToast
             message={

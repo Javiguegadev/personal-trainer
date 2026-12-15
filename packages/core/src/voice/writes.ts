@@ -57,6 +57,11 @@ export type VoiceWrite =
   /** Needs a connection, as "Mi semana" (D6). */
   | { type: 'save_week'; request: WeekRequest };
 
+/** The workouts a command saves, as the screens will show them (their new records, spec 024 AC4). */
+export function savedWorkouts(writes: readonly VoiceWrite[]): Workout[] {
+  return writes.flatMap((w) => (w.type === 'save_workout' ? [w.preview] : []));
+}
+
 interface Writes {
   forward: VoiceWrite[];
   /** Already in the order the undo runs them. */

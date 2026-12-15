@@ -28,7 +28,7 @@ import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNo
 import { VoiceButton } from '@/components/VoiceButton';
 import { WaterCard } from '@/components/WaterCard';
 import { WaterRejectedNotice } from '@/components/WaterRejectedNotice';
-import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
+import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { useToday } from '@/hooks/useToday';
@@ -51,7 +51,7 @@ export default function TodayScreen() {
   const view = useTodayView();
   const planActions = usePlanActions();
   const planUndo = usePlanUndo();
-  const voiceToast = useVoiceUndoToast();
+  const tabToasts = useTabToasts();
   const router = useRouter();
   if (!me.data?.profile) return <BlockingState />;
 
@@ -63,9 +63,9 @@ export default function TodayScreen() {
       testID="today-screen"
       floating={<VoiceButton />}
       footer={
-        // A voice command's undo (spec 021 AC18); "Planificar con mi rutina" and "Copiar semana" close
-        // onto the week view (spec 013 AC11, AC21).
-        voiceToast ??
+        // A voice command's undo and new records (spec 021 AC18, spec 024 AC4); "Planificar con mi
+        // rutina" and "Copiar semana" close onto the week view (spec 013 AC11, AC21).
+        tabToasts ??
         (planUndo ? (
           <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
         ) : undefined)

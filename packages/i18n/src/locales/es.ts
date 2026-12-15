@@ -1643,6 +1643,12 @@ export const es = {
       riseOverall: '¡Tu liga sube a {league}!',
       dismiss: 'Toca para cerrar',
     },
+    toast: {
+      heaviestKg: 'Nuevo récord en {name}: {value}',
+      oneRepMaxKg: 'Nuevo récord en {name}: {value} de 1RM estimado',
+      more: '{line} y {count} más',
+      openHint: 'Abre el ejercicio',
+    },
   },
   standing: {
     group: { male: 'de los hombres', female: 'de las mujeres' },
