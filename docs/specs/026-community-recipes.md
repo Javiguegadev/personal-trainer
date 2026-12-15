@@ -266,10 +266,15 @@ write policies (every write goes through the API). One new migration.
   hooks `useAlias`, `useSetAlias`, `useRecipePublication`, `usePublishRecipe`, `useWithdrawRecipe`,
   `useCommunityList` (infinite, pages of 20), `useCommunityRecipe`, `useDishRating`, `useRate`,
   `useReportRecipe`, `useCopyRecipe`; `mock/community.ts`; mock DB key `pt.mock-db.v18`.
-- Next, UI (skill `ui-screen`), in parts: (1) recipe screen of spec 020: "Publicar en la comunidad"
-  sheet (alias when none, texts, meals, diet, time, visibility text), states "Publicada" / "En
-  revisión" / "Retirada por moderación: …", "Retirar de la comunidad", "Basada en una receta de
-  @alias", the 400/409 errors on the fields; (2) Food tab → `food/recipes`: segments, search, filter
+- UI part 1 done (2026-12-16, 8e884fd; Babel fix 0258c00): "En la comunidad" on the recipe screen
+  (`RecipeCommunitySection`), the sheet `PublishRecipeSheet` (alias when none, texts, meals, diet,
+  time, visibility text; screened on the device with `parsePublicationForm` of `@pt/core`, the API's
+  refusals on their field, the recipe's name and ingredients in a notice), "Publicada" with stars and
+  saves, "En revisión", "Retirada por moderación: …" with "Publicar de nuevo", "Cambiar la
+  publicación", "Retirar de la comunidad" with a confirmation, "Basada en una receta de @alias" under
+  the title, offline disabled. Checked on web (390 px light and dark, 1280 px, offline) with the mock.
+  "Basada en…" is seen once "Hacer una copia" exists (part 3).
+- Next, UI in parts: (2) Food tab → `food/recipes`: segments, search, filter
   sheet (benefits, stars, meal, diet by default the profile's, sort, "Mostrar también…"), cards,
   count, empty, loading, error, offline, AC14; (3) `food/recipes/[id]` and the dish screen: stars
   (44 pt buttons with labels), "Guardar", "Añadir al registro", "Planificar", "Hacer una copia",
@@ -334,3 +339,12 @@ write policies (every write goes through the API). One new migration.
   - **D19**: a recipe's publication is read with the recipe itself (`GET /me/recipes/:id` seeds its
     cache); "Guardar" stays the queued favourite of spec 005 and marks the cards and the screen at
     once; every other community write needs a connection (never queued or retried).
+  - **D20**: "Publicar en la comunidad" lives at the end of the recipe screen (the recipe form of
+    spec 020) for a saved recipe; it stays disabled, saying why, while the form has unsaved changes, while
+    a save of the recipe is still queued (`useRecipeSaving`), with fewer than 2 ingredients or a
+    deleted one, and offline. The sheet replaces the form as the portion sheet does.
+  - **D21**: a published recipe's name is screened on the device before "Guardar receta" (AC4); a
+    refusal of the queued save (an own ingredient's name, `diet_mismatch`) shows in the food log's
+    rejected-write notice with the text problem's wording.
+  - **D22**: "En revisión" reads "La estamos revisando…" for both ways in (three reports, or published
+    again after a removal), without saying who reported it.
