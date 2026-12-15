@@ -36,3 +36,12 @@ describe.each(['light', 'dark'] as const)('%s palette', (scheme) => {
     expect(contrast(palette[fg], palette[bg])).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+describe('league badges', () => {
+  it.each(Object.entries(tokens.league))(
+    '%s text on its fill meets WCAG AA (4.5:1)',
+    (_, badge) => {
+      expect(contrast(badge.text, badge.fill)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});

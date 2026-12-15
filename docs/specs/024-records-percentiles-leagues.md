@@ -319,7 +319,20 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
     profile save drops it (`resetQueries`) and fetches it again (sex, birth date or a flag can change
     the status). Offline, a queued weight keeps the cached standing and the device reads the flags and
     the body weight again (`effectiveStatus`, M3).
-- Next: UI in five parts, e2e.
+- UI part 1 done on 2026-12-15 (the celebration, AC1–AC3): `RecordCelebrationOverlay` over the live
+  session (`Screen` takes an `overlay`), `useRecordCelebration` (every completed set of a live session:
+  `liveCelebration` in `@pt/core`, a success haptic, then `applySetToStanding`), `LeagueBadge` with the
+  six league colours of `@pt/ui` (`tokens.league`, AA tested; moved forward from part 5),
+  `useStrengthText`, `nameInSentence` in `@pt/core`. Checked on web at 390 px (light, dark) and
+  1280 px with reduced motion, no console errors; the training E2E still pass.
+  - D13. "Once per exercise and session" is kept in the session (`LiveSession.celebrated`, action
+    `markCelebrated`), so a reload or a restart in the gym never celebrates the same exercise again.
+  - D14. The celebration is a card over a dimmed session, closed by a tap anywhere; with a screen
+    reader it is announced and stays until tapped (3 s is too short to hear it). A one-rep set says
+    its 1RM once (the same value as its weight). When "Tu liga" rises to the lift's new league, the
+    badge shows once.
+- Next: UI parts 2–5 (the toast after a save; "Tu posición" and its sheet; "Tu liga" and "Ligas";
+  the setting), e2e.
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the

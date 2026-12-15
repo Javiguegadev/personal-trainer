@@ -28,6 +28,7 @@ import { ExerciseCard } from '@/components/ExerciseCard';
 import { FinishSheet, type FinishValues } from '@/components/FinishSheet';
 import { Notice } from '@/components/Notice';
 import { ReadinessBanner } from '@/components/ReadinessBanner';
+import { RecordCelebrationOverlay } from '@/components/RecordCelebrationOverlay';
 import { RestTimerBar } from '@/components/RestTimerBar';
 import { RoutineLinkChip } from '@/components/RoutineLinkChip';
 import { Screen } from '@/components/Screen';
@@ -38,6 +39,7 @@ import { UnresolvedExerciseRow } from '@/components/UnresolvedExerciseRow';
 import { EditFailure, VoiceEditorGone } from '@/components/VoiceEditors';
 import { useI18n } from '@/hooks/useI18n';
 import { useNow } from '@/hooks/useNow';
+import { useRecordCelebration } from '@/hooks/useRecordCelebration';
 import { useRestFeedback } from '@/hooks/useRestFeedback';
 import { useSetFormat } from '@/hooks/useSetFormat';
 import { useToday } from '@/hooks/useToday';
@@ -156,6 +158,7 @@ function SessionEditor({
   const now = useNow(1000, live);
   const nowIso = now.toISOString();
   const feedback = useRestFeedback();
+  const records = useRecordCelebration(slot, live);
   const staleDismissed = useStaleDismissed(session.id);
   const stale = live && isStaleSession(session, nowIso) && !staleDismissed;
   const [finishing, setFinishing] = useState<'now' | 'stale' | null>(finishStale ? 'stale' : null);
@@ -269,6 +272,11 @@ function SessionEditor({
     <Screen
       testID="session-screen"
       dense
+      overlay={
+        records.shown ? (
+          <RecordCelebrationOverlay shown={records.shown} fmt={fmt} onDismiss={records.dismiss} />
+        ) : undefined
+      }
       footer={
         live && session.rest ? (
           <RestTimerBar
@@ -293,7 +301,14 @@ function SessionEditor({
             </AppText>
           ) : null}
         </View>
-        <Button label={s.finish} onPress={() => setFinishing('now')} testID="session-finish" />
+        <Button
+          label={s.finish}
+          onPress={() => {
+            records.dismiss();
+            setFinishing('now');
+          }}
+          testID="session-finish"
+        />
       </View>
       <TrainingNotes flags={flags} />
       {live ? <ReadinessBanner slot={slot} session={session} /> : null}
@@ -351,6 +366,7 @@ function SessionEditor({
             today={today}
             showRecords={showsRecordsFor(exercise.tracking, flags)}
             canChange={!live}
+            onSetCompleted={live ? records.onSetCompleted : undefined}
           />
         </Fragment>
       ))}

@@ -1617,6 +1617,37 @@ export const en: DeepStringRecord<typeof es> = {
       app_rules: 'App rules, provisional: how is this calculated?',
     },
   },
+  records: {
+    celebration: {
+      title: 'New record!',
+      heaviestKg: '{name}: {value} · was {previous}',
+      oneRepMaxKg: '{name}, estimated 1RM: {value} · was {previous}',
+      oneRepMaxAlso: 'Estimated 1RM: {value} · was {previous}',
+      percentile: {
+        exact: 'You now outlift {value}% of reference {group} on {name}',
+        below: 'You now outlift less than {value}% of reference {group} on {name}',
+        above: 'You now outlift more than {value}% of reference {group} on {name}',
+      },
+      approximate: '{line} (approximate)',
+      riseLift: 'You move up to {league}!',
+      riseOverall: 'Your league moves up to {league}!',
+      dismiss: 'Tap to close',
+    },
+  },
+  standing: {
+    group: { male: 'men', female: 'women' },
+  },
+  leagues: {
+    names: {
+      bronze: 'Bronze',
+      silver: 'Silver',
+      gold: 'Gold',
+      platinum: 'Platinum',
+      diamond: 'Diamond',
+      elite: 'Elite',
+    },
+    badgeA11y: '{league} league',
+  },
   training: {
     title: 'Training',
     start: 'Start workout',

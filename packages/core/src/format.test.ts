@@ -9,6 +9,7 @@ import {
   formatWeekdayDay,
   formatWeekdayLongDay,
   momentParts,
+  nameInSentence,
   parseDecimal,
 } from './format';
 
@@ -112,5 +113,19 @@ describe('momentParts', () => {
       time: '09:07',
     });
     expect(momentParts(new Date(2025, 11, 31, 18, 30), now, 'es').date).toBe('31 dic 2025');
+  });
+});
+
+describe('nameInSentence', () => {
+  it('lowers the first letter of a name inside a sentence', () => {
+    expect(nameInSentence('Press de banca', 'es')).toBe('press de banca');
+    expect(nameInSentence('Élévations latérales', 'es')).toBe('élévations latérales');
+    expect(nameInSentence('Bench press', 'en')).toBe('bench press');
+  });
+
+  it('keeps an acronym and a name already in lower case', () => {
+    expect(nameInSentence('RDL con mancuernas', 'es')).toBe('RDL con mancuernas');
+    expect(nameInSentence('EZ bar curl', 'en')).toBe('EZ bar curl');
+    expect(nameInSentence('curl martillo', 'es')).toBe('curl martillo');
   });
 });

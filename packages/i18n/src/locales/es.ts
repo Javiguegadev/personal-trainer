@@ -1627,6 +1627,37 @@ export const es = {
       app_rules: 'Reglas de la app, provisionales: ¿Cómo se calcula?',
     },
   },
+  records: {
+    celebration: {
+      title: '¡Nuevo récord!',
+      heaviestKg: '{name}: {value} · antes {previous}',
+      oneRepMaxKg: '{name}, 1RM estimado: {value} · antes {previous}',
+      oneRepMaxAlso: '1RM estimado: {value} · antes {previous}',
+      percentile: {
+        exact: 'Ahora superas al {value} % {group} de referencia en {name}',
+        below: 'Ahora superas a menos del {value} % {group} de referencia en {name}',
+        above: 'Ahora superas a más del {value} % {group} de referencia en {name}',
+      },
+      approximate: '{line} (aproximado)',
+      riseLift: '¡Subes a {league}!',
+      riseOverall: '¡Tu liga sube a {league}!',
+      dismiss: 'Toca para cerrar',
+    },
+  },
+  standing: {
+    group: { male: 'de los hombres', female: 'de las mujeres' },
+  },
+  leagues: {
+    names: {
+      bronze: 'Bronce',
+      silver: 'Plata',
+      gold: 'Oro',
+      platinum: 'Platino',
+      diamond: 'Diamante',
+      elite: 'Élite',
+    },
+    badgeA11y: 'Liga {league}',
+  },
   training: {
     title: 'Entreno',
     start: 'Empezar entreno',

@@ -111,3 +111,13 @@ export function momentParts(at: Date, now: Date, locale: Locale): MomentParts {
     time: formatMinuteOfDay(at.getHours() * 60 + at.getMinutes(), locale),
   };
 }
+
+/**
+ * A name inside a sentence ("… en press de banca"): its first letter in lower case, unless its first
+ * word has another capital (an acronym such as "RDL" or "EZ" stays as it is).
+ */
+export function nameInSentence(name: string, locale: Locale): string {
+  const first = name.split(/\s/, 1)[0] ?? '';
+  if (/\p{Lu}/u.test(first.slice(1))) return name;
+  return name.charAt(0).toLocaleLowerCase(locale) + name.slice(1);
+}

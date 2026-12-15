@@ -75,6 +75,19 @@ export const tokens = {
     light: { entries: '#2a78d6', average: '#15803d' },
     dark: { entries: '#3987e5', average: '#16a34a' },
   },
+  /**
+   * League badges (spec 024): a fill, its text (AA, 4.5:1) and a border that sets a light fill apart from
+   * a white surface. The same in light and dark mode: the contrast is inside the badge, and the badge
+   * always shows the league's name (colour is never the only signal).
+   */
+  league: {
+    bronze: { fill: '#a0522d', text: '#ffffff', border: '#7c3f22' },
+    silver: { fill: '#cbd5e1', text: '#1e293b', border: '#94a3b8' },
+    gold: { fill: '#facc15', text: '#422006', border: '#ca8a04' },
+    platinum: { fill: '#99f6e4', text: '#134e4a', border: '#2dd4bf' },
+    diamond: { fill: '#bfdbfe', text: '#1e3a8a', border: '#60a5fa' },
+    elite: { fill: '#7c3aed', text: '#ffffff', border: '#5b21b6' },
+  },
   radius: { sm: 6, md: 10, lg: 16, full: 999 },
   space: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
   fontSize: { caption: 13, body: 16, label: 15, subtitle: 18, title: 28, display: 34 },

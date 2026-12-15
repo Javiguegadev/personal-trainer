@@ -13,6 +13,7 @@ import {
 } from '@pt/contracts';
 import { roundTo } from '../units';
 import { estimatedOneRepMax, newBests } from './bests';
+import { doneBefore, liveBestsBefore, type LiveSession } from './session';
 import {
   effectiveStatus,
   isPlausible,
@@ -183,6 +184,35 @@ export function recordCelebration(input: {
     approximate: lift.approximate,
     rise,
   };
+}
+
+/**
+ * AC1, AC2: what a set just completed in a live session celebrates. It is compared with the exercise's
+ * bests before the session and the sets of it completed before (spec 009 AC10); an exercise never done
+ * before celebrates nothing in its first session, and an exercise in `session.celebrated` nothing more
+ * (once per exercise and session, on any of its cards: mark it with `markCelebrated`).
+ */
+export function liveCelebration(input: {
+  session: LiveSession;
+  uid: string;
+  setId: string;
+  standing: StrengthStandingResponse | null;
+  context: DeviceContext;
+}): RecordCelebration | null {
+  const { session } = input;
+  if (session.mode !== 'live') return null;
+  const exercise = session.exercises.find((e) => e.uid === input.uid);
+  const set = exercise?.sets.find((s) => s.id === input.setId);
+  if (!exercise || !set?.completedAt || !doneBefore(exercise)) return null;
+  return recordCelebration({
+    exerciseId: exercise.exerciseId,
+    tracking: exercise.tracking,
+    before: liveBestsBefore(exercise, input.setId, session.localDate),
+    set: set.values,
+    standing: input.standing,
+    celebrated: new Set(session.celebrated ?? []),
+    context: input.context,
+  });
 }
 
 /**

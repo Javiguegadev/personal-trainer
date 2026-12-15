@@ -9,11 +9,19 @@ import type {
 import { describe, expect, it } from 'vitest';
 import { NO_BESTS } from './bests';
 import {
+  liveCelebration,
   recordCelebration,
   standingWithRecord,
   workoutRecords,
   type DeviceContext,
 } from './celebration';
+import {
+  newLiveExercise,
+  sessionReducer,
+  startSession,
+  type LiveSession,
+  type SessionAction,
+} from './session';
 import { tablePercentile } from './standing';
 
 const BENCH = '00000000-0000-4000-8000-000000000001';
@@ -350,5 +358,95 @@ describe('workoutRecords (AC4)', () => {
         ]),
       ),
     ).toEqual([]);
+  });
+});
+
+describe('liveCelebration (AC1, AC2)', () => {
+  const benchStats: ExerciseStats = {
+    exerciseId: BENCH,
+    last: { workoutId: 'w0', localDate: '2026-11-01', sets: [set(80, 1, 1), set(80, 1, 2)] },
+    bests: bests(80, 80),
+    lastDoneAt: '2026-11-01T18:00:00.000Z',
+  };
+  const benchCard = { id: BENCH, label: 'Press de banca', tracking: 'weight_reps' as const };
+  const T0 = '2026-12-14T18:00:00.000Z';
+
+  function liveSession(
+    stats: ExerciseStats | null = benchStats,
+    cards = 1,
+    mode: 'live' | 'manual' = 'live',
+  ): LiveSession {
+    let n = 0;
+    const newId = () => `id-${++n}`;
+    const session = startSession({ id: 'w1', localDate: '2026-12-14', startedAt: T0, mode });
+    return sessionReducer(session, {
+      type: 'addExercises',
+      exercises: Array.from({ length: cards }, () =>
+        newLiveExercise({ exercise: benchCard, stats, newId }),
+      ),
+    });
+  }
+
+  /** Completes set `index` of card `card` with these values. */
+  function complete(session: LiveSession, card: number, index: number, kg: number, reps = 1) {
+    const { uid, sets } = session.exercises[card]!;
+    const setId = sets[index]!.id;
+    const actions: SessionAction[] = [
+      { type: 'updateSet', uid, setId, values: { weightKg: kg, reps } },
+      { type: 'completeSet', uid, setId, at: T0 },
+    ];
+    const next = actions.reduce(sessionReducer, session);
+    return { session: next, uid, setId };
+  }
+
+  const celebrate = (done: { session: LiveSession; uid: string; setId: string }) =>
+    liveCelebration({ ...done, standing, context });
+
+  it('celebrates a set that beats the bests before the session, with the cached standing (AC1, AC3)', () => {
+    const celebration = celebrate(complete(liveSession(), 0, 0, 100));
+    expect(celebration?.exerciseId).toBe(BENCH);
+    expect(celebration?.records).toEqual([
+      { kind: 'heaviestKg', value: 100, previous: 80 },
+      { kind: 'oneRepMaxKg', value: 100, previous: 80 },
+    ]);
+    // 100 / 80 = 1.25 → 64 %, from gold to platinum.
+    expect(celebration?.percentile).toEqual({ value: 64, bound: 'exact' });
+    expect(celebration?.rise.lift).toBe('platinum');
+  });
+
+  it('compares with the sets of the session completed before it', () => {
+    const first = complete(liveSession(), 0, 0, 80);
+    expect(celebrate(first)).toBeNull();
+    const second = complete(first.session, 0, 1, 82.5);
+    expect(celebrate(second)?.records[0]).toEqual({
+      kind: 'heaviestKg',
+      value: 82.5,
+      previous: 80,
+    });
+  });
+
+  it('celebrates once per exercise and session, on any of its cards (AC2)', () => {
+    const first = complete(liveSession(benchStats, 2), 0, 0, 82.5);
+    expect(celebrate(first)).not.toBeNull();
+    const marked = sessionReducer(first.session, { type: 'markCelebrated', exerciseId: BENCH });
+    expect(marked.celebrated).toEqual([BENCH]);
+    // Marking twice changes nothing.
+    expect(sessionReducer(marked, { type: 'markCelebrated', exerciseId: BENCH })).toBe(marked);
+    expect(celebrate(complete(marked, 0, 1, 90))).toBeNull();
+    expect(celebrate(complete(marked, 1, 0, 95))).toBeNull();
+  });
+
+  it('celebrates nothing for an exercise never done before, even after a heavier set (AC2)', () => {
+    const first = complete(liveSession(null), 0, 0, 60);
+    const second = complete(first.session, 0, 1, 70);
+    expect(celebrate(second)).toBeNull();
+  });
+
+  it('celebrates only in a live session, and only a completed set', () => {
+    expect(celebrate(complete(liveSession(benchStats, 1, 'manual'), 0, 0, 100))).toBeNull();
+    const session = liveSession();
+    const { uid, sets } = session.exercises[0]!;
+    expect(celebrate({ session, uid, setId: sets[0]!.id })).toBeNull();
+    expect(celebrate({ session, uid: 'gone', setId: sets[0]!.id })).toBeNull();
   });
 });
