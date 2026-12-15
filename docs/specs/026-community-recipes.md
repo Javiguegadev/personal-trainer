@@ -248,7 +248,7 @@ write policies (every write goes through the API). One new migration.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
 - Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
   allergy dictionary).
 - Done (2026-12-15): contracts fd0cd6c · db 57c6c6b (0025 on dev) · core ec7515e + domain review
@@ -261,9 +261,20 @@ write policies (every write goes through the API). One new migration.
   `GET /dishes/:id` answers `DishWithRatingResponseSchema`; 67 route tests. `community:review` in
   `@pt/db` (list, restore, remove with a reason ≤ 300), tried on dev. The integration tests pass on dev,
   the account deletion now covering `published_recipes`, `recipe_ratings` and `recipe_reports`.
-- Next: the client and the mock (`packages/api-client`), then UI parts 1–3 (recipe screen publication
-  sheet and states, `food/recipes` list with filters, `food/recipes/[id]` with stars, save, copy and
-  report, the alias in Profile, consent and export copy), then e2e.
+- API commits 1e07a41 (routes) and 1d34c99 (`community:review`). Client and mock 59b97fd: `community.ts`
+  (query and mutation options, online writes), `community-cache.ts` (keys, card and screen updates),
+  hooks `useAlias`, `useSetAlias`, `useRecipePublication`, `usePublishRecipe`, `useWithdrawRecipe`,
+  `useCommunityList` (infinite, pages of 20), `useCommunityRecipe`, `useDishRating`, `useRate`,
+  `useReportRecipe`, `useCopyRecipe`; `mock/community.ts`; mock DB key `pt.mock-db.v18`.
+- Next, UI (skill `ui-screen`), in parts: (1) recipe screen of spec 020: "Publicar en la comunidad"
+  sheet (alias when none, texts, meals, diet, time, visibility text), states "Publicada" / "En
+  revisión" / "Retirada por moderación: …", "Retirar de la comunidad", "Basada en una receta de
+  @alias", the 400/409 errors on the fields; (2) Food tab → `food/recipes`: segments, search, filter
+  sheet (benefits, stars, meal, diet by default the profile's, sort, "Mostrar también…"), cards,
+  count, empty, loading, error, offline, AC14; (3) `food/recipes/[id]` and the dish screen: stars
+  (44 pt buttons with labels), "Guardar", "Añadir al registro", "Planificar", "Hacer una copia",
+  "Denunciar" sheet, "No disponible"; the alias in Profile; consent text `consent.points.where` and
+  `CONSENT_VERSION` (AC16), export copy. Then e2e.
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
   ingredient names, unchecked recipes hidden for users with allergies; "Hasta 400 kcal por ración"
   instead of "Baja en calorías" (a regulated claim); declared diets checked against the ingredients'
@@ -317,3 +328,9 @@ write policies (every write goes through the API). One new migration.
     their recipes).
   - **D17**: `community:review remove` also works on a published recipe (a takedown without three
     reports), and `restore` on a removed one; both close the open reports.
+  - **D18**: the mock catalog has no curated tags: every mock catalog food counts as curated, with
+    the allergens and the origin its names give; the mock's review is the storage key
+    `pt.mock-community-review.v1` (`{ reviews: [{ recipeId, action, reason }] }`), as `pro:review`.
+  - **D19**: a recipe's publication is read with the recipe itself (`GET /me/recipes/:id` seeds its
+    cache); "Guardar" stays the queued favourite of spec 005 and marks the cards and the screen at
+    once; every other community write needs a connection (never queued or retried).
