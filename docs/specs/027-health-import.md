@@ -329,3 +329,8 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     was touched; held weights hidden under `ed_soft_stop`. Known limit: a night or weight that
     disappears from the store, or a night that moves day after a time-zone change, stays imported
     until "Borrar los datos importados".
+  - Next (client step): `api-client/src/health.ts` (keys, offline mutation of the import, delete),
+    `mock/health.ts` with `planHealthImport`; the mock backend must follow the API changes of the api
+    and review commits (weight `source`, check-in `sleepSource` and import-only rows, workout import
+    fields kept on save, streak and 10-a-day guard without imported rows), `MOCK_DB_KEY` v19 with the
+    E2E literals; then the native step (libraries, `app.json`, sources, `useHealthSync`).
