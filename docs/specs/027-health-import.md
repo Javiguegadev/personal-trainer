@@ -378,5 +378,15 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     "Conectar" or "Ahora no". `Screen` takes `onRefresh`: pulling down on Today syncs and refetches
     the active queries. Consent v17 (AC18) and the export text name the import. Checked on the web
     mock build with the scripted store at 390 px (light, dark) and 1280 px, no console errors.
-  - Next (UI part 3): the source lines (check-in with `sleepSource`, weight list, `WorkoutRow`).
-    Part 4: E2E with `__ptHealthFake` (AC19).
+  - D30 (UI part 3, 2026-12-16): the source lines. A check-in's sleep and a weight do not store
+    their store, so they are named after this device's (the connected one, else the platform's;
+    "Importado" on the web), and a professional's client's imported sleep says "Importado". The
+    check-in form shows "7 h 18 min · Salud" under the selected chip; "Guardar" sends
+    `checkinSleepSource` (kept while the minutes stay, `manual` after a tap). On Today the card asks
+    again for a check-in with only the imported sleep (D3, `checkinAnswered`) and opens again when a
+    sync brings today's sleep after it showed. The day screen says "Sueño: 7 h 18 min · Salud"; the
+    weight list marks "Salud"; `WorkoutRow` (Training, day), Today's training card and the workout
+    screen say "Importado de Salud · Garmin Connect" (also to a screen reader), the week view
+    "Correr 48 min (Salud)". An imported workout keeps its source line after an edit (it stays true).
+    Checked on the web mock build at 390 px, light and dark.
+  - Next (E2E): journeys with `__ptHealthFake` (AC19), then the close.

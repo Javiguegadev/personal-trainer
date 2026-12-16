@@ -1,6 +1,6 @@
 import type { Profile } from '@pt/contracts';
-import { asksShift, checkinDue, dayNotices } from '@pt/core';
-import { useTodayPlan, useTodayReadiness } from '@/hooks/useCheckin';
+import { asksShift, checkinAnswered, checkinDue, dayNotices } from '@pt/core';
+import { importedSleepOf, useTodayPlan, useTodayReadiness } from '@/hooks/useCheckin';
 import { useCheckinPrefs } from '@/lib/checkinPrefs';
 import { profileActivities, profileWeek } from '@/lib/week';
 import { CheckinCard } from './CheckinCard';
@@ -10,7 +10,8 @@ import { ReadinessLine } from './ReadinessLine';
 /**
  * The check-in block of Today (spec 011): the card while it can change something today (AC1), the
  * readiness line once saved (AC4), and the notices of today's shift (AC12). Nothing until the cached
- * check-ins are known, rather than a card that disappears a moment later.
+ * check-ins are known, rather than a card that disappears a moment later. A check-in the import made
+ * with only the sleep still shows the card until the user answers or skips it (spec 027 D3).
  */
 export function TodayCheckin({ profile }: { profile: Profile }) {
   const { checkin, readiness, checkins, today, settled } = useTodayReadiness();
@@ -24,14 +25,22 @@ export function TodayCheckin({ profile }: { profile: Profile }) {
     today,
     activities,
     workPattern,
-    hasCheckin: checkin !== null,
+    hasCheckin: checkinAnswered(checkin ?? undefined),
     skippedOn: prefs.skippedOn,
   });
   const notices = dayNotices({ date: today, plannedActivities: activities, checkins });
 
   return (
     <>
-      {checkin ? (
+      {due ? (
+        // A sync that brings today's sleep after the card opened fills it in (spec 027 AC9).
+        <CheckinCard
+          key={importedSleepOf(checkin) ?? 'none'}
+          checkins={checkins}
+          today={today}
+          asksShift={asksShift(workPattern)}
+        />
+      ) : checkin ? (
         <ReadinessLine
           checkin={checkin}
           readiness={readiness}
@@ -39,8 +48,6 @@ export function TodayCheckin({ profile }: { profile: Profile }) {
           checkins={checkins}
           today={today}
         />
-      ) : due ? (
-        <CheckinCard checkins={checkins} today={today} asksShift={asksShift(workPattern)} />
       ) : null}
       <DayNotices notices={notices} activities={activities} date={today} today={today} />
     </>

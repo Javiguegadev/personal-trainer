@@ -1,3 +1,4 @@
+import type { HealthPlatform } from '@pt/contracts';
 import {
   healthConnectOriginName,
   healthConnectSleepSamples,
@@ -206,6 +207,9 @@ const store: HealthStore = {
     }
   },
 };
+
+/** The store of this device, named on the source lines of a sleep or a weight (spec 027 AC9, AC12). */
+export const deviceHealthPlatform: HealthPlatform | null = 'health_connect';
 
 /** Health Connect on Android, or null in a build without its module (Expo Go, AC1). */
 export async function loadHealthStore(): Promise<HealthStore | null> {

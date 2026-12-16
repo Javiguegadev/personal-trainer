@@ -13,6 +13,7 @@ import {
 import { tokens } from '@pt/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useHealthCopy } from '@/hooks/useHealthCopy';
 import { useI18n } from '@/hooks/useI18n';
 import { useWeekText } from '@/hooks/useWeekText';
 import { useCheckinPrefs } from '@/lib/checkinPrefs';
@@ -25,28 +26,47 @@ const STRESS_LEVELS: readonly StressLevel[] = ['low', 'normal', 'high'];
 
 /**
  * The five sleep chips (spec 011 Assumptions). A chip stores the middle of its range; tapping the
- * selected chip again clears the answer (AC2: any field may stay empty).
+ * selected chip again clears the answer (AC2: any field may stay empty). A sleep imported from Apple
+ * Health or Health Connect keeps its exact minutes, shown under its chip ("6 h 42 min · Salud", spec
+ * 027 AC9), until a tap makes the answer the user's.
  */
 export function SleepChips({
   value,
   onChange,
+  imported = null,
 }: {
   value: number | null;
   onChange: (minutes: number | null) => void;
+  /** The imported minutes of the day, when its sleep came from the store. */
+  imported?: number | null;
 }) {
   const { t } = useI18n();
+  const health = useHealthCopy();
   const c = t.checkin;
   const selected = value === null ? null : sleepChipOf(value);
+  const source = imported !== null && value === imported ? health.importedSleep(imported) : null;
   return (
-    <ChoiceGroup<SleepChipKey>
-      label={c.sleep}
-      options={SLEEP_CHIPS.map((chip) => ({ value: chip.key, label: c.sleepChips[chip.key] }))}
-      value={selected}
-      onChange={(key) =>
-        onChange(key === selected ? null : SLEEP_CHIPS.find((chip) => chip.key === key)!.minutes)
-      }
-      testID="checkin-sleep"
-    />
+    <View style={styles.group}>
+      <ChoiceGroup<SleepChipKey>
+        label={c.sleep}
+        options={SLEEP_CHIPS.map((chip) => ({ value: chip.key, label: c.sleepChips[chip.key] }))}
+        value={selected}
+        onChange={(key) =>
+          onChange(key === selected ? null : SLEEP_CHIPS.find((chip) => chip.key === key)!.minutes)
+        }
+        testID="checkin-sleep"
+      />
+      {source ? (
+        <AppText
+          variant="caption"
+          tone="muted"
+          accessibilityLabel={source.a11y}
+          testID="checkin-sleep-imported"
+        >
+          {source.text}
+        </AppText>
+      ) : null}
+    </View>
   );
 }
 
@@ -163,10 +183,13 @@ export function CheckinForm({
   answers,
   onChange,
   asksShift,
+  importedSleep = null,
 }: {
   answers: CheckinAnswers;
   onChange: (answers: CheckinAnswers) => void;
   asksShift: boolean;
+  /** The day's imported sleep, in minutes (spec 027 AC9). */
+  importedSleep?: number | null;
 }) {
   const { t } = useI18n();
   const prefs = useCheckinPrefs();
@@ -175,6 +198,7 @@ export function CheckinForm({
       <SleepChips
         value={answers.sleepMinutes}
         onChange={(sleepMinutes) => onChange({ ...answers, sleepMinutes })}
+        imported={importedSleep}
       />
       <StressChips value={answers.stress} onChange={(stress) => onChange({ ...answers, stress })} />
       {asksShift ? (

@@ -3433,6 +3433,15 @@ export const es = {
       connect: 'Conectar',
       later: 'Ahora no',
     },
+    /** The source lines (spec 027 AC9, AC12, AC15): a short word, then where it was imported from. */
+    source: { apple_health: 'Salud', health_connect: 'Health Connect', none: 'Importado' },
+    duration: '{hours} h {minutes} min',
+    durationHours: '{hours} h',
+    importedSleep: '{duration} · {source}',
+    importedSleepA11y: 'Sueño importado de {platform}: {duration}',
+    importedFrom: 'Importado de {platform}',
+    marked: '{text} ({source})',
+    importedFromApp: 'Importado de {platform} · {app}',
     /** The name of an imported workout no chip says (spec 027 AC13, `HealthWorkoutNameKey`). */
     workoutNames: {
       strength: 'Entrenamiento de fuerza',

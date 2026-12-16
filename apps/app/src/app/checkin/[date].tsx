@@ -12,7 +12,7 @@ import { CheckinForm } from '@/components/CheckinForm';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
-import { useCheckinActions, useCheckinList } from '@/hooks/useCheckin';
+import { importedSleepOf, useCheckinActions, useCheckinList } from '@/hooks/useCheckin';
 import { useI18n } from '@/hooks/useI18n';
 import { useMe } from '@/lib/api';
 import { profileWeek } from '@/lib/week';
@@ -88,12 +88,17 @@ function CheckinSheet({
           : format(c.dayTitle, { date: formatShortDate(date, locale) })}
       </AppText>
       <OfflineBanner />
-      <CheckinForm answers={answers} onChange={setAnswers} asksShift={shift} />
+      <CheckinForm
+        answers={answers}
+        onChange={setAnswers}
+        asksShift={shift}
+        importedSleep={importedSleepOf(own)}
+      />
       <View style={styles.actions}>
         <Button
           label={c.save}
           onPress={() => {
-            actions.save(date, answers);
+            actions.save(date, answers, own);
             close();
           }}
           testID="checkin-save"

@@ -1,3 +1,4 @@
+import type { HealthPlatform } from '@pt/contracts';
 import {
   healthKitOriginName,
   healthKitSleepStage,
@@ -204,6 +205,9 @@ const store: HealthStore = {
 
   openInstall: () => Promise.resolve(),
 };
+
+/** The store of this device, named on the source lines of a sleep or a weight (spec 027 AC9, AC12). */
+export const deviceHealthPlatform: HealthPlatform | null = 'apple_health';
 
 /** Apple Health on iOS, or null in a build without HealthKit (Expo Go, AC1). */
 export async function loadHealthStore(): Promise<HealthStore | null> {

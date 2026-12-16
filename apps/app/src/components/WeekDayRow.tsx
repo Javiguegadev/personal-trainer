@@ -3,6 +3,7 @@ import { formatNumber, formatWeekdayDay, type WeekDayRow as Row } from '@pt/core
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useHealthCopy } from '@/hooks/useHealthCopy';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanText } from '@/hooks/usePlanText';
 import { useTheme } from '@/hooks/useTheme';
@@ -33,6 +34,7 @@ export function WeekDayRow({
   const router = useRouter();
   const text = useWeekText();
   const workoutText = useWorkoutText();
+  const health = useHealthCopy();
   const planText = usePlanText();
   const v = t.week.view;
 
@@ -43,7 +45,8 @@ export function WeekDayRow({
       ? row.plannedSessions.map(planText.line).join(', ')
       : row.planned.map(text.slot).join(' · ');
   const done = row.workouts
-    .map((w) => `${workoutText.label(w)} ${workoutText.minutes(w.minutes)}`)
+    // An imported one names its store: "Carrera 48 min (Salud)" (spec 027 AC15).
+    .map((w) => health.markWorkout(`${workoutText.label(w)} ${workoutText.minutes(w.minutes)}`, w))
     .join(' · ');
   const kcal =
     row.kcal === null

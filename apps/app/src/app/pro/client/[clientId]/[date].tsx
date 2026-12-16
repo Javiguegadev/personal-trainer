@@ -77,7 +77,7 @@ export default function ProClientDayScreen() {
 
 function DayDetail({ data }: { data: ProClientDay }) {
   const { t } = useI18n();
-  const checkinText = useCheckinText();
+  const checkinText = useCheckinText({ onThisDevice: false });
   const units: Units = useMe({ enabled: false }).data?.profile?.units ?? 'metric';
   const { client, date, nutrition, training } = data;
   const k = t.pro.client.day;
