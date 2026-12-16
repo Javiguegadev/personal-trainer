@@ -5,6 +5,7 @@ import {
   healthRereadRange,
   healthSyncDue,
   healthSummaryCounts,
+  syncAgo,
 } from './sync';
 
 const NOW = new Date('2026-12-16T08:00:00.000Z');
@@ -107,5 +108,23 @@ describe('healthRereadRange (spec 027 review: whole days after a delta)', () => 
         clock,
       })?.firstDay,
     ).toBe('2026-12-16');
+  });
+});
+
+describe('syncAgo (spec 027 AC5: "Hace 5 min")', () => {
+  it('says just now under a minute, and for a last sync in the future', () => {
+    expect(syncAgo({ at: minutesAgo(0.5), now: NOW })).toEqual({ unit: 'now' });
+    expect(syncAgo({ at: minutesAgo(-10), now: NOW })).toEqual({ unit: 'now' });
+  });
+
+  it('counts whole minutes, hours and days', () => {
+    expect(syncAgo({ at: minutesAgo(5), now: NOW })).toEqual({ unit: 'minutes', value: 5 });
+    expect(syncAgo({ at: minutesAgo(59.9), now: NOW })).toEqual({ unit: 'minutes', value: 59 });
+    expect(syncAgo({ at: minutesAgo(60), now: NOW })).toEqual({ unit: 'hours', value: 1 });
+    expect(syncAgo({ at: minutesAgo(23 * 60 + 59), now: NOW })).toEqual({
+      unit: 'hours',
+      value: 23,
+    });
+    expect(syncAgo({ at: minutesAgo(3 * 24 * 60), now: NOW })).toEqual({ unit: 'days', value: 3 });
   });
 });

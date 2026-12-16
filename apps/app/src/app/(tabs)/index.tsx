@@ -1,5 +1,6 @@
 import { formatLongDate, profileNotices } from '@pt/core';
 import { tokens } from '@pt/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
@@ -8,6 +9,7 @@ import { Button } from '@/components/Button';
 import { CalibrationNotice } from '@/components/CalibrationNotice';
 import { CheckinRejectedNotice } from '@/components/CheckinRejectedNotice';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
+import { HealthTodayCard } from '@/components/HealthTodayCard';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
 import { SafetyNotices } from '@/components/SafetyNotices';
@@ -29,6 +31,7 @@ import { VoiceButton } from '@/components/VoiceButton';
 import { WaterCard } from '@/components/WaterCard';
 import { WaterRejectedNotice } from '@/components/WaterRejectedNotice';
 import { useTabToasts } from '@/components/VoiceUndoToast';
+import { requestHealthSync } from '@/hooks/useHealthSync';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { useToday } from '@/hooks/useToday';
@@ -42,7 +45,8 @@ import { setTodayView, useTodayView, type TodayView } from '@/lib/todayView';
  * data received. The daily check-in sits above the workouts (spec 011 AC1, AC4). "Día" / "Semana"
  * switches to the week view (spec 010 AC7), remembered on the device. The day view opens with the
  * weekly review while it waits for a decision (spec 014 AC1). The water card follows the targets (spec
- * 023 AC5).
+ * 023 AC5). Pulling down reads Apple Health or Health Connect and refetches what the screen shows
+ * (spec 027 AC4); a one-time card offers to connect them.
  */
 export default function TodayScreen() {
   const { t, locale } = useI18n();
@@ -53,6 +57,7 @@ export default function TodayScreen() {
   const planUndo = usePlanUndo();
   const tabToasts = useTabToasts();
   const router = useRouter();
+  const queryClient = useQueryClient();
   if (!me.data?.profile) return <BlockingState />;
 
   const { profile, targets } = me.data;
@@ -62,6 +67,12 @@ export default function TodayScreen() {
     <Screen
       testID="today-screen"
       floating={<VoiceButton />}
+      onRefresh={() =>
+        Promise.allSettled([
+          requestHealthSync('refresh'),
+          queryClient.refetchQueries({ type: 'active' }),
+        ])
+      }
       footer={
         // A voice command's undo and new records (spec 021 AC18, spec 024 AC4); "Planificar con mi
         // rutina" and "Copiar semana" close onto the week view (spec 013 AC11, AC21).
@@ -112,6 +123,7 @@ export default function TodayScreen() {
         <>
           <TodayProLinks />
           <TodayProposals />
+          <HealthTodayCard profile={profile} />
           <TodayReview profile={profile} today={today} />
           <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />
           <SafetyNotices

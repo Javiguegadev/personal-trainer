@@ -1,6 +1,6 @@
 import { tokens } from '@pt/ui';
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
 import { DemoBanner } from './DemoBanner';
@@ -20,6 +20,8 @@ interface ScreenProps {
   floating?: ReactNode;
   /** Over the whole screen, footer included (the record celebration of the live session, spec 024). */
   overlay?: ReactNode;
+  /** Pull-to-refresh on a scrolling screen (Today, spec 027 AC4): the spinner stays until it settles. */
+  onRefresh?: () => Promise<unknown>;
   testID?: string;
 }
 
@@ -37,15 +39,35 @@ export function Screen({
   dense = false,
   floating,
   overlay,
+  onRefresh,
   testID,
 }: ScreenProps) {
   const { colors } = useTheme();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = onRefresh
+    ? () => {
+        setRefreshing(true);
+        void onRefresh()
+          .catch(() => undefined)
+          .finally(() => setRefreshing(false));
+      }
+    : undefined;
   const room = floating ? styles.floatingRoom : null;
   const content = scroll ? (
     <ScrollView
       style={styles.flex}
       contentContainerStyle={[styles.content, dense && styles.dense, room]}
       keyboardShouldPersistTaps="handled"
+      refreshControl={
+        refresh ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        ) : undefined
+      }
     >
       {children}
     </ScrollView>

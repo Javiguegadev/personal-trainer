@@ -77,3 +77,15 @@ export function healthSummaryCounts(response: HealthImportResponse): {
     workouts: response.workouts.written.length,
   };
 }
+
+/** How long ago the last sync was, for "Hace 5 min" (AC5). */
+export type SyncAgo = { unit: 'now' } | { unit: 'minutes' | 'hours' | 'days'; value: number };
+
+export function syncAgo(input: { at: string; now: Date }): SyncAgo {
+  const minutes = Math.floor((input.now.getTime() - Date.parse(input.at)) / 60_000);
+  // Under a minute, or a last sync "in the future" after the clock went back.
+  if (!Number.isFinite(minutes) || minutes < 1) return { unit: 'now' };
+  if (minutes < 60) return { unit: 'minutes', value: minutes };
+  if (minutes < 24 * 60) return { unit: 'hours', value: Math.floor(minutes / 60) };
+  return { unit: 'days', value: Math.floor(minutes / (24 * 60)) };
+}

@@ -367,8 +367,16 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     (`revokeAllPermissions`); HealthKit has no such call (the user does it in Salud). A sync that
     finds the device disconnected while it read sends nothing. The device state (`lib/health/state`)
     counts what the last sync brought across its requests (they share `recordedAt`).
-  - Next (UI part 2): "Salud conectada" (`settings/health.tsx`, every state of AC1–AC6, held
-    weights with "Añadir"/"Descartar", hidden under `ed_soft_stop`), the Profile row, the one-time
-    Today card, pull-to-refresh on Today (`requestHealthSync('refresh')`), i18n `health.*` and the
-    consent text v17 (AC18). Part 3: the source lines (check-in with `sleepSource`, weight list,
-    `WorkoutRow`). Part 4: E2E with `__ptHealthFake` (AC19).
+  - D29 (UI part 2, 2026-12-16): "Salud conectada" (`settings/health.tsx`) shows every state of
+    AC1–AC6: checking, unavailable (web and Expo Go), "Instalar Health Connect", not connected (what is
+    read, what never is, "Conectar", refused or failed), connected (last read with `syncAgo` from
+    `@pt/core`, what it brought, "Leer ahora", the offline queue, a refused import, "Permiso retirado"
+    on Android, the Salud permissions note on iOS), the held weights ("Añadir" saves a manual weight,
+    D18; "Descartar" sets it aside, D4; hidden under `ed_soft_stop`, the minor's text under
+    `teen_limited`), "Desconectar" and "Borrar los datos importados" (confirmation, needs a
+    connection, says what it removed). The Today card shows once, in the installed app only, until
+    "Conectar" or "Ahora no". `Screen` takes `onRefresh`: pulling down on Today syncs and refetches
+    the active queries. Consent v17 (AC18) and the export text name the import. Checked on the web
+    mock build with the scripted store at 390 px (light, dark) and 1280 px, no console errors.
+  - Next (UI part 3): the source lines (check-in with `sleepSource`, weight list, `WorkoutRow`).
+    Part 4: E2E with `__ptHealthFake` (AC19).

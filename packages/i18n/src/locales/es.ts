@@ -59,7 +59,7 @@ export const es = {
     intro:
       'Para calcular tus objetivos necesitamos algunos datos de salud. Antes de seguir, esto es lo que hacemos con ellos:',
     points: {
-      what: 'Guardamos tu perfil (sexo, fecha de nacimiento, altura, peso, objetivo, dieta, alergias y lesiones), cómo es tu trabajo, tu horario de trabajo y de entrenamiento, tu entrenamiento semanal y tu rutina, tu registro de peso, lo que comes (tu registro de comidas y los alimentos que creas), el agua que bebes, los entrenamientos y actividades que registras (con los ejercicios que creas), las comidas y entrenamientos que planificas y, si los rellenas, tus registros de sueño y estrés.',
+      what: 'Guardamos tu perfil (sexo, fecha de nacimiento, altura, peso, objetivo, dieta, alergias y lesiones), cómo es tu trabajo, tu horario de trabajo y de entrenamiento, tu entrenamiento semanal y tu rutina, tu registro de peso, lo que comes (tu registro de comidas y los alimentos que creas), el agua que bebes, los entrenamientos y actividades que registras (con los ejercicios que creas), las comidas y entrenamientos que planificas y, si los rellenas, tus registros de sueño y estrés. Si conectas Salud (iPhone) o Health Connect (Android), tu móvil lee solo tu sueño, tu peso y tus entrenamientos y los resume antes de enviarlos: las horas de sueño de cada noche, el primer peso de cada día y cada entrenamiento con su tipo, su hora, su duración y la app que lo registró. Nunca leemos tus pasos, calorías ni pulso, ni escribimos nada en esas apps.',
       where:
         'Se guardan en servidores de la Unión Europea y solo tú puedes verlos. Si das acceso a un nutricionista o a un entrenador verificado, ve solo los datos de la parte que le permitas (nutrición, entrenamiento o ambas), nunca tu email, tus preguntas al asistente ni lo que la app sabe de ti, y solo te propone cambios: nada cambia hasta que tú lo aceptas. Puedes quitarle el acceso cuando quieras. Si publicas una receta en la comunidad, los demás usuarios ven su nombre, sus ingredientes y cantidades, su descripción y sus pasos con tu alias, nunca tu nombre ni tu email; tus valoraciones y lo que guardas solo cuentan en los totales, y tus denuncias no las ve nadie más que nosotros.',
       use: 'Los usamos para calcular tus objetivos y adaptar tus recomendaciones. Para compararte con otros usuarios (tu percentil y tu liga de fuerza), usamos tu mejor marca de cada ejercicio y tu peso de forma anónima y agregada: nadie ve tus cifras ni las de otra persona, y puedes desactivarlo en Ajustes → Privacidad. Si haces una foto a la etiqueta de un producto o a tu plato, o describes una comida o un entreno con una frase, la lee un proveedor de IA (Anthropic), junto con los nombres de los ejercicios que hayas creado: la foto y la frase no se guardan y viajan sin tu perfil ni tus objetivos. Si pides las notas de tu día, el mismo proveedor recibe un resumen de ese día (lo que te falta o te sobra frente a tus objetivos), los nombres de los alimentos que sueles comer, tu tipo de dieta, tus alergias y lo que no te gusta, para redactarlas; no recibe tu nombre, edad, peso ni objetivo, y no se guarda nada. Si haces una pregunta al asistente, el mismo proveedor recibe tu pregunta, las anteriores de la conversación y un resumen de tus datos para responderla: sexo, edad, altura, peso, objetivo, actividad, dieta, alergias y lo que no te gusta, si tienes lesiones (no cuáles), tus objetivos y cómo se calculan, lo que has registrado hoy, tu sesión y tu check-in de hoy, tu última revisión semanal y la tendencia de tu peso; no recibe tu nombre ni tu email, y no se guarda nada. Si dices con el micrófono lo que has hecho o harás, o lo escribes («he cenado salmón», «pasa la pierna al jueves»), tu voz se transcribe en tu móvil y no se envía; el mismo proveedor recibe el texto, la fecha y la hora de tu móvil y lo que necesita para entenderlo: nombres de alimentos y ejercicios, lo que has registrado en los últimos días y lo que tienes planificado (nombres y cantidades), y un resumen de tu rutina y de tu semana; no recibe tu nombre, email, edad, peso ni objetivos, y no se guarda nada. Ningún proveedor de IA procesa el resto de tus datos; si eso cambia, te pediremos de nuevo el consentimiento.',
@@ -2712,6 +2712,7 @@ export const es = {
     alias: 'Tu alias en la comunidad',
     privacy: 'Privacidad y datos',
     sources: 'Fuentes de datos',
+    health: 'Salud conectada',
     appearance: 'Apariencia',
     theme: { system: 'Como el sistema', light: 'Claro', dark: 'Oscuro' },
     signOutPendingOne: 'Tienes 1 cambio sin sincronizar. Si cierras sesión ahora, se perderá.',
@@ -2745,7 +2746,7 @@ export const es = {
     title: 'Privacidad y datos',
     export: {
       title: 'Descargar mis datos',
-      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades, ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, consentimientos y uso del asistente.',
+      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, consentimientos y uso del asistente.',
       button: 'Descargar mis datos',
       done: 'Archivo preparado: {file}',
     },
@@ -3340,6 +3341,98 @@ export const es = {
     },
   },
   health: {
+    /** The store by its name on each platform (spec 027 Assumptions). */
+    platform: {
+      apple_health: 'Salud',
+      health_connect: 'Health Connect',
+      none: 'tu app de salud',
+    },
+    title: 'Salud conectada',
+    checking: 'Comprobando…',
+    unavailable:
+      'Disponible en la app instalada en tu móvil: rellena tu sueño, tu peso y tus entrenamientos desde Salud (iPhone) o Health Connect (Android).',
+    unavailableNoWeight:
+      'Disponible en la app instalada en tu móvil: rellena tu sueño y tus entrenamientos desde Salud (iPhone) o Health Connect (Android).',
+    providerMissing: 'Para leer tus datos, este móvil necesita la app Health Connect.',
+    install: 'Instalar Health Connect',
+    intro:
+      'Leemos tus datos de {platform} para que no tengas que escribirlos. Cualquier valor importado se puede cambiar o borrar.',
+    reads: 'Lo que leemos',
+    readItems: { sleep: 'Sueño', weight: 'Peso', workouts: 'Entrenamientos' },
+    neverReads: 'Lo que nunca leemos',
+    neverItems: 'Pasos, calorías y pulso.',
+    neverWrites: 'Nunca escribimos nada en {platform}.',
+    connect: 'Conectar',
+    denied: 'No has dado permiso para leer ningún dato. Puedes volver a intentarlo cuando quieras.',
+    connectFailed: 'No hemos podido conectar con {platform}. Vuelve a intentarlo.',
+    connected: 'Conectado a {platform}',
+    lastSync: 'Última lectura: {ago}',
+    neverSynced: 'Aún no se ha leído nada.',
+    syncing: 'Leyendo {platform}…',
+    ago: {
+      now: 'ahora mismo',
+      minutesOne: 'hace 1 min',
+      minutesOther: 'hace {count} min',
+      hoursOne: 'hace 1 hora',
+      hoursOther: 'hace {count} horas',
+      daysOne: 'hace 1 día',
+      daysOther: 'hace {count} días',
+    },
+    brought: 'Trajo {items}.',
+    broughtNothing: 'No trajo nada nuevo.',
+    counts: {
+      nightsOne: '1 noche',
+      nightsOther: '{count} noches',
+      weightsOne: '1 peso',
+      weightsOther: '{count} pesos',
+      workoutsOne: '1 entrenamiento',
+      workoutsOther: '{count} entrenamientos',
+    },
+    syncNow: 'Leer ahora',
+    syncError: 'No hemos podido leer {platform}.',
+    retry: 'Reintentar',
+    pending: 'Lo leído se guardará cuando haya conexión.',
+    rejected:
+      'No hemos podido guardar lo último que leímos ({reason}). En la próxima lectura volveremos a leer los últimos 28 días.',
+    rejectedDismiss: 'Entendido',
+    held: {
+      title: 'Pesos por confirmar',
+      text: 'Estos pesos se alejan más de un 3 % de tu peso anterior: puede que sean de otra persona que usa la misma báscula. Añádelos solo si son tuyos.',
+      teenText: 'Confirma cada peso importado antes de que cuente.',
+      value: '{date}: {weight}',
+      previous: 'Tu peso anterior: {weight}',
+      add: 'Añadir',
+      addA11y: 'Añadir el peso del {date}, {weight}',
+      discard: 'Descartar',
+      discardA11y: 'Descartar el peso del {date}, {weight}',
+    },
+    iosPermissions:
+      'Salud no dice a las apps qué permisos les has negado: si falta algún dato, revisa los permisos de Personal Trainer en Salud (tu perfil → Apps).',
+    openSalud: 'Abrir Salud',
+    permissionRemoved: 'Permiso retirado',
+    permissionRemovedText:
+      'Has quitado algún permiso en Health Connect y ya no podemos leer todos tus datos.',
+    openHealthConnect: 'Abrir Health Connect',
+    disconnect: 'Desconectar',
+    disconnected:
+      'Desconectado: ya no leemos nada. Lo que se importó se queda; puedes borrarlo aquí.',
+    deleteImported: 'Borrar los datos importados',
+    deleteConfirm:
+      'Se borrarán los pesos y entrenamientos importados que no hayas cambiado y el sueño importado de tus check-ins. Lo que escribiste o cambiaste tú se queda. No se puede deshacer.',
+    deleteConfirmNoWeight:
+      'Se borrarán los entrenamientos importados que no hayas cambiado y el sueño importado de tus check-ins. Lo que escribiste o cambiaste tú se queda. No se puede deshacer.',
+    deleteYes: 'Sí, borrar',
+    cancel: 'Cancelar',
+    deleted: 'Borrado: {items}.',
+    deletedNothing: 'No había datos importados.',
+    needsConnection: 'Borrar los datos importados necesita conexión.',
+    todayCard: {
+      title: 'Conecta {platform}',
+      text: 'Rellena tu sueño, peso y entrenamientos desde {platform}.',
+      textNoWeight: 'Rellena tu sueño y tus entrenamientos desde {platform}.',
+      connect: 'Conectar',
+      later: 'Ahora no',
+    },
     /** The name of an imported workout no chip says (spec 027 AC13, `HealthWorkoutNameKey`). */
     workoutNames: {
       strength: 'Entrenamiento de fuerza',
