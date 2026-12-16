@@ -38,6 +38,7 @@ import {
   ProStatusSchema,
   ReportReasonSchema,
   ReportResolutionSchema,
+  HealthPlatformSchema,
 } from '@pt/contracts';
 import { pgEnum } from 'drizzle-orm/pg-core';
 
@@ -96,3 +97,5 @@ export const dietOriginEnum = pgEnum('diet_origin', values(DietOriginSchema));
 export const communityStatusEnum = pgEnum('community_status', values(CommunityStatusSchema));
 export const reportReasonEnum = pgEnum('report_reason', values(ReportReasonSchema));
 export const reportResolutionEnum = pgEnum('report_resolution', values(ReportResolutionSchema));
+/** The health import (spec 027): the platform store an imported workout was read from. */
+export const healthPlatformEnum = pgEnum('health_platform', values(HealthPlatformSchema));

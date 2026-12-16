@@ -236,7 +236,7 @@ RLS: unchanged; users read only their own rows and every write goes through `app
 
 ## Progress
 
-- [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1 (review, 2026-12-16): two imported copies of one workout from different apps keep the first one
     (AC14), as proposed.
@@ -263,3 +263,7 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     and store ids written, skipped and held, plus `deleted` workouts (AC16); held weights carry
     `previousKg`. `DELETE /me/health/imported` takes `today` and answers with counts and the targets
     change. The export's workouts carry `externalId`.
+  - D11 (db, 2026-12-16): migration `0026_health_import` applied on dev. `workouts_import_fields` checks
+    that `external_id` and `import_platform` are set together and that `health_import` has a store id
+    (`::text`, as `0018`: the enum value is added in the same migration). Lengths are checked in the
+    database too (store id 1–128, origin 1–60).

@@ -35,6 +35,10 @@ export const dailyCheckins = pgTable(
     /** The shift hours (minutes after midnight); an end before the start ends the next day. */
     shiftStartMinute: smallint('shift_start_minute'),
     shiftEndMinute: smallint('shift_end_minute'),
+    /**
+     * Where `sleep_minutes` came from: `health_import` while it is the sleep read from Apple Health or
+     * Health Connect (spec 027 AC8). Stress and the shift are always the user's.
+     */
     source: checkinSourceEnum('source').notNull().default('manual'),
     /** Device time of the write: the later one wins, also against a delete (AC15). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),

@@ -23,6 +23,7 @@ import {
   exerciseCategoryEnum,
   exerciseOriginEnum,
   exerciseTrackingEnum,
+  healthPlatformEnum,
   muscleGroupEnum,
   programOriginEnum,
   workoutInputMethodEnum,
@@ -134,6 +135,13 @@ export const workouts = pgTable(
     plannedWorkoutId: uuid('planned_workout_id').references((): AnyPgColumn => plannedWorkouts.id, {
       onDelete: 'set null',
     }),
+    /**
+     * The health import (spec 027): the store it came from, its id there and the app that recorded it.
+     * Set on import and kept after an edit or a delete, so a store id is never imported twice (AC14).
+     */
+    importPlatform: healthPlatformEnum('import_platform'),
+    externalId: text('external_id'),
+    originName: text('origin_name'),
     /** Device time of the write: the later one wins, also against a delete (AC23). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -147,9 +155,25 @@ export const workouts = pgTable(
     index('workouts_user_date_idx').on(t.userId, t.localDate),
     index('workouts_user_program_session_idx').on(t.userId, t.programSessionId),
     index('workouts_user_planned_workout_idx').on(t.userId, t.plannedWorkoutId),
+    uniqueIndex('workouts_user_import_external_idx')
+      .on(t.userId, t.importPlatform, t.externalId)
+      .where(sql`${t.externalId} is not null`),
     check('workouts_minutes_range', sql`${t.minutes} between 1 and 600`),
     check('workouts_rpe_range', sql`${t.sessionRpe} is null or ${t.sessionRpe} between 1 and 10`),
     check('workouts_name_length', sql`${t.name} is null or length(${t.name}) between 1 and 60`),
+    // `::text`: the enum value is added in the same migration, which cannot use it yet
+    check(
+      'workouts_import_fields',
+      sql`(${t.externalId} is null) = (${t.importPlatform} is null) and (${t.inputMethod}::text <> 'health_import' or ${t.externalId} is not null)`,
+    ),
+    check(
+      'workouts_external_id_length',
+      sql`${t.externalId} is null or length(${t.externalId}) between 1 and 128`,
+    ),
+    check(
+      'workouts_origin_name_length',
+      sql`${t.originName} is null or length(${t.originName}) between 1 and 60`,
+    ),
     pgPolicy('workouts_select_own', {
       for: 'select',
       to: authenticatedRole,
