@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { HEALTH_SYNC, healthReadRange, healthSyncDue, healthSummaryCounts } from './sync';
+import {
+  HEALTH_SYNC,
+  healthReadRange,
+  healthRereadRange,
+  healthSyncDue,
+  healthSummaryCounts,
+} from './sync';
 
 const NOW = new Date('2026-12-16T08:00:00.000Z');
 const minutesAgo = (n: number) => new Date(NOW.getTime() - n * 60_000).toISOString();
@@ -47,5 +53,59 @@ describe('healthSummaryCounts (spec 027 AC5)', () => {
       targetsChange: null,
     };
     expect(healthSummaryCounts(response)).toEqual({ nights: 2, weights: 1, workouts: 3 });
+  });
+});
+
+describe('healthRereadRange (spec 027 review: whole days after a delta)', () => {
+  const clock = { dayStartMinute: 0, timeZone: 'Europe/Madrid' };
+
+  it('reads nothing again when nothing changed', () => {
+    expect(healthRereadRange({ touched: [], now: NOW, today: '2026-12-16', clock })).toBeNull();
+    expect(
+      healthRereadRange({ touched: ['not a date'], now: NOW, today: '2026-12-16', clock }),
+    ).toBeNull();
+  });
+
+  it('reads again from two days before the earliest change and sends from its local day', () => {
+    // 06:30 in Madrid on the 15th: the night of the 15th and its evening before are read whole.
+    expect(
+      healthRereadRange({
+        touched: ['2026-12-16T07:00:00.000Z', '2026-12-15T05:30:00.000Z'],
+        now: NOW,
+        today: '2026-12-16',
+        clock,
+      }),
+    ).toEqual({ from: '2026-12-13T05:30:00.000Z', firstDay: '2026-12-15' });
+  });
+
+  it('uses the day start of spec 010: a change at 02:00 belongs to the day before', () => {
+    const late = { dayStartMinute: 4 * 60, timeZone: 'Europe/Madrid' };
+    expect(
+      healthRereadRange({
+        touched: ['2026-12-16T01:00:00.000Z'],
+        now: NOW,
+        today: '2026-12-16',
+        clock: late,
+      })?.firstDay,
+    ).toBe('2026-12-15');
+  });
+
+  it('never reads before the 28-day window, and a change dated later than today counts as today', () => {
+    expect(
+      healthRereadRange({
+        touched: ['2026-09-01T08:00:00.000Z'],
+        now: NOW,
+        today: '2026-12-16',
+        clock,
+      }),
+    ).toEqual(healthReadRange({ now: NOW, today: '2026-12-16' }));
+    expect(
+      healthRereadRange({
+        touched: ['2026-12-20T08:00:00.000Z'],
+        now: NOW,
+        today: '2026-12-16',
+        clock,
+      })?.firstDay,
+    ).toBe('2026-12-16');
   });
 });

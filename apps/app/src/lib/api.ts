@@ -4,6 +4,7 @@ import {
   registerCheckinMutations,
   registerCustomFoodMutations,
   registerFoodMutations,
+  registerHealthMutations,
   registerPlanMutations,
   registerStrengthMutations,
   registerTrainingMutations,
@@ -15,6 +16,7 @@ import { createMockApiClient } from '@pt/api-client/mock';
 import { auth } from './auth';
 import { MOCK_BACKEND } from './backend';
 import { refuseBetaAccess } from './betaAccess';
+import { onHealthImported, onHealthRejected } from './health/state';
 import { setupOnlineManager } from './online';
 import { queryClient } from './query';
 import { signOut } from './session';
@@ -49,6 +51,11 @@ registerCheckinMutations(queryClient, api);
 registerPlanMutations(queryClient, api);
 registerWaterMutations(queryClient, api);
 registerStrengthMutations(queryClient, api);
+// Held weights and what a sync brought live on the device (spec 027 D4, D23).
+registerHealthMutations(queryClient, api, {
+  imported: onHealthImported,
+  rejected: () => onHealthRejected(),
+});
 setupOnlineManager();
 
 export const {
@@ -120,6 +127,10 @@ export const {
   usePendingStrengthWrites,
   useRejectedStrengthWrite,
   useApplySetToStanding,
+  useHealthImport,
+  useDeleteImported,
+  usePendingHealthImports,
+  useRejectedHealthImport,
   useWeekLog,
   useSaveWeek,
   usePlan,

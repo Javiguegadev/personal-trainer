@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { BlockingState } from '@/components/BlockingState';
+import { HealthSync } from '@/components/HealthSync';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -12,6 +13,7 @@ import { setAssistantPrefsUser } from '@/lib/assistantPrefs';
 import { setBetaAccessUser, useBetaRefusal } from '@/lib/betaAccess';
 import { setCheckinPrefsUser } from '@/lib/checkinPrefs';
 import { errorMessage } from '@/lib/errors';
+import { setHealthUser } from '@/lib/health/state';
 import { setSessionUser } from '@/lib/liveSession';
 import { setMonitorUser, withMonitor } from '@/lib/monitor';
 import { startOfflineCache, useOfflineCacheRestored } from '@/lib/offline';
@@ -30,6 +32,7 @@ function RootLayout() {
     if (userId) startOfflineCache(userId);
     setSessionUser(userId);
     setCheckinPrefsUser(userId);
+    setHealthUser(userId);
     setReviewPrefsUser(userId);
     setAssistantPrefsUser(userId);
     setBetaAccessUser(userId);
@@ -151,6 +154,8 @@ function RootNavigator() {
           <Stack.Screen name="pro/client/[clientId]/propose/routine" />
         </Stack.Protected>
       </Stack>
+      {/* Apple Health or Health Connect, once connected (spec 027 AC4). */}
+      {ready ? <HealthSync /> : null}
       {loading ? <BlockingState /> : null}
       {failed ? (
         <BlockingState

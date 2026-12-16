@@ -341,11 +341,34 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     brings the data back. The mock backend applies the API's rules in `mock/backend.ts` (no separate
     file): `planHealthImport`, weight `source`, import-only check-ins, import fields kept on an edit,
     streak and 10-a-day guard without imported rows, store ids in the export; `MOCK_DB_KEY` v19.
-  - Next (native step): `expo install` of `@kingstinct/react-native-healthkit`,
-    `react-native-nitro-modules`, `react-native-health-connect`, `expo-build-properties` (check
-    their docs first); `app.json` plugins, permission texts es/en, Android min SDK, runtime version
-    (AC20); `lib/health/source.{ios,android,web}.ts` (the web one with the scripted store of AC19 in
-    `web:mock`), the device state per user (anchors or tokens, last sync, counts, held and discarded
-    weights; cleared on sign-out), `useHealthSync` (AC4: foreground every 15 min, pull-to-refresh,
-    `healthSyncDue`, `healthReadRange`, re-read whole days touched by a delta) and
-    `registerHealthMutations` in `lib/api.ts` with the listeners. Then the UI step.
+  - D25 (UI part 1, native, 2026-12-16): `react-native-health-connect` 5.2.0, not 6.0 (it needs
+    React Native 0.89; the app is on 0.88); `@kingstinct/react-native-healthkit` 16.2 with
+    `react-native-nitro-modules`; `expo-build-properties` sets only the Android min SDK 26 (the
+    compile and target SDKs stay Expo's). Both packages throw when imported without their native
+    module (Expo Go): each source imports its package only once the module is registered, so the
+    web and Expo Go show "unavailable" (AC1). The Health Connect plugin adds the permission
+    rationale entries and its Expo module the permission delegate; the three read permissions are
+    in `android.permissions`. HealthKit has no write text and no background delivery entitlement.
+    The version is 0.2.0 (`runtimeVersion` follows it, AC20). Health Connect lets an app read 30
+    days before the first grant: the 28 days fit without the history permission (open question
+    answered).
+  - D26 (core, 2026-12-16): the stores' values are normalised in `@pt/core` (`health/stores.ts`).
+    A Health Connect sleep session is time in bed, and its sleeping, light, deep and REM stages are
+    asleep (awake, out of bed and awake in bed are awake; an unknown stage says nothing).
+    HealthKit's sources from Apple are named after the user's device ("Apple Watch de …"), so they
+    show as "Apple Watch" or "iPhone"; Health Connect gives a package, so only the apps of a table
+    (Garmin Connect, Strava, Samsung Health, Google Fit…) are named, any other shows no app.
+  - D27 (core): after a delta, `healthRereadRange` reads again from 48 h before the earliest change
+    and sends from its local day (within the 28-day window); `buildHealthImportRequests` makes the
+    bodies, and more than 200 workouts or deletions go over several requests, days in the first. A
+    Health Connect deletion does not say its type: every deleted id is sent, and only an imported
+    workout with that id changes.
+  - D28 (app): "Desconectar" also gives Health Connect its permissions back
+    (`revokeAllPermissions`); HealthKit has no such call (the user does it in Salud). A sync that
+    finds the device disconnected while it read sends nothing. The device state (`lib/health/state`)
+    counts what the last sync brought across its requests (they share `recordedAt`).
+  - Next (UI part 2): "Salud conectada" (`settings/health.tsx`, every state of AC1–AC6, held
+    weights with "Añadir"/"Descartar", hidden under `ed_soft_stop`), the Profile row, the one-time
+    Today card, pull-to-refresh on Today (`requestHealthSync('refresh')`), i18n `health.*` and the
+    consent text v17 (AC18). Part 3: the source lines (check-in with `sleepSource`, weight list,
+    `WorkoutRow`). Part 4: E2E with `__ptHealthFake` (AC19).

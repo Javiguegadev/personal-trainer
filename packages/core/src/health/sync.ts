@@ -1,5 +1,6 @@
 import { HEALTH_IMPORT_LIMITS, type HealthImportResponse } from '@pt/contracts';
-import { addDays } from '../dates';
+import { addDays, localToday } from '../dates';
+import type { HealthDayClock } from './sleep';
 
 /** When the device reads Apple Health or Health Connect (spec 027 AC4, D6). */
 export const HEALTH_SYNC = {
@@ -35,6 +36,32 @@ export function healthReadRange(input: { now: Date; today: string }): {
   return {
     from: new Date(input.now.getTime() - (days + 1) * DAY_MS).toISOString(),
     firstDay: addDays(input.today, -(days - 1)),
+  };
+}
+
+/**
+ * After an incremental read, the days it touched are read again whole (review of the core step): a
+ * night or a day's first weight is never summarised from a delta. `touched` holds the time that dates
+ * each changed sample (a sleep's end, a weight's reading, a workout's start). The samples are read
+ * from two days before the earliest one (the day's start is at most a day before it, and its night
+ * starts the evening before) and only its local day onwards is sent. Null when nothing changed.
+ */
+export function healthRereadRange(input: {
+  touched: readonly string[];
+  now: Date;
+  today: string;
+  clock: HealthDayClock;
+}): { from: string; firstDay: string } | null {
+  const times = input.touched.map((at) => Date.parse(at)).filter((at) => Number.isFinite(at));
+  if (times.length === 0) return null;
+  // A sample dated later than now (a wrong clock) counts as now.
+  const earliest = Math.min(...times, input.now.getTime());
+  const window = healthReadRange({ now: input.now, today: input.today });
+  const day = localToday(new Date(earliest), input.clock.dayStartMinute, input.clock.timeZone);
+  if (day <= window.firstDay) return window;
+  return {
+    from: new Date(Math.max(earliest - 2 * DAY_MS, Date.parse(window.from))).toISOString(),
+    firstDay: day < input.today ? day : input.today,
   };
 }
 
