@@ -1,5 +1,6 @@
 import {
   CHECKIN_LIMITS,
+  type CheckinSource,
   type CheckinUpsertRequest,
   type DailyCheckin,
   type PlannedActivity,
@@ -81,7 +82,43 @@ export type CheckinPoint = CheckinAnswers &
   Pick<DailyCheckin, 'localDate'> & {
     /** When present, the newer of two rows of the same day wins (AC15). */
     recordedAt?: string;
+    /** Where the sleep came from (spec 027); absent means typed. */
+    source?: CheckinSource;
   };
+
+/**
+ * A check-in the import made and the user has not answered yet: only the sleep, read from Apple
+ * Health or Health Connect (spec 027 AC9, D3). Today still asks for it.
+ */
+export function isImportOnlyCheckin(
+  checkin: Pick<CheckinPoint, 'source' | 'stress' | 'workShift'>,
+): boolean {
+  return (
+    checkin.source === 'health_import' && checkin.stress === null && checkin.workShift === null
+  );
+}
+
+/** Whether today's check-in is done for `checkinDue`: there is one, and the user answered it. */
+export function checkinAnswered(
+  checkin: Pick<CheckinPoint, 'source' | 'stress' | 'workShift'> | undefined,
+): boolean {
+  return checkin !== undefined && !isImportOnlyCheckin(checkin);
+}
+
+/**
+ * The source the form saves with (AC9): an imported sleep stays imported while the minutes are the
+ * imported ones; a tap on a sleep chip makes it the user's.
+ */
+export function checkinSleepSource(
+  own: Pick<CheckinPoint, 'source' | 'sleepMinutes'> | undefined,
+  answers: Pick<CheckinAnswers, 'sleepMinutes'>,
+): CheckinSource {
+  return own?.source === 'health_import' &&
+    own.sleepMinutes !== null &&
+    own.sleepMinutes === answers.sleepMinutes
+    ? 'health_import'
+    : 'manual';
+}
 
 /**
  * One check-in per day (AC15): a merged cache may briefly hold two rows of a day (an optimistic write
@@ -155,7 +192,7 @@ export function checkinPrefill(input: {
   const { today } = input;
   const checkins = latestPerDay(input.checkins);
   const own = checkins.find((c) => c.localDate === today);
-  if (own) {
+  if (own && !isImportOnlyCheckin(own)) {
     return {
       sleepMinutes: own.sleepMinutes,
       stress: own.stress,
@@ -187,7 +224,8 @@ export function checkinPrefill(input: {
       : NO_SHIFT;
 
   return {
-    sleepMinutes: sleep === null ? null : chipMinutes(sleep),
+    // An imported sleep of today is the exact value, not a chip's middle (spec 027 AC9)
+    sleepMinutes: own?.sleepMinutes ?? (sleep === null ? null : chipMinutes(sleep)),
     stress: 'normal',
     ...shift,
   };
@@ -222,11 +260,11 @@ export function setShiftHours(answers: CheckinAnswers, hours: ShiftHours): Check
 
 export function checkinToRequest(
   answers: CheckinAnswers,
-  placement: { recordedAt: string; today: string },
+  placement: { recordedAt: string; today: string; sleepSource?: CheckinSource },
 ): CheckinUpsertRequest {
   return {
     ...answers,
-    sleepSource: 'manual',
+    sleepSource: placement.sleepSource ?? 'manual',
     recordedAt: placement.recordedAt,
     today: placement.today,
   };

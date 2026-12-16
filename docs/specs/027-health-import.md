@@ -236,7 +236,7 @@ RLS: unchanged; users read only their own rows and every write goes through `app
 
 ## Progress
 
-- [x] contracts · [x] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1 (review, 2026-12-16): two imported copies of one workout from different apps keep the first one
     (AC14), as proposed.
@@ -267,3 +267,19 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     that `external_id` and `import_platform` are set together and that `health_import` has a store id
     (`::text`, as `0018`: the enum value is added in the same migration). Lengths are checked in the
     database too (store id 1–128, origin 1–60).
+  - D12 (core, 2026-12-16): in-bed time counts only where no source recorded asleep samples (an
+    iPhone's in-bed next to a watch's asleep stages would add the awake time in bed). Weights are
+    rounded to 0.1 kg like a typed weight.
+  - D13 (core): types that are not workouts are not imported (HealthKit preparation and recovery,
+    cool-down, transition, rest; Health Connect guided breathing). Every other type maps to a chip;
+    sports without one keep their kind with the "Otro" chip and a name (`health.workoutNames.*`).
+    Open question answered: neither store has a padel type, so padel is never guessed; group
+    classes are Health Connect's exercise class and boot camp, HealthKit's barre, step, cardio dance
+    and water fitness.
+  - D14 (core): an imported workout is also skipped when it overlaps by half an imported one the user
+    deleted (it would bring the workout back); a workout the user deleted that they had logged by
+    hand does not block it. Imported rows count for the 10 workouts a day.
+  - D15 (core): an imported sleep or weight is dated (`recorded_at`) by the end of the sleep or the
+    reading, so a check-in or a weight the user saves that morning wins a conflict with a sync that
+    was queued offline (spec 011 AC15, spec 003 AC20). Updating an imported sleep keeps the row's
+    `recorded_at`.

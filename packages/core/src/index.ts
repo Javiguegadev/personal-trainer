@@ -97,3 +97,8 @@ export * from './professional/professional';
 export * from './professional/proposals';
 export * from './professional/plan-draft';
 export * from './professional/routine-draft';
+export * from './health/plan';
+export * from './health/sleep';
+export * from './health/sync';
+export * from './health/weight';
+export * from './health/workouts';
