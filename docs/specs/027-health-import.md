@@ -251,7 +251,7 @@ RLS: unchanged; users read only their own rows and every write goes through `app
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e
 - Decisions taken during implementation:
   - D1 (review, 2026-12-16): two imported copies of one workout from different apps keep the first one
     (AC14), as proposed.
@@ -389,4 +389,27 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     screen say "Importado de Salud · Garmin Connect" (also to a screen reader), the week view
     "Correr 48 min (Salud)". An imported workout keeps its source line after an edit (it stays true).
     Checked on the web mock build at 390 px, light and dark.
-  - Next (E2E): journeys with `__ptHealthFake` (AC19), then the close.
+  - D31 (E2E, 2026-12-16): "Borrar los datos importados" shows on "Salud conectada" whenever the
+    device is not connected (it was only there right after "Desconectar", so a later visit could not
+    delete what an earlier connection imported).
+  - D32 (E2E): the full suite found two regressions. The mock's streak (spec 014) counted only
+    weights with `source: 'manual'`, so a weight without a source (seeded rows) no longer counted: it
+    now counts every weight that was not imported (absent means typed, as the contracts say). And a
+    race of spec 013 that Today's extra work made frequent: "Empezar" on a planned gym session
+    before the routine loaded opened an empty session; `usePlannedStart` now says `ready`, and the
+    gym actions on Today and the day screen wait for it. Three voice journeys (spec 016) wait for the
+    saved account before a cold navigation, as the other specs do.
+  - E2E (`apps/e2e/tests/health.spec.ts`, 4 journeys with `__ptHealthFake`, AC19): the web without a
+    store (AC1); connecting from Today's card, the first sync, a held weight added, the check-in
+    keeping the imported sleep, the run and the weight marked (AC1, AC3, AC5, AC9, AC11, AC12, AC15);
+    the next read by changes, a lost anchor reading the 28 days again, "Desconectar" and "Borrar los
+    datos importados" (AC4–AC6, AC14); Android without Health Connect and a removed permission (AC2,
+    AC5). AC7, AC8, AC10, AC13, AC16 and AC17 are covered by the core and API tests, AC18 by the
+    contracts, API and E2E consent, AC20 by `expo config` and `expo-doctor` (D25).
+  - Left for the human: the iPhone and Android development builds (EAS) and the phone checks (the
+    permission sheets read only, the first sync with real Salud and Health Connect data, the Health
+    Connect rationale screen, pull-to-refresh on Today, a sync on return to the app, Expo Go showing
+    "unavailable"); a read of the copy (es, en); the App Review notes, the Play Console health
+    declaration and the privacy policy paragraph (Open questions); the professional review (Open
+    questions); on production, migration `0026` and an EAS build of 0.2.0 (the runtime version
+    changed: no EAS Update reaches 0.1.x builds).

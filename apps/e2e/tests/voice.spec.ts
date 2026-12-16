@@ -114,6 +114,8 @@ test.describe('voice dictation (spec 016)', () => {
     await expect(ask.getByTestId('dictate')).toHaveCount(0);
     await expect(ask.getByTestId('dictate-hint')).toHaveCount(0);
 
+    // A cold navigation right after the onboarding needs the saved account (app.ts).
+    await expect.poll(() => hasSavedAccount(page)).toBe(true);
     await withVoice(page, { availability: 'available', permission: true });
     await page.reload();
     ask = await screen(page, 'ask-screen');
@@ -176,6 +178,7 @@ test.describe('voice dictation (spec 016)', () => {
     expect((await voice.state()).starts).toBe(0);
     await expect(ask.getByTestId('ask-field')).toBeEditable();
 
+    await expect.poll(() => hasSavedAccount(page)).toBe(true);
     await withVoice(page, { availability: 'available', permission: true });
     await page.reload();
     ask = await screen(page, 'ask-screen');
@@ -263,6 +266,8 @@ test.describe('voice dictation (spec 016)', () => {
   }) => {
     await withVoice(page, { availability: 'needs_download', permission: true });
     await onboard(page, 'voice-download@example.com');
+    // A cold navigation right after the onboarding needs the saved account (app.ts).
+    await expect.poll(() => hasSavedAccount(page)).toBe(true);
     await page.goto('/training/describe');
     const workout = await screen(page, 'workout-describe');
     await expect(workout.getByTestId('dictate')).toHaveText('Dictar');

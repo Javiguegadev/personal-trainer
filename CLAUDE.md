@@ -211,7 +211,14 @@ pnpm format
   the lawyer (Open questions).
 - Plan for what comes next accepted on 2026-12-16 (`docs/plans/e7-e8-health.md`): the Apple Health and
   Health Connect import moves ahead of E9 and goes first (spec 027), then E7 (specs 028–033 with 025c),
-  then E8 (034–036; 034 notifications may go earlier), then E6. Spec 027 (read sleep, weight and
-  workouts; sync on app open; first window 28 days) approved on 2026-12-16, not started.
+  then E8 (034–036; 034 notifications may go earlier), then E6.
+- Spec 027 (read sleep, weight and workouts from Apple Health and Health Connect on the device, a
+  summary per day sent to `POST /me/health/import`, sync on app open and pull-to-refresh, first
+  window 28 days, "Salud conectada", held weights, source lines): done with E2E on 2026-12-16 on
+  `feat/spec-027-health-import` (a scripted store in the web mock build); migration `0026` applied on
+  dev; consent `2026-12-v17`; app version 0.2.0 (new native modules). Left: the iPhone and Android
+  development builds and the phone checks, a read of the copy, the App Review and Play Console
+  declarations, the privacy policy paragraph, the professional review (Open questions), `0026` and
+  an EAS build on production.
 - Next (ADR 003, ADR 006, ADR 007, plan above): spec 027 → E7 premium AI → E8 → E6 payments → E9 launch
   → E10 (watch APIs such as Garmin).

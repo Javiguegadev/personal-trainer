@@ -180,7 +180,8 @@ function NotConnected({
         loading={connecting}
         testID="health-connect"
       />
-      {disconnected ? <DeleteImported hideWeight={hideWeight} /> : null}
+      {/* What a connection imported stays after "Desconectar", on any later visit too (AC6). */}
+      <DeleteImported hideWeight={hideWeight} />
     </>
   );
 }
