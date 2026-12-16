@@ -1,0 +1,242 @@
+# 027 — Health import: Apple Health and Health Connect (read only)
+
+- Status: approved on 2026-12-16 (the human accepted the assumptions as written)
+- Phase: ADR 007 layer 1, moved ahead of E9 by the human on 2026-12-16 (`docs/plans/e7-e8-health.md`,
+  D1, D6, D7)
+- Tier: free (ADR 007 decision 3)
+
+## Problem / user story
+
+As a user with a phone that already records my sleep, my weight (a smart scale) and my workouts (a watch
+or a sports app), I want the app to read them from Apple Health or Health Connect so that I type less and
+my check-in, weight log and week show what really happened.
+
+The manual input stays enough on its own (ADR 007 decision 4): the web, Expo Go and users without a
+watch lose nothing.
+
+## Assumptions (to confirm in the review)
+
+- **What is read (ADR 007, unchanged):** sleep, weight and workouts. Never steps, active energy, heart
+  rate, HRV, nutrition, water or anything else. Nothing is written to the platform stores.
+- **Imported sleep counts at once.** It is stored as the day's check-in sleep (source `health_import`),
+  so today's readiness (spec 011) uses it without a tap; the check-in card shows it with its source and
+  it stays editable. A main sleep under 3 h is not imported (a watch taken off or out of battery is far
+  more likely than a 2 h night); the user can still type it.
+- **The main sleep only.** The night's sleep of a day is the longest sleep block that ends in that day
+  (spec 010 day start); naps are not added. A block is the union of the "asleep" samples of every source
+  (iPhone and watch overlap: no double count), split where the gap is over 90 min; the awake time inside
+  a block is not counted. A source that only records "in bed" counts its in-bed time.
+- **Weight: the first reading of the day** (morning, the most comparable), in kg. A reading more than
+  3 % away from the latest weight before it (the rule of spec 003) is held for the user to confirm: a
+  shared scale or a wrong user profile on it is likelier than a real change.
+- **Workouts become activities** (spec 009 AC16): the platform's type maps to `sport`, `cardio` or `other`
+  and to an activity chip (running, cycling, swimming, walking, football, padel, group class, other), with
+  the minutes and start time. Strength sessions become `other` "Entrenamiento de fuerza": a gym session
+  needs exercises and sets, which the stores do not hold. Imported workouts change no targets and show
+  no calories (spec 009).
+- **Sync on app open and on pull-to-refresh on Today**, never in the background (D6). Each sync is
+  incremental (iOS anchored queries, Health Connect changes tokens, both kept on the device); the first
+  one, and any after a lost anchor or an expired token, reads the last 28 days (D7).
+- **The data is summarised on the device.** Raw samples never leave the phone: the API receives a
+  sleep minutes value per day, a weight per day and one summary per workout (start, minutes, type, the
+  app that recorded it, its id in the store). Those values reach an AI prompt only through the existing
+  context slices (spec 011 AC17, spec 009).
+- **Entry points:** Profile → "Salud conectada", and once a dismissible card on Today in the installed
+  app ("Rellena tu sueño, peso y entrenamientos desde Salud").
+- **Copy names the platform:** "Salud" on iOS (the name of Apple Health in Spanish), "Health Connect" on
+  Android, "tu app de salud" on the web.
+
+## Acceptance criteria
+
+### Connection
+
+- **AC1** — Given the installed app on iOS or Android, when the user opens Profile → "Salud conectada",
+  then it lists what is read (sueño, peso, entrenamientos) and what never is (pasos, calorías, pulso), and
+  "Conectar". Given the web or Expo Go (the native module is missing, `requireOptionalNativeModule` as
+  spec 016), then the screen says it is available in the installed app and shows nothing else; every
+  other screen works as before. _(free)_
+- **AC2** — Given Android without Health Connect available, then the screen says so with a button that
+  opens its Play Store page instead of "Conectar". _(free)_
+- **AC3** — Given "Conectar", then the system permission sheet asks only to read sleep, weight and
+  workouts (no write permission); given the user's answer, then the first sync runs at once over the
+  last 28 days. Given a profile with `ed_soft_stop`, then weight is not requested (and AC10 applies). _(free)_
+- **AC4** — Given a connected device, when the app comes to the foreground (at most once every 15 min)
+  or the user pulls to refresh on Today, then a sync runs without blocking the screen; offline, its write
+  is queued like any other (ADR 005). Given a lost anchor or an expired changes token, then that sync
+  reads the last 28 days again. _(free)_
+- **AC5** — Given a connected device, then "Salud conectada" shows the last sync ("Hace 5 min"), what it
+  brought ("2 noches, 1 peso, 3 entrenamientos"), the held weights (AC11), "Desconectar" and "Borrar los
+  datos importados". On iOS it also says that Salud does not tell apps which permissions were refused, so
+  missing data may mean a refused permission, with a link to the Salud settings; on Android a removed
+  permission shows "Permiso retirado" with "Abrir Health Connect". _(free)_
+- **AC6** — Given "Desconectar", then no read happens from that moment, the anchors and tokens are
+  deleted from the device, and what was imported stays. Given "Borrar los datos importados" and a
+  confirmation, then the imported weights and workouts are deleted, imported sleep values are cleared (a
+  check-in left with nothing is deleted), and the profile weight follows the weight log as when a weight
+  is deleted (spec 003 AC9). _(free)_
+
+### Sleep
+
+- **AC7** — Given sleep samples, then `mainSleepByDay` in `@pt/core` returns, per local day, the minutes
+  of the main sleep of the assumptions: the union of overlapping sources, blocks split by gaps over
+  90 min, the longest block ending that day, in-bed only for a source without asleep samples, the day
+  start of spec 010; a block under 180 min or over 960 min gives no value (never 0, spec 011 progress
+  note). The same samples always give the same result. _(free)_
+- **AC8** — Given an imported sleep for a day, then it is written when that day has no check-in or a
+  check-in whose sleep came from an import (source `health_import`); it never replaces a sleep the user
+  chose (source `manual`), never writes a day whose check-in was deleted (tombstone, spec 011 AC15), and
+  never touches stress or the shift. _(free)_
+- **AC9** — Given today's check-in with an imported sleep, then the card shows "6 h 42 min · Salud" with
+  its chip selected and stress still to answer; "Guardar" without touching the sleep keeps the exact
+  minutes and the source; tapping a sleep chip makes it the user's (`manual`, the chip's value). The
+  readiness (spec 011 AC6) reads it like a typed sleep, and the day screen shows its source. _(free)_
+
+### Weight
+
+- **AC10** — Given weight readings, then `dailyWeights` in `@pt/core` keeps the first reading of each local
+  day, in kg, within 30–300 kg. Given a profile with `ed_soft_stop`, then the API ignores every imported
+  weight (also from a device connected before the flag) and says so in the response. _(free)_
+- **AC11** — Given a day's imported weight, then it is written when that day has no weight or an
+  imported one, and never replaces a typed weight. Given a weight more than 3 % away from the latest
+  weight before it, then it is not written: "Salud conectada" lists it with "Añadir" (saved as
+  imported, through the weight route) and "Descartar". _(free)_
+- **AC12** — Given an imported weight that becomes the latest entry, then the profile weight and the
+  targets follow it in the same transaction with the same safety rules and notice as a typed weight
+  (spec 003 AC10–AC11, ADR 005). The weight list marks imported entries ("Salud"). _(free)_
+
+### Workouts
+
+- **AC13** — Given a workout type of either platform, then `mapHealthWorkout` in `@pt/core` returns its
+  kind, activity chip and name key from one table per platform (unknown types → `other`); a workout under
+  5 min or over 600 min is skipped. _(free)_
+- **AC14** — Given an imported workout that overlaps by at least half of the shorter one a workout the
+  user logged in the app, then it is not imported. Given a store id already imported (even if the user
+  deleted that workout in the app), then it is never imported again. Given two imported workouts from
+  different apps that overlap by at least half of the shorter one (a Garmin and a Strava copy), then
+  only the one that reached the app first is kept. _(free)_
+- **AC15** — Given an imported workout, then Today, the week view and the day screen show it like an
+  activity with "Importado de Salud · Garmin Connect" (the app that recorded it, when the store names
+  one). Editing it makes it the user's (`activity` input method); deleting it keeps the usual tombstone
+  (spec 009 AC23). _(free)_
+- **AC16** — Given a workout deleted in the store, then the next sync deletes its copy only if the user
+  never edited it. _(free)_
+
+### API, privacy and builds
+
+- **AC17** — Given `POST /me/health/import`, then it applies AC8, AC10–AC12, AC14 and AC16 with the pure
+  `planHealthImport` of `@pt/core`, in one transaction, and returns what it wrote, skipped and held; the
+  same request twice leaves the same rows. Invalid or over-limit bodies get 400; no session 401; not
+  invited or outdated consent 403 (spec 018 middleware). `DELETE /me/health/imported` does AC6. _(free)_
+- **AC18** — Given the new data category, then `CONSENT_VERSION` becomes `2026-12-v17`, the consent text
+  names sleep, weight and workouts read from Salud or Health Connect, and consent is asked again. Given
+  "Descargar mis datos", then the export carries each row's source, platform and origin app; given
+  "Eliminar mi cuenta", then every imported row goes (tests derive the table list from the schema). _(free)_
+- **AC19** — Given the web mock build (`web:mock`) with the E2E flag, then a scripted health store (only
+  in that build, as the fake recognizer of spec 016 AC10) lets Playwright connect, sync, see the
+  imported sleep, weight and workout, confirm a held weight, disconnect and delete. _(free)_
+- **AC20** — Given the native config, then the two config plugins are added with es and en permission
+  texts (read only), the Android minimum SDK required by Health Connect is set, the runtime version
+  changes (no EAS Update reaches 0.1.x builds), and `expo-doctor` passes. _(free)_
+
+## Data changes
+
+Migration `0026`.
+
+| Table             | Column                 | Type                                       | Notes                                                                                      |
+| ----------------- | ---------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| (enum)            | `health_platform`      | `apple_health \| health_connect`           | new                                                                                        |
+| (enum)            | `workout_input_method` | + `health_import`                          | an edit through `PUT /me/workouts/:id` writes `activity`, so the value means "as imported" |
+| body_measurements | source                 | `checkin_source` not null default `manual` | the enum of spec 011 (`manual \| health_import`)                                           |
+| workouts          | import_platform        | `health_platform` null                     | set on import, kept after an edit                                                          |
+| workouts          | external_id            | text null                                  | the store's id; kept after an edit or a delete (AC14)                                      |
+| workouts          | origin_name            | text null                                  | the app that recorded it ("Garmin Connect"), check length 1–60                             |
+| workouts          | —                      | unique index                               | `(user_id, import_platform, external_id)` where `external_id is not null`                  |
+| workouts          | —                      | check                                      | `input_method = 'health_import'` implies `external_id is not null`                         |
+| daily_checkins    | source                 | (exists)                                   | documented as the source of `sleep_minutes`; stress and shift are always the user's        |
+
+RLS: unchanged; users read only their own rows and every write goes through `apps/api`.
+
+## API contracts
+
+- `@pt/contracts`: `HealthPlatformSchema`; `RecordSourceSchema` (the values of `CheckinSourceSchema`);
+  `HealthSleepDaySchema` (`localDate`, `minutes` 180–960, `endedAt`); `HealthWeightDaySchema`
+  (`localDate`, `weightKg`, `measuredAt`); `HealthWorkoutSchema` (`externalId` ≤ 128, `localDate`,
+  `startedAt`, `minutes` 5–600, `kind`, `activity`, `name`, `originName`); `HealthImportRequestSchema`
+  (`platform`, `sleep` ≤ 31, `weights` ≤ 31, `workouts` ≤ 200, `deletedWorkoutIds` ≤ 200, `recordedAt`);
+  `HealthImportResponseSchema` (written, skipped and held per type, `weightsIgnored` for `ed_soft_stop`,
+  the targets change of the weight route); `HEALTH_IMPORT_LIMITS`. `WorkoutSchema` gains
+  `importPlatform` and `originName`; `WeightEntrySchema` gains `source`; `WeightUpsertRequestSchema`
+  accepts `source: 'health_import'` (a held weight confirmed by the user, AC11).
+- `POST /me/health/import` → 200 / 400 / 401 / 403.
+- `DELETE /me/health/imported` → 200 / 401 / 403.
+- `@pt/core` (test-first), `health/`: `mainSleepByDay`, `dailyWeights`, `mapHealthWorkout` (a table per
+  platform, from each platform's documented type list), `overlapsLoggedWorkout`, `planHealthImport`
+  (the write rules, used by the API).
+- `@pt/api-client`: `useHealthImport` (a mutation in the offline queue), `useDeleteImported`; the mock
+  backend implements both.
+
+## UI
+
+- `settings/health.tsx` (Profile → "Salud conectada"). States: not available (web, Expo Go), Health
+  Connect missing (Android), not connected, connecting, connected (last sync, what it brought, held
+  weights, Desconectar, Borrar), syncing, error (retry), permission removed (Android).
+- `lib/health/source.ios.ts` (HealthKit), `source.android.ts` (Health Connect), `source.web.ts`
+  (nothing, or the scripted store of AC19 in the mock build): read samples and normalise them. A
+  `useHealthSync` hook runs AC4 and keeps the anchors per user (cleared on sign-out, spec 003).
+- The check-in card (AC9), the weight list (AC12), activities on Today, week and day (AC15): a small
+  source line, no new screen.
+- The one-time Today card (installed app only, dismiss for good).
+- Native: `@kingstinct/react-native-healthkit` + `react-native-nitro-modules`, and
+  `react-native-health-connect` (its Expo plugin is included) + `expo-build-properties`, installed with
+  `expo install`; checked against their docs on 2026-12-16.
+- i18n: `health.*` (screen, states, source lines, Today card, permission texts) in es and en.
+- Mobile-first (360–430 px), light and dark, touch targets ≥ 44 px, screen reader labels on the source
+  lines.
+
+## Safety & edge cases
+
+- **Readiness only ever removes volume** (spec 011): a short imported night can lighten today's session,
+  never add to it. The 3 h floor (assumptions) keeps a watch left on the charger from doing it.
+- **Weight keeps every rule of spec 003 and the safety rules** (fast loss, BMI, under-18), whatever its
+  source; the 3 % hold covers shared scales. With `ed_soft_stop`, weight is neither requested nor
+  accepted, and nothing in this feature talks about weight or losing it.
+- **Minors** (`teen_limited`): the same import as everyone; no extra data type.
+- **Typed values win**: an import never overwrites the user's sleep, weight or workout, and never
+  resurrects a deleted check-in or a deleted imported workout.
+- **Units**: kg and minutes internally; the libraries are asked for kg and the app converts at the UI
+  edge (`core/units`).
+- **Time zones and day start**: the local day is computed on the device with the profile's day start
+  (spec 010 AC6); a sleep belongs to the day it ends in, a workout to the day it starts in.
+- **Overlapping sources**: union of intervals for sleep; one workout recorded by two apps gives two store
+  records, and the overlap rule of AC14 keeps the first one.
+- **No calories burned, no steps**: counting exercise twice is what ADR 003 avoids.
+- **Platform reviews**: Apple App Review rules on health data (no advertising use, no iCloud storage);
+  the Play Console health apps declaration must match the three read types and the privacy policy.
+
+## Out of scope
+
+- Writing anything to Salud or Health Connect (workouts, weight, water, nutrition).
+- Steps, active energy, heart rate, HRV, VO2 max, body fat, nutrition, water, cycle tracking.
+- Background sync (D6) and more than 28 days of history.
+- Watch APIs (Garmin, Polar…) and anything on the web (E10, ADR 007 layer 2).
+- Linking an imported workout to a planned session (spec 013) or a routine session; records from
+  imported workouts; turning an imported strength session into a gym session with sets.
+- Sleep stages or sleep quality on screen.
+- A warning when the user logs by hand over an imported workout.
+
+## Open questions
+
+- For the human: the App Review notes and the Play Console declaration texts; the privacy policy
+  paragraph (with the lawyer of spec 022).
+- For the professional reviewer: the main-sleep rule (longest block, 90 min gap, no naps), the 3 h floor,
+  the first reading of the day for weight.
+- How padel and group classes appear in each platform's type list (set in the core step).
+- Health Connect's default limit on reading data older than the first permission grant: confirm that 28
+  days fit (client step).
+
+## Progress
+
+- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- Decisions taken during implementation:
+  - D1 (review, 2026-12-16): two imported copies of one workout from different apps keep the first one
+    (AC14), as proposed.

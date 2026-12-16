@@ -209,6 +209,9 @@ pnpm format
   override) done with E2E on 2026-12-11; migrations `0020` and `0021` applied on dev; no consent change.
   Left: the phone check, a read of the copy, `0019`–`0021` on production, the professional review and
   the lawyer (Open questions).
-- Next (ADR 003, ADR 006, ADR 007): E5b adaptive
-  loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
-  Health Connect import) → E10 (watch APIs such as Garmin).
+- Plan for what comes next accepted on 2026-12-16 (`docs/plans/e7-e8-health.md`): the Apple Health and
+  Health Connect import moves ahead of E9 and goes first (spec 027), then E7 (specs 028–033 with 025c),
+  then E8 (034–036; 034 notifications may go earlier), then E6. Spec 027 (read sleep, weight and
+  workouts; sync on app open; first window 28 days) approved on 2026-12-16, not started.
+- Next (ADR 003, ADR 006, ADR 007, plan above): spec 027 → E7 premium AI → E8 → E6 payments → E9 launch
+  → E10 (watch APIs such as Garmin).
