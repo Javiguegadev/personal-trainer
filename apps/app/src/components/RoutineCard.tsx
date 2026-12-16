@@ -69,11 +69,12 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
           key={planned.id}
           planned={planned}
           prefix={t.plan.today}
-          // A gym session waits for the one in progress; an activity can be logged any time.
-          action={planned.kind === 'gym' ? (live ? null : 'start') : 'done'}
+          // A gym session waits for the one in progress and for its routine; an activity can be logged
+          // any time.
+          action={planned.kind === 'gym' ? (live || !startPlanned.ready ? null : 'start') : 'done'}
           pending={pendingPlanIds.includes(planned.id)}
           proposedBy={proposedBy(planned.proposalId)}
-          onAction={() => startPlanned(planned)}
+          onAction={() => startPlanned.start(planned)}
         />
       ))}
     </View>

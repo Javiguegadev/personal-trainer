@@ -10,7 +10,8 @@ import { useTrainingActions } from './useTraining';
  * "Empezar", "Hecho" and "Registrar" on a planned session (spec 013 AC15–AC17): a gym session starts
  * live today, or opens the past-session screen on an earlier day, prefilled from its routine session or
  * the workout it repeats; an activity opens the activity sheet with its values. The saved workout keeps
- * the link to the plan.
+ * the link to the plan. `ready` is false while the routine is still loading: a gym session started
+ * then would open empty instead of with its exercises.
  */
 export function usePlannedStart() {
   const router = useRouter();
@@ -19,7 +20,8 @@ export function usePlannedStart() {
   const program = useProgram();
   const log = useWorkouts(today);
 
-  return (planned: PlannedWorkout) => {
+  const ready = program.data !== undefined || program.fetchStatus !== 'fetching';
+  const start = (planned: PlannedWorkout) => {
     if (planned.kind !== 'gym') {
       router.push({ pathname: '/training/activity', params: { plan: planned.id } });
       return;
@@ -38,4 +40,5 @@ export function usePlannedStart() {
     const slot = actions.startPlanned(planned, start, program.data ?? null, log.data ?? []);
     router.push({ pathname: '/training/session', params: { slot } });
   };
+  return { start, ready };
 }

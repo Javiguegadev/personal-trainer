@@ -211,9 +211,10 @@ function DayScreen({
   const canDescribe = lastDays(today, WORKOUT_LIMITS.pastDaysUi).includes(date);
   const sessionAction = (planned: PlannedWorkout): PlannedSessionAction | null => {
     if (access === 'future') return null;
-    if (date < today) return 'log';
+    // A gym session waits for its routine to load (it would open empty).
+    if (date < today) return planned.kind !== 'gym' || startPlanned.ready ? 'log' : null;
     if (planned.kind !== 'gym') return 'done';
-    return live ? null : 'start';
+    return live || !startPlanned.ready ? null : 'start';
   };
   const openPlanned = (id: string) => router.push({ pathname: '/plan/item/[id]', params: { id } });
   /** "Planificar entreno" (spec 013 AC10) and a planned session to change (AC12). */
@@ -358,8 +359,8 @@ function DayScreen({
                 proposedBy={proposedBy(planned.proposalId)}
                 onAction={() =>
                   action === 'log' && planned.kind === 'gym'
-                    ? draftGuard.guard(() => startPlanned(planned))
-                    : startPlanned(planned)
+                    ? draftGuard.guard(() => startPlanned.start(planned))
+                    : startPlanned.start(planned)
                 }
                 onOpen={plannable ? () => planSession(planned.id) : undefined}
               />
