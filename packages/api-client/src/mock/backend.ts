@@ -1112,7 +1112,7 @@ export function createMockApiClient({
         ...liveWorkouts(record)
           .filter((w) => w.inputMethod !== 'health_import')
           .map((w) => w.localDate),
-        ...record.weights.filter((w) => w.source === 'manual').map((w) => w.localDate),
+        ...record.weights.filter((w) => w.source !== 'health_import').map((w) => w.localDate),
       ]),
     ]
       .filter((day) => day >= from && day <= to)
