@@ -72,6 +72,7 @@ function seedSlowLoss(targetKcal: number) {
   rows.weights = days.map((localDate) => ({
     localDate,
     weightKg: 70,
+    source: 'manual' as const,
     recordedAt: `${localDate}T07:00:00.000Z`,
   }));
   rows.mealItems = days.map((day) => meal(day, targetKcal));

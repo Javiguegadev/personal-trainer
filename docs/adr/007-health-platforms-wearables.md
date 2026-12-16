@@ -1,6 +1,6 @@
 # ADR 007: Apple Health and Health Connect at the store launch, watch APIs later
 
-- Status: accepted
+- Status: accepted; amended on 2026-12-16 (layer 1 moves ahead of E9, see the end)
 - Date: 2026-11-23
 - Amends: BLUEPRINT §3 (feature map), §7 (stages) and §8 (safety); ADR 003 (its consequence "HealthKit /
   Health Connect import stays in E10")
@@ -80,3 +80,13 @@ What was checked on 2026-11-23:
 - Readiness may later use heart rate and HRV: new thresholds for the professional review.
 - Layer 2 may add a service to BLUEPRINT §1 (an aggregator); layer 1 adds none.
 - Stage IDs and order do not change: E5c → E5b → beta → E7 → E6 → E8 → E9 → E10.
+
+## Amendment (2026-12-16)
+
+The beta already ships native builds (TestFlight and Play closed testing), so layer 1 no longer waits for
+the store launch: the human moved it ahead of E7 (`docs/plans/e7-e8-health.md`, D1). It is spec 027
+(read only: sleep, weight and workouts; sync on app open and on pull-to-refresh, no background delivery
+(D6); a first window of 28 days (D7)). Everything else in this ADR stands: layer 2 stays in E10, the
+import is free, and the manual input stays enough on its own. The store requirements (the HealthKit
+capability and App Review notes, the Play Console health apps declaration, the privacy policy) move with
+it.

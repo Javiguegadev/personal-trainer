@@ -13,6 +13,7 @@ import {
 import { NO_BESTS, addToBests, lastRest, newBests, type NewRecord } from './bests';
 import { restoreSessionVolume, type SessionReadiness } from '../checkin/adjust';
 import { EMPTY_SET, setForTracking, setMatchesTracking, withPlaceholder } from './sets';
+import { gymInputMethod } from './view';
 
 /**
  * The live session (spec 009 AC6–AC13): a pure reducer, persisted on the device by the app, so a
@@ -615,7 +616,7 @@ export function editWorkout(
     version: 1,
     id: workout.id,
     mode: 'edit',
-    inputMethod: workout.inputMethod === 'activity' ? 'manual' : workout.inputMethod,
+    inputMethod: gymInputMethod(workout.inputMethod),
     programSessionId: workout.programSessionId,
     plannedWorkoutId: workout.plannedWorkoutId,
     localDate: workout.localDate,

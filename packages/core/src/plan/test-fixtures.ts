@@ -148,6 +148,8 @@ export function workout(over: Partial<Workout> = {}): Workout {
     inputMethod: 'program',
     programSessionId: SESSION_A.id,
     plannedWorkoutId: null,
+    importPlatform: null,
+    originName: null,
     exercises: [],
     recordedAt: '2026-11-23T18:30:00.000Z',
     ...over,

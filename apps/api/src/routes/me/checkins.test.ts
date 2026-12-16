@@ -28,6 +28,7 @@ const body = (overrides: Partial<CheckinUpsertRequest> = {}): CheckinUpsertReque
   workShift: null,
   shiftStartMinute: null,
   shiftEndMinute: null,
+  sleepSource: 'manual',
   recordedAt: at(60),
   today: TODAY,
   ...overrides,

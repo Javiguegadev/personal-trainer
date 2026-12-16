@@ -212,6 +212,8 @@ const workout = (
   inputMethod: 'live',
   programSessionId: null,
   plannedWorkoutId: null,
+  importPlatform: null,
+  originName: null,
   recordedAt: startedAt,
   exercises: exerciseIds.map((exerciseId) => ({
     exerciseId,

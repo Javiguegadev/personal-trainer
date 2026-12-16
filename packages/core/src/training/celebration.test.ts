@@ -304,6 +304,8 @@ describe('workoutRecords (AC4)', () => {
     inputMethod: 'manual',
     programSessionId: null,
     plannedWorkoutId: null,
+    importPlatform: null,
+    originName: null,
     exercises,
     recordedAt: '2026-12-14T19:00:00.000Z',
   });

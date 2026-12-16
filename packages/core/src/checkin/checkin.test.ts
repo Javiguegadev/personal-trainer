@@ -245,7 +245,12 @@ describe('checkinToRequest', () => {
     const answers = checkinPrefill({ checkins: [], today: TODAY, asksShift: false });
     expect(
       checkinToRequest(answers, { recordedAt: '2026-11-23T07:00:00.000Z', today: TODAY }),
-    ).toEqual({ ...answers, recordedAt: '2026-11-23T07:00:00.000Z', today: TODAY });
+    ).toEqual({
+      ...answers,
+      sleepSource: 'manual',
+      recordedAt: '2026-11-23T07:00:00.000Z',
+      today: TODAY,
+    });
   });
 });
 

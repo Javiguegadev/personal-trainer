@@ -76,6 +76,9 @@ export function workoutFromRequest(
     inputMethod: request.inputMethod,
     programSessionId: request.kind === 'gym' ? request.programSessionId : null,
     plannedWorkoutId: request.plannedWorkoutId ?? null,
+    // Only an import sets them (spec 027); the store keeps a row's own values through an edit
+    importPlatform: null,
+    originName: null,
     recordedAt: request.recordedAt,
   };
   if (request.kind !== 'gym') {

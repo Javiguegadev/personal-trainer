@@ -148,6 +148,8 @@ export function workout(localDate: string): Workout {
     inputMethod: 'live',
     programSessionId: null,
     plannedWorkoutId: null,
+    importPlatform: null,
+    originName: null,
     exercises: [],
     recordedAt: `${localDate}T19:00:00.000Z`,
   };

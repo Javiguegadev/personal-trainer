@@ -5,7 +5,9 @@ import {
   type Locale,
   type SafetyFlag,
   type SetValues,
+  type GymWorkoutRequest,
   type Workout,
+  type WorkoutInputMethod,
   type WorkoutUpsertRequest,
 } from '@pt/contracts';
 import { addDays, weekStartOf } from '../dates';
@@ -134,8 +136,17 @@ export function canRewriteWorkout(workout: Pick<Workout, 'exercises'>): boolean 
 }
 
 /**
+ * The input method a gym session is written with again. `activity` and `health_import` belong to
+ * activities, so a gym session never carries them; were one to, it is the user's own (`manual`).
+ */
+export function gymInputMethod(method: WorkoutInputMethod): GymWorkoutRequest['inputMethod'] {
+  return method === 'activity' || method === 'health_import' ? 'manual' : method;
+}
+
+/**
  * A saved workout as a `PUT` again (AC19: edit its day, duration, effort or name; and the undo of a
- * delete). Null when an exercise no longer exists (`canRewriteWorkout`): a `PUT` replaces the whole
+ * delete). An imported activity goes back as `activity`: an edit or an undo makes it the user's
+ * (spec 027 AC15). Null when an exercise no longer exists (`canRewriteWorkout`): a `PUT` replaces the whole
  * workout, so leaving it out would erase its sets (spec 009 Safety).
  */
 export function workoutToRequest(
@@ -172,7 +183,7 @@ export function workoutToRequest(
       })),
     }));
   if (!exercises.length) return null;
-  const inputMethod = workout.inputMethod === 'activity' ? 'manual' : workout.inputMethod;
+  const inputMethod = gymInputMethod(workout.inputMethod);
   return {
     kind: 'gym',
     exercises,

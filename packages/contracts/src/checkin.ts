@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDateSchema, MinuteOfDaySchema } from './profile';
+import { RecordSourceSchema, type RecordSource } from './record-source';
 
 /** Limits of the daily check-in (spec 011). */
 export const CHECKIN_LIMITS = {
@@ -22,9 +23,12 @@ export type StressLevel = z.infer<typeof StressLevelSchema>;
 export const WorkShiftSchema = z.enum(['morning', 'afternoon', 'night', 'off']);
 export type WorkShift = z.infer<typeof WorkShiftSchema>;
 
-/** Where a check-in came from. Only `manual` in spec 011; `health_import` is reserved (ADR 007). */
-export const CheckinSourceSchema = z.enum(['manual', 'health_import']);
-export type CheckinSource = z.infer<typeof CheckinSourceSchema>;
+/**
+ * Where the check-in's sleep came from (spec 027 AC8): `health_import` when it was read from Apple
+ * Health or Health Connect and the user did not change it. Stress and the shift are always the user's.
+ */
+export const CheckinSourceSchema = RecordSourceSchema;
+export type CheckinSource = RecordSource;
 
 export const SleepMinutesSchema = z.number().int().min(0).max(CHECKIN_LIMITS.sleepMinutesMax);
 
@@ -84,12 +88,18 @@ export const ExportedCheckinSchema = dailyCheckin
 export const CheckinUpsertRequestSchema = z
   .object({
     ...checkinAnswers,
+    /**
+     * `health_import` when the user saved the card without touching an imported sleep (spec 027
+     * AC9). The API keeps it only if the minutes are the imported ones stored for that day.
+     */
+    sleepSource: RecordSourceSchema.default('manual'),
     recordedAt: datetime,
     /** The user's local date. The API accepts it only within ±1 day of server UTC. */
     today: IsoDateSchema,
   })
   .superRefine(checkShiftHours);
-export type CheckinUpsertRequest = z.infer<typeof CheckinUpsertRequestSchema>;
+/** The body a client sends: `sleepSource` may be left out (an older app, a queued write), it means `manual`. */
+export type CheckinUpsertRequest = z.input<typeof CheckinUpsertRequestSchema>;
 
 export const CheckinDateParamSchema = z.object({ localDate: IsoDateSchema });
 

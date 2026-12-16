@@ -234,6 +234,9 @@ function toWorkout(row: WorkoutRow, sets: SetRow[]): Workout {
     inputMethod: row.inputMethod,
     programSessionId: row.programSessionId,
     plannedWorkoutId: row.plannedWorkoutId,
+    // The columns arrive with migration 0026 (spec 027); until then nothing is imported
+    importPlatform: null,
+    originName: null,
     exercises: [...byPosition.values()],
     recordedAt: row.recordedAt.toISOString(),
   };
@@ -536,7 +539,7 @@ export async function exportTrainingLog(db: Db, userId: string) {
     loadPrograms(db, eq(workoutPrograms.userId, userId)),
   ]);
   return {
-    workouts: log.reverse(),
+    workouts: log.reverse().map((w) => ({ ...w, externalId: null })),
     programs,
     customExercises: custom.map((row) => ({
       ...toExercise(row),

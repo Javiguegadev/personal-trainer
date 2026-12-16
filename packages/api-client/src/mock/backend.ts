@@ -1706,7 +1706,12 @@ export function createMockApiClient({
       const at = now().toISOString();
       // A new profile, or a weight typed in the profile form, is today's entry (spec 003 AC13).
       if (record.profile?.weightKg !== input.weightKg) {
-        putWeight(record, { localDate: input.today, weightKg: input.weightKg, recordedAt: at });
+        putWeight(record, {
+          localDate: input.today,
+          weightKg: input.weightKg,
+          source: 'manual',
+          recordedAt: at,
+        });
       }
       record.profile = {
         sex: input.sex,
@@ -1893,6 +1898,7 @@ export function createMockApiClient({
         putWeight(record, {
           localDate,
           weightKg: input.weightKg,
+          source: input.source,
           recordedAt: new Date(input.recordedAt).toISOString(),
         });
       }
@@ -1923,13 +1929,19 @@ export function createMockApiClient({
     saveCheckin: async (day, body) => {
       const { record } = await authenticateWithConsent();
       const { localDate } = parse(CheckinDateParamSchema, { localDate: day });
-      const { today, ...answers } = parse(CheckinUpsertRequestSchema, body);
+      const { today, sleepSource, ...answers } = parse(CheckinUpsertRequestSchema, body);
       const invalid = checkCheckinWrite(
         { localDate, today, recordedAt: answers.recordedAt },
         now(),
       );
       if (invalid) throw fail('validation_error', invalid);
       const stored = record.checkins.find((c) => c.localDate === localDate);
+      // An imported sleep stays imported only when the minutes are the stored ones (spec 027 D2).
+      const keepsImport =
+        sleepSource === 'health_import' &&
+        stored?.deletedAt === null &&
+        stored.source === 'health_import' &&
+        stored.sleepMinutes === answers.sleepMinutes;
       // The later device time wins, also against a delete (AC15).
       if (writeWins(stored?.recordedAt ?? null, answers.recordedAt)) {
         record.checkins = [
@@ -1937,7 +1949,7 @@ export function createMockApiClient({
           {
             localDate,
             ...answers,
-            source: 'manual',
+            source: keepsImport ? 'health_import' : 'manual',
             recordedAt: new Date(answers.recordedAt).toISOString(),
             deletedAt: null,
           },
@@ -3026,7 +3038,10 @@ export function createMockApiClient({
         recipeIngredients: Object.entries(record.recipeIngredients).flatMap(([recipeId, list]) =>
           list.map((ingredient) => ({ ...ingredient, recipeId })),
         ),
-        workouts: liveWorkouts(record).sort(newestWorkoutFirst).reverse(),
+        workouts: liveWorkouts(record)
+          .sort(newestWorkoutFirst)
+          .reverse()
+          .map((w) => ({ ...w, externalId: null })),
         // Deleted ones too, with `deletedAt`: the tombstone is still data we hold (spec 009 AC25).
         customExercises: record.customExercises.map((e) => ({
           ...e.exercise,

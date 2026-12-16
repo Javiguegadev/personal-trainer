@@ -95,6 +95,7 @@ export function reviewHistory() {
         record.weights = days.map((localDate) => ({
           localDate,
           weightKg: profileInput.weightKg,
+          source: 'manual' as const,
           recordedAt: `${localDate}T07:00:00.000Z`,
         }));
         record.mealItems = days.map((day) => meal(day, kcal));

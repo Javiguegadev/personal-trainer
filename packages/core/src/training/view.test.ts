@@ -39,6 +39,8 @@ const gym = (
   inputMethod: 'live',
   programSessionId: null,
   plannedWorkoutId: null,
+  importPlatform: null,
+  originName: null,
   exercises,
   recordedAt: `${localDate}T20:00:00.000Z`,
 });

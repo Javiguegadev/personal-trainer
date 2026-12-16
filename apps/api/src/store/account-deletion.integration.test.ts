@@ -539,6 +539,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       inputMethod: 'live' as const,
       programSessionId: null,
       plannedWorkoutId: null,
+      importPlatform: null,
+      originName: null,
       exercises: [
         {
           exerciseId,

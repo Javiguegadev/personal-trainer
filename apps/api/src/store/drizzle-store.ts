@@ -222,6 +222,8 @@ function toWeight(row: WeightRow) {
   return {
     localDate: row.localDate,
     weightKg: row.weightKg,
+    // The column arrives with migration 0026 (spec 027); until then every weight is typed
+    source: 'manual' as const,
     recordedAt: row.recordedAt.toISOString(),
   };
 }

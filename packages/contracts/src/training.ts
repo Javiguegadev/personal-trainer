@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDateSchema, LocaleSchema } from './profile';
+import { HealthPlatformSchema } from './record-source';
 
 /**
  * Limits of the exercise catalog and the workout log (spec 009). `TRAINING_LIMITS` in `profile.ts` is
@@ -217,6 +218,8 @@ export type ActivityType = z.infer<typeof ActivityTypeSchema>;
 /**
  * How a workout reached the log. `program`: started from a routine session (spec 010 AC18). `text`:
  * a draft of the sentence shortcut (spec 012), typed or dictated: the app cannot tell them apart.
+ * `health_import`: read from Apple Health or Health Connect and not edited since (spec 027); an edit
+ * through `PUT /me/workouts/:id` writes `activity`, so the value means "as imported".
  */
 export const WorkoutInputMethodSchema = z.enum([
   'live',
@@ -225,6 +228,7 @@ export const WorkoutInputMethodSchema = z.enum([
   'activity',
   'program',
   'text',
+  'health_import',
 ]);
 export type WorkoutInputMethod = z.infer<typeof WorkoutInputMethodSchema>;
 
@@ -341,9 +345,17 @@ export const WorkoutSchema = z.object({
   plannedWorkoutId: z.uuid().nullable(),
   /** In session order; empty for an activity. */
   exercises: z.array(WorkoutExerciseSchema),
+  /** The store it was imported from (spec 027); kept after the user edits it. */
+  importPlatform: HealthPlatformSchema.nullable(),
+  /** The app that recorded it in the store ("Garmin Connect"), when the store names one. */
+  originName: z.string().nullable(),
   recordedAt: datetime,
 });
 export type Workout = z.infer<typeof WorkoutSchema>;
+
+/** A workout in "Descargar mis datos": an imported one carries its id in the store (spec 027 AC18). */
+export const ExportedWorkoutSchema = WorkoutSchema.extend({ externalId: z.string().nullable() });
+export type ExportedWorkout = z.infer<typeof ExportedWorkoutSchema>;
 
 export const WorkoutIdParamSchema = z.object({ id: z.uuid() });
 export const WorkoutDeleteQuerySchema = z.object({ recordedAt: datetime });

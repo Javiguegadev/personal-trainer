@@ -275,6 +275,8 @@ export async function seedVoiceUser(t: TestApp): Promise<void> {
       inputMethod: 'program',
       programSessionId: SESSIONS.torso,
       plannedWorkoutId: null,
+      importPlatform: null,
+      originName: null,
       exercises: [
         {
           exerciseId: bench.id,
@@ -303,6 +305,8 @@ export async function seedVoiceUser(t: TestApp): Promise<void> {
       inputMethod: 'activity',
       programSessionId: null,
       plannedWorkoutId: null,
+      importPlatform: null,
+      originName: null,
       exercises: [],
       recordedAt: AT,
     },
@@ -318,6 +322,8 @@ export async function seedVoiceUser(t: TestApp): Promise<void> {
       inputMethod: 'activity',
       programSessionId: null,
       plannedWorkoutId: null,
+      importPlatform: null,
+      originName: null,
       exercises: [],
       recordedAt: AT,
     },

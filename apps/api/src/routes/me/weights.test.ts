@@ -82,14 +82,19 @@ describe('PUT /me/weights/{localDate} (spec 003 AC7, AC8, AC10, AC11)', () => {
 
   it('the profile save stored the weight as the entry of that day (AC13)', async () => {
     expect(await list()).toEqual([
-      { localDate: TODAY, weightKg: 70, recordedAt: NOW.toISOString() },
+      { localDate: TODAY, weightKg: 70, source: 'manual', recordedAt: NOW.toISOString() },
     ]);
   });
 
   it('stores the most recent weight on the profile and recomputes the targets', async () => {
     const before = await me();
     const saved = await put(TODAY, 66);
-    expect(saved.entry).toEqual({ localDate: TODAY, weightKg: 66, recordedAt: at(60) });
+    expect(saved.entry).toEqual({
+      localDate: TODAY,
+      weightKg: 66,
+      source: 'manual',
+      recordedAt: at(60),
+    });
 
     const after = await me();
     expect(after.profile?.weightKg).toBe(66);
@@ -108,7 +113,9 @@ describe('PUT /me/weights/{localDate} (spec 003 AC7, AC8, AC10, AC11)', () => {
     const exported = ExportResponseSchema.parse(await (await t.call('GET', '/me/export')).json());
     expect(exported.targets).toHaveLength(2);
     expect(exported.targets.filter((row) => row.validTo === null)).toHaveLength(1);
-    expect(exported.weights).toEqual([{ localDate: TODAY, weightKg: 66, recordedAt: at(60) }]);
+    expect(exported.weights).toEqual([
+      { localDate: TODAY, weightKg: 66, source: 'manual', recordedAt: at(60) },
+    ]);
   });
 
   it('replaces the entry of the same day (AC8)', async () => {
@@ -130,7 +137,12 @@ describe('PUT /me/weights/{localDate} (spec 003 AC7, AC8, AC10, AC11)', () => {
   it('keeps the write recorded later on its device, whatever the order of arrival (AC20)', async () => {
     await put(TODAY, 69, at(300));
     const late = await put(TODAY, 75, at(100));
-    expect(late.entry).toEqual({ localDate: TODAY, weightKg: 69, recordedAt: at(300) });
+    expect(late.entry).toEqual({
+      localDate: TODAY,
+      weightKg: 69,
+      source: 'manual',
+      recordedAt: at(300),
+    });
     expect(late.targetsChange).toBeNull();
     expect((await me()).profile?.weightKg).toBe(69);
   });

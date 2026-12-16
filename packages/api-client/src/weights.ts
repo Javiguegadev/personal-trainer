@@ -2,7 +2,12 @@
  * The weight log (spec 003): one cached list, optimistic writes, and mutation defaults registered by key
  * so a write queued offline can be sent after the app was closed and opened again (AC18–AC21).
  */
-import { WEIGHT_LIMITS, type WeightEntry, type WeightSaveResponse } from '@pt/contracts';
+import {
+  WEIGHT_LIMITS,
+  type RecordSource,
+  type WeightEntry,
+  type WeightSaveResponse,
+} from '@pt/contracts';
 import { addDays } from '@pt/core';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
@@ -24,6 +29,8 @@ export const weightKeys = {
 export interface SaveWeightVariables {
   localDate: string;
   weightKg: number;
+  /** `health_import` for a held imported weight the user adds (spec 027 AC11); typed by default. */
+  source?: RecordSource;
   /** Device time of the write. */
   recordedAt: string;
   today: string;
@@ -139,8 +146,8 @@ export function registerWeightMutations(queryClient: QueryClient, api: ApiClient
   queryClient.setMutationDefaults(weightKeys.save, {
     ...shared,
     mutationFn: ({ localDate, ...body }: SaveWeightVariables) => api.saveWeight(localDate, body),
-    onMutate: ({ localDate, weightKg, recordedAt }: SaveWeightVariables) =>
-      onMutate(localDate, { localDate, weightKg, recordedAt }),
+    onMutate: ({ localDate, weightKg, source, recordedAt }: SaveWeightVariables) =>
+      onMutate(localDate, { localDate, weightKg, source: source ?? 'manual', recordedAt }),
   });
   queryClient.setMutationDefaults(weightKeys.remove, {
     ...shared,

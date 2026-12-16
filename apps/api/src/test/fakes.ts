@@ -317,6 +317,7 @@ export class FakeStore implements Store {
       this.putWeight(rows, {
         localDate: data.today,
         weightKg: data.profile.weightKg,
+        source: 'manual',
         recordedAt: iso,
       });
     }
@@ -360,6 +361,7 @@ export class FakeStore implements Store {
       this.putWeight(rows, {
         localDate: write.localDate,
         weightKg: write.entry.weightKg,
+        source: 'manual',
         recordedAt: new Date(write.entry.recordedAt).toISOString(),
       });
     }
@@ -1183,7 +1185,10 @@ export class FakeStore implements Store {
         .flatMap((f) =>
           (this.recipeIngredients.get(f.id) ?? []).map((i) => ({ recipeId: f.id, ...i })),
         ),
-      workouts: this.liveWorkouts(rows).sort(newestWorkoutFirst).reverse(),
+      workouts: this.liveWorkouts(rows)
+        .sort(newestWorkoutFirst)
+        .reverse()
+        .map((w) => ({ ...w, externalId: null })),
       customExercises: this.customExercises
         .filter((e) => e.ownerId === userId)
         .map((e) => ({ ...e.exercise, deletedAt: e.deletedAt })),

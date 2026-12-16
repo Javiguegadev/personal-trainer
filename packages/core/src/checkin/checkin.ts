@@ -224,7 +224,12 @@ export function checkinToRequest(
   answers: CheckinAnswers,
   placement: { recordedAt: string; today: string },
 ): CheckinUpsertRequest {
-  return { ...answers, recordedAt: placement.recordedAt, today: placement.today };
+  return {
+    ...answers,
+    sleepSource: 'manual',
+    recordedAt: placement.recordedAt,
+    today: placement.today,
+  };
 }
 
 /**

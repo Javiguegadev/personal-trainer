@@ -5,7 +5,7 @@ import { CommunityExportSchema } from './community';
 import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profile';
 import { WeightEntrySchema } from './weight';
 import { FoodSchema, MealItemSchema, RecipeIngredientSchema } from './food';
-import { ExerciseSchema, ProgramSchema, WorkoutSchema } from './training';
+import { ExerciseSchema, ExportedWorkoutSchema, ProgramSchema } from './training';
 import { ExportedPlanSchema } from './plan';
 import { WeeklyReviewSchema } from './review';
 import { SafetyEventSchema } from './safety';
@@ -48,8 +48,11 @@ export const ExportResponseSchema = z.object({
   customFoods: z.array(FoodSchema),
   /** The ingredients of the user's recipes (spec 020 AC19). */
   recipeIngredients: z.array(RecipeIngredientSchema.extend({ recipeId: z.uuid() })),
-  /** The training log with its sets, oldest first (spec 009 AC25). */
-  workouts: z.array(WorkoutSchema),
+  /**
+   * The training log with its sets, oldest first (spec 009 AC25); an imported workout carries its
+   * platform, the app that recorded it and its id in the store (spec 027 AC18).
+   */
+  workouts: z.array(ExportedWorkoutSchema),
   /** The exercises the user created, deleted ones included with their date (spec 009 AC25). */
   customExercises: z.array(ExerciseSchema.extend({ deletedAt: datetime.nullable() })),
   /** The user's routines, deleted ones included with their date (spec 010 AC24). */

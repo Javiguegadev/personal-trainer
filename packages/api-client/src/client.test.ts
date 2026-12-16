@@ -309,6 +309,7 @@ describe('createApiClient', () => {
             entry: {
               localDate: '2026-11-11',
               weightKg: 70,
+              source: 'manual',
               recordedAt: '2026-11-11T10:00:00.000Z',
             },
             targetsChange: null,

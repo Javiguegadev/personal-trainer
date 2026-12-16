@@ -62,7 +62,7 @@ watch lose nothing.
   last 28 days. Given a profile with `ed_soft_stop`, then weight is not requested (and AC10 applies). _(free)_
 - **AC4** — Given a connected device, when the app comes to the foreground (at most once every 15 min)
   or the user pulls to refresh on Today, then a sync runs without blocking the screen; offline, its write
-  is queued like any other (ADR 005). Given a lost anchor or an expired changes token, then that sync
+  is queued like any other (spec 003 AC18–AC22). Given a lost anchor or an expired changes token, then that sync
   reads the last 28 days again. _(free)_
 - **AC5** — Given a connected device, then "Salud conectada" shows the last sync ("Hace 5 min"), what it
   brought ("2 noches, 1 peso, 3 entrenamientos"), the held weights (AC11), "Desconectar" and "Borrar los
@@ -236,7 +236,30 @@ RLS: unchanged; users read only their own rows and every write goes through `app
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1 (review, 2026-12-16): two imported copies of one workout from different apps keep the first one
     (AC14), as proposed.
+  - D2 (plan, 2026-12-16): the check-in upsert gains `sleepSource` (default `manual`); the API keeps
+    `health_import` only when the minutes are the imported ones stored for that day (AC9).
+  - D3 (plan): a check-in whose only answer is an imported sleep is still due on Today, until the user
+    answers stress or skips it (AC9).
+  - D4 (plan): held weights, and the ones the user discards, live on the device (no server state), so a
+    28-day read again does not ask twice.
+  - D5 (plan): the 3 % hold is `weightNeedingConfirmation` of spec 003 as it is: the latest weight 1–7
+    days before, the import's own earlier days included; without one, the weight is written.
+  - D6 (plan): an undo of a deleted imported workout goes through the same `PUT` as an edit, so it
+    becomes the user's (`activity`).
+  - D7 (human, 2026-12-16): "Borrar los datos importados" starts from zero: imported rows the user did
+    not change are removed for good (workouts and their tombstones included), so connecting again reads
+    the 28 days again. A workout the user deletes one by one is never imported again (AC14).
+  - D8 (human, 2026-12-16): weights keep their hard delete (spec 003): an imported weight deleted by
+    hand may come back on a full read (connecting again, a reinstall, an expired Android token).
+  - D9 (contracts): `CheckinUpsertRequest` and `WeightUpsertRequest` are the schemas' input types: the
+    new source fields may be left out (an older app, a write queued before the update) and mean
+    `manual`. The contracts file is `health-import.ts` (`health.ts` is the API status check);
+    `RecordSourceSchema` and `HealthPlatformSchema` live in `record-source.ts`.
+  - D10 (contracts): the request also carries `today` (as every write) and the response lists the dates
+    and store ids written, skipped and held, plus `deleted` workouts (AC16); held weights carry
+    `previousKg`. `DELETE /me/health/imported` takes `today` and answers with counts and the targets
+    change. The export's workouts carry `externalId`.
