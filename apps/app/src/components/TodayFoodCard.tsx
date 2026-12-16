@@ -1,4 +1,4 @@
-import type { Profile, Targets } from '@pt/contracts';
+import type { Profile, TargetOverride, Targets } from '@pt/contracts';
 import { dailyTotals, showsFoodNumbers } from '@pt/core';
 import { useRouter } from 'expo-router';
 import { tokens } from '@pt/ui';
@@ -11,13 +11,23 @@ import { Button } from './Button';
 import { FeedbackCard } from './FeedbackCard';
 import { Notice } from './Notice';
 import { NutritionSummaryCard } from './NutritionSummaryCard';
+import { TargetOverrideNotice } from './TargetOverrideNotice';
 import { TargetsCard } from './TargetsCard';
 
 /**
  * The food block of "Today" (spec 005 AC17): what was eaten today against the targets, and "Registrar
  * comida". With an eating-disorder signal the plain targets card stays, without eaten numbers (AC18).
  */
-export function TodayFoodCard({ profile, targets }: { profile: Profile; targets: Targets | null }) {
+export function TodayFoodCard({
+  profile,
+  targets,
+  override,
+}: {
+  profile: Profile;
+  targets: Targets | null;
+  /** The nutritionist's targets, applied or suspended (spec 022 AC17). */
+  override: TargetOverride | null;
+}) {
   const { t } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
@@ -33,6 +43,7 @@ export function TodayFoodCard({ profile, targets }: { profile: Profile; targets:
     return (
       <>
         <TargetsCard status="ready" targets={targets} breakdown={null} />
+        <TargetOverrideNotice override={override} />
         {logFood}
       </>
     );
@@ -59,6 +70,7 @@ export function TodayFoodCard({ profile, targets }: { profile: Profile; targets:
           <Button variant="secondary" label={t.common.retry} onPress={() => void log.refetch()} />
         </>
       ) : null}
+      <TargetOverrideNotice override={override} />
       {logFood}
       {log.data ? (
         <FeedbackCard

@@ -91,7 +91,7 @@ export async function createFoodSearchTool(
       .slice(0, MEAL_DRAFT_LIMITS.toolQueriesMax)
       .map((query) => {
         const ids = searchFoods(
-          catalog.index,
+          catalog.draftIndex,
           query,
           locale,
           MEAL_DRAFT_LIMITS.toolResultsPerQuery,

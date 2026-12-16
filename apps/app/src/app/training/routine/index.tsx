@@ -1,5 +1,5 @@
 import { saveProgramVariables } from '@pt/api-client';
-import { PROGRAM_LIMITS, type Profile, type Program, type VoiceOperation } from '@pt/contracts';
+import type { Profile, Program, VoiceOperation } from '@pt/contracts';
 import {
   canSaveProgram,
   programToDraft,
@@ -16,13 +16,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
-import { Card } from '@/components/Card';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
-import { ProgramExerciseRow } from '@/components/ProgramExerciseRow';
+import { RoutineEditorFields } from '@/components/RoutineEditorFields';
 import { Screen } from '@/components/Screen';
 import { SyncBadge } from '@/components/SyncBadge';
-import { TextField } from '@/components/TextField';
 import { EditFailure, VoiceEditorGone } from '@/components/VoiceEditors';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -34,7 +32,6 @@ import {
   useProgram,
   useSaveProgram,
 } from '@/lib/api';
-import { newId } from '@/lib/id';
 import { dispatchRoutineDraft, setRoutineDraft, useRoutineDraft } from '@/lib/routineDraft';
 import { readVoiceLine, replaceVoiceRow } from '@/lib/voiceDraft';
 
@@ -105,7 +102,7 @@ function RoutineScreen({
   onRetry: () => void;
   voice: VoiceRoutine | null;
 }) {
-  const { t, format, locale } = useI18n();
+  const { t, locale } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
   const draft = useRoutineDraft();
@@ -113,7 +110,6 @@ function RoutineScreen({
   const save = useSaveProgram();
   const remove = useDeleteProgram();
   const pendingIds = usePendingTrainingIds();
-  const [openRow, setOpenRow] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'replace' | 'delete' | null>(null);
   const [voiceFailure, setVoiceFailure] = useState<VoiceEditFailure | null>(null);
   const r = t.routine;
@@ -259,101 +255,13 @@ function RoutineScreen({
           {r.painLine}
         </AppText>
       ) : null}
-      <TextField
-        label={e.name}
-        value={draft.name}
-        onChangeText={(name) => dispatchRoutineDraft({ type: 'rename', name })}
-        maxLength={PROGRAM_LIMITS.nameMax}
-        testID="routine-name"
+      <RoutineEditorFields
+        draft={draft}
+        dispatch={dispatchRoutineDraft}
+        onAddExercise={(sessionId) =>
+          router.push({ pathname: '/training/picker', params: { routine: sessionId } })
+        }
       />
-      {draft.sessions.map((session, s) => (
-        <Card key={session.id} title={session.name || format(e.newSession, { n: s + 1 })}>
-          <TextField
-            label={e.sessionName}
-            value={session.name}
-            onChangeText={(name) =>
-              dispatchRoutineDraft({ type: 'renameSession', sessionId: session.id, name })
-            }
-            maxLength={PROGRAM_LIMITS.sessionNameMax}
-            testID={`routine-session-name-${s}`}
-          />
-          {session.exercises.length === 0 ? (
-            <AppText tone="muted">{e.emptySession}</AppText>
-          ) : (
-            session.exercises.map((exercise, i) => {
-              const rowKey = `${session.id}:${i}`;
-              return (
-                <ProgramExerciseRow
-                  key={`${rowKey}:${exercise.exerciseId ?? exercise.label}`}
-                  exercise={exercise}
-                  index={i}
-                  count={session.exercises.length}
-                  open={openRow === rowKey}
-                  onToggle={() => setOpenRow(openRow === rowKey ? null : rowKey)}
-                  onChange={(patch) =>
-                    dispatchRoutineDraft({
-                      type: 'updateExercise',
-                      sessionId: session.id,
-                      index: i,
-                      patch,
-                    })
-                  }
-                  onMove={(offset) => {
-                    setOpenRow(null);
-                    dispatchRoutineDraft({
-                      type: 'moveExercise',
-                      sessionId: session.id,
-                      index: i,
-                      offset,
-                    });
-                  }}
-                  onRemove={() => {
-                    setOpenRow(null);
-                    dispatchRoutineDraft({
-                      type: 'removeExercise',
-                      sessionId: session.id,
-                      index: i,
-                    });
-                  }}
-                  testID={`routine-exercise-${s}-${i}`}
-                />
-              );
-            })
-          )}
-          {session.exercises.length < PROGRAM_LIMITS.exercisesPerSessionMax ? (
-            <Button
-              variant="secondary"
-              label={e.addExercise}
-              onPress={() =>
-                router.push({ pathname: '/training/picker', params: { routine: session.id } })
-              }
-              testID={`routine-add-exercise-${s}`}
-            />
-          ) : null}
-          {draft.sessions.length > PROGRAM_LIMITS.sessionsMin ? (
-            <Button
-              variant="ghost"
-              label={e.removeSession}
-              onPress={() => dispatchRoutineDraft({ type: 'removeSession', sessionId: session.id })}
-              testID={`routine-remove-session-${s}`}
-            />
-          ) : null}
-        </Card>
-      ))}
-      {draft.sessions.length < PROGRAM_LIMITS.sessionsMax ? (
-        <Button
-          variant="secondary"
-          label={e.addSession}
-          onPress={() =>
-            dispatchRoutineDraft({
-              type: 'addSession',
-              id: newId(),
-              name: format(e.newSession, { n: draft.sessions.length + 1 }),
-            })
-          }
-          testID="routine-add-session"
-        />
-      ) : null}
       {/* "Cambiar de rutina" and "Borrar rutina" are not edits of a voice command (D27). */}
       {isNew || voice ? null : (
         <View style={styles.danger}>

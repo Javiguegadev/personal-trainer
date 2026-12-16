@@ -19,7 +19,12 @@ import {
 import { addDays, customFoodAsFood, mealItemFromRequest, recipeInLocale } from '@pt/core';
 import { keepPreviousData, queryOptions, skipToken, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
-import { reviewKey } from './keys';
+import {
+  communityKeys,
+  markSavedInCommunity,
+  type RecipePublicationState,
+} from './community-cache';
+import { communityKey, reviewKey, waterKey } from './keys';
 import { cachedWeekMealItem, cancelWeekLogs, invalidateWeekLogs, setWeekMealItem } from './week';
 import { isRejected } from './weights';
 
@@ -78,12 +83,18 @@ export interface DeleteMealItemVariables {
   recordedAt: string;
 }
 
-export interface FavouriteFoodVariables {
-  food: Food;
-  favourite: boolean;
-  /** Locale of the favourites list the food is added to. */
-  locale: Locale;
-}
+/**
+ * Save or remove a favourite. Removing needs only the food's id: a saved recipe no longer in the
+ * community has no food to show (spec 026 D16).
+ */
+export type FavouriteFoodVariables =
+  | {
+      food: Food;
+      favourite: boolean;
+      /** Locale of the favourites list the food is added to. */
+      locale: Locale;
+    }
+  | { food: { id: string }; favourite: false; locale: Locale };
 
 export interface SaveCustomFoodVariables {
   /** Client-generated food id. */
@@ -220,12 +231,23 @@ export function customFoodsQueryOptions(api: ApiClient, locale: Locale) {
 
 /**
  * A recipe with its ingredients, to edit it (spec 020 AC16, AC17). Kept in the offline cache like the
- * user's own foods, so a recipe opened once can be edited without a connection (AC18).
+ * user's own foods, so a recipe opened once can be edited without a connection (AC18). The same
+ * answer holds its community publication, kept apart for the recipe screen (spec 026 D11).
  */
 export function recipeQueryOptions(api: ApiClient, id: string | null, locale: Locale) {
   return queryOptions({
     queryKey: foodKeys.recipe(id ?? '', locale),
-    queryFn: id ? () => api.recipe(id, locale) : skipToken,
+    queryFn: id
+      ? // No return type here: Babel reads `(…): T =>` in a conditional as its `:` (Metro fails).
+        async ({ client }) => {
+          const { recipe, publication, basedOn } = await api.ownRecipe(id, locale);
+          client.setQueryData<RecipePublicationState>(communityKeys.publication(id), {
+            publication,
+            basedOn,
+          });
+          return recipe;
+        }
+      : skipToken,
     retry,
   });
 }
@@ -330,6 +352,8 @@ export function registerFoodMutations(queryClient: QueryClient, api: ApiClient):
         invalidateWeekLogs(queryClient),
         // A logged day can start or extend the streak (spec 014 AC9).
         queryClient.invalidateQueries({ queryKey: reviewKey }),
+        // A drink in ml counts as water (spec 023 AC6).
+        queryClient.invalidateQueries({ queryKey: waterKey }),
       ]);
     },
   };
@@ -356,13 +380,17 @@ export function registerFoodMutations(queryClient: QueryClient, api: ApiClient):
       const previous = queryClient.getQueriesData<Food[]>({ queryKey: foodKeys.favouritesAll });
       // The food is added to the list of its locale; the other locales are refetched afterwards.
       queryClient.setQueryData<Food[]>(foodKeys.favourites(locale), (foods = []) =>
-        withFavourite(foods, food, favourite),
+        favourite && 'name' in food
+          ? withFavourite(foods, food, true)
+          : foods.filter((f) => f.id !== food.id),
       );
       if (!favourite) {
         queryClient.setQueriesData<Food[]>({ queryKey: foodKeys.favouritesAll }, (foods) =>
           foods?.filter((f) => f.id !== food.id),
         );
       }
+      // "Guardar" of a community recipe or a dish (spec 026 AC8).
+      markSavedInCommunity(queryClient, food.id, favourite);
       queryClient.setQueryData(foodKeys.rejected, null);
       return { previous };
     },
@@ -376,7 +404,11 @@ export function registerFoodMutations(queryClient: QueryClient, api: ApiClient):
     },
     onSettled: async () => {
       if (!lastInQueue()) return;
-      await queryClient.invalidateQueries({ queryKey: foodKeys.favouritesAll });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: foodKeys.favouritesAll }),
+        // "Guardadas" and the counts of saves (spec 026 AC5, AC8).
+        queryClient.invalidateQueries({ queryKey: communityKey }),
+      ]);
     },
   });
 }
@@ -412,6 +444,8 @@ export function registerCustomFoodMutations(queryClient: QueryClient, api: ApiCl
       queryClient.invalidateQueries({ queryKey: foodKeys.recentsAll }),
       queryClient.invalidateQueries({ queryKey: foodKeys.favouritesAll }),
       queryClient.invalidateQueries({ queryKey: foodKeys.log }),
+      // A published recipe's edit or deletion changes the community (spec 026 AC3, AC4).
+      queryClient.invalidateQueries({ queryKey: communityKey }),
     ]);
   };
 

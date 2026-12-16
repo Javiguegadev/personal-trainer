@@ -8,6 +8,8 @@ import {
   formatShortDate,
   formatWeekdayDay,
   formatWeekdayLongDay,
+  momentParts,
+  nameInSentence,
   parseDecimal,
 } from './format';
 
@@ -83,5 +85,47 @@ describe('formatMinuteOfDay', () => {
     expect(formatMinuteOfDay(720, 'en')).toBe('12:00 PM');
     expect(formatMinuteOfDay(1110, 'en')).toBe('6:30 PM');
     expect(formatMinuteOfDay(1439, 'en')).toBe('11:59 PM');
+  });
+});
+
+describe('momentParts', () => {
+  // Local times, so the test holds in any time zone.
+  const now = new Date(2026, 11, 9, 12, 0);
+
+  it('names today, yesterday and tomorrow, with the local time (spec 022 AC9)', () => {
+    expect(momentParts(new Date(2026, 11, 9, 10, 42), now, 'es')).toEqual({
+      day: 'today',
+      date: '9 dic',
+      time: '10:42',
+    });
+    expect(momentParts(new Date(2026, 11, 8, 23, 59), now, 'es').day).toBe('yesterday');
+    expect(momentParts(new Date(2026, 11, 10, 0, 5), now, 'en')).toEqual({
+      day: 'tomorrow',
+      date: '10 Dec',
+      time: '12:05 AM',
+    });
+  });
+
+  it('gives the date of any other day, with the year when it is not this year', () => {
+    expect(momentParts(new Date(2026, 11, 3, 9, 7), now, 'es')).toEqual({
+      day: 'other',
+      date: '3 dic',
+      time: '09:07',
+    });
+    expect(momentParts(new Date(2025, 11, 31, 18, 30), now, 'es').date).toBe('31 dic 2025');
+  });
+});
+
+describe('nameInSentence', () => {
+  it('lowers the first letter of a name inside a sentence', () => {
+    expect(nameInSentence('Press de banca', 'es')).toBe('press de banca');
+    expect(nameInSentence('Élévations latérales', 'es')).toBe('élévations latérales');
+    expect(nameInSentence('Bench press', 'en')).toBe('bench press');
+  });
+
+  it('keeps an acronym and a name already in lower case', () => {
+    expect(nameInSentence('RDL con mancuernas', 'es')).toBe('RDL con mancuernas');
+    expect(nameInSentence('EZ bar curl', 'en')).toBe('EZ bar curl');
+    expect(nameInSentence('curl martillo', 'es')).toBe('curl martillo');
   });
 });

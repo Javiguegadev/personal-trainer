@@ -41,6 +41,34 @@ export const ApiErrorCodeSchema = z.enum([
   'apple_unavailable',
   // Recipes (spec 020): a recipe cannot be an ingredient of another
   'recipe_in_recipe',
+  // Professional accounts (spec 022): not a professional, waiting for the check, suspended; a request
+  // already sent; a client under 18; the client limit; a scope held by another link; the targets a
+  // professional cannot propose; a routine changed since its proposal
+  'not_professional',
+  'professional_pending',
+  'professional_suspended',
+  'professional_exists',
+  'adult_only',
+  'client_limit',
+  'scope_taken',
+  'targets_not_allowed',
+  'stale',
+  // Proposals (spec 022 part b): 5 pending per link; one already decided or withdrawn; one expired
+  'proposals_limit',
+  'proposal_decided',
+  'proposal_expired',
+  // Community recipes (spec 026): a text or alias refused by the screening, a declared diet an
+  // ingredient breaks, an alias taken or changed too soon, no alias yet, a recipe that cannot be
+  // published, one's own recipe rated, a recipe reported twice, a daily limit reached
+  'text_rejected',
+  'diet_mismatch',
+  'alias_taken',
+  'alias_change_too_soon',
+  'alias_required',
+  'not_publishable',
+  'own_recipe',
+  'already_reported',
+  'daily_limit',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

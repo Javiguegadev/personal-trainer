@@ -1,4 +1,4 @@
-import { foodKeys, weightKeys } from '@pt/api-client';
+import { foodKeys, strengthKeys, waterKeys, weightKeys } from '@pt/api-client';
 import { useIsMutating } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { tokens } from '@pt/ui';
@@ -12,9 +12,10 @@ import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
 import { VoiceButton } from '@/components/VoiceButton';
-import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
+import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useCanListen } from '@/hooks/useCanListen';
 import { useI18n } from '@/hooks/useI18n';
+import { useProfessional } from '@/lib/api';
 import { THEME_PREFERENCES } from '@/lib/colorScheme';
 import { signOut } from '@/lib/session';
 import { setThemePreference, useThemePreference } from '@/lib/themePreference';
@@ -23,24 +24,27 @@ import { setSpeakSummary, useSpeakSummary } from '@/lib/voicePrefs';
 /**
  * Profile tab (spec 003 AC2, AC22): the profile form, "Lo que sé de ti" (spec 014 AC11), privacy,
  * data sources (spec 005 AC3), appearance (system, light or dark, per device), "Leer el resumen en voz
- * alta" where the phone can listen (spec 021 AC16, per device) and sign out. Signing out deletes the
+ * alta" where the phone can listen (spec 021 AC16, per device), "Mis profesionales" and the
+ * professional side (spec 022 AC1–AC3), the alias of the community (spec 026) and sign out. Signing out deletes the
  * queue of writes, so with writes waiting it asks first and says how many would be lost.
  */
 export default function ProfileTabScreen() {
   const { t, format } = useI18n();
   const themePreference = useThemePreference();
-  const voiceToast = useVoiceUndoToast();
+  const tabToasts = useTabToasts();
   const canListen = useCanListen();
   const speakSummary = useSpeakSummary();
   const router = useRouter();
   const pending =
     useIsMutating({ mutationKey: weightKeys.mutations }) +
-    useIsMutating({ mutationKey: foodKeys.mutations });
+    useIsMutating({ mutationKey: foodKeys.mutations }) +
+    useIsMutating({ mutationKey: waterKeys.mutations }) +
+    useIsMutating({ mutationKey: strengthKeys.mutations });
   const [confirming, setConfirming] = useState(false);
   const p = t.profileTab;
 
   return (
-    <Screen testID="profile-tab-screen" floating={<VoiceButton />} footer={voiceToast ?? undefined}>
+    <Screen testID="profile-tab-screen" floating={<VoiceButton />} footer={tabToasts ?? undefined}>
       <AppText variant="title">{p.title}</AppText>
       <OfflineBanner />
       <Button
@@ -63,10 +67,23 @@ export default function ProfileTabScreen() {
       />
       <Button
         variant="secondary"
+        label={p.alias}
+        onPress={() => router.push('/settings/alias')}
+        testID="open-alias"
+      />
+      <Button
+        variant="secondary"
         label={p.privacy}
         onPress={() => router.push('/settings/privacy')}
         testID="open-privacy"
       />
+      <Button
+        variant="secondary"
+        label={t.pro.links.entry}
+        onPress={() => router.push('/settings/my-professionals')}
+        testID="open-my-professionals"
+      />
+      <ProfessionalEntry />
       <Button
         variant="secondary"
         label={p.sources}
@@ -120,6 +137,36 @@ export default function ProfileTabScreen() {
         />
       )}
     </Screen>
+  );
+}
+
+/**
+ * "Soy nutricionista o entrenador", or the status of the request once sent, and "Panel profesional"
+ * once approved (spec 022 AC1, AC2).
+ */
+function ProfessionalEntry() {
+  const { t } = useI18n();
+  const router = useRouter();
+  const professional = useProfessional();
+  const status = professional.data?.professional?.status;
+  const r = t.pro.request;
+  return (
+    <>
+      {status === 'approved' ? (
+        <Button
+          variant="secondary"
+          label={t.pro.panel.entry}
+          onPress={() => router.push('/pro')}
+          testID="open-pro-panel"
+        />
+      ) : null}
+      <Button
+        variant="secondary"
+        label={status ? r.entryStatus[status] : r.entry}
+        onPress={() => router.push('/settings/professional')}
+        testID="open-professional"
+      />
+    </>
   );
 }
 

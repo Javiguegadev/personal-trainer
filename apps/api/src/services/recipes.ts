@@ -3,6 +3,7 @@ import {
   type Food,
   type Locale,
   type Recipe,
+  type RecipeIngredient,
   type RecipeUpsertRequest,
 } from '@pt/contracts';
 import { buildRecipe, checkRecipe, recipeIsStale, recipeServings } from '@pt/core';
@@ -14,7 +15,30 @@ export type RecipeSaveResult =
   | { status: 'invalid'; fields: Record<string, string> }
   | { status: 'not_found'; fields: Record<string, string> }
   | { status: 'recipe_in_recipe' }
-  | { status: 'food_limit_reached' };
+  | { status: 'food_limit_reached' }
+  | { status: 'text_rejected'; fields: Record<string, string> }
+  | { status: 'diet_mismatch' };
+
+/** Why a write is refused before it is stored (spec 026: a published recipe's edit, AC4 and D2). */
+export type RecipeGuardRefusal = Extract<
+  RecipeSaveResult,
+  { status: 'text_rejected' } | { status: 'diet_mismatch' }
+>;
+
+export interface RecipeSaveOptions {
+  /**
+   * Ingredients to keep by id when the recipe is new: a copy keeps the original's (spec 026). The
+   * stored ingredients are used otherwise.
+   */
+  kept?: ReadonlyMap<string, RecipeIngredient>;
+  /** The community recipe a new recipe copies (spec 026 D6). */
+  basedOnRecipeId?: string;
+  /** Checks the computed recipe before it is stored; a refusal is answered as it is. */
+  guard?: (recipe: {
+    name: string;
+    ingredients: RecipeIngredient[];
+  }) => Promise<RecipeGuardRefusal | null>;
+}
 
 /** The foods of these ids the user may read, in one language (the snapshot language of a write). */
 async function foodsIn(
@@ -53,6 +77,7 @@ export async function saveRecipe(
   userId: string,
   id: string,
   request: RecipeUpsertRequest,
+  options: RecipeSaveOptions = {},
 ): Promise<RecipeSaveResult> {
   const stored = await deps.store.getRecipe(userId, id);
   // An id of a food that is not one of the user's recipes answers 404 before anything else (AC14);
@@ -60,7 +85,9 @@ export async function saveRecipe(
   if (!stored && (await resolveFoods(deps.store, catalog, userId, [id])).size > 0) {
     return { status: 'not_found', fields: { id: 'not_found' } };
   }
-  const kept = new Map((stored?.ingredients ?? []).map((i) => [i.id, i]));
+  const kept: ReadonlyMap<string, RecipeIngredient> = stored
+    ? new Map(stored.ingredients.map((i) => [i.id, i]))
+    : (options.kept ?? new Map());
   const foodIds = request.ingredients.flatMap((i) => {
     if (i.kind === 'food') return [i.foodId];
     const foodId = kept.get(i.id)?.foodId;
@@ -92,6 +119,8 @@ export async function saveRecipe(
     }
     return { status: 'invalid', fields };
   }
+  const refused = await options.guard?.({ name: request.name, ingredients: built.ingredients });
+  if (refused) return refused;
   if (!stored) {
     const own = await deps.store.listCustomFoods(userId);
     if (own.length >= CUSTOM_FOOD_LIMITS.foodsMax && !own.some((f) => f.id === id)) {
@@ -109,6 +138,7 @@ export async function saveRecipe(
       recipeServings: request.servings,
       recipeTotal: request.totalQuantity,
       ingredients: built.ingredients,
+      ...(options.basedOnRecipeId && !stored ? { basedOnRecipeId: options.basedOnRecipeId } : {}),
     },
     deps.now(),
   );

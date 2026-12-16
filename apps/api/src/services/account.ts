@@ -27,6 +27,9 @@ export async function deleteAccount(
       });
     }
   }
+  // A professional's proposals that no client accepted go with them; the accepted ones stay in their
+  // clients' data, without the link or the sender (spec 022 AC20, D30).
+  await deps.store.deleteUnacceptedProposals(user.userId);
   await deps.authAdmin.deleteUser(user.userId);
   const email = inviteEmail(user.email);
   if (email) await deps.store.deleteInvite(email);

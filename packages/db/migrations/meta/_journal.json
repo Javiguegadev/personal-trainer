@@ -134,6 +134,55 @@
       "when": 1796305208844,
       "tag": "0018_drinks_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796757337131,
+      "tag": "0019_professional_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796820747054,
+      "tag": "0020_professional_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796823076646,
+      "tag": "0021_target_override_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797003733775,
+      "tag": "0022_dishes",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797272895932,
+      "tag": "0023_water",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797287799340,
+      "tag": "0024_strength_standing",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797346481558,
+      "tag": "0025_community_recipes",
+      "breakpoints": true
     }
   ]
 }

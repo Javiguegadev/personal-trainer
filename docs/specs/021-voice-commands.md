@@ -416,6 +416,14 @@ RLS: no new table. `CONSENT_VERSION` becomes `2026-12-v12` (new consent text, es
     type said too when it is of the same kind ("Fútbol" and `football`), instead of the name alone;
     a type of another kind is dropped. The edit screens open such an activity on the week activity's
     chip (`savedActivityChoice` in core), so the name is never lost.
+  - D35 (2026-12-08, from the other eval failures). The prompt now says: on another day than today
+    the verb comer without "me" is lunch; a dish the catalog lacks is given as its parts, never one
+    part for the whole; a recipe's vegetables, fruits, tubers, meat and fish are raw unless cooking
+    is said; a change of a session, an activity or an item the tools do not have is still its
+    operation with a null ref (the app says it was not found), never `unclear`; a part of the day
+    ("esta mañana") searches every meal. The eval accepts a list of week actions that leave the same
+    week: a match day's time may come as `set_activity_time` or `set_match_day` (es-118).
+    **The eval has not run since: run it again before the feature ships (it spends API money).**
 - Acceptance criteria and where they are proven (E2E: `apps/e2e/tests/voice-commands.spec.ts`; the
   rest in the Vitest suites of `core/voice`, `ai`, the API route and the mock):
   - E2E: AC1 (on the five tabs with its label, covered by a stacked screen), AC2 (the field without a

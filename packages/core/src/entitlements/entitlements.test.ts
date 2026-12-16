@@ -6,7 +6,7 @@ import {
   WORKOUT_DRAFT_LIMITS,
 } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
-import { canUse, PLANS } from './entitlements';
+import { canUse, MEAL_PLAN_MODES, PLANS } from './entitlements';
 
 describe('canUse and the beta plan (spec 014 AC14)', () => {
   it('keeps the daily caps the AI routes have today', () => {
@@ -36,5 +36,11 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
   it('allows 40 voice commands a day (spec 021 AC19)', () => {
     expect(canUse('beta', 'voice_command', 39)).toEqual({ allowed: true, remaining: 1, cap: 40 });
     expect(canUse('beta', 'voice_command', 40)).toEqual({ allowed: false, remaining: 0, cap: 40 });
+  });
+});
+
+describe('the meal plan mode (spec 025)', () => {
+  it('gives the beta the free plan until the AI plan ships', () => {
+    expect(MEAL_PLAN_MODES.beta).toBe('core');
   });
 });

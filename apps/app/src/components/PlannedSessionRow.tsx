@@ -22,6 +22,7 @@ export function PlannedSessionRow({
   pending = false,
   onAction,
   onOpen,
+  proposedBy = null,
 }: {
   planned: PlannedWorkout;
   action: PlannedSessionAction | null;
@@ -31,6 +32,8 @@ export function PlannedSessionRow({
   onAction?: () => void;
   /** Opens the planning sheet to change or remove it (spec 013 AC12): today and future days. */
   onOpen?: () => void;
+  /** "Propuesto por Ana" when a professional proposed it (spec 022 AC15). */
+  proposedBy?: string | null;
 }) {
   const { t, format } = useI18n();
   const text = usePlanText();
@@ -61,6 +64,11 @@ export function PlannedSessionRow({
         <AppText weight={prefix ? 'bold' : 'regular'}>
           {prefix ? format(prefix, { session: line }) : line}
         </AppText>
+        {proposedBy ? (
+          <AppText variant="caption" tone="muted" testID="planned-session-proposed-by">
+            {proposedBy}
+          </AppText>
+        ) : null}
         {pending ? <SyncBadge /> : null}
       </Pressable>
       {action && onAction ? (

@@ -19,7 +19,7 @@ const DEFAULT_GRAMS = 100;
  * log limit of 2000 g or ml (a 1.5 l bottle, a whole recipe); at least one serving.
  */
 export function servingsMaxFor(servingGrams: number): number {
-  const { gramsMax, servingsMax, servingsMin, servingsStep } = FOOD_LOG_LIMITS;
+  const { gramsMax, servingsMax, servingsMin, servingsInputStep: servingsStep } = FOOD_LOG_LIMITS;
   if (servingGrams <= 0) return servingsMax;
   const fitting = Math.floor(gramsMax / servingGrams / servingsStep) * servingsStep;
   return Math.min(servingsMax, Math.max(servingsMin, fitting));

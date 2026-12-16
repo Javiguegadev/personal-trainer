@@ -18,6 +18,7 @@ import { Card } from '@/components/Card';
 import { ExerciseProgressChart } from '@/components/ExerciseProgressChart';
 import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
+import { StandingCard } from '@/components/StandingCard';
 import { useI18n } from '@/hooks/useI18n';
 import { useSetFormat } from '@/hooks/useSetFormat';
 import { useTheme } from '@/hooks/useTheme';
@@ -118,6 +119,15 @@ function ExercisePage({ profile }: { profile: Profile }) {
               </AppText>
             ) : null}
           </Card>
+        ) : null}
+        {tracking === 'weight_reps' ? (
+          // Spec 024 AC9, AC10: nothing with comparisons off or hidden by a safety rule (AC5).
+          <StandingCard
+            exerciseId={exercise.id}
+            hasSessions={sessions.length > 0}
+            today={today}
+            fmt={fmt}
+          />
         ) : null}
         {showBests && series.length >= WORKOUT_LIMITS.chartSessionsMin ? (
           <ExerciseProgressChart points={series} fmt={fmt} />

@@ -148,6 +148,7 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     betaInviteOnly: config.betaInviteOnly,
     assistantLabEmails: config.assistantLabEmails,
     aiDailyBudgetUsd: config.aiDailyBudgetUsd,
+    strengthCohortSynthetic: config.strengthCohortSynthetic,
     apple: config.apple ? createAppleClient(config.apple) : null,
     now: () => new Date(),
   };

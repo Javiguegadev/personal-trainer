@@ -2,6 +2,8 @@ import type { LengthMeasurement, WeightMeasurement } from '@pt/contracts';
 
 export const KG_PER_LB = 0.45359237;
 export const CM_PER_INCH = 2.54;
+/** A US fluid ounce (spec 023: water for imperial users). */
+export const ML_PER_FL_OZ = 29.5735295625;
 
 /** Round to a fixed number of decimals, avoiding binary float artifacts (e.g. 1.005). */
 export function roundTo(value: number, decimals = 1): number {
@@ -15,6 +17,14 @@ export function lbToKg(lb: number): number {
 
 export function kgToLb(kg: number): number {
   return kg / KG_PER_LB;
+}
+
+export function mlToFlOz(ml: number): number {
+  return ml / ML_PER_FL_OZ;
+}
+
+export function flOzToMl(flOz: number): number {
+  return flOz * ML_PER_FL_OZ;
 }
 
 export function inchToCm(inches: number): number {

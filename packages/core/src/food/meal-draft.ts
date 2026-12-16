@@ -56,12 +56,12 @@ function defaultPortion(food: Food): CheckedPortion {
 
 const roundServings = (value: number) =>
   clamp(
-    Math.round(value / FOOD_LOG_LIMITS.servingsStep) * FOOD_LOG_LIMITS.servingsStep,
+    Math.round(value / FOOD_LOG_LIMITS.servingsInputStep) * FOOD_LOG_LIMITS.servingsInputStep,
     FOOD_LOG_LIMITS.servingsMin,
     FOOD_LOG_LIMITS.servingsMax,
   );
 const servingsOutOfRange = (value: number) =>
-  value < FOOD_LOG_LIMITS.servingsMin - FOOD_LOG_LIMITS.servingsStep / 2 ||
+  value < FOOD_LOG_LIMITS.servingsMin - FOOD_LOG_LIMITS.servingsInputStep / 2 ||
   value > FOOD_LOG_LIMITS.servingsMax;
 
 /** The portion of one item, kept within the limits of the food log (spec 005 AC8, spec 007 AC9). */

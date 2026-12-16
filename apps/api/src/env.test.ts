@@ -102,6 +102,19 @@ describe('readEnv (spec 018 AC2)', () => {
         .assistantLabEmails,
     ).toEqual(['ana@example.com', 'bo@example.com']);
   });
+
+  it('lets synthetic users into the strength cohorts only in dev (spec 024 AC16)', () => {
+    expect(readEnv({}).config.strengthCohortSynthetic).toBe(false);
+    const dev = readEnv({ STRENGTH_COHORT_SYNTHETIC: 'include' });
+    expect(dev.problems).toEqual({});
+    expect(dev.config.strengthCohortSynthetic).toBe(true);
+    expect(readEnv({ STRENGTH_COHORT_SYNTHETIC: 'yes' }).problems).toEqual({
+      STRENGTH_COHORT_SYNTHETIC: 'invalid',
+    });
+    const production = readEnv({ ...PRODUCTION, STRENGTH_COHORT_SYNTHETIC: 'include' });
+    expect(production.problems).toEqual({ STRENGTH_COHORT_SYNTHETIC: 'invalid' });
+    expect(production.config.strengthCohortSynthetic).toBe(false);
+  });
 });
 
 describe('a misconfigured production API (spec 018 AC2)', () => {

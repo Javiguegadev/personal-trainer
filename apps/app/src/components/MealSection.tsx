@@ -20,13 +20,17 @@ interface MealSectionProps {
   repeatable: { count: number; kcal: number } | null;
   /** Absent on a day that only shows what was logged (spec 010 AC12). */
   onAdd?: () => void;
-  onRepeat: () => void;
-  onOpenItem: (item: MealItem) => void;
+  /** Absent where nothing can be logged (a professional's read of a client's day, spec 022). */
+  onRepeat?: () => void;
+  /** Absent on a read-only day: the items are plain rows. */
+  onOpenItem?: (item: MealItem) => void;
   /** The pending planned items of this meal (spec 013 AC8), shown muted under the logged ones. */
   planned?: readonly PlannedMealItem[];
   /** "Registrar lo planificado": absent where the plan cannot be logged. */
   onLogPlanned?: () => void;
   onOpenPlanned?: (item: PlannedMealItem) => void;
+  /** "Propuesto por Ana" under a planned item a professional proposed (spec 022 AC15). */
+  proposedBy?: (proposalId: string | null | undefined) => string | null;
 }
 
 /**
@@ -46,6 +50,7 @@ export function MealSection({
   planned = [],
   onLogPlanned,
   onOpenPlanned,
+  proposedBy,
 }: MealSectionProps) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -88,9 +93,12 @@ export function MealSection({
         return (
           <Pressable
             key={item.id}
-            role="button"
-            accessibilityLabel={format(f.meal.editItem, { food: item.label })}
-            onPress={() => onOpenItem(item)}
+            role={onOpenItem ? 'button' : undefined}
+            accessibilityLabel={
+              onOpenItem ? format(f.meal.editItem, { food: item.label }) : undefined
+            }
+            disabled={!onOpenItem}
+            onPress={() => onOpenItem?.(item)}
             testID="meal-item"
             style={({ pressed }) => [
               styles.item,
@@ -123,11 +131,14 @@ export function MealSection({
 
       {planned.map((item) => {
         const portion = formatPortion(item, locale);
+        const proposed = proposedBy?.(item.proposalId) ?? null;
         return (
           <Pressable
             key={item.id}
-            role="button"
-            accessibilityLabel={format(t.plan.openPlanned, { food: item.label })}
+            role={onOpenPlanned ? 'button' : undefined}
+            accessibilityLabel={
+              onOpenPlanned ? format(t.plan.openPlanned, { food: item.label }) : undefined
+            }
             disabled={!onOpenPlanned}
             onPress={() => onOpenPlanned?.(item)}
             testID="meal-planned-item"
@@ -141,6 +152,11 @@ export function MealSection({
               <AppText variant="caption" tone="muted">
                 {[t.plan.tag, portion].filter(Boolean).join(' · ')}
               </AppText>
+              {proposed ? (
+                <AppText variant="caption" tone="muted" testID="meal-planned-proposed-by">
+                  {proposed}
+                </AppText>
+              ) : null}
               {pendingIds.includes(item.id) ? <SyncBadge /> : null}
             </View>
             {showNumbers ? (
@@ -169,7 +185,7 @@ export function MealSection({
         />
       ) : null}
 
-      {repeatable ? (
+      {repeatable && onRepeat ? (
         <Button
           variant="ghost"
           label={

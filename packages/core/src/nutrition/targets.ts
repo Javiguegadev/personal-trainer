@@ -99,6 +99,64 @@ export function computeBmr(sex: Sex, weightKg: number, heightCm: number, ageYear
 const roundTo10 = (kcal: number) => Math.round(kcal / 10) * 10;
 const ceilTo10 = (kcal: number) => Math.ceil(kcal / 10) * 10;
 
+/** Daily fibre for a calorie target: 14 g per 1000 kcal, at least 25 g. */
+export function fiberFor(kcal: number): number {
+  return Math.max(FIBER_MIN_G, Math.round((kcal / 1000) * FIBER_G_PER_1000_KCAL));
+}
+
+/**
+ * The energy numbers the targets start from, unrounded: the TDEE with its calibration, the floor, and
+ * the largest deficit and surplus the profile may get whatever its goal. `computeTargets` applies the
+ * goal's; a nutritionist's targets are checked against them (spec 022 AC13).
+ */
+export interface EnergyBasis {
+  bmr: number;
+  activityFactor: number;
+  /** The job and training factors went above the ceiling. */
+  capped: boolean;
+  calibrationKcal: number;
+  tdee: number;
+  /** The BMR or the calorie floor of the sex, whichever is higher. */
+  floor: number;
+  /** Positive kcal; smaller with a high training load or a sport-performance focus. */
+  maxDeficit: number;
+  /** Positive kcal, within the safety cap of the surplus (teens). */
+  maxSurplus: number;
+}
+
+export function energyBasis(snapshot: ContextSnapshot, safety: SafetyEvaluation): EnergyBasis {
+  const input = snapshot.profile;
+  const bmr = computeBmr(input.sex, input.weightKg, input.heightCm, input.ageYears);
+  const uncapped = snapshot.job.factor + snapshot.training.factor;
+  // Tolerance: 1.8 + 0.6 is 2.4000000000000004 in floating point, which is not above the ceiling.
+  const capped = uncapped - ACTIVITY_FACTOR_CEILING > 1e-9;
+  const activityFactor = capped ? ACTIVITY_FACTOR_CEILING : uncapped;
+  // The calibration corrects the estimate of the expenditure (spec 014), not the goal; it never lowers
+  // the calories of a profile that gets no deficit.
+  const stored = snapshot.energy.calibrationKcal;
+  const calibrationKcal = blocksDecrease(safety.flags) ? Math.max(0, stored) : stored;
+  const tdee = bmr * activityFactor + calibrationKcal;
+  const { focus, minutesPerWeek } = snapshot.training;
+  const smallDeficit = isHighTrainingLoad(minutesPerWeek) || focus === 'sport_performance';
+  const maxDeficit = smallDeficit
+    ? Math.min(tdee * SMALL_DEFICIT_RATIO, SMALL_DEFICIT_MAX_KCAL)
+    : Math.min(tdee * DEFICIT_RATIO, DEFICIT_MAX_KCAL);
+  let maxSurplus = Math.min(tdee * SURPLUS_RATIO, SURPLUS_MAX_KCAL);
+  if (safety.maxSurplusRatio !== null) {
+    maxSurplus = Math.min(maxSurplus, tdee * safety.maxSurplusRatio);
+  }
+  return {
+    bmr,
+    activityFactor,
+    capped,
+    calibrationKcal,
+    tdee,
+    floor: Math.max(bmr, CALORIE_FLOOR[input.sex]),
+    maxDeficit,
+    maxSurplus,
+  };
+}
+
 /**
  * Computes targets from the user context, for the goal that safety rules applied
  * (`safety.appliedGoal`), never the raw request.
@@ -112,32 +170,12 @@ export function computeTargets(
   }
   const input = snapshot.profile;
   const { ageYears } = input;
-  const bmr = computeBmr(input.sex, input.weightKg, input.heightCm, ageYears);
-  const uncapped = snapshot.job.factor + snapshot.training.factor;
-  // Tolerance: 1.8 + 0.6 is 2.4000000000000004 in floating point, which is not above the ceiling.
-  const capped = uncapped - ACTIVITY_FACTOR_CEILING > 1e-9;
-  const activityFactor = capped ? ACTIVITY_FACTOR_CEILING : uncapped;
-  // The calibration corrects the estimate of the expenditure (spec 014), not the goal; it never lowers
-  // the calories of a profile that gets no deficit.
-  const stored = snapshot.energy.calibrationKcal;
-  const calibrationKcal = blocksDecrease(safety.flags) ? Math.max(0, stored) : stored;
-  const tdee = bmr * activityFactor + calibrationKcal;
+  const { bmr, activityFactor, capped, calibrationKcal, tdee, floor, maxDeficit, maxSurplus } =
+    energyBasis(snapshot, safety);
   const goal = safety.appliedGoal;
   const { focus, minutesPerWeek } = snapshot.training;
-  const smallDeficit = isHighTrainingLoad(minutesPerWeek) || focus === 'sport_performance';
+  const adjustment = goal === 'lose' ? -maxDeficit : goal === 'gain' ? maxSurplus : 0;
 
-  let adjustment = 0;
-  if (goal === 'lose') {
-    adjustment = smallDeficit
-      ? -Math.min(tdee * SMALL_DEFICIT_RATIO, SMALL_DEFICIT_MAX_KCAL)
-      : -Math.min(tdee * DEFICIT_RATIO, DEFICIT_MAX_KCAL);
-  } else if (goal === 'gain') {
-    adjustment = Math.min(tdee * SURPLUS_RATIO, SURPLUS_MAX_KCAL);
-    if (safety.maxSurplusRatio !== null)
-      adjustment = Math.min(adjustment, tdee * safety.maxSurplusRatio);
-  }
-
-  const floor = Math.max(bmr, CALORIE_FLOOR[input.sex]);
   const raw = tdee + adjustment;
   const clamped = raw < floor;
   // Never round below the floor, even when raw is only a few kcal above it.
@@ -183,7 +221,7 @@ export function computeTargets(
       proteinG,
       carbsG,
       fatG,
-      fiberG: Math.max(FIBER_MIN_G, Math.round((kcal / 1000) * FIBER_G_PER_1000_KCAL)),
+      fiberG: fiberFor(kcal),
       formulaVersion: TARGETS_FORMULA_VERSION,
       // The floor is the more important reason when both apply.
       clampedReason: clamped ? 'calorie_floor' : capped ? 'activity_ceiling' : null,

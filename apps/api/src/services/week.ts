@@ -1,7 +1,7 @@
 import type { MeResponse, WeekRequest } from '@pt/contracts';
 import { addDays, evaluateStoredProfile, sameTrainingLoad } from '@pt/core';
 import type { Deps, WeekWrite } from '../deps';
-import { toMeResponse } from './profile';
+import { meView } from './targets';
 
 export type SaveWeekResult = MeResponse | 'no_profile' | 'blocked';
 
@@ -48,5 +48,5 @@ export async function saveWeek(
   }
 
   if (!(await deps.store.saveWeek(userId, write, deps.now()))) return 'no_profile';
-  return toMeResponse(userId, await deps.store.getMe(userId), deps.now());
+  return meView(deps, userId);
 }

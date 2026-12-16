@@ -24,6 +24,11 @@ import type {
   Recipe,
   TargetsChange,
   VoiceOperation,
+  WaterEntrySaveResponse,
+  WaterHotDayResponse,
+  WaterOwnTargetResponse,
+  SetValues,
+  StrengthComparison,
   WeekRequest,
   WeightSaveResponse,
 } from '@pt/contracts';
@@ -31,6 +36,7 @@ import {
   keepPreviousData,
   skipToken,
   queryOptions,
+  useInfiniteQuery,
   useMutation,
   useMutationState,
   useQueries,
@@ -55,7 +61,21 @@ import {
   type AskAssistantVariables,
   type AssistantConversation,
 } from './assistant';
-import { isApiError, type ApiClient } from './client';
+import { isApiError, type ApiClient, type CommunityListFilters } from './client';
+import {
+  aliasQueryOptions,
+  communityListQueryOptions,
+  communityRecipeQueryOptions,
+  copyRecipeMutationOptions,
+  dishRatingQueryOptions,
+  publishRecipeMutationOptions,
+  rateMutationOptions,
+  recipePublicationQueryOptions,
+  reportRecipeMutationOptions,
+  setAliasMutationOptions,
+  withdrawRecipeMutationOptions,
+} from './community';
+import { dishesQueryOptions, dishQueryOptions } from './dishes';
 import { feedbackKeys, writeTouchesDay } from './feedback';
 import {
   cachedFoodByBarcode,
@@ -95,7 +115,8 @@ import {
   type SaveTrainingProfileVariables,
   type SaveWorkoutVariables,
 } from './training';
-import { meKey } from './keys';
+import { meKey, strengthKey } from './keys';
+import { mealPlanSourcesState, recipeIdsOf, type MealPlanSourcesState } from './meal-plan';
 import {
   dismissRejectedPlanWrite,
   planKeys,
@@ -114,6 +135,30 @@ import {
   reviewQueryOptions,
   type CalibrationTargetsChange,
 } from './review';
+import {
+  acceptProLinkMutationOptions,
+  changeProLinkScopesMutationOptions,
+  createLinkCodeMutationOptions,
+  endProClientMutationOptions,
+  endProLinkMutationOptions,
+  proClientDayQueryOptions,
+  proClientOverviewQueryOptions,
+  proClientsQueryOptions,
+  professionalQueryOptions,
+  proLinksQueryOptions,
+  redeemLinkCodeMutationOptions,
+  requestProfessionalMutationOptions,
+  setProClientLabelMutationOptions,
+} from './professional';
+import {
+  acceptProposalMutationOptions,
+  proposalsQueryOptions,
+  proProposalsQueryOptions,
+  rejectProposalMutationOptions,
+  removeTargetOverrideMutationOptions,
+  sendProposalMutationOptions,
+  withdrawProposalMutationOptions,
+} from './proposals';
 import { liftSoftStopMutationOptions } from './safety';
 import { runVoiceWrites, voiceCommandMutationOptions } from './voice';
 import { weekLogQueryOptions, type WeekSaveResult } from './week';
@@ -133,6 +178,25 @@ import {
   type RejectedCheckinWrite,
   type SaveCheckinVariables,
 } from './checkins';
+import {
+  dismissWaterRejection,
+  waterDayQueryOptions,
+  waterKeys,
+  type DeleteWaterEntryVariables,
+  type RejectedWaterWrite,
+  type SaveWaterEntryVariables,
+  type SetWaterHotDayVariables,
+  type SetWaterTargetVariables,
+} from './water';
+import {
+  applySetToStanding,
+  dismissStrengthRejection,
+  strengthKeys,
+  strengthStandingQueryOptions,
+  type RejectedStrengthWrite,
+  type SetStrengthComparisonVariables,
+} from './strength';
+import type { DeviceContext } from '@pt/core';
 
 export const queryKeys = {
   me: meKey,
@@ -169,9 +233,14 @@ export async function afterConsent(queryClient: QueryClient): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: queryKeys.me });
 }
 
-/** `PUT /me/profile` returns the new `/me`: write it to the cache instead of refetching. */
+/**
+ * `PUT /me/profile` returns the new `/me`: write it to the cache instead of refetching. The sex, the
+ * birth date or a flag can change whether and how the user is compared (spec 024 AC5): the cached
+ * standing is dropped and fetched again.
+ */
 export function afterProfileSaved(queryClient: QueryClient, me: MeResponse): void {
   queryClient.setQueryData(queryKeys.me, me);
+  void queryClient.resetQueries({ queryKey: strengthKey });
 }
 
 /**
@@ -316,6 +385,100 @@ export function createApiHooks(api: ApiClient) {
       return { rejected: data, dismiss: () => dismissCheckinRejection(queryClient) };
     },
 
+    /** The water of a day: target, entries, food-log drinks and the 7 days (spec 023). Cached offline. */
+    useWaterDay: (date: string, today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...waterDayQueryOptions(api, date, today), enabled: options.enabled ?? true }),
+
+    /**
+     * Optimistic and offline-safe (AC8): the functions come from the defaults registered with
+     * `registerWaterMutations`, found by key, so a queued write survives a restart.
+     */
+    useSaveWaterEntry: () =>
+      useMutation<WaterEntrySaveResponse, unknown, SaveWaterEntryVariables>({
+        mutationKey: waterKeys.save,
+      }),
+
+    useDeleteWaterEntry: () =>
+      useMutation<WaterEntrySaveResponse, unknown, DeleteWaterEntryVariables>({
+        mutationKey: waterKeys.remove,
+      }),
+
+    /** The hot-day chip (AC4). */
+    useSetWaterHotDay: () =>
+      useMutation<WaterHotDayResponse, unknown, SetWaterHotDayVariables>({
+        mutationKey: waterKeys.hotDay,
+      }),
+
+    /** The user's own target, or null for the computed one (AC3). */
+    useSetWaterTarget: () =>
+      useMutation<WaterOwnTargetResponse, unknown, SetWaterTargetVariables>({
+        mutationKey: waterKeys.target,
+      }),
+
+    /** How many water writes have not reached the server yet (AC8). */
+    usePendingWaterWrites: (): number =>
+      useMutationState({
+        filters: { mutationKey: waterKeys.mutations, status: 'pending' },
+        select: (mutation) => mutation.mutationId,
+      }).length,
+
+    /** The last water write the API rejected, and how to dismiss it (AC10, AC12). */
+    useRejectedWaterWrite: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<RejectedWaterWrite | null>({
+        queryKey: waterKeys.rejected,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return { rejected: data, dismiss: () => dismissWaterRejection(queryClient) };
+    },
+
+    /**
+     * The strength standing: status, lifts with percentile, league and blended table, "Tu liga" (spec
+     * 024). Cached offline (AC15): with no coverage the last one shows, with its `computedAt`.
+     */
+    useStrengthStanding: (locale: Locale, today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({
+        ...strengthStandingQueryOptions(api, locale, today),
+        enabled: options.enabled ?? true,
+      }),
+
+    /**
+     * "Comparaciones con otros usuarios" and the group of sex `other` (AC13, D5): optimistic and
+     * offline-safe, from the defaults registered with `registerStrengthMutations`.
+     */
+    useSetStrengthComparison: () =>
+      useMutation<StrengthComparison, unknown, SetStrengthComparisonVariables>({
+        mutationKey: strengthKeys.comparison,
+      }),
+
+    /** How many strength writes have not reached the server yet. */
+    usePendingStrengthWrites: (): number =>
+      useMutationState({
+        filters: { mutationKey: strengthKeys.mutations, status: 'pending' },
+        select: (mutation) => mutation.mutationId,
+      }).length,
+
+    /** The last strength write the API rejected, and how to dismiss it. */
+    useRejectedStrengthWrite: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<RejectedStrengthWrite | null>({
+        queryKey: strengthKeys.rejected,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return { rejected: data, dismiss: () => dismissStrengthRejection(queryClient) };
+    },
+
+    /** AC15: places a completed set in the cached standing, offline too (see `applySetToStanding`). */
+    useApplySetToStanding: () => {
+      const queryClient = useQueryClient();
+      return (record: { exerciseId: string; set: SetValues }, context: DeviceContext) =>
+        applySetToStanding(queryClient, record, context);
+    },
+
     /** The food log of the last 8 days (spec 005 AC15, AC13). */
     useFoodLog: (today: string, options: { enabled?: boolean } = {}) =>
       useQuery({ ...foodLogQueryOptions(api, today), enabled: options.enabled ?? true }),
@@ -383,6 +546,66 @@ export function createApiHooks(api: ApiClient) {
      */
     useSaveRecipe: () =>
       useMutation<Recipe, unknown, SaveRecipeVariables>({ mutationKey: foodKeys.saveRecipe }),
+
+    /**
+     * A save of this recipe is still queued or being sent: publishing now would publish the version
+     * the API holds (spec 026 AC1, AC4).
+     */
+    useRecipeSaving: (id: string | null): boolean =>
+      useMutationState({
+        filters: {
+          mutationKey: foodKeys.saveRecipe,
+          status: 'pending',
+          predicate: (mutation) =>
+            id !== null && (mutation.state.variables as SaveRecipeVariables | undefined)?.id === id,
+        },
+      }).length > 0,
+
+    /**
+     * The dish catalog in the user's language (spec 025), kept offline in that language only: the
+     * free plan is built from it on the device (AC5), and the food search opens a variant's dish.
+     */
+    useDishes: (locale: Locale, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...dishesQueryOptions(api, locale), enabled: options.enabled ?? true }),
+
+    /** One dish (AC3), at once from the cached list when it has it; null id: none. */
+    useDish: (id: string | null, locale: Locale) => {
+      const queryClient = useQueryClient();
+      return useQuery(dishQueryOptions(api, queryClient, id, locale));
+    },
+
+    /**
+     * What "Proponer menú" builds the free plan from (AC4, AC5): `/me`, the dishes, the food log, the
+     * plan, the weight log and, when the form asks for them, the user's recipes with their ingredients.
+     * Turn it into the plan's input with `mealPlanInputFrom` (`@pt/core`).
+     */
+    useMealPlanSources: (
+      today: string,
+      locale: Locale,
+      options: { ownRecipes: boolean },
+    ): MealPlanSourcesState => {
+      const me = useQuery(meQueryOptions(api));
+      const dishes = useQuery(dishesQueryOptions(api, locale));
+      const foodLog = useQuery(foodLogQueryOptions(api, today));
+      const plan = useQuery(planQueryOptions(api, today));
+      const weights = useQuery(weightsQueryOptions(api, today));
+      const customFoods = useQuery({
+        ...customFoodsQueryOptions(api, locale),
+        enabled: options.ownRecipes,
+      });
+      const recipeIds = options.ownRecipes ? recipeIdsOf(customFoods.data) : [];
+      const recipes = useQueries({
+        queries: recipeIds.map((id) => recipeQueryOptions(api, id, locale)),
+      });
+      return mealPlanSourcesState(today, {
+        me,
+        dishes,
+        foodLog,
+        plan,
+        weights,
+        ownRecipes: options.ownRecipes ? { customFoods, recipes } : null,
+      });
+    },
 
     /**
      * The food of a barcode (spec 006): `cached` looks among the foods the device already holds, which
@@ -770,9 +993,10 @@ export function createApiHooks(api: ApiClient) {
           saveWeek: (request) => saveWeek.mutateAsync(request),
         });
       return {
+        /** `writes`: what the command saves (its new records, spec 024 AC4). */
         apply: (operations: readonly VoiceOperation[], stamp: VoiceStamp) => {
           const { writes, undo } = voiceWrites(operations, stamp);
-          return { undo, done: run(writes, stamp.locale) };
+          return { writes, undo, done: run(writes, stamp.locale) };
         },
         undo: (writes: readonly VoiceWrite[], recordedAt: string, locale: Locale) =>
           run(restampVoiceWrites(writes, recordedAt), locale),
@@ -793,6 +1017,181 @@ export function createApiHooks(api: ApiClient) {
     useLiftSoftStop: () => {
       const queryClient = useQueryClient();
       return useMutation(liftSoftStopMutationOptions(api, queryClient));
+    },
+
+    /** The user's professional side, or null (spec 022 AC1, AC2): Perfil's entry and status. */
+    useProfessional: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...professionalQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Soy nutricionista o entrenador" → "Enviar" (AC1). Needs a connection. */
+    useRequestProfessional: () => {
+      const queryClient = useQueryClient();
+      return useMutation(requestProfessionalMutationOptions(api, queryClient));
+    },
+
+    /** The user's links as a client, the code's expiry and whether they may link (AC3, AC5, AC22). */
+    useProLinks: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...proLinksQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Dar acceso a un profesional" (AC3): the code is the mutation's data, shown once (D4). */
+    useCreateLinkCode: () => {
+      const queryClient = useQueryClient();
+      return useMutation(createLinkCodeMutationOptions(api, queryClient));
+    },
+
+    /** "Aceptar" a pending link with the scopes and the consent checkbox (AC5, AC7). */
+    useAcceptProLink: () => {
+      const queryClient = useQueryClient();
+      return useMutation(acceptProLinkMutationOptions(api, queryClient));
+    },
+
+    /** "Cambiar acceso" of an active link (AC6). */
+    useChangeProLinkScopes: () => {
+      const queryClient = useQueryClient();
+      return useMutation(changeProLinkScopesMutationOptions(api, queryClient));
+    },
+
+    /** "Rechazar" a pending link or "Quitar acceso" (AC5, AC6). */
+    useEndProLink: () => {
+      const queryClient = useQueryClient();
+      return useMutation(endProLinkMutationOptions(api, queryClient));
+    },
+
+    /** "Panel profesional": the clients, pending ones included (AC4, AC8). */
+    useProClients: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...proClientsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Añadir cliente" with the client's code and a label (AC4, AC7). */
+    useRedeemLinkCode: () => {
+      const queryClient = useQueryClient();
+      return useMutation(redeemLinkCodeMutationOptions(api, queryClient));
+    },
+
+    /** The private label of a client. */
+    useSetProClientLabel: () => {
+      const queryClient = useQueryClient();
+      return useMutation(setProClientLabelMutationOptions(api, queryClient));
+    },
+
+    /** The professional ends a link or withdraws a request (AC6). */
+    useEndProClient: () => {
+      const queryClient = useQueryClient();
+      return useMutation(endProClientMutationOptions(api, queryClient));
+    },
+
+    /** A range of a client's week view, read only and within the scopes (AC8, AC10). */
+    useProClientOverview: (
+      clientId: string,
+      range: { from: string; to: string },
+      options: { enabled?: boolean } = {},
+    ) =>
+      useQuery({
+        ...proClientOverviewQueryOptions(api, clientId, range),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** One day's detail of a client (AC8). */
+    useProClientDay: (clientId: string, date: string, options: { enabled?: boolean } = {}) =>
+      useQuery({
+        ...proClientDayQueryOptions(api, clientId, date),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** The proposals received as a client (spec 022 AC14): the Today card and the list. */
+    useProposals: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...proposalsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Aceptar" a proposal (AC15–AC17). Needs a connection. */
+    useAcceptProposal: () => {
+      const queryClient = useQueryClient();
+      return useMutation(acceptProposalMutationOptions(api, queryClient));
+    },
+
+    /** "Rechazar" a proposal with an optional reason (AC18). Needs a connection. */
+    useRejectProposal: () => {
+      const queryClient = useQueryClient();
+      return useMutation(rejectProposalMutationOptions(api, queryClient));
+    },
+
+    /** "Volver a mis objetivos calculados" (AC17). Needs a connection. */
+    useRemoveTargetOverride: () => {
+      const queryClient = useQueryClient();
+      return useMutation(removeTargetOverrideMutationOptions(api, queryClient));
+    },
+
+    /** The proposals sent to a client, with their decisions (AC18). */
+    useProProposals: (clientId: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...proProposalsQueryOptions(api, clientId), enabled: options.enabled ?? true }),
+
+    /** "Enviar propuesta" (AC11–AC13). Needs a connection. */
+    useSendProposal: () => {
+      const queryClient = useQueryClient();
+      return useMutation(sendProposalMutationOptions(api, queryClient));
+    },
+
+    /** "Retirar" a pending proposal (AC18). Needs a connection. */
+    useWithdrawProposal: () => {
+      const queryClient = useQueryClient();
+      return useMutation(withdrawProposalMutationOptions(api, queryClient));
+    },
+
+    /** The public alias and when it can change again (spec 026 D3). */
+    useAlias: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...aliasQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Tu alias" (spec 026 AC1, AC2). Needs a connection. */
+    useSetAlias: () => {
+      const queryClient = useQueryClient();
+      return useMutation(setAliasMutationOptions(api, queryClient));
+    },
+
+    /** One of the user's recipes in the community, and the recipe it copies (AC3, AC13, D6). */
+    useRecipePublication: (id: string | null, locale: Locale) =>
+      useQuery(recipePublicationQueryOptions(api, id, locale)),
+
+    /** "Publicar" (AC1, AC4). Needs a connection. */
+    usePublishRecipe: () => {
+      const queryClient = useQueryClient();
+      return useMutation(publishRecipeMutationOptions(api, queryClient));
+    },
+
+    /** "Retirar de la comunidad" (AC3). Needs a connection. */
+    useWithdrawRecipe: () => {
+      const queryClient = useQueryClient();
+      return useMutation(withdrawRecipeMutationOptions(api, queryClient));
+    },
+
+    /** "Recetas": community, dishes or saved, filtered, sorted, by pages of 20 (AC5–AC7). */
+    useCommunityList: (filters: CommunityListFilters, options: { enabled?: boolean } = {}) =>
+      useInfiniteQuery({
+        ...communityListQueryOptions(api, filters),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** A community recipe's screen (AC8); a 404 means it is no longer there. */
+    useCommunityRecipe: (id: string | null, locale: Locale) =>
+      useQuery(communityRecipeQueryOptions(api, id, locale)),
+
+    /** A dish's stars and saves (AC9, D8). */
+    useDishRating: (id: string | null, locale: Locale) =>
+      useQuery(dishRatingQueryOptions(api, id, locale)),
+
+    /** The stars of a recipe or a dish, or null to remove them (AC9). Needs a connection. */
+    useRate: () => {
+      const queryClient = useQueryClient();
+      return useMutation(rateMutationOptions(api, queryClient));
+    },
+
+    /** "Denunciar" (AC11). Needs a connection. */
+    useReportRecipe: () => {
+      const queryClient = useQueryClient();
+      return useMutation(reportRecipeMutationOptions(api, queryClient));
+    },
+
+    /** "Hacer una copia" (D6). Needs a connection. */
+    useCopyRecipe: () => {
+      const queryClient = useQueryClient();
+      return useMutation(copyRecipeMutationOptions(api, queryClient));
     },
 
     useExportData: () => useMutation({ mutationFn: () => api.exportData() }),

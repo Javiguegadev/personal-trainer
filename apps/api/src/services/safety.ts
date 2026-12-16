@@ -8,7 +8,7 @@ import {
   WEIGHT_TREND_RULES,
 } from '@pt/core';
 import type { Deps } from '../deps';
-import { toMeResponse } from './profile';
+import { meView } from './targets';
 
 export type LiftSoftStopResult = MeResponse | 'no_profile' | 'locked';
 
@@ -52,7 +52,7 @@ export async function liftSoftStop(
     now,
   );
   if (!lifted) return locked ? 'locked' : 'no_profile';
-  return toMeResponse(userId, await deps.store.getMe(userId), deps.now());
+  return meView(deps, userId);
 }
 
 /**

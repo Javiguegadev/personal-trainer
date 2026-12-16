@@ -1,6 +1,7 @@
-import { CONSENT_VERSION, type MeResponse, type ProfileInput } from '@pt/contracts';
-import { softStopStatus, type ProfileEvaluation } from '@pt/core';
-import type { Deps, MeRecord } from '../deps';
+import type { MeResponse, ProfileInput } from '@pt/contracts';
+import type { ProfileEvaluation } from '@pt/core';
+import type { Deps } from '../deps';
+import { meView } from './targets';
 
 /** Persists an evaluated profile (AC10, AC16). Returns the fresh `/me` view. */
 export async function saveProfile(
@@ -34,22 +35,5 @@ export async function saveProfile(
     },
     deps.now(),
   );
-  return toMeResponse(userId, await deps.store.getMe(userId), deps.now());
-}
-
-/** The `/me` view; `now` (the server clock) opens and closes the soft-stop windows (spec 017 AC2). */
-export function toMeResponse(userId: string, record: MeRecord, now: Date): MeResponse {
-  return {
-    userId,
-    // An older version of the consent text no longer counts: the app asks again (spec 002 AC14).
-    consent: {
-      healthData: record.consentVersion === CONSENT_VERSION,
-      version: record.consentVersion,
-    },
-    onboardingCompleted: record.profile?.onboardingCompletedAt != null,
-    profile: record.profile,
-    dietaryPrefs: record.dietaryPrefs,
-    targets: record.targets,
-    softStop: softStopStatus(record.safetyEvents, record.profile?.safetyFlags ?? [], now),
-  };
+  return meView(deps, userId);
 }

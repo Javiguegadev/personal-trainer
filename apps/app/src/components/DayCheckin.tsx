@@ -1,11 +1,11 @@
 import type { DailyCheckin } from '@pt/contracts';
-import { blockEndsNextDay, sleepChipOf, type DayAccess } from '@pt/core';
+import type { DayAccess } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useCheckinActions } from '@/hooks/useCheckin';
+import { useCheckinText } from '@/hooks/useCheckinText';
 import { useI18n } from '@/hooks/useI18n';
-import { useWeekText } from '@/hooks/useWeekText';
 import { usePendingCheckinDates } from '@/lib/api';
 import { AppText } from './AppText';
 import { Button } from './Button';
@@ -26,38 +26,15 @@ export function DayCheckin({
   date: string;
   access: DayAccess;
 }) {
-  const { t, format } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
-  const text = useWeekText();
+  const checkinText = useCheckinText();
   const actions = useCheckinActions();
   const pending = usePendingCheckinDates().includes(date);
   const c = t.checkin;
   const open = () => router.push({ pathname: '/checkin/[date]', params: { date } });
 
-  const shift = (value: DailyCheckin) => {
-    const { workShift, shiftStartMinute: start, shiftEndMinute: end } = value;
-    if (workShift === null) return null;
-    if (workShift === 'off' || start === null || end === null) return c.shiftChips[workShift];
-    const hours = format(c.shiftHours, {
-      shift: c.shiftChips[workShift],
-      start: text.time(start),
-      end: text.time(end),
-    });
-    return blockEndsNextDay({ startMinute: start, endMinute: end })
-      ? `${hours} · ${t.week.endsNextDay}`
-      : hours;
-  };
-  const lines = checkin
-    ? [
-        checkin.sleepMinutes === null
-          ? null
-          : format(c.summarySleep, { value: c.sleepChips[sleepChipOf(checkin.sleepMinutes)] }),
-        checkin.stress === null
-          ? null
-          : format(c.summaryStress, { value: c.stressChips[checkin.stress] }),
-        shift(checkin) === null ? null : format(c.summaryShift, { value: shift(checkin)! }),
-      ].filter((line): line is string => line !== null)
-    : [];
+  const lines = checkin ? checkinText.lines(checkin) : [];
 
   return (
     <Card title={c.section} aside={pending ? <SyncBadge /> : null} testID="day-checkin">

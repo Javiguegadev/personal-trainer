@@ -16,6 +16,7 @@ import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { DescribeWorkoutButton } from '@/components/DescribeWorkoutButton';
+import { LeagueRow } from '@/components/LeagueRow';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { RoutineCard } from '@/components/RoutineCard';
@@ -26,7 +27,7 @@ import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
 import { UndoToast } from '@/components/UndoToast';
 import { WorkoutRow } from '@/components/WorkoutRow';
 import { VoiceButton } from '@/components/VoiceButton';
-import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
+import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useDraftGuard } from '@/hooks/useDraftGuard';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -60,7 +61,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
   const pendingIds = usePendingTrainingIds();
   const actions = useTrainingActions();
   const undo = useWorkoutUndo();
-  const voiceToast = useVoiceUndoToast();
+  const tabToasts = useTabToasts();
   const text = useWorkoutText();
   const draftGuard = useDraftGuard();
   const [days, setDays] = useState(HISTORY_DAYS);
@@ -148,16 +149,21 @@ function TrainingTab({ profile }: { profile: Profile }) {
       testID="training-screen"
       floating={<VoiceButton />}
       footer={
-        voiceToast ??
-        (undo ? (
-          <UndoToast
-            message={tr.deleted}
-            onUndo={() => {
-              actions.restore(undo);
-              clearWorkoutUndo();
-            }}
-          />
-        ) : undefined)
+        // A deleted workout's undo stays under a record toast of the save before it.
+        tabToasts || undo ? (
+          <>
+            {tabToasts}
+            {undo ? (
+              <UndoToast
+                message={tr.deleted}
+                onUndo={() => {
+                  actions.restore(undo);
+                  clearWorkoutUndo();
+                }}
+              />
+            ) : null}
+          </>
+        ) : undefined
       }
     >
       <AppText variant="title">{tr.title}</AppText>
@@ -198,6 +204,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
         onPress={() => draftGuard.guard(startPast)}
         testID="training-log-past"
       />
+      <LeagueRow />
       {shortcuts.length ? (
         <Card title={tr.repeatTitle} testID="training-repeat">
           {shortcuts.map((workout, index) => (

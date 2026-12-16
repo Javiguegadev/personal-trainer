@@ -25,6 +25,7 @@ function toProductWrite(barcode: string, product: ScannedProduct): ProductWrite 
     servings: product.servings.map((s) => ({ ...SERVING_LABELS[s.kind], grams: s.grams })),
     allergens: product.allergens,
     traces: product.traces,
+    containsAlcohol: product.containsAlcohol,
   };
 }
 

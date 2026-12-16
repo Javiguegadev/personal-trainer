@@ -1,0 +1,214 @@
+dish_key,variant,ingredients
+tostadas-tomate-aceite,balanced,c-pan-integral 80 | b-tomate 100 | f-aceite-oliva-virgen-extra 10
+tostadas-tomate-aceite,light,c-pan-integral 60 | b-tomate 125 | f-aceite-oliva-virgen-extra 5
+tostadas-tomate-aceite,energy,c-pan-integral 120 | b-tomate 100 | f-aceite-oliva-virgen-extra 8
+tostadas-aguacate-huevo,balanced,c-pan-integral 70 | b-aguacate 50 | d-huevo-cocido 60 | b-tomate 60
+tostadas-aguacate-huevo,light,c-pan-integral 50 | b-aguacate 30 | d-huevo-cocido 60 | b-tomate 100
+porridge-avena-platano,balanced,c-copos-de-avena 50 | c-leche-semidesnatada 250 | b-platano 100
+porridge-avena-platano,high_protein,c-copos-de-avena 45 | c-leche-desnatada 250 | c-queso-fresco-batido-0 125 | b-platano 80
+porridge-avena-platano,light,c-copos-de-avena 35 | c-leche-desnatada 250 | b-fresas 120
+porridge-avena-platano,energy,c-copos-de-avena 70 | c-leche-semidesnatada 250 | b-platano 120 | e-miel 15
+porridge-avena-soja,balanced,c-copos-de-avena 50 | e-bebida-soja 250 | b-frambuesas 80 | b-platano 40
+porridge-avena-soja,light,c-copos-de-avena 30 | e-bebida-soja 250 | b-frambuesas 140
+porridge-avena-soja,energy,c-copos-de-avena 70 | e-bebida-soja 250 | b-arandanos 80 | b-platano 80
+yogur-avena-fruta,balanced,c-yogur-natural 250 | c-copos-de-avena 30 | b-platano 100
+yogur-avena-fruta,high_protein,c-yogur-proteinas-natural 250 | c-copos-de-avena 30 | b-platano 80
+yogur-avena-fruta,light,c-yogur-natural-desnatado 250 | c-copos-de-avena 15 | b-fresas 115
+yogur-avena-fruta,energy,c-yogur-natural 200 | c-copos-de-avena 55 | b-platano 120 | e-miel 10
+tortilla-francesa-pan,balanced,d-huevo 120 | c-pan-integral 60 | b-tomate 80 | f-aceite-oliva-virgen-extra 5
+tortilla-francesa-pan,high_protein,d-huevo 60 | d-clara-huevo 120 | c-pan-integral 50 | b-tomate 80 | f-aceite-oliva-virgen-extra 4
+tortilla-francesa-pan,light,d-huevo 60 | d-clara-huevo 60 | c-pan-integral 40 | b-tomate 105 | f-aceite-oliva-virgen-extra 3
+tostada-pavo-queso,balanced,c-pan-integral 70 | d-pavo-lonchas 40 | c-queso-fresco-burgos 40 | b-tomate 60
+tostada-pavo-queso,high_protein,c-pan-integral 60 | d-pavo-lonchas 70 | c-queso-fresco-burgos 30 | b-tomate 60
+tostada-pavo-queso,light,c-pan-integral 50 | d-pavo-lonchas 50 | c-queso-fresco-burgos 20 | b-tomate 90
+tostada-pavo-queso,energy,c-pan-integral 120 | d-pavo-lonchas 30 | c-queso-fresco-burgos 20 | b-tomate 60
+batido-platano-avena,balanced,c-leche-semidesnatada 250 | b-platano 120 | c-copos-de-avena 30
+batido-platano-avena,high_protein,c-leche-desnatada 250 | c-queso-fresco-batido-0 100 | b-platano 100 | c-copos-de-avena 25
+batido-platano-avena,light,c-leche-desnatada 250 | b-platano 80 | b-fresas 60 | c-copos-de-avena 10
+batido-platano-avena,energy,c-leche-semidesnatada 250 | b-platano 150 | c-copos-de-avena 45 | e-miel 15
+tortitas-avena-platano,balanced,c-copos-de-avena 50 | b-platano 100 | d-huevo 60 | f-aceite-oliva-virgen-extra 3 | b-fresas 80
+tortitas-avena-platano,high_protein,c-copos-de-avena 40 | b-platano 80 | d-huevo 60 | d-clara-huevo 120 | f-aceite-oliva-virgen-extra 3
+tortitas-avena-platano,light,c-copos-de-avena 30 | b-platano 80 | d-huevo 60 | d-clara-huevo 30 | b-fresas 95
+tortitas-avena-platano,energy,c-copos-de-avena 70 | b-platano 120 | d-huevo 60 | f-aceite-oliva-virgen-extra 3 | e-miel 15
+pan-tomate-jamon,balanced,c-pan-integral 80 | b-tomate 80 | f-aceite-oliva-virgen-extra 8 | d-jamon-serrano 30
+pan-tomate-jamon,high_protein,c-pan-integral 70 | b-tomate 80 | f-aceite-oliva-virgen-extra 4 | d-jamon-serrano 50
+pan-tomate-jamon,light,c-pan-integral 60 | b-tomate 105 | f-aceite-oliva-virgen-extra 4 | d-jamon-serrano 30
+pan-tomate-jamon,energy,c-pan-integral 120 | b-tomate 80 | f-aceite-oliva-virgen-extra 6 | d-jamon-serrano 20
+yogur-soja-kiwi,balanced,c-yogur-de-soja-natural 250 | c-copos-de-avena 30 | b-kiwi 100
+yogur-soja-kiwi,light,c-yogur-de-soja-natural 250 | c-copos-de-avena 10 | b-kiwi 115
+yogur-soja-kiwi,energy,c-yogur-de-soja-natural 200 | c-copos-de-avena 50 | b-kiwi 100 | b-platano 80
+tortitas-arroz-aguacate,balanced,c-tortitas-de-arroz 30 | b-aguacate 60 | b-tomate 80
+tortitas-arroz-aguacate,light,c-tortitas-de-arroz 20 | b-aguacate 35 | b-tomate 115
+tortitas-arroz-aguacate,energy,c-tortitas-de-arroz 50 | b-aguacate 30 | b-tomate 80
+revuelto-huevo-pavo,balanced,d-huevo 120 | d-pavo-lonchas 30 | f-aceite-oliva-virgen-extra 4 | c-tortitas-de-arroz 30 | b-tomate 80
+revuelto-huevo-pavo,high_protein,d-huevo 60 | d-clara-huevo 120 | d-pavo-lonchas 50 | f-aceite-oliva-virgen-extra 3 | c-tortitas-de-arroz 25 | b-tomate 80
+revuelto-huevo-pavo,light,d-huevo 60 | d-clara-huevo 60 | d-pavo-lonchas 30 | c-tortitas-de-arroz 20 | b-tomate 95
+revuelto-huevo-pavo,energy,d-huevo 60 | d-pavo-lonchas 30 | f-aceite-oliva-virgen-extra 3 | c-tortitas-de-arroz 60 | b-tomate 80 | b-platano 100
+tostadas-queso-mermelada,balanced,c-pan-integral 70 | c-queso-fresco-batido-natural 80 | e-mermelada-fresa 20
+tostadas-queso-mermelada,high_protein,c-pan-integral 60 | c-queso-fresco-batido-0 150 | e-mermelada-fresa 15
+tostadas-queso-mermelada,light,c-pan-integral 50 | c-queso-fresco-batido-0 110 | e-mermelada-light 10
+tostadas-queso-mermelada,energy,c-pan-integral 110 | c-queso-fresco-batido-natural 60 | e-mermelada-fresa 30
+manzana-nueces,balanced,b-manzana 150 | b-nueces 15
+manzana-nueces,light,b-manzana 155 | b-nueces 8
+manzana-nueces,energy,b-manzana 150 | b-nueces 10 | b-datiles 25
+hummus-palitos-verdura,balanced,f-hummus 70 | b-zanahoria 100 | b-pepino 80
+hummus-palitos-verdura,light,f-hummus 40 | b-zanahoria 120 | b-pepino 100
+hummus-palitos-verdura,energy,f-hummus 50 | b-zanahoria 80 | b-pepino 60 | c-tortitas-de-arroz 40
+queso-batido-frutos-rojos,balanced,c-queso-fresco-batido-natural 200 | b-frambuesas 80 | e-miel 10
+queso-batido-frutos-rojos,high_protein,c-queso-fresco-batido-0 250 | b-frambuesas 80
+queso-batido-frutos-rojos,light,c-queso-fresco-batido-0 200 | b-frambuesas 90
+queso-batido-frutos-rojos,energy,c-queso-fresco-batido-natural 150 | b-frambuesas 80 | b-platano 60 | e-miel 15
+platano-crema-cacahuete,balanced,b-platano 120 | b-crema-cacahuete 15
+platano-crema-cacahuete,light,b-platano 125 | b-crema-cacahuete 7
+platano-crema-cacahuete,energy,b-platano 150 | b-crema-cacahuete 10 | b-datiles 20
+bocadillo-pavo-tomate,balanced,c-pan-integral 70 | d-pavo-lonchas 40 | b-tomate 40 | f-aceite-oliva-virgen-extra 3
+bocadillo-pavo-tomate,high_protein,c-pan-integral 60 | d-pavo-lonchas 80 | b-tomate 40
+bocadillo-pavo-tomate,light,c-pan-integral 45 | d-pavo-lonchas 40 | b-tomate 68
+bocadillo-pavo-tomate,energy,c-pan-integral 110 | d-pavo-lonchas 30 | b-tomate 40 | f-aceite-oliva-virgen-extra 3
+huevo-cocido-tortitas,balanced,d-huevo-cocido 60 | c-tortitas-de-arroz 20 | b-tomate-cherry 80
+huevo-cocido-tortitas,high_protein,d-huevo-cocido 60 | d-clara-huevo-cocida 60 | c-tortitas-de-arroz 15 | b-tomate-cherry 80
+huevo-cocido-tortitas,light,d-huevo-cocido 60 | c-tortitas-de-arroz 8 | b-tomate-cherry 100
+huevo-cocido-tortitas,energy,d-huevo-cocido 60 | c-tortitas-de-arroz 45 | b-tomate-cherry 80
+bocadillo-atun-tomate,balanced,c-pan-integral 70 | d-atun-aceite 40 | b-tomate 50
+bocadillo-atun-tomate,high_protein,c-pan-integral 60 | d-atun-natural 80 | b-tomate 50
+bocadillo-atun-tomate,light,c-pan-integral 45 | d-atun-natural 50 | b-tomate 65
+bocadillo-atun-tomate,energy,c-pan-integral 110 | d-atun-natural 30 | b-tomate 50
+requeson-kiwi,balanced,c-requeson 100 | b-kiwi 100
+requeson-kiwi,high_protein,c-requeson 60 | c-queso-fresco-batido-0 100 | b-kiwi 80
+requeson-kiwi,light,c-requeson 50 | c-queso-fresco-batido-0 50 | b-kiwi 100
+requeson-kiwi,energy,c-requeson 60 | b-kiwi 100 | b-platano 80 | e-miel 10
+tostada-hummus-tomate,balanced,c-pan-integral 60 | f-hummus 40 | b-tomate 60
+tostada-hummus-tomate,light,c-pan-integral 45 | f-hummus 25 | b-tomate 90
+tostada-hummus-tomate,energy,c-pan-integral 100 | f-hummus 30 | b-tomate 60
+yogur-fruta-almendras,balanced,c-yogur-natural 250 | b-pera 120 | b-almendras 15
+yogur-fruta-almendras,high_protein,c-yogur-proteinas-natural 250 | b-pera 100 | b-almendras 12
+yogur-fruta-almendras,light,c-yogur-natural-desnatado 250 | b-pera 125 | b-almendras 6
+yogur-fruta-almendras,energy,c-yogur-natural 200 | b-pera 120 | b-almendras 10 | b-platano 80 | e-miel 10
+pollo-plancha-arroz-verduras,balanced,d-pechuga-pollo-cruda 150 | c-arroz-basmati-cocido 150 | b-calabacin 100 | b-pimiento-rojo 60 | f-aceite-oliva-virgen-extra 10
+pollo-plancha-arroz-verduras,high_protein,d-pechuga-pollo-cruda 200 | c-arroz-basmati-cocido 120 | b-calabacin 100 | b-pimiento-rojo 60 | f-aceite-oliva-virgen-extra 8
+pollo-plancha-arroz-verduras,light,d-pechuga-pollo-cruda 150 | c-arroz-basmati-cocido 80 | b-calabacin 150 | b-pimiento-rojo 80 | f-aceite-oliva-virgen-extra 5
+pollo-plancha-arroz-verduras,energy,d-pechuga-pollo-cruda 130 | c-arroz-basmati-cocido 250 | b-calabacin 80 | b-pimiento-rojo 50 | f-aceite-oliva-virgen-extra 8
+pollo-curry-arroz,balanced,d-pechuga-pollo-cruda 150 | b-cebolla 60 | b-tomate-triturado 100 | f-curry 3 | f-aceite-oliva-virgen-extra 10 | c-arroz-basmati-cocido 150
+pollo-curry-arroz,high_protein,d-pechuga-pollo-cruda 200 | b-cebolla 60 | b-tomate-triturado 100 | f-curry 3 | f-aceite-oliva-virgen-extra 8 | c-arroz-basmati-cocido 110
+pollo-curry-arroz,light,d-pechuga-pollo-cruda 150 | b-cebolla 70 | b-tomate-triturado 120 | f-curry 3 | f-aceite-oliva-virgen-extra 5 | c-arroz-basmati-cocido 90
+pollo-curry-arroz,energy,d-pechuga-pollo-cruda 130 | b-cebolla 60 | b-tomate-triturado 100 | f-curry 3 | f-aceite-oliva-virgen-extra 8 | c-arroz-basmati-cocido 260
+salteado-ternera-pimientos,balanced,d-filete-ternera-crudo 150 | b-pimiento-rojo 70 | b-pimiento-verde 70 | b-cebolla 50 | f-aceite-oliva-virgen-extra 10 | c-arroz-blanco-cocido 150
+salteado-ternera-pimientos,high_protein,d-filete-ternera-crudo 200 | b-pimiento-rojo 70 | b-pimiento-verde 70 | b-cebolla 50 | f-aceite-oliva-virgen-extra 8 | c-arroz-blanco-cocido 110
+salteado-ternera-pimientos,light,d-filete-ternera-crudo 150 | b-pimiento-rojo 100 | b-pimiento-verde 100 | b-cebolla 60 | f-aceite-oliva-virgen-extra 5 | c-arroz-blanco-cocido 80
+salteado-ternera-pimientos,energy,d-filete-ternera-crudo 130 | b-pimiento-rojo 60 | b-pimiento-verde 60 | b-cebolla 40 | f-aceite-oliva-virgen-extra 8 | c-arroz-blanco-cocido 260
+albondigas-pavo-tomate,balanced,d-carne-picada-pollo-pavo 150 | d-huevo 20 | c-pan-rallado 10 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 8 | c-arroz-blanco-cocido 130
+albondigas-pavo-tomate,high_protein,d-carne-picada-pollo-pavo 200 | d-huevo 20 | c-pan-rallado 10 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 6 | c-arroz-blanco-cocido 90
+albondigas-pavo-tomate,light,d-carne-picada-pollo-pavo 150 | d-huevo 20 | c-pan-rallado 8 | b-tomate-triturado 170 | f-aceite-oliva-virgen-extra 4 | c-arroz-blanco-cocido 60 | b-calabacin 60
+albondigas-pavo-tomate,energy,d-carne-picada-pollo-pavo 130 | d-huevo 20 | c-pan-rallado 10 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 6 | c-arroz-blanco-cocido 250
+lomo-patata-ensalada,balanced,d-lomo-cerdo-crudo 150 | b-patata 200 | b-lechuga 60 | b-tomate 100 | f-aceite-oliva-virgen-extra 10
+lomo-patata-ensalada,high_protein,d-lomo-cerdo-crudo 200 | b-patata 150 | b-lechuga 60 | b-tomate 100 | f-aceite-oliva-virgen-extra 8
+lomo-patata-ensalada,light,d-lomo-cerdo-crudo 150 | b-patata 110 | b-lechuga 100 | b-tomate 150 | f-aceite-oliva-virgen-extra 4
+macarrones-carne-tomate,balanced,c-pasta-cocida 200 | d-carne-picada-ternera-magra 120 | b-cebolla 50 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 8
+macarrones-carne-tomate,high_protein,c-pasta-cocida 150 | d-carne-picada-ternera-magra 170 | b-cebolla 50 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 6
+macarrones-carne-tomate,light,c-pasta-cocida 120 | d-carne-picada-ternera-magra 120 | b-cebolla 60 | b-tomate-triturado 170 | b-calabacin 80 | f-aceite-oliva-virgen-extra 4
+macarrones-carne-tomate,energy,c-pasta-cocida 300 | d-carne-picada-ternera-magra 100 | b-cebolla 50 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 6
+ensalada-quinoa-pollo,balanced,d-pechuga-pollo-cruda 130 | c-quinoa-cocida 150 | b-tomate 100 | b-pepino 80 | b-pimiento-rojo 50 | f-aceite-oliva-virgen-extra 10
+ensalada-quinoa-pollo,high_protein,d-pechuga-pollo-cruda 180 | c-quinoa-cocida 110 | b-tomate 100 | b-pepino 80 | b-pimiento-rojo 50 | f-aceite-oliva-virgen-extra 8
+ensalada-quinoa-pollo,light,d-pechuga-pollo-cruda 130 | c-quinoa-cocida 90 | b-tomate 130 | b-pepino 110 | b-pimiento-rojo 60 | f-aceite-oliva-virgen-extra 5
+ensalada-quinoa-pollo,energy,d-pechuga-pollo-cruda 110 | c-quinoa-cocida 250 | b-tomate 100 | b-pepino 60 | b-pimiento-rojo 40 | f-aceite-oliva-virgen-extra 8 | b-maiz-dulce 60
+pavo-boniato-brocoli,balanced,d-pechuga-pavo-cruda 150 | b-boniato 200 | b-brocoli 120 | f-aceite-oliva-virgen-extra 10
+pavo-boniato-brocoli,high_protein,d-pechuga-pavo-cruda 200 | b-boniato 150 | b-brocoli 120 | f-aceite-oliva-virgen-extra 8
+pavo-boniato-brocoli,light,d-pechuga-pavo-cruda 150 | b-boniato 110 | b-brocoli 200 | f-aceite-oliva-virgen-extra 4
+pavo-boniato-brocoli,energy,d-pechuga-pavo-cruda 120 | b-boniato 420 | b-brocoli 100 | f-aceite-oliva-virgen-extra 8
+wrap-pollo-verduras,balanced,c-tortilla-de-trigo 80 | d-pechuga-pollo-cruda 130 | b-pimiento-rojo 60 | b-cebolla 40 | b-lechuga 40 | f-aceite-oliva-virgen-extra 8
+wrap-pollo-verduras,high_protein,c-tortilla-de-trigo 60 | d-pechuga-pollo-cruda 180 | b-pimiento-rojo 60 | b-cebolla 40 | b-lechuga 40 | f-aceite-oliva-virgen-extra 6
+wrap-pollo-verduras,light,c-tortilla-de-trigo 45 | d-pechuga-pollo-cruda 130 | b-pimiento-rojo 80 | b-cebolla 50 | b-lechuga 60 | f-aceite-oliva-virgen-extra 4
+wrap-pollo-verduras,energy,c-tortilla-de-trigo 140 | d-pechuga-pollo-cruda 110 | b-pimiento-rojo 50 | b-cebolla 30 | b-lechuga 30 | f-aceite-oliva-virgen-extra 3 | b-maiz-dulce 50
+estofado-ternera-patatas,balanced,d-ternera-guisar-cruda 150 | b-patata 200 | b-cebolla 60 | b-zanahoria 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 10
+estofado-ternera-patatas,high_protein,d-ternera-guisar-cruda 200 | b-patata 150 | b-cebolla 60 | b-zanahoria 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 8
+estofado-ternera-patatas,light,d-ternera-guisar-cruda 120 | b-patata 120 | b-cebolla 70 | b-zanahoria 100 | b-judias-verdes 80 | f-ajo 5 | f-aceite-oliva-virgen-extra 4
+hamburguesa-ternera-ensalada,balanced,d-carne-picada-ternera-magra 150 | b-patata 200 | b-lechuga 50 | b-tomate 100 | f-aceite-oliva-virgen-extra 10
+hamburguesa-ternera-ensalada,high_protein,d-carne-picada-ternera-magra 200 | b-patata 150 | b-lechuga 50 | b-tomate 100 | f-aceite-oliva-virgen-extra 8
+hamburguesa-ternera-ensalada,light,d-carne-picada-ternera-magra 150 | b-patata 110 | b-lechuga 90 | b-tomate 150 | f-aceite-oliva-virgen-extra 4
+cuscus-pollo-verduras,balanced,c-cuscus-cocido 180 | d-pechuga-pollo-cruda 130 | b-calabacin 80 | b-zanahoria 60 | b-cebolla 40 | f-aceite-oliva-virgen-extra 10
+cuscus-pollo-verduras,high_protein,c-cuscus-cocido 130 | d-pechuga-pollo-cruda 180 | b-calabacin 80 | b-zanahoria 60 | b-cebolla 40 | f-aceite-oliva-virgen-extra 8
+cuscus-pollo-verduras,light,c-cuscus-cocido 110 | d-pechuga-pollo-cruda 130 | b-calabacin 140 | b-zanahoria 80 | b-cebolla 50 | f-aceite-oliva-virgen-extra 5
+cuscus-pollo-verduras,energy,c-cuscus-cocido 300 | d-pechuga-pollo-cruda 110 | b-calabacin 60 | b-zanahoria 50 | b-cebolla 30 | f-aceite-oliva-virgen-extra 8
+contramuslos-pollo-patatas,balanced,d-contramuslo-pollo-crudo 170 | b-patata 200 | b-pimiento-rojo 80 | b-cebolla 50 | f-aceite-oliva-virgen-extra 10
+contramuslos-pollo-patatas,high_protein,d-contramuslo-pollo-crudo 220 | b-patata 150 | b-pimiento-rojo 80 | b-cebolla 50 | f-aceite-oliva-virgen-extra 8
+contramuslos-pollo-patatas,light,d-contramuslo-pollo-crudo 170 | b-patata 110 | b-pimiento-rojo 130 | b-cebolla 60 | b-calabacin 40 | f-aceite-oliva-virgen-extra 3
+merluza-patata-judias,balanced,d-merluza-cruda 180 | b-patata 200 | b-judias-verdes 120 | f-ajo 5 | f-aceite-oliva-virgen-extra 12
+merluza-patata-judias,high_protein,d-merluza-cruda 240 | b-patata 150 | b-judias-verdes 120 | f-ajo 5 | f-aceite-oliva-virgen-extra 10
+merluza-patata-judias,light,d-merluza-cruda 180 | b-patata 120 | b-judias-verdes 200 | f-ajo 5 | f-aceite-oliva-virgen-extra 5
+merluza-patata-judias,energy,d-merluza-cruda 150 | b-patata 450 | b-judias-verdes 80 | f-ajo 5 | f-aceite-oliva-virgen-extra 10
+salmon-arroz-brocoli,balanced,d-salmon-crudo 130 | c-arroz-integral-cocido 130 | b-brocoli 150 | f-aceite-oliva-virgen-extra 5
+salmon-arroz-brocoli,high_protein,d-salmon-crudo 160 | c-arroz-integral-cocido 90 | b-brocoli 150 | f-aceite-oliva-virgen-extra 3
+salmon-arroz-brocoli,light,d-salmon-crudo 110 | c-arroz-integral-cocido 80 | b-brocoli 230 | f-aceite-oliva-virgen-extra 2
+salmon-arroz-brocoli,energy,d-salmon-crudo 110 | c-arroz-integral-cocido 280 | b-brocoli 100 | f-aceite-oliva-virgen-extra 3
+ensalada-pasta-atun,balanced,c-pasta-cocida 180 | d-atun-natural 80 | b-tomate 100 | b-pimiento-rojo 50 | b-maiz-dulce 40 | f-aceite-oliva-virgen-extra 10
+ensalada-pasta-atun,high_protein,c-pasta-cocida 130 | d-atun-natural 140 | b-tomate 100 | b-pimiento-rojo 50 | b-maiz-dulce 30 | f-aceite-oliva-virgen-extra 6
+ensalada-pasta-atun,light,c-pasta-cocida 110 | d-atun-natural 80 | b-tomate 150 | b-pimiento-rojo 70 | b-maiz-dulce 30 | b-pepino 50 | f-aceite-oliva-virgen-extra 5
+ensalada-pasta-atun,energy,c-pasta-cocida 320 | d-atun-natural 60 | b-tomate 100 | b-pimiento-rojo 40 | b-maiz-dulce 40 | f-aceite-oliva-virgen-extra 6
+bacalao-tomate-patatas,balanced,d-bacalao-fresco-crudo 180 | b-patata 200 | b-cebolla 50 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 12
+bacalao-tomate-patatas,high_protein,d-bacalao-fresco-crudo 240 | b-patata 150 | b-cebolla 50 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 10
+bacalao-tomate-patatas,light,d-bacalao-fresco-crudo 180 | b-patata 120 | b-cebolla 60 | b-tomate-triturado 200 | f-aceite-oliva-virgen-extra 6
+bacalao-tomate-patatas,energy,d-bacalao-fresco-crudo 150 | b-patata 450 | b-cebolla 50 | b-tomate-triturado 150 | f-aceite-oliva-virgen-extra 10
+dorada-horno-patatas,balanced,d-dorada-cruda 180 | b-patata 200 | b-cebolla 80 | f-aceite-oliva-virgen-extra 10
+dorada-horno-patatas,high_protein,d-dorada-cruda 230 | b-patata 150 | b-cebolla 80 | f-aceite-oliva-virgen-extra 8
+dorada-horno-patatas,light,d-dorada-cruda 180 | b-patata 110 | b-cebolla 80 | b-calabacin 100 | f-aceite-oliva-virgen-extra 4
+arroz-gambas-verduras,balanced,d-gambas-peladas-congeladas 150 | c-arroz-blanco-cocido 180 | b-cebolla 50 | b-pimiento-rojo 60 | b-guisantes-congelados 50 | f-ajo 5 | f-aceite-oliva-virgen-extra 10
+arroz-gambas-verduras,high_protein,d-gambas-peladas-congeladas 200 | c-arroz-blanco-cocido 130 | b-cebolla 50 | b-pimiento-rojo 60 | b-guisantes-congelados 50 | f-ajo 5 | f-aceite-oliva-virgen-extra 8
+arroz-gambas-verduras,light,d-gambas-peladas-congeladas 150 | c-arroz-blanco-cocido 100 | b-cebolla 60 | b-pimiento-rojo 90 | b-guisantes-congelados 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 5 | b-calabacin 50
+arroz-gambas-verduras,energy,d-gambas-peladas-congeladas 120 | c-arroz-blanco-cocido 320 | b-cebolla 50 | b-pimiento-rojo 50 | b-guisantes-congelados 50 | f-ajo 5 | f-aceite-oliva-virgen-extra 8
+calamares-encebollados-arroz,balanced,d-calamar-crudo 200 | b-cebolla 120 | f-aceite-oliva-virgen-extra 10 | c-arroz-blanco-cocido 150
+calamares-encebollados-arroz,high_protein,d-calamar-crudo 280 | b-cebolla 120 | f-aceite-oliva-virgen-extra 8 | c-arroz-blanco-cocido 100
+calamares-encebollados-arroz,light,d-calamar-crudo 200 | b-cebolla 140 | f-aceite-oliva-virgen-extra 5 | c-arroz-blanco-cocido 90 | b-pimiento-verde 50
+calamares-encebollados-arroz,energy,d-calamar-crudo 160 | b-cebolla 100 | f-aceite-oliva-virgen-extra 8 | c-arroz-blanco-cocido 300
+ensalada-garbanzos-atun,balanced,b-garbanzos-bote 200 | d-atun-natural 80 | b-tomate 100 | b-pimiento-verde 50 | b-cebolla-morada 30 | f-aceite-oliva-virgen-extra 10
+ensalada-garbanzos-atun,high_protein,b-garbanzos-bote 150 | d-atun-natural 140 | b-tomate 100 | b-pimiento-verde 50 | b-cebolla-morada 30 | f-aceite-oliva-virgen-extra 6
+ensalada-garbanzos-atun,light,b-garbanzos-bote 130 | d-atun-natural 80 | b-tomate 150 | b-pimiento-verde 60 | b-cebolla-morada 30 | b-pepino 40 | f-aceite-oliva-virgen-extra 5
+sardinas-horno-patatas,balanced,d-sardinas-crudas 150 | b-patata 200 | b-lechuga 50 | b-tomate 100 | f-aceite-oliva-virgen-extra 8
+sardinas-horno-patatas,high_protein,d-sardinas-crudas 200 | b-patata 150 | b-lechuga 50 | b-tomate 100 | f-aceite-oliva-virgen-extra 5
+sardinas-horno-patatas,light,d-sardinas-crudas 150 | b-patata 100 | b-lechuga 100 | b-tomate 150 | f-aceite-oliva-virgen-extra 3
+espaguetis-gambas-ajo,balanced,c-pasta-cocida 200 | d-gambas-peladas-congeladas 130 | b-tomate-cherry 100 | f-ajo 6 | f-aceite-oliva-virgen-extra 10
+espaguetis-gambas-ajo,high_protein,c-pasta-cocida 150 | d-gambas-peladas-congeladas 190 | b-tomate-cherry 100 | f-ajo 6 | f-aceite-oliva-virgen-extra 8
+espaguetis-gambas-ajo,light,c-pasta-cocida 120 | d-gambas-peladas-congeladas 130 | b-tomate-cherry 150 | f-ajo 6 | f-aceite-oliva-virgen-extra 5 | b-calabacin 70
+espaguetis-gambas-ajo,energy,c-pasta-cocida 320 | d-gambas-peladas-congeladas 100 | b-tomate-cherry 80 | f-ajo 6 | f-aceite-oliva-virgen-extra 8
+tortilla-patata-calabacin,balanced,d-huevo 150 | b-patata 150 | b-calabacin 100 | f-aceite-oliva-virgen-extra 12 | b-lechuga 50 | b-tomate 80
+tortilla-patata-calabacin,high_protein,d-huevo 120 | d-clara-huevo 120 | b-patata 120 | b-calabacin 100 | f-aceite-oliva-virgen-extra 8 | b-lechuga 50 | b-tomate 80
+tortilla-patata-calabacin,light,d-huevo 100 | d-clara-huevo 60 | b-patata 90 | b-calabacin 160 | f-aceite-oliva-virgen-extra 5 | b-lechuga 60 | b-tomate 70
+garbanzos-espinacas-huevo,balanced,b-garbanzos-bote 250 | b-espinacas 150 | d-huevo-cocido 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 10 | f-pimenton 2
+garbanzos-espinacas-huevo,high_protein,b-garbanzos-bote 200 | b-espinacas 150 | d-huevo-cocido 120 | d-clara-huevo-cocida 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 6 | f-pimenton 2
+garbanzos-espinacas-huevo,light,b-garbanzos-bote 160 | b-espinacas 250 | d-huevo-cocido 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 5 | f-pimenton 2
+pasta-verduras-queso,balanced,c-pasta-integral-cocida 200 | b-calabacin 100 | b-pimiento-rojo 60 | b-champinones 80 | f-aceite-oliva-virgen-extra 10 | c-queso-parmesano 20
+pasta-verduras-queso,light,c-pasta-integral-cocida 130 | b-calabacin 150 | b-pimiento-rojo 80 | b-champinones 100 | f-aceite-oliva-virgen-extra 5 | c-queso-parmesano 15
+pasta-verduras-queso,energy,c-pasta-integral-cocida 330 | b-calabacin 70 | b-pimiento-rojo 40 | b-champinones 50 | f-aceite-oliva-virgen-extra 8 | c-queso-parmesano 15
+revuelto-champinones-esparragos,balanced,d-huevo 150 | b-champinones 120 | b-esparragos-verdes 120 | b-patata 150 | f-aceite-oliva-virgen-extra 10
+revuelto-champinones-esparragos,high_protein,d-huevo 120 | d-clara-huevo 150 | b-champinones 120 | b-esparragos-verdes 120 | b-patata 100 | f-aceite-oliva-virgen-extra 6
+revuelto-champinones-esparragos,light,d-huevo 100 | d-clara-huevo 60 | b-champinones 160 | b-esparragos-verdes 160 | b-patata 70 | f-aceite-oliva-virgen-extra 5
+ensalada-lentejas-queso,balanced,b-lentejas-cocidas 220 | c-queso-fresco-burgos 60 | b-tomate 100 | b-pimiento-verde 50 | b-cebolla-morada 30 | f-aceite-oliva-virgen-extra 8
+ensalada-lentejas-queso,high_protein,b-lentejas-cocidas 260 | c-queso-fresco-burgos 50 | b-tomate 100 | b-pimiento-verde 50 | b-cebolla-morada 30 | f-aceite-oliva-virgen-extra 5
+ensalada-lentejas-queso,light,b-lentejas-cocidas 170 | c-queso-fresco-burgos 40 | b-tomate 150 | b-pimiento-verde 70 | b-cebolla-morada 30 | f-aceite-oliva-virgen-extra 4
+lentejas-estofadas-verduras,balanced,b-lentejas-cocidas 250 | b-patata 120 | b-cebolla 50 | b-pimiento-verde 50 | b-zanahoria 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 10 | f-pimenton 2
+lentejas-estofadas-verduras,high_protein,b-lentejas-cocidas 350 | b-patata 60 | b-cebolla 50 | b-pimiento-verde 50 | b-zanahoria 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 5 | f-pimenton 2
+lentejas-estofadas-verduras,light,b-lentejas-cocidas 200 | b-patata 70 | b-cebolla 60 | b-pimiento-verde 90 | b-zanahoria 110 | f-ajo 5 | f-aceite-oliva-virgen-extra 5 | f-pimenton 2
+lentejas-estofadas-verduras,energy,b-lentejas-cocidas 220 | b-patata 300 | b-cebolla 50 | b-pimiento-verde 50 | b-zanahoria 60 | f-ajo 5 | f-aceite-oliva-virgen-extra 8 | f-pimenton 2
+curry-garbanzos-espinacas,balanced,b-garbanzos-bote 200 | b-espinacas 100 | b-cebolla 50 | b-tomate-triturado 100 | f-leche-coco 50 | f-curry 3 | f-aceite-oliva-virgen-extra 5 | c-arroz-basmati-cocido 120
+curry-garbanzos-espinacas,light,b-garbanzos-bote 150 | b-espinacas 200 | b-cebolla 60 | b-tomate-triturado 130 | f-leche-coco 25 | f-curry 3 | f-aceite-oliva-virgen-extra 3 | c-arroz-basmati-cocido 70
+curry-garbanzos-espinacas,energy,b-garbanzos-bote 160 | b-espinacas 80 | b-cebolla 40 | b-tomate-triturado 100 | f-leche-coco 30 | f-curry 3 | f-aceite-oliva-virgen-extra 3 | c-arroz-basmati-cocido 280
+tofu-salteado-arroz,balanced,f-tofu 180 | b-brocoli 100 | b-zanahoria 60 | b-pimiento-rojo 60 | f-aceite-oliva-virgen-extra 8 | c-arroz-basmati-cocido 150
+tofu-salteado-arroz,high_protein,f-tofu 280 | b-brocoli 120 | b-zanahoria 60 | b-pimiento-rojo 60 | f-aceite-oliva-virgen-extra 4 | c-arroz-basmati-cocido 80
+tofu-salteado-arroz,light,f-tofu 160 | b-brocoli 160 | b-zanahoria 80 | b-pimiento-rojo 80 | f-aceite-oliva-virgen-extra 4 | c-arroz-basmati-cocido 70
+tofu-salteado-arroz,energy,f-tofu 140 | b-brocoli 80 | b-zanahoria 50 | b-pimiento-rojo 50 | f-aceite-oliva-virgen-extra 5 | c-arroz-basmati-cocido 320
+alubias-verduras,balanced,b-alubias-blancas-cocidas 250 | b-patata 120 | b-cebolla 50 | b-pimiento-rojo 50 | b-tomate-triturado 80 | f-ajo 5 | f-aceite-oliva-virgen-extra 10
+alubias-verduras,light,b-alubias-blancas-cocidas 200 | b-patata 70 | b-cebolla 60 | b-pimiento-rojo 70 | b-tomate-triturado 120 | f-ajo 5 | f-aceite-oliva-virgen-extra 5 | b-calabacin 40
+alubias-verduras,energy,b-alubias-blancas-cocidas 200 | b-patata 300 | b-cebolla 50 | b-pimiento-rojo 50 | b-tomate-triturado 80 | f-ajo 5 | f-aceite-oliva-virgen-extra 8
+ensalada-quinoa-garbanzos,balanced,c-quinoa-cocida 150 | b-garbanzos-bote 150 | b-tomate 100 | b-pepino 80 | b-aguacate 50 | f-aceite-oliva-virgen-extra 5
+ensalada-quinoa-garbanzos,light,c-quinoa-cocida 100 | b-garbanzos-bote 120 | b-tomate 150 | b-pepino 130 | b-aguacate 30 | f-aceite-oliva-virgen-extra 3
+ensalada-quinoa-garbanzos,energy,c-quinoa-cocida 280 | b-garbanzos-bote 120 | b-tomate 100 | b-pepino 60 | b-aguacate 30 | f-aceite-oliva-virgen-extra 3
+tempeh-boniato-brocoli,balanced,f-tempeh 150 | b-boniato 200 | b-brocoli 150 | f-aceite-oliva-virgen-extra 10
+tempeh-boniato-brocoli,high_protein,f-tempeh 220 | b-boniato 130 | b-brocoli 150 | f-aceite-oliva-virgen-extra 6
+tempeh-boniato-brocoli,light,f-tempeh 130 | b-boniato 110 | b-brocoli 230 | f-aceite-oliva-virgen-extra 4
+tempeh-boniato-brocoli,energy,f-tempeh 120 | b-boniato 420 | b-brocoli 100 | f-aceite-oliva-virgen-extra 6
+chili-soja-texturizada,balanced,f-soja-texturizada 120 | b-alubias-rojas-cocidas 100 | b-cebolla 50 | b-pimiento-rojo 60 | b-tomate-triturado 150 | f-comino 2 | f-aceite-oliva-virgen-extra 8 | c-arroz-blanco-cocido 130
+chili-soja-texturizada,high_protein,f-soja-texturizada 180 | b-alubias-rojas-cocidas 120 | b-cebolla 50 | b-pimiento-rojo 60 | b-tomate-triturado 150 | f-comino 2 | f-aceite-oliva-virgen-extra 5 | c-arroz-blanco-cocido 70
+chili-soja-texturizada,light,f-soja-texturizada 120 | b-alubias-rojas-cocidas 80 | b-cebolla 60 | b-pimiento-rojo 90 | b-tomate-triturado 200 | f-comino 2 | f-aceite-oliva-virgen-extra 4 | c-arroz-blanco-cocido 60
+chili-soja-texturizada,energy,f-soja-texturizada 100 | b-alubias-rojas-cocidas 100 | b-cebolla 40 | b-pimiento-rojo 50 | b-tomate-triturado 120 | f-comino 2 | f-aceite-oliva-virgen-extra 5 | c-arroz-blanco-cocido 300
+fideos-arroz-tofu,balanced,c-fideos-de-arroz-secos 80 | f-tofu 150 | b-zanahoria 60 | b-pimiento-rojo 60 | b-calabacin 60 | f-aceite-oliva-virgen-extra 10
+fideos-arroz-tofu,light,c-fideos-de-arroz-secos 45 | f-tofu 130 | b-zanahoria 80 | b-pimiento-rojo 80 | b-calabacin 90 | f-aceite-oliva-virgen-extra 5
+fideos-arroz-tofu,energy,c-fideos-de-arroz-secos 130 | f-tofu 120 | b-zanahoria 50 | b-pimiento-rojo 50 | b-calabacin 50 | f-aceite-oliva-virgen-extra 6

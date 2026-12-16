@@ -24,12 +24,16 @@ import type {
   Targets,
   TrainingFocus,
   WeightEntry,
+  WaterDay,
+  WaterEntry,
+  WaterFoodDrink,
   MealItem,
   Nutrients,
   CustomFoodUpsertRequest,
   FoodOrigin,
   QuantityUnit,
   RecipeIngredient,
+  ReportRequest,
   CustomExerciseUpsertRequest,
   Exercise,
   Workout,
@@ -43,8 +47,42 @@ import type {
   Week,
   WeeklyReview,
   WorkPattern,
+  LinkedProfessional,
+  Profession,
+  ProfessionalProfile,
+  ProfessionalRequest,
+  ProLinkEndedBy,
+  ProLinkEvent,
+  ProLinkStatus,
+  ProposalContent,
+  ProposalStatus,
+  ProposedTargets,
+  ProScope,
+  ProStatus,
+  RoutineBase,
+  CommunityStatus,
+  DeclaredDiet,
+  DietOrigin,
+  DishDiet,
+  DishVariant,
+  EuAllergen,
+  MealType,
+  StrengthCohort,
+  StrengthComparison,
+  StrengthGroup,
+  StrengthReference,
 } from '@pt/contracts';
-import type { AnswerRefusal, ExerciseSetRow, LoggableExercise, ReviewDraft } from '@pt/core';
+import type {
+  AnswerRefusal,
+  CohortCandidate,
+  ExerciseSetRow,
+  LoggableExercise,
+  PlanChanges,
+  RatioSession,
+  ReviewDraft,
+  WeightPoint,
+  WrongCodes,
+} from '@pt/core';
 import type { AppleAuth } from './apple/client';
 import type { Monitor } from './monitor';
 import type { LookupProduct } from './off/client';
@@ -221,6 +259,12 @@ export interface CatalogFood {
   density: number | null;
   /** A recipe's servings, its final quantity as typed and its number of ingredients (spec 020). */
   recipe: { servings: number; total: number | null; ingredients: number } | null;
+  /** An alcoholic drink (spec 023); read from the database, absent in test fixtures. */
+  containsAlcohol?: boolean;
+  /** Curated origin of a dish ingredient (spec 025), for the community's diets (spec 026). */
+  dietOrigin?: DietOrigin | null;
+  /** `allergens` holds the curated EU-14 tags, traces included (spec 025 AC1). */
+  allergensCurated?: boolean;
 }
 
 /** A recipe as written by `PUT /me/recipes/:id` (spec 020 AC13): values computed by `@pt/core`. */
@@ -235,12 +279,78 @@ export interface RecipeWrite {
   recipeTotal: number | null;
   /** In order, with their snapshots. */
   ingredients: RecipeIngredient[];
+  /** The community recipe it copies (spec 026 D6), set when it is created. */
+  basedOnRecipeId?: string;
 }
 
 /** A stored recipe: the food and its ingredients in order. */
 export interface StoredRecipe {
   food: CatalogFood;
   ingredients: RecipeIngredient[];
+  /** The last save of the recipe (spec 026 D7). */
+  updatedAt: Date;
+}
+
+/** A recipe's publication in the community (spec 026), as stored. */
+export interface StoredPublication {
+  foodId: string;
+  description: string | null;
+  steps: string | null;
+  mealTypes: MealType[];
+  declaredDiet: DeclaredDiet | null;
+  prepMinutes: number | null;
+  status: CommunityStatus;
+  removedReason: string | null;
+  removedAt: Date | null;
+  /** Withdrawn by its author (D14): hidden, its state kept. */
+  withdrawnAt: Date | null;
+  publishedAt: Date;
+  updatedAt: Date;
+}
+
+/** What `savePublication` writes: every field but the ids (the service decides each one). */
+export type PublicationWrite = Omit<StoredPublication, 'foodId' | 'updatedAt'>;
+
+/** Ratings as a sum and a count (D4: counted when read). */
+export interface RatingTotals {
+  sum: number;
+  count: number;
+}
+
+/**
+ * A published recipe as the community reads it (spec 026): its publication, its author's alias (never
+ * the author's id beyond the store), the recipe and its counts.
+ */
+export interface CommunityRecord {
+  publication: StoredPublication;
+  authorId: string;
+  alias: string | null;
+  recipe: StoredRecipe;
+  rating: RatingTotals;
+  saveCount: number;
+}
+
+/** A rating's subject: a community recipe or a dish of the app. */
+export type RatingTarget = { foodId: string } | { dishId: string };
+
+/**
+ * A dish of the catalog in both languages, as stored (spec 025): each variant is a `dish` food of the
+ * catalog, made of catalog foods.
+ */
+export interface StoredDish {
+  id: string;
+  key: string;
+  nameEs: string;
+  nameEn: string;
+  stepsEs: string[];
+  stepsEn: string[];
+  mealTypes: MealType[];
+  diets: DishDiet[];
+  allergens: EuAllergen[];
+  prepMinutes: number;
+  pregnancyAvoid: boolean;
+  /** Any order; the API sorts them. Ingredients in the order of the recipe. */
+  variants: { variant: DishVariant; foodId: string; ingredients: RecipeIngredient[] }[];
 }
 
 /** A product read from Open Food Facts, to store under its barcode (spec 006 AC3, AC4). */
@@ -253,6 +363,8 @@ export interface ProductWrite {
   servings: { labelEs: string; labelEn: string; grams: number }[];
   allergens: string[];
   traces: string[];
+  /** An alcoholic drink: it does not count as water (spec 023 D4). */
+  containsAlcohol: boolean;
 }
 
 export type BarcodeMissReason = 'not_found' | 'incomplete';
@@ -312,7 +424,10 @@ export interface Store {
   exportUser(userId: string): Promise<ExportRecord>;
 
   // Food catalog and food log (spec 005)
-  /** The whole catalog with its servings (about 800 foods): the API searches it in memory. */
+  /**
+   * The whole catalog with its servings (about 800 foods and the dishes' variants, spec 025): the API
+   * searches it in memory.
+   */
   listCatalog(): Promise<CatalogFood[]>;
   listKnowledgeSources(): Promise<KnowledgeSourceRecord[]>;
   /** Live items dated from `from` to `to` (inclusive), by day and then by `recordedAt`. */
@@ -376,6 +491,70 @@ export interface Store {
   ): Promise<CatalogFood | 'not_owner'>;
   /** The products the user has logged, for their own search (AC11). */
   listLoggedProducts(userId: string, limit: number): Promise<CatalogFood[]>;
+
+  // Dishes (spec 025)
+  /**
+   * The dish catalog with the foods of its variants and their ingredients, and a version that changes
+   * with every import (AC1). The variants' foods are catalog foods (`listCatalog`).
+   */
+  listDishes(): Promise<{ dishes: StoredDish[]; version: string }>;
+
+  // Community recipes (spec 026)
+  /** The user's alias and when it last changed. */
+  getAlias(userId: string): Promise<{ alias: string | null; changedAt: Date | null }>;
+  /** Sets the alias and its normalised key; false when another user holds the key (AC2). */
+  setAlias(userId: string, alias: string, key: string, at: Date): Promise<boolean>;
+  /** The user's own publication of a recipe of theirs, withdrawn or not; null if never published. */
+  getPublication(userId: string, foodId: string): Promise<StoredPublication | null>;
+  /** Writes the publication of one of the user's recipes; null when it is not theirs. */
+  savePublication(
+    userId: string,
+    foodId: string,
+    write: PublicationWrite,
+    at: Date,
+  ): Promise<StoredPublication | null>;
+  /** Marks the user's publication withdrawn (AC3); false when there is none to withdraw. */
+  withdrawPublication(userId: string, foodId: string, at: Date): Promise<boolean>;
+  /** Publications the user made (published again included) from `since` on: the daily limit. */
+  countPublicationsSince(userId: string, since: Date): Promise<number>;
+  /**
+   * Community recipes with their recipe, alias and counts: every visible one (published, not
+   * withdrawn), or these ids whatever their state (a user's saved list, one recipe's screen).
+   */
+  listCommunityRecipes(
+    query: { visible: true } | { foodIds: readonly string[] },
+  ): Promise<CommunityRecord[]>;
+  /** The ratings of every dish, by dish id (D4). */
+  listDishRatings(): Promise<Map<string, RatingTotals>>;
+  /** How many users saved each of these foods (favourites, D4). */
+  countSaves(foodIds: readonly string[]): Promise<Map<string, number>>;
+  /** The ratings of one recipe or dish. */
+  getRatingTotals(target: RatingTarget): Promise<RatingTotals>;
+  /** The user's own stars: recipe ratings by food id, dish ratings by dish id. */
+  listUserRatings(
+    userId: string,
+  ): Promise<{ foodId: string | null; dishId: string | null; stars: number }[]>;
+  /** Sets the user's stars (replacing earlier ones) or removes them (`null`) (AC9). */
+  setRating(userId: string, target: RatingTarget, stars: number | null, at: Date): Promise<void>;
+  /** Ratings the user gave or changed from `since` on: the daily limit. */
+  countRatingsSince(userId: string, since: Date): Promise<number>;
+  /** The recipes the user reported (AC11): hidden for them. */
+  listReportedFoodIds(userId: string): Promise<string[]>;
+  /** Reports the user made from `since` on: the daily limit. */
+  countReportsSince(userId: string, since: Date): Promise<number>;
+  /**
+   * Adds a report and, in the same transaction, sets the recipe's state from its open reports with
+   * `decide` (AC12); `duplicate` when the user already reported it.
+   */
+  addReport(
+    userId: string,
+    foodId: string,
+    report: ReportRequest,
+    at: Date,
+    decide: (current: CommunityStatus, openReports: number) => CommunityStatus,
+  ): Promise<'added' | 'duplicate'>;
+  /** The alias of the author of the recipe this one copies, while both exist (D6). */
+  getBasedOnAlias(userId: string, recipeId: string): Promise<string | null>;
   /** Calls of a feature by the user from `since` on, whatever their outcome (AC18). */
   countAiUsage(
     userId: string,
@@ -461,8 +640,77 @@ export interface Store {
     localDate: string,
     recordedAt: string,
   ): Promise<DailyCheckin | null>;
+
+  // Water (spec 023)
+  /** The live entries dated from `from` to `to` (inclusive), by `drankAt`. */
+  listWaterEntries(userId: string, from: string, to: string): Promise<WaterEntry[]>;
+  /**
+   * Stores the entry unless the stored row (live or deleted) was recorded later (AC8); another user's
+   * id is never touched. Purges the user's tombstones older than 30 days (D8). Returns the live entry
+   * after the write, or null.
+   */
+  upsertWaterEntry(userId: string, entry: WaterEntry, at: Date): Promise<WaterEntry | null>;
+  /**
+   * Marks the entry deleted (a tombstone) unless it was recorded after `recordedAt` (AC8). Returns the
+   * live entry after the write (a newer one that won), or null.
+   */
+  deleteWaterEntry(userId: string, id: string, recordedAt: string): Promise<WaterEntry | null>;
+  /**
+   * The drinks in ml of the range's food log that count as water (AC6): not alcoholic, and not a
+   * recipe with an alcoholic ingredient (D7). By day and `recordedAt`.
+   */
+  listWaterFoodDrinks(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<(WaterFoodDrink & { localDate: string })[]>;
+  /** The days of the range with a stored chip, on or off (D10). */
+  listWaterDays(userId: string, from: string, to: string): Promise<WaterDay[]>;
+  /** Stores the chip unless the stored day was recorded later (D10). Returns the stored value. */
+  setWaterHotDay(userId: string, day: WaterDay): Promise<boolean>;
+  /** The user's own target in ml (AC3), or null. */
+  getWaterTarget(userId: string): Promise<number | null>;
+  /** Sets or removes the own target; false without a profile. */
+  setWaterTarget(userId: string, ml: number | null, at: Date): Promise<boolean>;
   /** Who owns a routine session (AC18): the user (live or deleted routine), someone else, or nobody. */
   programSessionOwner(userId: string, sessionId: string): Promise<Ownership>;
+
+  // Strength standing (spec 024)
+  /** "Comparaciones con otros usuarios" and the group of sex `other` (AC13, D5); null without a profile. */
+  getStrengthComparison(userId: string): Promise<StrengthComparison | null>;
+  /** Stores the setting; false without a profile. */
+  setStrengthComparison(userId: string, comparison: StrengthComparison, at: Date): Promise<boolean>;
+  /**
+   * The user's weight lifts (AC6): every `weight_reps` set of a live workout dated from `from` to `to`
+   * that points to an exercise, by exercise, with its names and whether it is the user's own.
+   */
+  listStrengthLifts(userId: string, from: string, to: string): Promise<StoredStrengthLift[]>;
+  /** The reference rows of a group for these exercises, every age band (AC7). */
+  listStrengthReferences(
+    group: StrengthGroup,
+    exerciseIds: readonly string[],
+  ): Promise<StrengthReference[]>;
+  /** The stored cohorts of a group for these exercises (AC14). */
+  listStrengthCohorts(
+    group: StrengthGroup,
+    exerciseIds: readonly string[],
+  ): Promise<StrengthCohort[]>;
+  /**
+   * The cohort job's input (AC8): every user compared in `group` (their sex, or the group chosen with
+   * sex `other`) with a `weight_reps` set of these exercises from `from` to `to`, with what
+   * `cohortEligible` reads and their weight log around the window. Server side only: never returned.
+   */
+  listCohortUsers(
+    group: StrengthGroup,
+    exerciseIds: readonly string[],
+    from: string,
+    to: string,
+  ): Promise<CohortUserRecord[]>;
+  /**
+   * Stores a recomputed cohort (D9): with `publish`, its n, table and `includesSynthetic`; without,
+   * only `computedAt` moves (a missing row is inserted either way).
+   */
+  saveStrengthCohort(cohort: StrengthCohort, publish: boolean): Promise<void>;
 
   // Weekly planner (spec 013)
   /**
@@ -532,7 +780,263 @@ export interface Store {
   saveAppleToken(userId: string, refreshToken: string, at: Date): Promise<void>;
   /** The account's Apple refresh token, read only to revoke it (AC11). */
   getAppleToken(userId: string): Promise<string | null>;
+
+  // Professional accounts (spec 022 part a)
+  /** The user's professional side with its wrong-codes window, or null. */
+  getProfessional(userId: string): Promise<ProfessionalRecord | null>;
+  /**
+   * Stores the request `pending` (AC1): a new row, or in place of a rejected one. `exists`: a request
+   * is pending, approved or suspended, and nothing is written. `no_profile`: the user has no profile.
+   */
+  requestProfessional(
+    userId: string,
+    request: ProfessionalRequest,
+    at: Date,
+  ): Promise<'ok' | 'exists' | 'no_profile'>;
+  /**
+   * The client's one live code (AC3): replaces the previous one. `collision`: another client's code has
+   * the same hash (the caller draws again). `no_profile`: the user has no profile.
+   */
+  saveLinkCode(
+    clientId: string,
+    codeHash: string,
+    expiresAt: Date,
+    at: Date,
+  ): Promise<'ok' | 'collision' | 'no_profile'>;
+  /** When the client's code expires, or null without one (expired or not). */
+  getLinkCodeExpiry(clientId: string): Promise<Date | null>;
+  /**
+   * In one transaction (AC4, AC7, D2): the professional's wrong codes first (429 after 10 in an
+   * hour); an unknown, expired or own code counts as wrong; then the professional's open links (15 at
+   * most, the live code kept); then the code is used once and the link stored `pending`. An open link
+   * of the same pair is returned as it is.
+   */
+  redeemLinkCode(
+    proId: string,
+    codeHash: string,
+    clientLabel: string,
+    at: Date,
+  ): Promise<RedeemResult>;
+  /** The client's links that are not ended, with who asked and the history, oldest first (AC5). */
+  listClientLinks(clientId: string): Promise<ClientLinkRecord[]>;
+  /**
+   * In one transaction (AC5–AC7): locks the client's link, asks `decide` the scopes and applies them:
+   * a pending link becomes active with the consent version and the time (`accepted`), an active one
+   * changes its scopes (`scope_changed`). The other active links are read inside the transaction; a
+   * race on a scope also answers `scope_taken`.
+   */
+  setLinkScopes(
+    clientId: string,
+    linkId: string,
+    decide: (state: LinkScopeState) => LinkScopeDecision,
+    at: Date,
+  ): Promise<StoredProLink | LinkScopeRefusal>;
+  /**
+   * Ends a link by one of its sides (AC5, AC6): a pending one is deleted (refused or withdrawn), an
+   * active one is `ended` with who ended it. False when that side has no open link of that id.
+   */
+  endLink(side: 'client' | 'pro', userId: string, linkId: string, at: Date): Promise<boolean>;
+  /** The professional's links that are not ended, with the client's last log day in scope (AC8). */
+  listProLinks(proId: string): Promise<ProLinkRecord[]>;
+  /** The active link between this professional and this client, or null (AC21). */
+  getActiveProLink(proId: string, clientId: string): Promise<StoredProLink | null>;
+  /** The professional's private label of an open link; null when it is not theirs or is ended. */
+  setLinkLabel(proId: string, linkId: string, clientLabel: string): Promise<StoredProLink | null>;
+  /** `last_viewed_at` of a link (AC9). */
+  recordLinkView(linkId: string, at: Date): Promise<void>;
+
+  // Proposals (spec 022 part b)
+  /**
+   * In one transaction (AC11–AC13, AC18): locks the link, which must be active, of this professional
+   * and client and hold the scopes; expires its pending proposals past their days or time; refuses a
+   * sixth pending one (`proposals_limit`); stores the proposal `pending` and records `proposal_sent`.
+   */
+  createProposal(
+    write: ProposalWrite,
+    at: Date,
+  ): Promise<StoredProposal | 'not_found' | 'proposals_limit'>;
+  /**
+   * Marks the client's pending proposals past their days (a plan, D34, from the client's `today`) or
+   * time (`expiresAt`) `expired`, each with its event (AC18, D3: expiries are checked when read).
+   */
+  expireProposals(clientId: string, today: string, at: Date): Promise<void>;
+  /** The client's proposals sent from `since` on and every pending one, newest first, with who sent them. */
+  listClientProposals(clientId: string, since: Date): Promise<ClientProposalRecord[]>;
+  /** The proposals this professional sent this client, the same ones, newest first. */
+  listProProposals(proId: string, clientId: string, since: Date): Promise<StoredProposal[]>;
+  /** One of the client's proposals with who sent it, or null. */
+  getClientProposal(clientId: string, id: string): Promise<ClientProposalRecord | null>;
+  /** One of the proposals this professional sent, or null. */
+  getProProposal(proId: string, id: string): Promise<StoredProposal | null>;
+  /**
+   * In one transaction (AC15–AC17): locks the proposal, which must still be pending, applies it (the
+   * plan's writes with the proposal id; the routine, unless it changed since its base: `stale`; the
+   * targets as the override), marks it `accepted` and records the event.
+   */
+  acceptProposal(
+    clientId: string,
+    id: string,
+    application: ProposalApplication,
+    at: Date,
+  ): Promise<StoredProposal | ProposalAcceptRefusal>;
+  /** The client's override with who proposed it, removed or not; null when they never had one. */
+  getTargetOverride(userId: string): Promise<StoredTargetOverride | null>;
+  /** Marks the override suspended, once (D29): a later read never brings it back. */
+  suspendTargetOverride(userId: string, at: Date): Promise<void>;
+  /** "Volver a mis objetivos calculados" (AC17): false when no override is in place. */
+  removeTargetOverride(userId: string, at: Date): Promise<boolean>;
+  /**
+   * Before a professional's account is deleted (AC20, D30): the proposals they sent that no client
+   * accepted are deleted; the accepted ones stay in their clients' data.
+   */
+  deleteUnacceptedProposals(proId: string): Promise<void>;
+  /** A pending proposal decided by its client (`rejected`, AC18) or withdrawn by its professional. */
+  closeProposal(
+    side: 'client' | 'pro',
+    userId: string,
+    id: string,
+    reason: string | null,
+    at: Date,
+  ): Promise<StoredProposal | 'not_found' | 'proposal_decided'>;
 }
+
+/** A weight lift of the user's (spec 024), with its sessions oldest first. */
+export interface StoredStrengthLift {
+  exerciseId: string;
+  nameEs: string;
+  nameEn: string;
+  /** An exercise of the user's own (deleted ones included): never compared. */
+  custom: boolean;
+  sessions: RatioSession[];
+}
+
+/** One user of a cohort's group (spec 024 AC8): the user id never leaves the API. */
+export interface CohortUserRecord {
+  userId: string;
+  candidate: Omit<CohortCandidate, 'sessions'>;
+  profileWeightKg: number;
+  /** The weight log within 30 days of the window. */
+  weights: WeightPoint[];
+  /** The sessions of each lift in the window, oldest first, by exercise id. */
+  lifts: Record<string, RatioSession[]>;
+}
+
+/** A proposal as stored (spec 022 part b). */
+export interface StoredProposal {
+  id: string;
+  /** Null once the professional's account is gone (D30). */
+  linkId: string | null;
+  clientId: string;
+  proId: string | null;
+  status: ProposalStatus;
+  note: string | null;
+  content: ProposalContent;
+  /** A plan's last day (D34); null for the other kinds. */
+  lastDate: string | null;
+  sentAt: string;
+  expiresAt: string | null;
+  decidedAt: string | null;
+  reason: string | null;
+}
+
+/** A client's override as stored (AC17), with who proposed it. */
+export interface StoredTargetOverride extends ProposedTargets {
+  proposalId: string | null;
+  setAt: string;
+  suspendedAt: string | null;
+  removedAt: string | null;
+  /** Null once the professional's account is gone. */
+  proId: string | null;
+  professionalName: string | null;
+  /** The professional's link with the client is still active. */
+  linkActive: boolean;
+}
+
+/** A proposal with who sent it, as its client reads it (AC14). */
+export interface ClientProposalRecord {
+  proposal: StoredProposal;
+  /** Null once the professional's account is gone (AC20). */
+  professional: { fullName: string; professions: Profession[]; status: ProStatus } | null;
+}
+
+/** A new proposal (AC11–AC13). */
+export interface ProposalWrite {
+  linkId: string;
+  proId: string;
+  clientId: string;
+  /** The scopes the link must hold (AC21). */
+  scopes: ProScope[];
+  content: ProposalContent;
+  note: string | null;
+  /** A plan's first and last day; null for the other kinds. */
+  firstDate: string | null;
+  lastDate: string | null;
+  /** A routine or targets proposal's expiry; null for a plan. */
+  expiresAt: Date | null;
+  /** The client's today: pending plans whose days have passed expire first (D34). */
+  today: string;
+}
+
+/** What accepting a proposal writes, in the same transaction as the decision (AC15–AC17). */
+export type ProposalApplication =
+  | { kind: 'plan'; changes: PlanChanges }
+  | { kind: 'routine'; program: Program; base: RoutineBase }
+  | { kind: 'targets'; targets: ProposedTargets };
+
+export type ProposalAcceptRefusal =
+  'not_found' | 'proposal_decided' | 'stale' | ProgramWriteConflict;
+
+/** The professional side of an account as stored (spec 022). */
+export interface ProfessionalRecord extends ProfessionalProfile {
+  wrongCodes: WrongCodes;
+}
+
+/** A link as stored (spec 022). `requestedAt` is when the professional entered the code. */
+export interface StoredProLink {
+  id: string;
+  clientId: string;
+  proId: string;
+  status: ProLinkStatus;
+  /** Nutrition first, then training. Empty while pending. */
+  scopes: ProScope[];
+  clientLabel: string;
+  consentVersion: string | null;
+  requestedAt: string;
+  acceptedAt: string | null;
+  lastViewedAt: string | null;
+  endedAt: string | null;
+  endedBy: ProLinkEndedBy | null;
+}
+
+/** A client's link with who asked (AC5) and its history (AC9). */
+export interface ClientLinkRecord {
+  link: StoredProLink;
+  professional: Omit<LinkedProfessional, 'verified'> & { status: ProStatus };
+  history: ProLinkEvent[];
+}
+
+/** A professional's link with the client's last day logged within the scopes (AC8). */
+export interface ProLinkRecord {
+  link: StoredProLink;
+  lastLogDate: string | null;
+}
+
+export type RedeemResult =
+  { kind: 'linked'; link: StoredProLink } | 'not_found' | 'rate_limited' | 'client_limit';
+
+/** What `setLinkScopes` shows its `decide` callback, read inside the transaction. */
+export interface LinkScopeState {
+  link: StoredProLink;
+  professional: { professions: Profession[]; status: ProStatus };
+  /** The client's other active links. */
+  otherActive: { id: string; scopes: ProScope[] }[];
+}
+
+export type LinkScopeRefusal = 'not_found' | 'scope_taken' | 'not_allowed';
+
+/** The scopes to store; for a pending link also the consent it is accepted with. */
+export type LinkScopeDecision =
+  { scopes: ProScope[]; consentVersion: string | null } | LinkScopeRefusal;
 
 /** A calibration change (spec 014): the value and the profile evaluated again with it. */
 export interface CalibrationWrite {
@@ -597,5 +1101,7 @@ export interface Deps {
    * emails in lower case. Empty: nobody.
    */
   assistantLabEmails: readonly string[];
+  /** `STRENGTH_COHORT_SYNTHETIC=include` (spec 024 AC16): the dev seed's users count in the cohorts. */
+  strengthCohortSynthetic: boolean;
   now: () => Date;
 }

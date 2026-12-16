@@ -8,3 +8,28 @@ export const meKey = ['me'] as const;
  * workout can change the streak (AC9), so those writes refetch it.
  */
 export const reviewKey = ['review'] as const;
+
+/**
+ * `GET /me/proposals`: the proposals the user received as a client (spec 022 part b). Ending a link
+ * or narrowing its scopes withdraws some, so those writes refetch it.
+ */
+export const proposalsKey = ['proposals'] as const;
+
+/**
+ * Prefix of `GET /me/water` days (spec 023). The food log's drinks in ml count as water, and the
+ * training of the day raises its target, so those writes refetch it.
+ */
+export const waterKey = ['water'] as const;
+
+/**
+ * Prefix of `GET /me/strength/standing` (spec 024). A saved workout or a weight changes the ratios, and
+ * a profile change can change the status, so those writes refetch it.
+ */
+export const strengthKey = ['strength'] as const;
+
+/**
+ * Prefix of the community's lists, recipes, ratings and the user's publications (spec 026). An edit or
+ * deletion of one of the user's recipes and a favourite change can change them, so those writes
+ * refetch it.
+ */
+export const communityKey = ['community'] as const;

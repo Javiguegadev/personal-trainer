@@ -4,11 +4,13 @@ import {
   type MealItem,
   type MealType,
   type Profile,
+  type TargetOverride,
   type Targets,
 } from '@pt/contracts';
 import {
   dailyTotals,
   lastDays,
+  mealPlanAvailability,
   pendingPlannedItems,
   repeatableMeal,
   showsFoodNumbers,
@@ -29,12 +31,14 @@ import { NutritionSummaryCard } from '@/components/NutritionSummaryCard';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
 import { Screen } from '@/components/Screen';
+import { TargetOverrideNotice } from '@/components/TargetOverrideNotice';
 import { UndoToast } from '@/components/UndoToast';
 import { VoiceButton } from '@/components/VoiceButton';
-import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
+import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
+import { useProposedBy } from '@/hooks/useProposedBy';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useFoodLog, useMe, usePendingMealItemIds, usePendingPlanIds, usePlan } from '@/lib/api';
@@ -49,11 +53,26 @@ import { usePlanUndo } from '@/lib/planUndo';
 export default function FoodScreen() {
   const me = useMe();
   if (!me.data?.profile) return <BlockingState />;
-  return <FoodLog profile={me.data.profile} targets={me.data.targets} />;
+  return (
+    <FoodLog
+      profile={me.data.profile}
+      targets={me.data.targets}
+      override={me.data.targetOverride}
+    />
+  );
 }
 
-function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | null }) {
+function FoodLog({
+  profile,
+  targets,
+  override,
+}: {
+  profile: Profile;
+  targets: Targets | null;
+  override: TargetOverride | null;
+}) {
   const { t, format } = useI18n();
+  const proposedBy = useProposedBy();
   const { colors } = useTheme();
   const router = useRouter();
   const today = useToday();
@@ -64,7 +83,7 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
   const planActions = usePlanActions();
   const undo = useFoodUndo();
   const planUndo = usePlanUndo();
-  const voiceToast = useVoiceUndoToast();
+  const tabToasts = useTabToasts();
   const [day, setDay] = useState(today);
   const f = t.food;
 
@@ -110,6 +129,7 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
             targets={targets}
           />
         ) : null}
+        <TargetOverrideNotice override={override} compact />
         <FeedbackCard
           key={day}
           localDate={day}
@@ -136,12 +156,23 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
             onRepeat={() => actions.repeatYesterday(items, meal, day)}
             onOpenItem={open}
             planned={plannedOf(meal)}
+            proposedBy={proposedBy}
             onLogPlanned={() => planActions.logPlanned(plannedOf(meal))}
             onOpenPlanned={(item) =>
               router.push({ pathname: '/plan/item/[id]', params: { id: item.id } })
             }
           />
         ))}
+        {/* The planner says why there are no menus with a safety flag (spec 025 AC14, AC15). */}
+        {mealPlanAvailability(profile.safetyFlags, targets !== null) === 'ok' ? (
+          <Button
+            variant="secondary"
+            label={t.mealPlan.open}
+            accessibilityLabel={t.mealPlan.openLabel}
+            onPress={() => router.push('/plan/menu')}
+            testID="food-meal-plan"
+          />
+        ) : null}
       </>
     );
   }
@@ -151,7 +182,7 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
       testID="food-screen"
       floating={<VoiceButton />}
       footer={
-        voiceToast ??
+        tabToasts ??
         (undo ? (
           <UndoToast
             message={
@@ -171,7 +202,19 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
         ) : undefined)
       }
     >
-      <AppText variant="title">{f.title}</AppText>
+      <View style={styles.titleRow}>
+        <AppText variant="title" style={styles.title}>
+          {f.title}
+        </AppText>
+        {/* Community recipes, the app's dishes and the saved ones (spec 026 AC5). */}
+        <Button
+          variant="secondary"
+          label={t.community.browse.open}
+          accessibilityLabel={t.community.browse.openLabel}
+          onPress={() => router.push('/food/recipes')}
+          testID="food-recipes"
+        />
+      </View>
       <OfflineBanner />
       <FoodRejectedNotice />
       <PlanRejectedNotice />
@@ -191,6 +234,8 @@ function FoodLog({ profile, targets }: { profile: Profile; targets: Targets | nu
 }
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm, flexWrap: 'wrap' },
+  title: { flex: 1 },
   loading: { marginVertical: tokens.space.xl },
   gap: { gap: tokens.space.sm },
 });

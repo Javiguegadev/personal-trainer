@@ -170,13 +170,48 @@ pnpm format
   95.8 %) after moving the reading to a non-strict `answer` tool (D33: the strict schema was past the
   structured-output limits). Left: the iPhone development build of spec 016 and the phone check, a
   read of the summary and spoken sentences, the professional review (Open questions).
-- Specs 023–026 approved on 2026-12-08 with the human's answers, not started (implemented in numeric
-  order after spec 022): 023 water target and counter, 024 record celebration with a percentile among
-  users and strength leagues (about 40 lifts with approximate references), 025 meal plans (dishes
-  written by Claude with goal variants, a free plan from `core`, an AI plan for premium in E7), 026
-  community recipes (alias, stars, reports, benefit filters).
+- Specs 023–026 approved on 2026-12-08 with the human's answers (the human chose 025 first): 023
+  water target and counter, 024 record celebration with a percentile among users and strength
+  leagues (about 40 lifts with approximate references), 025 meal plans (dishes written by Claude with
+  goal variants, a free plan from `core`, an AI plan for premium in E7), 026 community recipes
+  (alias, stars, reports, benefit filters).
+- Spec 025 parts (a) and (b) (the dish catalog: 60 dishes, 213 versions as `dish` foods; the dish
+  screen; "Proponer menú" built on the device, previewed, accepted into the planner with undo): done
+  with E2E on 2026-12-14 on `feat/spec-025-meal-plans`; migration `0022` applied and the dishes
+  imported on dev; no consent change. Left: the phone check, a read of the copy, the professional
+  review (`docs/knowledge/dish-review.md`), `0022` and the imports on production. Part (c) (the AI
+  plan) waits for E7.
+- Spec 023 (water: a daily target in litres from `water-v1` in `@pt/core`, a counter on Today with
+  quick buttons and undo, the drinks of the food log without alcohol, the hot-day chip, the user's
+  own target, the day's detail `water/[date]`, "Contiene alcohol" on own foods in ml): done with E2E
+  on 2026-12-14 on `feat/spec-023-water` (from the spec 025 branch); migration `0023` applied and the
+  foods imported again on dev; consent `2026-12-v14`. Left: the phone check, a read of the copy, the
+  professional review (Open questions), `0023`, `import:foods` and `off:alcohol` on production.
+- Spec 024 (records celebrated in the live session, a toast after a save, the percentile among users
+  of the same sex from published references blended with the app's cohorts, six leagues, "Tu
+  posición", "Ligas", "Comparaciones con otros usuarios" in Privacidad): done with E2E on 2026-12-15
+  on `feat/spec-024-strength-leagues` (from the spec 023 branch); migration `0024` applied and
+  `import:strength` run on dev; consent `2026-12-v15`. Left: `DEV_SUPABASE_REF` and
+  `seed:strength-cohort` on dev, the phone check, a read of the copy, the professional review
+  (`docs/knowledge/strength-review.md`), the license and legal checks, `0024` and `import:strength`
+  on production.
+- Spec 026 (community recipes: an alias, "Publicar en la comunidad" from the recipe screen, "Recetas"
+  with "Comunidad", "De la app" and "Guardadas", filters by benefits, stars, meal and diet, stars,
+  saves, copies, reports with review at three, `community:review` in `@pt/db`): done with E2E on
+  2026-12-16 on `feat/spec-026-community-recipes` (from the spec 024 branch); migration `0025`
+  applied on dev; consent `2026-12-v16`. Left: the phone check, a read of the copy, the professional
+  review and the legal check (Open questions), `0025` on production.
 - Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
-  targets; stage E11) approved on 2026-12-04, not started.
-- Next (ADR 003, ADR 006, ADR 007): E5b adaptive
-  loop → beta without paywall → E7 premium AI → E6 payments → E8 → E9 launch (with the Apple Health and
-  Health Connect import) → E10 (watch APIs such as Garmin).
+  targets; stage E11): part (a) (the request checked by hand with `pro:review`, link codes, the
+  client's decision with scopes, "Panel profesional", the client's read-only screen and day) done with
+  E2E on 2026-12-09; migration `0019` applied on dev; consent `2026-12-v13`. Part (b) (proposals of
+  targets, plans and routines with the editors in proposal mode, the client's decision, the target
+  override) done with E2E on 2026-12-11; migrations `0020` and `0021` applied on dev; no consent change.
+  Left: the phone check, a read of the copy, `0019`–`0021` on production, the professional review and
+  the lawyer (Open questions).
+- Plan for what comes next accepted on 2026-12-16 (`docs/plans/e7-e8-health.md`): the Apple Health and
+  Health Connect import moves ahead of E9 and goes first (spec 027), then E7 (specs 028–033 with 025c),
+  then E8 (034–036; 034 notifications may go earlier), then E6. Spec 027 (read sleep, weight and
+  workouts; sync on app open; first window 28 days) approved on 2026-12-16, not started.
+- Next (ADR 003, ADR 006, ADR 007, plan above): spec 027 → E7 premium AI → E8 → E6 payments → E9 launch
+  → E10 (watch APIs such as Garmin).

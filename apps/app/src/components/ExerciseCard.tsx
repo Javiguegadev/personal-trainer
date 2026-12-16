@@ -26,6 +26,8 @@ interface ExerciseCardProps {
   showRecords: boolean;
   /** "Cambiar ejercicio" (spec 012 AC12): in past and edited sessions, not in the live one. */
   canChange: boolean;
+  /** After a set is completed (the record celebration of the live session, spec 024 AC1). */
+  onSetCompleted?: (uid: string, setId: string) => void;
 }
 
 /**
@@ -43,6 +45,7 @@ export function ExerciseCard({
   today,
   showRecords,
   canChange,
+  onSetCompleted,
 }: ExerciseCardProps) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -157,14 +160,15 @@ export function ExerciseCard({
           onChange={(values) =>
             dispatchSession(slot, { type: 'updateSet', uid, setId: set.id, values })
           }
-          onComplete={() =>
+          onComplete={() => {
             dispatchSession(slot, {
               type: 'completeSet',
               uid,
               setId: set.id,
               at: new Date().toISOString(),
-            })
-          }
+            });
+            onSetCompleted?.(uid, set.id);
+          }}
           onUncomplete={() => dispatchSession(slot, { type: 'uncompleteSet', uid, setId: set.id })}
         />
       ))}

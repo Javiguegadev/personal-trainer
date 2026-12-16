@@ -25,6 +25,7 @@ import {
   sessionToRequest,
   startSession,
   voiceWorkoutSession,
+  workoutRecords,
   workoutToRequest,
   type LiveSession,
 } from '@pt/core';
@@ -32,6 +33,7 @@ import { useMemo } from 'react';
 import { useDeleteWorkout, useExerciseCatalog, useExerciseStats, useSaveWorkout } from '@/lib/api';
 import { newId } from '@/lib/id';
 import { dispatchSession, readSession, setSession, type SessionSlot } from '@/lib/liveSession';
+import { offerRecordToast } from '@/lib/recordToast';
 import { draftStart } from '@/lib/trainingTime';
 import { offerWorkoutUndo } from '@/lib/workoutUndo';
 import { useTodayReadiness } from './useCheckin';
@@ -93,7 +95,7 @@ export function useTrainingActions() {
   const today = useToday();
   const save = useSaveWorkout();
   const remove = useDeleteWorkout();
-  const { exercises, statsById } = useExerciseLookups();
+  const { exercises, statsById, statsList } = useExerciseLookups();
   const { readiness } = useTodayReadiness();
   // A session started live today fits the day's readiness, once, at start (spec 011 AC7, AC10).
   const fit = (session: LiveSession) => adjustSessionForReadiness(session, readiness, today);
@@ -105,7 +107,11 @@ export function useTrainingActions() {
     id: string,
     request: Parameters<typeof saveWorkoutVariables>[1],
     editing: Workout | null,
-  ) => save.mutate(saveWorkoutVariables(id, request, exercises, editing));
+  ) => {
+    const variables = saveWorkoutVariables(id, request, exercises, editing);
+    save.mutate(variables);
+    return variables.preview;
+  };
 
   return {
     /** "Empezar entreno" (AC6); with a low readiness it carries the reason (spec 011 decision b). */
@@ -266,7 +272,9 @@ export function useTrainingActions() {
     },
     /**
      * "Guardar" of the finish sheet (AC12): only the completed sets. Returns false when nothing was
-     * completed. `editing` is the saved workout an edit started from (AC19).
+     * completed. `editing` is the saved workout an edit started from (AC19). A past session (a sentence
+     * draft and a planned session logged too) offers its new records (spec 024 AC4, D15): a live session
+     * celebrated them set by set, and an edit holds its own old sets in the bests.
      */
     saveSession(
       slot: SessionSlot,
@@ -277,7 +285,9 @@ export function useTrainingActions() {
       if (!session) return false;
       const request = sessionToRequest(session, { ...finish, ...placement() });
       if (!request) return false;
-      write(session.id, request, editing);
+      // `statsList` holds the bests of this render, before the save.
+      const saved = write(session.id, request, editing);
+      if (session.mode === 'manual') offerRecordToast(workoutRecords(statsList, [saved]));
       setSession(slot, null);
       return true;
     },

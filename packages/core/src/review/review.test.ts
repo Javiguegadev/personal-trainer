@@ -118,6 +118,7 @@ function history(p: StoredProfile, o: HistoryOptions = {}): WeeklyReviewInput {
     }),
     targetsHistory: [{ fromDate: '2026-10-20', kcal: target }],
     calibratedOn: o.calibratedOn ?? null,
+    targetsManaged: false,
   };
 }
 
@@ -413,5 +414,45 @@ describe('applyCalibration (spec 014 AC5, AC6)', () => {
   it('refuses to go beyond the bound', () => {
     expect(applyCalibration(-300, -100)).toBeNull();
     expect(applyCalibration(300, 100)).toBeNull();
+  });
+});
+
+describe('weeklyReview with a nutritionist managing the targets (spec 022 AC17)', () => {
+  it('proposes no kcal change and says so, with the week summary', () => {
+    // A slow loss that would otherwise get −100 kcal.
+    const input = history(profile(), { slopeKgPerWeek: -0.1 });
+    expect(reviewOf(input).proposal).not.toBeNull();
+    const review = reviewOf({ ...input, targetsManaged: true });
+    expect(review.status).toBe('no_change');
+    expect(review.proposal).toBeNull();
+    expect(review.reasons).toEqual(['slow_loss', 'professional_targets']);
+    expect(review.summary.daysLogged).toBe(7);
+  });
+
+  it('still flags a fast loss and refers to a professional (domain review)', () => {
+    const review = reviewOf({
+      ...history(profile(), { slopeKgPerWeek: -1.0 }),
+      targetsManaged: true,
+    });
+    expect(review.status).toBe('no_change');
+    expect(review.proposal).toBeNull();
+    expect(review.reasons).toEqual(['fast_loss', 'see_professional', 'professional_targets']);
+  });
+
+  it('says when the weights are not enough to judge', () => {
+    const review = reviewOf({
+      ...history(profile(), { weightAt: (day) => (day === 27 ? 80 : null) }),
+      targetsManaged: true,
+    });
+    expect(review.reasons).toEqual(['not_enough_weights', 'professional_targets']);
+  });
+
+  it('says it on track too', () => {
+    const review = reviewOf({
+      ...history(profile(), { slopeKgPerWeek: -0.32 }),
+      targetsManaged: true,
+    });
+    expect(review.proposal).toBeNull();
+    expect(review.reasons.at(-1)).toBe('professional_targets');
   });
 });

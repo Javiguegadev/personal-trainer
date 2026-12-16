@@ -8,6 +8,7 @@ export const meBody: MeResponse = {
   dietaryPrefs: null,
   targets: null,
   softStop: null,
+  targetOverride: null,
 };
 
 export const profileInput: ProfileInput = {

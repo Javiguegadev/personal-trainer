@@ -116,6 +116,9 @@ function RootNavigator() {
           <Stack.Screen name="food/add" options={{ presentation: 'modal' }} />
           <Stack.Screen name="food/item/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="food/recipe" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="food/dishes/[id]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="food/recipes/index" />
+          <Stack.Screen name="food/recipes/[id]" />
           <Stack.Screen name="training/session" options={{ gestureEnabled: false }} />
           <Stack.Screen name="training/picker" options={{ presentation: 'modal' }} />
           <Stack.Screen name="training/activity" options={{ presentation: 'modal' }} />
@@ -124,6 +127,7 @@ function RootNavigator() {
           <Stack.Screen name="training/exercises/index" />
           <Stack.Screen name="training/exercises/[id]" />
           <Stack.Screen name="training/exercises/new" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="training/leagues" />
           <Stack.Screen name="training/routine/index" />
           <Stack.Screen name="training/routine/new" />
           <Stack.Screen name="settings" />
@@ -132,10 +136,19 @@ function RootNavigator() {
           <Stack.Screen name="voice" options={{ presentation: 'modal' }} />
           <Stack.Screen name="day/[date]" />
           <Stack.Screen name="checkin/[date]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="water/[date]" />
           <Stack.Screen name="plan/item/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/workout" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/copy" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/fill" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="plan/menu" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="pro/index" />
+          <Stack.Screen name="pro/add" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="pro/client/[clientId]/index" />
+          <Stack.Screen name="pro/client/[clientId]/[date]" />
+          <Stack.Screen name="pro/client/[clientId]/propose/targets" />
+          <Stack.Screen name="pro/client/[clientId]/propose/plan" />
+          <Stack.Screen name="pro/client/[clientId]/propose/routine" />
         </Stack.Protected>
       </Stack>
       {loading ? <BlockingState /> : null}

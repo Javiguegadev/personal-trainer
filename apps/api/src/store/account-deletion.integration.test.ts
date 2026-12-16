@@ -7,9 +7,9 @@
  * Skipped unless DATABASE_URL, SUPABASE_URL (or EXPO_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY
  * are set. Never point it at production.
  */
-import { CONSENT_VERSION } from '@pt/contracts';
-import { addDays, targetsOnly } from '@pt/core';
-import { createDb, eq, schema, sql } from '@pt/db';
+import { CONSENT_VERSION, type ProScope } from '@pt/contracts';
+import { addDays, aliasKey, statusAfterReport, targetsOnly } from '@pt/core';
+import { createDb, eq, inArray, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
 import { silentMonitor } from '../monitor';
 import { deleteAccount } from '../services/account';
@@ -57,11 +57,27 @@ const COVERED_USER_TABLES = [
   'safety_events',
   // Spec 018: the Apple refresh token (revoked by the API before the deletion).
   'apple_tokens',
+  // Spec 022: the professional side, the client's code and the links of both sides.
+  'professional_profiles',
+  'pro_link_codes',
+  'pro_links',
+  // Spec 022 part (b): the proposals of both sides and the client's override.
+  'pro_proposals',
+  'target_overrides',
+  // Spec 023: the water counter and the hot days.
+  'water_entries',
+  'water_days',
+  // Spec 026: the publications (`author_id`), the stars given and the reports made (`reporter_id`).
+  'published_recipes',
+  'recipe_ratings',
+  'recipe_reports',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
   const db = enabled ? createDb(DATABASE_URL as string) : (null as never);
   let userId: string | null = null;
+  /** The other side of the links of spec 022. */
+  let otherId: string | null = null;
   const email = `ac24-${crypto.randomUUID()}@example.test`;
 
   afterAll(async () => {
@@ -70,6 +86,12 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         supabaseUrl: supabaseUrl as string,
         serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY as string,
       }).deleteUser(userId);
+    }
+    if (otherId) {
+      await createSupabaseAuthAdmin({
+        supabaseUrl: supabaseUrl as string,
+        serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY as string,
+      }).deleteUser(otherId);
     }
     await db?.delete(schema.betaInvites).where(eq(schema.betaInvites.email, email));
     await db?.$client.end();
@@ -438,6 +460,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
         servings: [{ labelEs: '1 ración', labelEn: '1 serving', grams: 330 }],
         allergens: ['en:milk'],
         traces: [],
+        containsAlcohol: false,
       },
       now,
     );
@@ -460,6 +483,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
           servings: [{ labelEs: '1 ración', labelEn: '1 serving', grams: 330 }],
           allergens: [],
           traces: [],
+          containsAlcohol: false,
         },
         later,
       );
@@ -730,6 +754,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       label: egg.nameEs,
       nutrients: { kcal: 80.5, proteinG: 6.5, carbsG: 0.5, fatG: 5.5, fiberG: null },
       recordedAt: iso(9000),
+      proposalId: null as string | null,
     };
     const plannedQuick = {
       ...plannedEgg,
@@ -778,6 +803,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       programSessionId: liveSession.id as string | null,
       repeatWorkoutId: null as string | null,
       recordedAt: iso(9200),
+      proposalId: null as string | null,
     };
     // A session of the deleted routine keeps its link (its row is kept); core reads it as stale.
     const staleGym = { ...plannedGym, id: crypto.randomUUID(), startMinute: null };
@@ -959,6 +985,462 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(await store.updateSafety(id, () => null, new Date())).toBe(false);
     expect(await store.updateSafety(crypto.randomUUID(), () => null, new Date())).toBe(false);
 
+    // Spec 022 part (a): the professional side, the codes and the links of both sides, with a second
+    // account as the other side (the user is a client of it and its professional at once).
+    const other = await fetch(`${base}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `ac24-pro-${crypto.randomUUID()}@example.test`,
+        email_confirm: true,
+      }),
+    });
+    expect(other.status).toBe(200);
+    otherId = ((await other.json()) as { id: string }).id;
+    const otherUser = otherId;
+    await store.saveProfile(
+      otherUser,
+      {
+        profile: {
+          sex: 'male',
+          birthDate: '1985-03-02',
+          heightCm: 180,
+          weightKg: 80,
+          targetWeightKg: null,
+          jobActivity: 'sedentary',
+          plannedActivities: [],
+          requestedGoal: 'maintain',
+          goal: 'maintain',
+          trainingFocus: 'hypertrophy',
+          safetyFlags: [],
+          injuries: null,
+          units: input.units,
+          locale: input.locale,
+        },
+        dietaryPrefs: input.dietaryPrefs,
+        targets: null,
+        today: TODAY,
+      },
+      now,
+    );
+    const request = {
+      professions: ['training', 'nutrition'] as ('nutrition' | 'training')[],
+      fullName: 'Ana López García',
+      registryBody: 'CODINMA',
+      registryNumber: 'AND-00123',
+      country: 'ES' as const,
+    };
+    expect(await store.requestProfessional(id, request, now)).toBe('ok');
+    expect(await store.requestProfessional(id, request, now)).toBe('exists');
+    expect(await store.requestProfessional(crypto.randomUUID(), request, now)).toBe('no_profile');
+    expect(await store.requestProfessional(otherUser, request, now)).toBe('ok');
+    await db
+      .update(schema.professionalProfiles)
+      .set({ status: 'rejected', statusReason: 'Número no encontrado' })
+      .where(eq(schema.professionalProfiles.userId, id));
+    // A rejected request is replaced by a new one (AC2).
+    expect(await store.requestProfessional(id, request, now)).toBe('ok');
+    expect((await store.getProfessional(id))?.professions).toEqual(['nutrition', 'training']);
+    await db
+      .update(schema.professionalProfiles)
+      .set({ status: 'approved' })
+      .where(inArray(schema.professionalProfiles.userId, [id, otherUser]));
+
+    // The user's code, redeemed by the other account (AC3, AC4): wrong codes are counted (D2).
+    const expiresAt = new Date(now.getTime() + 86_400_000);
+    expect(await store.saveLinkCode(id, 'a'.repeat(64), expiresAt, now)).toBe('ok');
+    expect(await store.saveLinkCode(otherUser, 'a'.repeat(64), expiresAt, now)).toBe('collision');
+    expect(await store.saveLinkCode(id, 'b'.repeat(64), expiresAt, now)).toBe('ok');
+    expect(await store.getLinkCodeExpiry(id)).toEqual(expiresAt);
+    expect(await store.redeemLinkCode(otherUser, 'a'.repeat(64), 'María', now)).toBe('not_found');
+    expect((await store.getProfessional(otherUser))?.wrongCodes.count).toBe(1);
+    const redeemed = await store.redeemLinkCode(otherUser, 'b'.repeat(64), 'María', now);
+    if (typeof redeemed === 'string') throw new Error(`redeem: ${redeemed}`);
+    expect(redeemed.link).toMatchObject({ clientId: id, proId: otherUser, status: 'pending' });
+    expect(await store.getLinkCodeExpiry(id)).toBeNull();
+    const asClient = redeemed.link.id;
+    // And the other account's code, redeemed by the user: two links, one each way.
+    expect(await store.saveLinkCode(otherUser, 'c'.repeat(64), expiresAt, now)).toBe('ok');
+    const reverse = await store.redeemLinkCode(id, 'c'.repeat(64), 'Luis', now);
+    if (typeof reverse === 'string') throw new Error(`redeem: ${reverse}`);
+    const asPro = reverse.link.id;
+    const take = (scopes: ('nutrition' | 'training')[]) => () => ({
+      scopes,
+      consentVersion: CONSENT_VERSION,
+    });
+    expect(await store.setLinkScopes(id, asClient, take(['nutrition']), now)).toMatchObject({
+      status: 'active',
+      scopes: ['nutrition'],
+      consentVersion: CONSENT_VERSION,
+    });
+    expect(await store.setLinkScopes(otherUser, asPro, take(['training']), now)).toMatchObject({
+      status: 'active',
+    });
+    expect(
+      await store.setLinkScopes(id, asClient, take(['nutrition', 'training']), now),
+    ).toMatchObject({
+      scopes: ['nutrition', 'training'],
+    });
+    expect(await store.setLinkScopes(id, asPro, take(['nutrition']), now)).toBe('not_found');
+    const [clientView] = await store.listClientLinks(id);
+    expect(clientView?.professional).toMatchObject({
+      fullName: 'Ana López García',
+      status: 'approved',
+    });
+    expect(clientView?.history.map((e) => e.kind)).toEqual([
+      'requested',
+      'accepted',
+      'scope_changed',
+    ]);
+
+    // The professional's side: the client's last log day within the scopes, the label, the view.
+    await store.upsertMealItem(id, {
+      id: crypto.randomUUID(),
+      localDate: '2026-11-20',
+      mealType: 'lunch',
+      foodId: null,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      grams: null,
+      unit: 'g',
+      label: 'Lentejas',
+      nutrients: { kcal: 450, proteinG: 25, carbsG: 60, fatG: 9, fiberG: null },
+      inputMethod: 'quick_add',
+      plannedItemId: null,
+      recordedAt: new Date().toISOString(),
+    });
+    const [proView] = await store.listProLinks(otherUser);
+    expect(proView?.link.id).toBe(asClient);
+    expect((proView?.lastLogDate ?? '') >= '2026-11-20').toBe(true);
+    expect((await store.getActiveProLink(otherUser, id))?.id).toBe(asClient);
+    expect(await store.getActiveProLink(id, id)).toBeNull();
+    expect((await store.setLinkLabel(otherUser, asClient, 'María L.'))?.clientLabel).toBe(
+      'María L.',
+    );
+    expect(await store.setLinkLabel(id, asClient, 'X')).toBeNull();
+    await store.recordLinkView(asClient, now);
+    expect((await store.getActiveProLink(otherUser, id))?.lastViewedAt).toBe(now.toISOString());
+
+    // AC19: both sides in the export, no client health data on the professional's side.
+    const exportedPro = (await store.exportUser(id)).professionals;
+    expect(exportedPro.profile?.status).toBe('approved');
+    expect(exportedPro.links.map((l) => [l.id, l.status, l.history.length])).toEqual([
+      [asClient, 'active', 3],
+    ]);
+    expect(exportedPro.clients.map((l) => [l.id, l.clientLabel, l.scopes])).toEqual([
+      [asPro, 'Luis', ['training']],
+    ]);
+    // Spec 022 part (b): the other account proposes targets and a plan to the user, and the user, as a
+    // professional, proposes plans to the other account (AC11, AC13, AC15, AC17, AC21).
+    const at = (s: number) => new Date(now.getTime() + s * 1000);
+    const proposalDay = addDays(TODAY, 2);
+    const planWrite = (proId: string, clientId: string, linkId: string) => ({
+      linkId,
+      proId,
+      clientId,
+      scopes: ['training'] as ProScope[],
+      content: {
+        kind: 'plan' as const,
+        mealItems: [],
+        workouts: [
+          {
+            id: crypto.randomUUID(),
+            localDate: proposalDay,
+            startMinute: 1080,
+            kind: 'gym' as const,
+            activity: null,
+            name: 'Torso',
+            minutes: 60,
+            isMatch: false,
+            programSessionId: null,
+            repeatWorkoutId: null,
+            recordedAt: now.toISOString(),
+          },
+        ],
+      },
+      note: null,
+      firstDate: proposalDay,
+      lastDate: proposalDay,
+      expiresAt: null,
+      today: TODAY,
+    });
+    const proposedTargets = { kcal: 2000, proteinG: 120, carbsG: 230, fatG: 65 };
+    const sentTargets = await store.createProposal(
+      {
+        linkId: asClient,
+        proId: otherUser,
+        clientId: id,
+        scopes: ['nutrition'],
+        content: { kind: 'targets', targets: proposedTargets },
+        note: 'Para empezar',
+        firstDate: null,
+        lastDate: null,
+        expiresAt: at(14 * 86_400),
+        today: TODAY,
+      },
+      at(1),
+    );
+    const pendingPlan = await store.createProposal(planWrite(otherUser, id, asClient), at(2));
+    if (typeof sentTargets === 'string' || typeof pendingPlan === 'string') {
+      throw new Error(`propose: ${String(sentTargets)} ${String(pendingPlan)}`);
+    }
+    // A scope the link does not hold is refused (AC21).
+    expect(
+      await store.createProposal(
+        { ...planWrite(id, otherUser, asPro), scopes: ['nutrition'] },
+        now,
+      ),
+    ).toBe('not_found');
+    const targetsApplication = { kind: 'targets' as const, targets: proposedTargets };
+    expect(await store.acceptProposal(id, sentTargets.id, targetsApplication, at(3))).toMatchObject(
+      {
+        status: 'accepted',
+      },
+    );
+    expect(await store.acceptProposal(id, sentTargets.id, targetsApplication, at(3))).toBe(
+      'proposal_decided',
+    );
+    expect(await store.getTargetOverride(id)).toMatchObject({
+      ...proposedTargets,
+      proposalId: sentTargets.id,
+      proId: otherUser,
+      professionalName: 'Ana López García',
+      linkActive: true,
+      suspendedAt: null,
+      removedAt: null,
+    });
+    await store.suspendTargetOverride(id, at(4));
+    await store.suspendTargetOverride(id, at(5));
+    expect((await store.getTargetOverride(id))?.suspendedAt).toBe(at(4).toISOString());
+    expect(await store.removeTargetOverride(id, at(6))).toBe(true);
+    expect(await store.removeTargetOverride(id, at(7))).toBe(false);
+
+    // As a professional: one plan accepted (its rows carry the proposal), one left pending.
+    const acceptedPlan = await store.createProposal(planWrite(id, otherUser, asPro), at(8));
+    const leftPending = await store.createProposal(planWrite(id, otherUser, asPro), at(9));
+    if (typeof acceptedPlan === 'string' || typeof leftPending === 'string') {
+      throw new Error(`propose: ${String(acceptedPlan)} ${String(leftPending)}`);
+    }
+    if (acceptedPlan.content.kind !== 'plan') throw new Error('expected a plan');
+    const upserts = acceptedPlan.content.workouts.map((w) => ({
+      ...w,
+      proposalId: acceptedPlan.id,
+    }));
+    const planChanges = {
+      mealItems: { upserts: [], deletes: [] },
+      workouts: { upserts, deletes: [] },
+    };
+    expect(
+      await store.acceptProposal(
+        otherUser,
+        acceptedPlan.id,
+        { kind: 'plan', changes: planChanges },
+        at(10),
+      ),
+    ).toMatchObject({ status: 'accepted' });
+    expect((await store.listPlan(otherUser, proposalDay, proposalDay)).workouts).toEqual([
+      expect.objectContaining({ id: upserts[0]!.id, proposalId: acceptedPlan.id }),
+    ]);
+    expect(
+      (await store.listProProposals(id, otherUser, new Date(0))).map((p) => [p.id, p.status]),
+    ).toEqual([
+      [leftPending.id, 'pending'],
+      [acceptedPlan.id, 'accepted'],
+    ]);
+
+    // The client ends the link it holds with the other account (AC6); it stays for the history.
+    expect(await store.endLink('client', id, asClient, now)).toBe(true);
+    expect(await store.endLink('client', id, asClient, now)).toBe(false);
+    expect(await store.listClientLinks(id)).toEqual([]);
+    expect((await store.exportUser(id)).professionals.links[0]).toMatchObject({
+      status: 'ended',
+      endedBy: 'client',
+    });
+    // Ending the link withdrew the plan still pending (AC6, AC18); both sides are exported (AC19).
+    const exportedSides = (await store.exportUser(id)).professionals;
+    expect(exportedSides.proposals.map((p) => [p.id, p.status, p.professional?.fullName])).toEqual([
+      [sentTargets.id, 'accepted', 'Ana López García'],
+      [pendingPlan.id, 'withdrawn', 'Ana López García'],
+    ]);
+    expect(exportedSides.sentProposals.map((p) => [p.id, p.status])).toEqual([
+      [acceptedPlan.id, 'accepted'],
+      [leftPending.id, 'pending'],
+    ]);
+    expect(exportedSides.targetOverride).toMatchObject({
+      ...proposedTargets,
+      linkActive: false,
+      suspendedAt: at(4).toISOString(),
+      removedAt: at(6).toISOString(),
+    });
+    const linkIds = [asClient, asPro];
+
+    // Spec 023: the water counter on the real SQL (AC8, AC6, D7, D8, D10, AC13).
+    const water = {
+      id: crypto.randomUUID(),
+      localDate: TODAY,
+      ml: 250,
+      drankAt: now.toISOString(),
+      recordedAt: now.toISOString(),
+    };
+    expect(await store.upsertWaterEntry(id, water, now)).toEqual(water);
+    const beforeWater = new Date(now.getTime() - 60_000).toISOString();
+    const afterWater = new Date(now.getTime() + 60_000).toISOString();
+    expect(
+      await store.upsertWaterEntry(id, { ...water, ml: 500, recordedAt: beforeWater }, now),
+    ).toEqual(water);
+    const gone = { ...water, id: crypto.randomUUID(), ml: 500, drankAt: afterWater };
+    await store.upsertWaterEntry(id, gone, now);
+    expect(await store.deleteWaterEntry(id, gone.id, afterWater)).toBeNull();
+    expect(await store.upsertWaterEntry(id, gone, now)).toBeNull();
+    expect(await store.listWaterEntries(id, TODAY, TODAY)).toEqual([water]);
+    // A tombstone older than 30 days goes with the next write (D8).
+    const purged = { ...water, id: crypto.randomUUID() };
+    await store.upsertWaterEntry(id, purged, now);
+    await store.deleteWaterEntry(id, purged.id, afterWater);
+    await db
+      .update(schema.waterEntries)
+      .set({ deletedAt: new Date(now.getTime() - 31 * 86_400_000) })
+      .where(eq(schema.waterEntries.id, purged.id));
+    await store.upsertWaterEntry(id, water, now);
+    // The drinks of the food log: milk counts; beer and a recipe with beer do not (AC6, D7).
+    const milk = catalog.find((f) => f.key === 'c-leche-entera')!;
+    const beer = catalog.find((f) => f.key === 'e-cerveza')!;
+    expect([milk.unit, beer.unit]).toEqual(['ml', 'ml']);
+    const shandyId = crypto.randomUUID();
+    const shandyValues = { kcal: 30, proteinG: 0.3, carbsG: 4, fatG: 0, fiberG: null };
+    await store.upsertRecipe(
+      id,
+      shandyId,
+      {
+        name: 'Clara AC6',
+        unit: 'ml',
+        per100g: shandyValues,
+        servings: [{ id: crypto.randomUUID(), labelEs: '1 vaso', labelEn: '1 glass', grams: 250 }],
+        recipeServings: 1,
+        recipeTotal: null,
+        ingredients: [
+          {
+            id: crypto.randomUUID(),
+            foodId: beer.id,
+            servingId: null,
+            servings: null,
+            servingLabel: null,
+            quantity: 250,
+            unit: 'ml',
+            label: beer.nameEs,
+            nutrients: shandyValues,
+          },
+        ],
+      },
+      now,
+    );
+    const drinkItem = (foodId: string, label: string, ml: number) => ({
+      ...item,
+      id: crypto.randomUUID(),
+      mealType: 'dinner' as const,
+      foodId,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      grams: ml,
+      unit: 'ml' as const,
+      label,
+      recordedAt: now.toISOString(),
+    });
+    const milkItem = drinkItem(milk.id, milk.nameEs, 250);
+    const beerItem = drinkItem(beer.id, beer.nameEs, 330);
+    const shandyItem = drinkItem(shandyId, 'Clara AC6', 250);
+    for (const drinkRow of [milkItem, beerItem, shandyItem]) {
+      await store.upsertMealItem(id, drinkRow);
+    }
+    const counted = await store.listWaterFoodDrinks(id, TODAY, TODAY);
+    expect(counted).toContainEqual({
+      mealItemId: milkItem.id,
+      localDate: TODAY,
+      mealType: 'dinner',
+      label: milk.nameEs,
+      ml: 250,
+    });
+    expect(counted.map((d) => d.mealItemId)).not.toContain(beerItem.id);
+    expect(counted.map((d) => d.mealItemId)).not.toContain(shandyItem.id);
+    // The hot day: the later write wins, also an "off" (D10).
+    expect(
+      await store.setWaterHotDay(id, { localDate: TODAY, hotDay: true, recordedAt: afterWater }),
+    ).toBe(true);
+    expect(
+      await store.setWaterHotDay(id, { localDate: TODAY, hotDay: false, recordedAt: beforeWater }),
+    ).toBe(true);
+    expect(await store.setWaterTarget(id, 2200, now)).toBe(true);
+    expect(await store.getWaterTarget(id)).toBe(2200);
+    const exportedWater = await store.exportUser(id);
+    expect(exportedWater.waterEntries.map((e) => [e.id, e.deletedAt !== null])).toEqual([
+      [water.id, false],
+      [gone.id, true],
+    ]);
+    expect(exportedWater.waterDays).toEqual([
+      { localDate: TODAY, hotDay: true, recordedAt: afterWater },
+    ]);
+    expect(exportedWater.waterTargetMl).toBe(2200);
+
+    // Spec 026 AC16: the alias, the user's publication, the stars given and the reports made go with
+    // the account; the other account's recipe stays, without the user's report or stars.
+    const alias = `AC16.${crypto.randomUUID().slice(0, 6)}`;
+    expect(await store.setAlias(id, alias, aliasKey(alias), now)).toBe(true);
+    const publication = {
+      description: null,
+      steps: null,
+      mealTypes: ['lunch' as const],
+      declaredDiet: null,
+      prepMinutes: null,
+      status: 'published' as const,
+      removedReason: null,
+      removedAt: null,
+      withdrawnAt: null,
+      publishedAt: now,
+    };
+    expect(await store.savePublication(id, recipeId, publication, now)).toMatchObject({
+      foodId: recipeId,
+      status: 'published',
+    });
+    const otherRecipe = crypto.randomUUID();
+    const [firstFood, secondFood] = catalog;
+    expect(
+      await store.upsertRecipe(
+        otherUser,
+        otherRecipe,
+        {
+          ...recipeWrite,
+          name: 'Receta AC16',
+          servings: [{ ...recipeWrite.servings[0]!, id: crypto.randomUUID() }],
+          ingredients: [
+            ingredient(firstFood!.id, firstFood!.nameEs),
+            ingredient(secondFood!.id, secondFood!.nameEs),
+          ],
+        },
+        now,
+      ),
+    ).toMatchObject({ id: otherRecipe });
+    expect(await store.savePublication(otherUser, otherRecipe, publication, now)).not.toBeNull();
+    const [ratedDish] = await db.select({ id: schema.dishes.id }).from(schema.dishes).limit(1);
+    expect(ratedDish, 'run import:dishes').toBeDefined();
+    await store.setRating(id, { foodId: otherRecipe }, 4, now);
+    await store.setRating(id, { dishId: ratedDish!.id }, 5, now);
+    expect(
+      await store.addReport(
+        id,
+        otherRecipe,
+        { reason: 'spam', note: 'AC16' },
+        now,
+        statusAfterReport,
+      ),
+    ).toBe('added');
+    expect((await store.exportUser(id)).community).toMatchObject({
+      alias,
+      publications: [{ recipeId, status: 'published' }],
+      reports: [{ foodId: otherRecipe, reason: 'spam' }],
+    });
+
     // Spec 002 AC16: the list of user tables comes from the database, so a new table with a user
     // column that is not covered below fails this test.
     const userTables = await db.execute<{ table_name: string; column_name: string }>(sql`
@@ -967,10 +1449,12 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       join information_schema.tables t
         on t.table_schema = c.table_schema and t.table_name = c.table_name
       where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
-        and (c.column_name in ('user_id', 'owner_id')
+        and (c.column_name in ('user_id', 'owner_id', 'client_id', 'pro_id', 'author_id', 'reporter_id')
           or (c.table_name = 'profiles' and c.column_name = 'id'))
       order by c.table_name`);
-    expect(userTables.map((t) => t.table_name)).toEqual([...COVERED_USER_TABLES].sort());
+    expect([...new Set(userTables.map((t) => t.table_name))]).toEqual(
+      [...COVERED_USER_TABLES].sort(),
+    );
 
     // "Borrar mi cuenta" as the API runs it: the Apple token revoked first (Apple itself is not
     // called here), then the auth user, then the invite (spec 018 AC9, AC11).
@@ -1004,11 +1488,40 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       );
       expect(left?.n, `rows left in ${table_name}`).toBe(0);
     }
+    // Spec 022 AC20: the links' history has no user column; it goes with the links, and the other
+    // account keeps its own professional side.
+    const [eventsLeft] = await db.execute<{ n: number }>(
+      sql`select count(*)::int as n from pro_link_events where link_id in (${sql.join(
+        linkIds.map((linkId) => sql`${linkId}`),
+        sql`, `,
+      )})`,
+    );
+    expect(eventsLeft?.n).toBe(0);
+    expect((await store.getProfessional(otherUser))?.status).toBe('approved');
+    // The plan the other account accepted stays in its data without the sender or the link (AC20,
+    // D30); the one still pending went with the user.
+    const sentLeft = await db
+      .select({
+        id: schema.proProposals.id,
+        proId: schema.proProposals.proId,
+        linkId: schema.proProposals.linkId,
+      })
+      .from(schema.proProposals)
+      .where(eq(schema.proProposals.clientId, otherUser));
+    expect(sentLeft).toEqual([{ id: acceptedPlan.id, proId: null, linkId: null }]);
+    expect((await store.listPlan(otherUser, proposalDay, proposalDay)).workouts).toHaveLength(1);
     // Spec 020 AC19: recipe ingredients have no user column; they go with the recipe.
     const [ingredientsLeft] = await db.execute<{ n: number }>(
       sql`select count(*)::int as n from recipe_ingredients where recipe_id = ${recipeId}`,
     );
     expect(ingredientsLeft?.n).toBe(0);
+    // Spec 026 AC16: the other account's recipe stays, without the user's stars or report.
+    expect((await store.getPublication(otherUser, otherRecipe))?.status).toBe('published');
+    expect(await store.getRatingTotals({ foodId: otherRecipe })).toEqual({ sum: 0, count: 0 });
+    const [reportsLeft] = await db.execute<{ n: number }>(
+      sql`select count(*)::int as n from recipe_reports where food_id = ${otherRecipe}`,
+    );
+    expect(reportsLeft?.n).toBe(0);
 
     const [kept] = await db
       .select({ userId: schema.aiUsage.userId })
@@ -1016,5 +1529,5 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
     expect(kept).toEqual({ userId: null });
     await db.delete(schema.aiUsage).where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
-  }, 120_000); // About 55 s on the dev pooler since spec 020.
+  }, 120_000); // About 65 s on the dev pooler since spec 022.
 });

@@ -22,6 +22,7 @@ import {
   isApiError,
   type BetaRefusal,
 } from './client';
+import { mockDishList } from './mock/dishes';
 import { meBody, profileInput } from './test/fixtures';
 
 const BASE = 'http://api.test';
@@ -47,6 +48,7 @@ const activityBody: WorkoutUpsertRequest = {
   locale: 'es',
 };
 const FOOD_ID = 'f1000000-0000-4000-8000-000000000001';
+const DISH = mockDishList('es').dishes[0]!;
 const ITEM_ID = '50000000-0000-4000-8000-000000000001';
 const quickAdd: MealItemUpsertRequest = {
   kind: 'quick_add',
@@ -175,6 +177,15 @@ function setup(
   return { api, fetchImpl, call };
 }
 
+const WATER_ID = 'a0000000-0000-4000-8000-000000000023';
+const waterBody = {
+  localDate: '2026-11-11',
+  ml: 250,
+  drankAt: '2026-11-11T09:00:00.000Z',
+  recordedAt: '2026-11-11T09:00:00.000Z',
+  today: '2026-11-11',
+};
+
 describe('createApiClient', () => {
   it('parses a valid health response and sends the bearer token', async () => {
     const { api, call } = setup(() => Response.json(healthBody), { token: 'tok' });
@@ -253,6 +264,26 @@ describe('createApiClient', () => {
             plan: { mealItems: [], workouts: [] },
             weeklyReviews: [],
             safetyEvents: [],
+            waterEntries: [],
+            waterDays: [],
+            waterTargetMl: null,
+            strengthComparison: null,
+            community: {
+              alias: null,
+              aliasChangedAt: null,
+              publications: [],
+              ratings: [],
+              reports: [],
+            },
+            professionals: {
+              profile: null,
+              linkCodeExpiresAt: null,
+              links: [],
+              clients: [],
+              proposals: [],
+              sentProposals: [],
+              targetOverride: null,
+            },
             consents: [],
             aiUsage: [],
           }),
@@ -320,6 +351,104 @@ describe('createApiClient', () => {
         method: 'DELETE',
         path: '/me/checkins',
         res: () => new Response(null, { status: 204 }),
+      },
+      // Spec 023: the water counter.
+      {
+        run: (a: Api) => a.getWaterDay({ date: '2026-11-11', today: '2026-11-11' }),
+        method: 'GET',
+        path: '/me/water?date=2026-11-11&today=2026-11-11',
+        res: () =>
+          Response.json({
+            localDate: '2026-11-11',
+            target: {
+              source: 'computed',
+              ml: 1600,
+              parts: [{ kind: 'base', ml: 1600 }],
+              noTargetReason: null,
+              formulaVersion: 'water-v1',
+            },
+            targetInput: {
+              sex: 'female',
+              weightKg: 60,
+              training: [],
+              physicalWorkDay: false,
+              ownTargetMl: null,
+              noTargetReason: null,
+            },
+            hotDay: false,
+            entries: [],
+            foodDrinks: [],
+            foodLogMl: 0,
+            totalMl: 0,
+            week: [],
+          }),
+      },
+      {
+        run: (a: Api) => a.saveWaterEntry(WATER_ID, waterBody),
+        method: 'PUT',
+        path: `/me/water/${WATER_ID}`,
+        body: waterBody,
+        res: () =>
+          Response.json({
+            entry: {
+              id: WATER_ID,
+              localDate: '2026-11-11',
+              ml: 250,
+              drankAt: waterBody.drankAt,
+              recordedAt: waterBody.recordedAt,
+            },
+          }),
+      },
+      {
+        run: (a: Api) =>
+          a.deleteWaterEntry(WATER_ID, {
+            recordedAt: '2026-11-11T10:00:00.000+01:00',
+            today: '2026-11-11',
+          }),
+        method: 'DELETE',
+        path: `/me/water/${WATER_ID}?recordedAt=2026-11-11T10%3A00%3A00.000%2B01%3A00&today=2026-11-11`,
+        res: () => Response.json({ entry: null }),
+      },
+      {
+        run: (a: Api) =>
+          a.setWaterHotDay('2026-11-11', {
+            hotDay: true,
+            recordedAt: '2026-11-11T10:00:00.000Z',
+            today: '2026-11-11',
+          }),
+        method: 'PUT',
+        path: '/me/water/days/2026-11-11',
+        body: { hotDay: true, recordedAt: '2026-11-11T10:00:00.000Z', today: '2026-11-11' },
+        res: () => Response.json({ hotDay: true }),
+      },
+      {
+        run: (a: Api) => a.setWaterTarget({ ml: 2000 }),
+        method: 'PUT',
+        path: '/me/water/target',
+        body: { ml: 2000 },
+        res: () => Response.json({ ml: 2000 }),
+      },
+      // Spec 024: the strength standing and the comparison setting.
+      {
+        run: (a: Api) => a.getStrengthStanding({ locale: 'en', today: '2026-11-11' }),
+        method: 'GET',
+        path: '/me/strength/standing?locale=en&today=2026-11-11',
+        res: () =>
+          Response.json({
+            status: 'off',
+            comparison: { enabled: false, group: null },
+            group: null,
+            overall: null,
+            lifts: [],
+            computedAt: '2026-11-11T10:00:00.000Z',
+          }),
+      },
+      {
+        run: (a: Api) => a.setStrengthComparison({ enabled: true, group: 'female' }),
+        method: 'PUT',
+        path: '/me/strength/comparison',
+        body: { enabled: true, group: 'female' },
+        res: () => Response.json({ enabled: true, group: 'female' }),
       },
       // Spec 014: weekly review, decision and calibration reset.
       {
@@ -389,6 +518,18 @@ describe('createApiClient', () => {
         method: 'GET',
         path: '/foods/search?q=pan%20con%20tomate&locale=es',
         res: () => Response.json({ foods: [] }),
+      },
+      {
+        run: (a: Api) => a.listDishes('en'),
+        method: 'GET',
+        path: '/dishes?locale=en',
+        res: () => Response.json({ version: 'v1', dishes: [DISH] }),
+      },
+      {
+        run: (a: Api) => a.getDish(DISH.id, 'es'),
+        method: 'GET',
+        path: `/dishes/${DISH.id}?locale=es`,
+        res: () => Response.json({ dish: DISH }),
       },
       {
         run: (a: Api) => a.getFood(FOOD_ID, 'en'),

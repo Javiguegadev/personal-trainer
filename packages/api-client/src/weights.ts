@@ -6,7 +6,7 @@ import { WEIGHT_LIMITS, type WeightEntry, type WeightSaveResponse } from '@pt/co
 import { addDays } from '@pt/core';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
-import { reviewKey } from './keys';
+import { reviewKey, strengthKey } from './keys';
 
 export const weightKeys = {
   /** The entries of the last year, oldest first. One list for every screen, so optimistic writes hit it. */
@@ -130,6 +130,8 @@ export function registerWeightMutations(queryClient: QueryClient, api: ApiClient
         queryClient.invalidateQueries({ queryKey: ['me'] }),
         // A logged day can start or extend the streak (spec 014 AC9).
         queryClient.invalidateQueries({ queryKey: reviewKey }),
+        // The body weight of the ratios (spec 024 AC6); offline, `effectiveStatus` reads it (M3).
+        queryClient.invalidateQueries({ queryKey: strengthKey }),
       ]);
     },
   };

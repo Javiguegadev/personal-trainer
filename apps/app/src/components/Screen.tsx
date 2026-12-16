@@ -18,6 +18,8 @@ interface ScreenProps {
    * screens, spec 021 AC1); the content keeps room under its last row so the button never covers it.
    */
   floating?: ReactNode;
+  /** Over the whole screen, footer included (the record celebration of the live session, spec 024). */
+  overlay?: ReactNode;
   testID?: string;
 }
 
@@ -34,6 +36,7 @@ export function Screen({
   scroll = true,
   dense = false,
   floating,
+  overlay,
   testID,
 }: ScreenProps) {
   const { colors } = useTheme();
@@ -74,6 +77,11 @@ export function Screen({
           </View>
         ) : null}
       </KeyboardAvoidingView>
+      {overlay ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          {overlay}
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }

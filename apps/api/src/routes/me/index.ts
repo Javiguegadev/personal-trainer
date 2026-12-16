@@ -12,7 +12,11 @@ import type { Deps } from '../../deps';
 import { appleRoutes } from './apple';
 import { assistantRoutes } from './assistant';
 import { voiceRoutes } from './voice';
+import { professionalRoutes } from './professional';
+import { proposalRoutes } from './proposals';
 import { checkinRoutes } from './checkins';
+import { strengthRoutes } from './strength';
+import { waterRoutes } from './water';
 import { reviewRoutes } from './review';
 import { safetyRoutes } from './safety';
 import { weekRoutes } from './week';
@@ -20,7 +24,8 @@ import { weightRoutes } from './weights';
 import { apiError, createRouter } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
 import { deleteAccount } from '../../services/account';
-import { saveProfile, toMeResponse } from '../../services/profile';
+import { saveProfile } from '../../services/profile';
+import { meView } from '../../services/targets';
 
 const error = (description: string) => ({
   description,
@@ -115,7 +120,7 @@ export function meRoutes(deps: Deps) {
   return createRouter()
     .openapi(getMe, async (c) => {
       const { userId } = c.var.user;
-      return c.json(toMeResponse(userId, await deps.store.getMe(userId), deps.now()), 200);
+      return c.json(await meView(deps, userId), 200);
     })
     .openapi(postConsent, async (c) => {
       const body = c.req.valid('json');
@@ -159,9 +164,13 @@ export function meRoutes(deps: Deps) {
     .route('/', weightRoutes(deps))
     .route('/', weekRoutes(deps))
     .route('/', checkinRoutes(deps))
+    .route('/', waterRoutes(deps))
+    .route('/', strengthRoutes(deps))
     .route('/', reviewRoutes(deps))
     .route('/', assistantRoutes(deps))
     .route('/', voiceRoutes(deps))
     .route('/', safetyRoutes(deps))
-    .route('/', appleRoutes(deps));
+    .route('/', appleRoutes(deps))
+    .route('/', professionalRoutes(deps))
+    .route('/', proposalRoutes(deps));
 }

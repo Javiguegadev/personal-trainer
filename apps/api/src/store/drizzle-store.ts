@@ -25,9 +25,14 @@ import { SafetyEventActionSchema, SafetyEventSourceSchema, type SafetyEvent } fr
 import { createBetaStore } from './beta-store';
 import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
+import { createCommunityStore, exportCommunity } from './community-store';
+import { createDishStore } from './dish-store';
 import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
+import { createProStore, exportProfessionals } from './pro-store';
 import { createTrainingStore, exportTrainingLog } from './training-store';
+import { createStrengthStore, exportStrengthComparison } from './strength-store';
+import { createWaterStore, exportWater } from './water-store';
 
 /** The user's raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
 async function loadSafetyEvents(db: Pick<Db, 'select'>, userId: string): Promise<SafetyEvent[]> {
@@ -232,11 +237,16 @@ export function createDrizzleStore(db: Db): Store {
 
   return {
     ...createFoodStore(db),
+    ...createDishStore(db),
+    ...createCommunityStore(db),
     ...createTrainingStore(db),
     ...createCheckinStore(db),
+    ...createWaterStore(db),
+    ...createStrengthStore(db),
     ...createPlanStore(db),
     ...createReviewStore(db),
     ...createBetaStore(db),
+    ...createProStore(db),
 
     async getMe(userId) {
       const [[consent], [profile], profileRows, [prefs], [targets], events] = await Promise.all([
@@ -669,9 +679,13 @@ export function createDrizzleStore(db: Db): Store {
         ...(await exportFoodLog(db, userId)),
         ...(await exportTrainingLog(db, userId)),
         checkins: await exportCheckins(db, userId),
+        ...(await exportWater(db, userId)),
+        strengthComparison: await exportStrengthComparison(db, userId),
+        community: await exportCommunity(db, userId),
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
         safetyEvents: await loadSafetyEvents(db, userId),
+        professionals: await exportProfessionals(db, userId),
         consents: consentRows.map((c) => ({
           kind: c.kind,
           version: c.version,

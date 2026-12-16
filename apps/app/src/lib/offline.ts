@@ -2,6 +2,7 @@
  * Offline cache (spec 003 AC5, AC18, AC22): the query cache and the queue of weight writes are saved in
  * the app's key-value storage, one copy per user, restored at start, and removed on sign-out.
  */
+import { PRO_CLIENT_KEY_ROOT } from '@pt/api-client';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { defaultShouldDehydrateQuery, type Query } from '@tanstack/react-query';
 import { persistQueryClient } from '@tanstack/react-query-persist-client';
@@ -26,9 +27,10 @@ function setRestored(userId: string | null) {
 
 /**
  * Targets previews depend only on the form being edited, and search results need a connection anyway
- * (spec 005 AC6): not worth keeping. The food log, recents and favourites are kept (AC19).
+ * (spec 005 AC6): not worth keeping. The food log, recents and favourites are kept (AC19). What a
+ * professional reads of a client is another person's health data: in memory only (spec 022).
  */
-const NOT_SAVED = new Set(['onboarding', 'food-search']);
+const NOT_SAVED = new Set(['onboarding', 'food-search', PRO_CLIENT_KEY_ROOT]);
 const shouldDehydrateQuery = (query: Query) =>
   defaultShouldDehydrateQuery(query) && !NOT_SAVED.has(String(query.queryKey[0]));
 

@@ -248,9 +248,172 @@ write policies (every write goes through the API). One new migration.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e
+- Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
+  allergy dictionary).
+- Done (2026-12-15): contracts fd0cd6c · db 57c6c6b (0025 on dev) · core ec7515e + domain review
+  b6d7e55 · API store layer 2647d63 (`community-store.ts`, `test/fake-community-store.ts`, Store methods in
+  `deps.ts`, published recipes readable through `getFoods`, `CatalogFood.dietOrigin/allergensCurated`,
+  `RecipeWrite.basedOnRecipeId`, `StoredRecipe.updatedAt`, the export).
+- API services and routes done (2026-12-15): `services/community.ts`, `routes/community/` (alias,
+  publication, list, screen, stars of recipes and dishes, reports, copy), `GET`/`PUT /me/recipes/:id`
+  answer `OwnRecipeResponseSchema` with a published recipe's edit screened and checked against its diet,
+  `GET /dishes/:id` answers `DishWithRatingResponseSchema`; 67 route tests. `community:review` in
+  `@pt/db` (list, restore, remove with a reason ≤ 300), tried on dev. The integration tests pass on dev,
+  the account deletion now covering `published_recipes`, `recipe_ratings` and `recipe_reports`.
+- API commits 1e07a41 (routes) and 1d34c99 (`community:review`). Client and mock 59b97fd: `community.ts`
+  (query and mutation options, online writes), `community-cache.ts` (keys, card and screen updates),
+  hooks `useAlias`, `useSetAlias`, `useRecipePublication`, `usePublishRecipe`, `useWithdrawRecipe`,
+  `useCommunityList` (infinite, pages of 20), `useCommunityRecipe`, `useDishRating`, `useRate`,
+  `useReportRecipe`, `useCopyRecipe`; `mock/community.ts`; mock DB key `pt.mock-db.v18`.
+- UI part 1 done (2026-12-16, 8e884fd; Babel fix 0258c00): "En la comunidad" on the recipe screen
+  (`RecipeCommunitySection`), the sheet `PublishRecipeSheet` (alias when none, texts, meals, diet,
+  time, visibility text; screened on the device with `parsePublicationForm` of `@pt/core`, the API's
+  refusals on their field, the recipe's name and ingredients in a notice), "Publicada" with stars and
+  saves, "En revisión", "Retirada por moderación: …" with "Publicar de nuevo", "Cambiar la
+  publicación", "Retirar de la comunidad" with a confirmation, "Basada en una receta de @alias" under
+  the title, offline disabled. Checked on web (390 px light and dark, 1280 px, offline) with the mock.
+  "Basada en…" shows on a copy (part 3a).
+- UI part 2 done (2026-12-16): "Recetas" beside the Food tab's title opens `food/recipes`
+  (`food/recipes/index`): "Comunidad" / "De la app" / "Guardadas", the search by name, the count and
+  the order, "Filtros · n" opening `CommunityFilterSheet` (benefits, stars, meal, diet on the profile's
+  with "(la tuya)", order; each change applies at once and the count follows), the cards
+  (`CommunityRecipeCard`: alias or "De la app", "Tuya", time, stars and count, kcal and protein per
+  serving, benefit chips in text, "Guardada", "Contiene: …", "Alérgenos sin comprobar", "No
+  disponible" with "Quitar de guardadas"), "Ver más" by pages of 20, loading, error, empty states
+  with their way on, offline. `defaultCommunityDiet` and `communityFilterCount` in `@pt/core`;
+  `useCommunityText` (the rating, saves and count words, shared with `RecipeCommunitySection`).
+  Checked on web with the mock (390 px light and dark, 1280 px, offline, a vegetarian profile, a user
+  allergic to milk, `ed_soft_stop`). A dish card opens the dish screen; a community card opens
+  nothing until part 3.
+- UI part 3a done (2026-12-16, 03df311): `food/recipes/[id]` (`StarRating`, `ReportRecipeSheet`,
+  `BenefitChips` shared with the card): the alias, time and meals, "Guardar" with the saves, the
+  description, benefits, allergens ("Contiene", "Alérgenos sin comprobar"), the stars, the values per
+  serving and per 100 g, ingredients, steps, diets ("según su autor"), "Hacer una copia", "Denunciar",
+  "Añadir al registro" and "Planificar" (the add screen with `via=community`); "No disponible", the
+  reported state, the author's "Editar la receta". UI part 3b done (2026-12-16, 639a861): "Guardar"
+  and the stars on the dish screen, "Tu alias en la comunidad" (`settings/alias`, `aliasFieldProblem`
+  in `@pt/core`), the consent, export and deletion texts. Checked on web with the mock (390 px light
+  and dark, 1280 px, offline; a stranger's recipe, the author's own, one with an own ingredient, a
+  report, a copy, a log, a dish, the alias taken, reserved and saved).
+- E2E done (2026-12-16, e98d11d): `apps/e2e/tests/community.spec.ts`, two journeys with several
+  accounts on the mock. (1) An author publishes from the recipe screen (the alias's format and an email
+  in the description refused on the device, nothing stored), "Publicada" with its stars and saves; a
+  second account finds it in "Recetas" by name (card with alias, time, rating, kcal and protein), opens
+  it (description, ingredients, steps, diet, values, "Denunciar"), rates it 4, then 5, removes the
+  rating and rates it 4 again, saves it, copies it ("Basada en una receta de @alias", not published),
+  logs it and sees it in "Guardadas"; the author sees "4 de 5 · 1 valoración · Guardada 1 vez" and
+  withdraws it after the confirmation; for the second account it is gone from the search and "No
+  disponible" in "Guardadas" (removed there), and the log keeps its snapshot. (2) An alias taken in
+  another case is refused on "Tu alias en la comunidad"; a report without a reason is refused; the
+  first reporter saved it, so after the report it is "Gracias por avisarnos", gone from the search and
+  "No disponible" in "Guardadas"; after the third report from a third account the author sees "En
+  revisión" and can still withdraw it; the mock's review removes it ("Retirada por moderación:
+  Publicidad"); published again unchanged it is refused (`unchanged_after_removal`), with a new
+  description it goes to "En revisión". Both pass (1.2 min).
+- Covered by the unit and route tests rather than the E2E: AC6 (`recipeBenefits` at each threshold,
+  the filters and orders), AC7 (allergens and unchecked ingredients), AC10 (`bayesianRating`), the 409
+  and 429 of AC11, the review script of AC13, AC14–AC16. AC6, AC7 and AC14 were also checked on web
+  with the mock in UI part 2.
+- Left for the human: the phone check in Expo Go (the recipe screen's "En la comunidad" and the
+  publish sheet with the keyboard, "Recetas" and the filter sheet at 360 px, a community recipe's
+  screen with the stars, the report sheet, "Tu alias en la comunidad"); a read of the copy (sheet,
+  states, cards, report, consent `2026-12-v16`, export and deletion texts); the professional review
+  and the legal check (Open questions); on production, migration `0025_community_recipes` before the
+  merge, and who runs `community:review` (it reads `DATABASE_URL`).
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
   ingredient names, unchecked recipes hidden for users with allergies; "Hasta 400 kcal por ración"
   instead of "Baja en calorías" (a regulated claim); declared diets checked against the ingredients'
   origins; the diet filter defaults to the profile's diet.
 - Decisions taken during implementation:
+  - **D1** (human, 2026-12-15): the "Publicar" sheet asks for an optional "Tiempo de preparación"
+    (1–240 min); a card shows the time only when it is there (AC5 shows a time, and a user's recipe
+    had none).
+  - **D2** (human, 2026-12-15): an edit of a published recipe that breaks its declared diet (a
+    catalog ingredient of origin `meat` or `fish` under vegetarian, anything but `plant` under vegan)
+    is refused with 400 `diet_mismatch`; the author changes the declaration first.
+  - **D3**: `GET /me/alias` reads the alias and when it can change again (`AliasResponseSchema`); it
+    stays out of `GET /me` so `profile.ts` does not import the community contracts.
+  - **D4**: the ratings, saves and open reports are counted when read, without counter columns: the
+    deletion of an account removes its ratings and favourites by cascade, and stored counters on
+    other users' recipes would then be wrong without a trigger written by hand.
+  - **D5**: the alias is unique on `profiles.public_alias_key`, its normalised form (lower case,
+    without accents) written by the API with `aliasKey` of `@pt/core`.
+  - **D6**: a copy keeps `foods.based_on_recipe_id` (`on delete set null`), so "Basada en una receta de
+    @alias" shows while the original and its author's alias exist; the author's deletion clears it.
+  - **D7**: `published_recipes.removed_at`: a removed recipe is published again only when the recipe
+    was saved after the removal or the texts of the request differ from the stored ones (AC13).
+  - **D8**: "Guardar" on a dish stars its `balanced` version; the stars and "Guardar" join the dish
+    screen of spec 025, and `GET /dishes/:id` answers `DishWithRatingResponseSchema`.
+  - **D9**: under `ed_soft_stop` the API drops the `up_to_400_kcal` filter and chip as well as the app
+    (AC14); the numbers of the cards are hidden by the app, as in the food log.
+  - **D10**: `community:review` lives in `@pt/db` beside `pro:review` (the spec said `@pt/api`).
+  - **D11**: `GET` and `PUT /me/recipes/:id` and the copy answer `OwnRecipeResponseSchema` (the recipe,
+    its publication and `basedOn`).
+  - **D12**: a report answers 201 without a body: nothing tells the reporter whether the recipe went
+    to review (AC15).
+  - **D13**: publishing without an alias answers 409 `alias_required`; a recipe that cannot be
+    published answers 409 `not_publishable` with the reason in `fields.recipe`.
+  - **D14**: withdrawing keeps the `published_recipes` row with `withdrawn_at`, so a recipe in review or
+    removed keeps its state when it is withdrawn and published again; `author_id` is kept on the row so
+    its policy never reads `foods` (whose policy reads it). Migration `0025_community_recipes`, applied
+    on dev on 2026-12-15.
+  - **D15** (domain review of the core, 2026-12-15): allergens are also read in the recipe's name,
+    description and steps; a stranger's recipe with an ingredient of no curated origin fits only
+    `omnivore` unless its author declares a diet, and then only as far as the names allow (a declaration
+    the names contradict is refused at publication); values whose macros bring more energy than
+    `1.2 × kcal + 10` give no benefit and an ingredient with them makes the recipe `not_publishable`
+    (`implausible_values`); the 400 kcal filter is also hidden for `teen_limited`, `low_bmi` and
+    `low_target_bmi`; the screening lists lost their false positives ("purgar las almejas", "dejar de
+    comer carne", "efecto laxante", "panchitos", "Kike", "cebolla.Es", "@180ºC"), gained pro-ED terms
+    and read letters written as digits; aliases may not hold a professional title. The API screens the
+    recipe's name and the names of custom ingredients too.
+  - **D16**: in "Guardadas" a saved recipe no longer visible (withdrawn, in review, removed or
+    reported by the user) is a "No disponible" card after the others, whatever the filters, so the user
+    can still remove it; the author's own recipe out of the community is not listed there (it is one of
+    their recipes).
+  - **D17**: `community:review remove` also works on a published recipe (a takedown without three
+    reports), and `restore` on a removed one; both close the open reports.
+  - **D18**: the mock catalog has no curated tags: every mock catalog food counts as curated, with
+    the allergens and the origin its names give; the mock's review is the storage key
+    `pt.mock-community-review.v1` (`{ reviews: [{ recipeId, action, reason }] }`), as `pro:review`.
+  - **D19**: a recipe's publication is read with the recipe itself (`GET /me/recipes/:id` seeds its
+    cache); "Guardar" stays the queued favourite of spec 005 and marks the cards and the screen at
+    once; every other community write needs a connection (never queued or retried).
+  - **D20**: "Publicar en la comunidad" lives at the end of the recipe screen (the recipe form of
+    spec 020) for a saved recipe; it stays disabled, saying why, while the form has unsaved changes, while
+    a save of the recipe is still queued (`useRecipeSaving`), with fewer than 2 ingredients or a
+    deleted one, and offline. The sheet replaces the form as the portion sheet does.
+  - **D21**: a published recipe's name is screened on the device before "Guardar receta" (AC4); a
+    refusal of the queued save (an own ingredient's name, `diet_mismatch`) shows in the food log's
+    rejected-write notice with the text problem's wording.
+  - **D22**: "En revisión" reads "La estamos revisando…" for both ways in (three reports, or published
+    again after a removal), without saying who reported it.
+  - **D23**: "Recetas" is a button beside the Food tab's title. The filters apply as they are chosen
+    (AC6: the count follows each change); "Ver los resultados" only closes the sheet. The order sits in
+    the sheet, and the list says it under the count.
+  - **D24**: the diet filter follows the profile's diet until the user picks one (the profile read
+    from the cache can change once fetched); an omnivore or "otra" sets none, and the filter offers
+    pescatarian, vegetarian and vegan (every recipe fits an omnivore). "Quitar los filtros" clears it
+    too and keeps the order.
+  - **D25**: "Mostrar también las que pueden tener tus alérgenos" sits on the list, under the count of
+    the hidden ones, for a user with allergies only.
+  - **D26**: a "No disponible" card has "Quitar de guardadas" on the card itself (D16): the favourite
+    of spec 005 removed by the food's id (`FavouriteFoodVariables` takes `{ id }` to remove), queued
+    offline, and the card leaves "Guardadas" at once (`markSavedInCommunity`).
+  - **D27**: offline, a list never fetched for these filters shows "Sin conexión…" instead of the
+    previous filters' results.
+  - **D28**: `food/recipes/[id]` is a screen of the stack ("← Volver"), with "Añadir al registro" and
+    "Planificar" (the day first) in its footer, as the dish screen. "Hacer una copia" opens the copy
+    in the recipe form; its id is made once per screen, so a second tap answers the same copy.
+  - **D29**: once reported, the screen says "Gracias por avisarnos" instead of the recipe (AC11); a
+    404 is "No disponible", with "Quitar de guardadas" when the recipe is among the favourites (D16).
+  - **D30**: the add screen offers "Editar" and "Borrar" only for a food in the user's own foods:
+    another user's recipe, opened from the community or the favourites, is of origin `recipe` too.
+  - **D31**: the alias has its own screen, "Tu alias en la comunidad" in Profile (`settings/alias`):
+    the alias, a field while it can change, otherwise the date it can change again.
+  - **D32**: on the dish screen "Guardar" sits under the title, saying that the balanced version is
+    saved (D8); the stars go after the diets.
+  - **D33**: the consent text grows in `consent.points.where` (the version moved to `2026-12-v16`
+    with the contracts); the export and deletion texts name the alias, publications, ratings and
+    reports.

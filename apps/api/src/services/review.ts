@@ -12,9 +12,12 @@ import {
   evaluateStoredProfile,
   loggingStreak,
   reviewWeekToShow,
+  targetsChangedOn,
+  targetsHistoryInUse,
   weeklyReview,
 } from '@pt/core';
 import type { CalibrationWrite, Deps, ReviewDecisionResult } from '../deps';
+import { effectiveMe, overridePeriod } from './targets';
 
 /** Weeks of logs the streak reads back (a longer streak shows as this many weeks). */
 const STREAK_WEEKS = 52;
@@ -81,14 +84,18 @@ export async function getReview(
   let review = stored.find((r) => r.weekStart === weekStart) ?? null;
   if (!review) {
     const sunday = addDays(weekStart, 6);
-    const [mealItems, workouts, weights, checkins, targets, calibratedAt] = await Promise.all([
-      deps.store.listMealItems(userId, addDays(weekStart, -7), sunday),
-      deps.store.listWorkouts(userId, weekStart, sunday),
-      deps.store.listWeights(userId, addDays(weekStart, -14), today),
-      deps.store.listCheckins(userId, weekStart, sunday),
-      deps.store.listTargetsHistory(userId),
-      deps.store.getCalibrationChange(userId),
-    ]);
+    const [mealItems, workouts, weights, checkins, targets, calibratedAt, inUse] =
+      await Promise.all([
+        deps.store.listMealItems(userId, addDays(weekStart, -7), sunday),
+        deps.store.listWorkouts(userId, weekStart, sunday),
+        deps.store.listWeights(userId, addDays(weekStart, -14), today),
+        deps.store.listCheckins(userId, weekStart, sunday),
+        deps.store.listTargetsHistory(userId),
+        deps.store.getCalibrationChange(userId),
+        effectiveMe(deps, userId),
+      ]);
+    // The nutritionist's targets count as the targets in use while they applied (spec 022 D38).
+    const override = overridePeriod(inUse.storedOverride);
     const draft = weeklyReview({
       weekStart,
       today,
@@ -98,8 +105,16 @@ export async function getReview(
       weights,
       checkins,
       // The targets history starts at a server time: its UTC day is close enough for a week's average.
-      targetsHistory: targets.map((t) => ({ kcal: t.kcal, fromDate: t.validFrom.slice(0, 10) })),
-      calibratedOn: calibratedAt ? calibratedAt.toISOString().slice(0, 10) : null,
+      targetsHistory: targetsHistoryInUse(
+        targets.map((t) => ({ kcal: t.kcal, fromDate: t.validFrom.slice(0, 10) })),
+        override,
+      ),
+      // An override set or ended changes the targets in use as a calibration does.
+      calibratedOn: targetsChangedOn(
+        calibratedAt ? calibratedAt.toISOString().slice(0, 10) : null,
+        override,
+      ),
+      targetsManaged: inUse.overrideApplied,
     });
     if (!draft) return empty;
     review = await deps.store.insertWeeklyReview(userId, draft, deps.now());
@@ -132,6 +147,8 @@ export async function decideReview(
 
   let calibration: CalibrationWrite | null = null;
   if (request.decision === 'accept') {
+    // Under the nutritionist's targets the review changes no calories (spec 022 AC17, D38).
+    if ((await effectiveMe(deps, userId)).overrideApplied) return 'stale';
     const { kcalDelta } = review.proposal;
     const stored = profile.energyCalibrationKcal;
     const base = blocksDecrease(profile.safetyFlags) ? Math.max(0, stored) : stored;
@@ -161,7 +178,7 @@ export async function decideReview(
   const [decided] = (await deps.store.listWeeklyReviews(userId, HISTORY + 1)).filter(
     (r) => r.weekStart === weekStart,
   );
-  return { review: decided!, targets: (await deps.store.getMe(userId)).targets };
+  return { review: decided!, targets: (await effectiveMe(deps, userId)).targets };
 }
 
 /** `DELETE /me/energy-calibration` ("Volver al cálculo inicial", AC12): back to 0, targets again. */
@@ -187,5 +204,5 @@ export async function resetCalibration(
     deps.now(),
   );
   if (!saved) return 'no_profile';
-  return { targets: (await deps.store.getMe(userId)).targets };
+  return { targets: (await effectiveMe(deps, userId)).targets };
 }

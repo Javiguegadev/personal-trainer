@@ -8,7 +8,9 @@ import { errorBody } from './http';
 import { silentMonitor, type Monitor } from './monitor';
 import { withAiBudget } from './services/ai-budget';
 import { healthRoutes } from './routes/health';
+import { communityRoutes } from './routes/community';
 import { foodRoutes } from './routes/foods';
+import { dishRoutes } from './routes/foods/dishes';
 import { draftRoutes } from './routes/foods/drafts';
 import { feedbackRoutes } from './routes/me/feedback';
 import { productRoutes } from './routes/foods/products';
@@ -16,6 +18,7 @@ import { recipeRoutes } from './routes/foods/recipes';
 import { meRoutes } from './routes/me';
 import { onboardingRoutes } from './routes/onboarding';
 import { planRoutes } from './routes/plan';
+import { proRoutes } from './routes/pro';
 import { trainingRoutes } from './routes/training';
 import { isDbBusy } from './store/db-busy';
 
@@ -73,8 +76,11 @@ export function createApp(config: AppConfig) {
     app.route('/', draftRoutes(deps));
     app.route('/', feedbackRoutes(deps));
     app.route('/', foodRoutes(deps));
+    app.route('/', dishRoutes(deps));
     app.route('/', trainingRoutes(deps));
     app.route('/', planRoutes(deps));
+    app.route('/', proRoutes(deps));
+    app.route('/', communityRoutes(deps));
   }
 
   app.doc('/openapi.json', {

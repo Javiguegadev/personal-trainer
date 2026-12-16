@@ -1,4 +1,5 @@
 import {
+  COMMUNITY_LIMITS,
   RECIPE_LIMITS,
   type Food,
   type Portion,
@@ -9,6 +10,7 @@ import {
 } from '@pt/contracts';
 import {
   checkRecipe,
+  communityTextProblems,
   formatDecimal,
   formatNumber,
   ingredientFromFood,
@@ -26,7 +28,14 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
-import { useFavouriteFoods, useFoods, useSaveRecipe, useSetFavouriteFood } from '@/lib/api';
+import {
+  useFavouriteFoods,
+  useFoods,
+  useRecipePublication,
+  useRecipeSaving,
+  useSaveRecipe,
+  useSetFavouriteFood,
+} from '@/lib/api';
 import { newId } from '@/lib/id';
 import { setRecipeIngredients, useRecipeIngredients } from '@/lib/recipeDraft';
 import type { VoiceRecipeConfirmation } from '@/lib/voiceDraft';
@@ -36,6 +45,8 @@ import { Checkbox } from './Checkbox';
 import { IngredientRow } from './IngredientRow';
 import { Notice } from './Notice';
 import { PortionSheet } from './PortionSheet';
+import { PublishRecipeSheet } from './PublishRecipeSheet';
+import { RecipeCommunitySection } from './RecipeCommunitySection';
 import { Screen } from './Screen';
 import { Stepper } from './Stepper';
 import { TextField } from './TextField';
@@ -93,6 +104,14 @@ export function RecipeForm({
   const setFavourite = useSetFavouriteFood();
   const r = t.food.recipe;
   const formErrors: Record<string, string> = t.onboarding.form.errors;
+  const textProblems: Record<string, string> = t.community.textProblems;
+  // A stored recipe of the user, not a voice command's: its place in the community (spec 026).
+  const stored = recipe !== null && !voice;
+  const community = useRecipePublication(stored ? recipeId : null, locale);
+  const saving = useRecipeSaving(stored ? recipeId : null);
+  const publication = community.data?.publication ?? null;
+  const [publishing, setPublishing] = useState(false);
+  const [communityDone, setCommunityDone] = useState<string | null>(null);
 
   const [name, setName] = useState(recipe?.food.name ?? voice?.name ?? '');
   const [drink, setDrink] = useState((recipe?.food.unit ?? voice?.unit) === 'ml');
@@ -114,12 +133,14 @@ export function RecipeForm({
   const [editing, setEditing] = useState<string | null>(null);
 
   // The ingredients live in a store the picker writes to; this screen owns them while it is open.
+  /** The ingredients the screen opened with: any change makes a new list. */
+  const [startIngredients] = useState<readonly RecipeDraftIngredient[]>(() =>
+    voice
+      ? voice.ingredients
+      : (recipe?.ingredients ?? []).map((stored) => ({ kind: 'stored', id: stored.id, stored })),
+  );
   useEffect(() => {
-    setRecipeIngredients(
-      voice
-        ? voice.ingredients
-        : (recipe?.ingredients ?? []).map((stored) => ({ kind: 'stored', id: stored.id, stored })),
-    );
+    setRecipeIngredients(startIngredients);
     return () => setRecipeIngredients([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with the recipe the screen opened
   }, []);
@@ -187,6 +208,10 @@ export function RecipeForm({
     const found: Errors = {};
     if (request.name.length < 1 || request.name.length > RECIPE_LIMITS.nameMax) {
       found.name = r.nameError;
+    } else if (publication) {
+      // A published recipe's name is screened again (spec 026 AC4).
+      const problem = communityTextProblems(request.name)[0];
+      if (problem) found.name = textProblems[problem];
     }
     if (!total.ok) found.total = formErrors[total.error] ?? t.errors.validation_error;
     if (ingredients.length === 0) found.ingredients = r.noIngredients;
@@ -222,6 +247,28 @@ export function RecipeForm({
     onSaved(preview.food, recipe === null);
   };
 
+  if (publishing && recipe) {
+    return (
+      <PublishRecipeSheet
+        recipeId={recipeId}
+        ingredientLabels={recipe.ingredients.map((i) => i.label)}
+        publication={publication}
+        onDone={(published, changedTexts) => {
+          setPublishing(false);
+          // A recipe published again after a removal goes to review: its state says so.
+          setCommunityDone(
+            published?.status === 'in_review'
+              ? null
+              : changedTexts
+                ? t.community.changedDone
+                : t.community.publishedDone,
+          );
+        }}
+        onCancel={() => setPublishing(false)}
+      />
+    );
+  }
+
   const editingIngredient = ingredients.find((i) => i.id === editing);
   const editingFood = editingIngredient ? foodOf(editingIngredient) : null;
   if (editingIngredient && editingFood) {
@@ -254,6 +301,24 @@ export function RecipeForm({
   }
 
   const n = (value: number, decimals = 0) => formatNumber(value, locale, decimals);
+  const startTotalText = startTotal != null ? formatDecimal(startTotal, locale, 1) : '';
+  const dirty =
+    recipe !== null &&
+    (name !== recipe.food.name ||
+      drink !== (recipe.food.unit === 'ml') ||
+      servings !== recipe.servings ||
+      totalText !== startTotalText ||
+      ingredients !== startIngredients);
+  // What the API checks again, said before the sheet opens (AC1).
+  const publishBlocker = dirty
+    ? t.community.saveFirst
+    : saving
+      ? t.community.syncing
+      : ingredients.length < COMMUNITY_LIMITS.ingredientsMin
+        ? t.community.needsTwoIngredients
+        : ingredients.some((i) => i.kind === 'stored' && i.stored.foodId === null)
+          ? t.community.goneIngredient
+          : null;
   const full = ingredients.length >= RECIPE_LIMITS.ingredientsMax;
   const per = computation?.perServing;
   const macros = per
@@ -311,6 +376,14 @@ export function RecipeForm({
         {recipe ? r.editTitle : r.title}
       </AppText>
       <AppText tone="muted">{r.text}</AppText>
+      {community.data?.basedOn ? (
+        <AppText tone="muted" testID="recipe-based-on">
+          {format(t.community.basedOn, { alias: community.data.basedOn.alias })}
+        </AppText>
+      ) : null}
+      {communityDone ? (
+        <Notice tone="success" message={communityDone} testID="recipe-community-done" />
+      ) : null}
       {recipe?.stale ? <Notice tone="info" message={r.stale} testID="recipe-stale" /> : null}
 
       <TextField
@@ -444,6 +517,20 @@ export function RecipeForm({
               ))
             : null}
         </View>
+      ) : null}
+
+      {stored ? (
+        <RecipeCommunitySection
+          recipeId={recipeId}
+          state={community.data}
+          loadFailed={community.isError}
+          onRetry={() => void community.refetch()}
+          blocker={publishBlocker}
+          onPublish={() => {
+            setCommunityDone(null);
+            setPublishing(true);
+          }}
+        />
       ) : null}
     </Screen>
   );

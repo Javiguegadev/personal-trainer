@@ -1,0 +1,87 @@
+key,anchor,ratio,ratio_female,load,status,confidence,note
+press-banca-inclinado,press-banca,0.8,,bar,accepted,medium,
+press-banca-declinado,press-banca,1.05,,bar,accepted,medium,
+press-banca-agarre-cerrado,press-banca,0.9,,bar,accepted,medium,
+press-banca-agarre-ancho,press-banca,0.97,,bar,accepted,low,
+press-banca-mancuernas,press-banca,0.37,,per_dumbbell,accepted,medium,
+press-inclinado-mancuernas,press-banca,0.32,,per_dumbbell,accepted,medium,
+press-declinado-mancuernas,press-banca,0.38,,per_dumbbell,accepted,low,
+press-suelo-mancuernas,press-banca,0.35,,per_dumbbell,accepted,low,
+press-militar,press-banca,0.62,0.66,bar,accepted,medium,
+press-militar-sentado,press-banca,0.6,0.64,bar,accepted,low,
+press-hombros-mancuernas,press-banca,0.26,0.28,per_dumbbell,accepted,low,
+press-arnold,press-banca,0.23,0.25,per_dumbbell,accepted,low,
+push-press,press-banca,0.8,0.85,bar,accepted,low,
+cargada-press,press-banca,0.58,0.62,bar,accepted,low,
+aperturas-mancuernas,press-banca,0.17,,per_dumbbell,accepted,low,
+aperturas-inclinadas-mancuernas,press-banca,0.15,,per_dumbbell,accepted,low,
+pullover-mancuerna,press-banca,0.33,,one_weight,accepted,low,
+elevaciones-laterales,press-banca,0.12,0.13,per_dumbbell,accepted,low,
+elevaciones-frontales,press-banca,0.14,0.15,per_dumbbell,accepted,low,
+elevacion-frontal-disco,press-banca,0.25,0.27,one_weight,accepted,low,
+pajaros,press-banca,0.11,0.12,per_dumbbell,accepted,low,
+remo-menton,press-banca,0.5,0.53,bar,accepted,low,
+remo-menton-mancuernas,press-banca,0.21,0.23,per_dumbbell,accepted,low,
+curl-barra,press-banca,0.47,0.52,bar,accepted,medium,
+curl-barra-z,press-banca,0.47,0.52,bar,accepted,medium,
+curl-mancuernas,press-banca,0.21,0.23,per_dumbbell,accepted,medium,
+curl-alterno,press-banca,0.21,0.23,per_dumbbell,accepted,medium,
+curl-martillo,press-banca,0.23,0.25,per_dumbbell,accepted,medium,
+curl-concentrado,press-banca,0.18,0.2,per_dumbbell,accepted,low,
+curl-predicador,press-banca,0.4,0.44,bar,accepted,low,
+curl-inclinado,press-banca,0.17,0.19,per_dumbbell,accepted,low,
+curl-inverso,press-banca,0.37,0.4,bar,accepted,low,
+curl-zottman,press-banca,0.17,0.19,per_dumbbell,accepted,low,
+curl-arana,press-banca,0.35,0.38,bar,accepted,low,
+press-frances,press-banca,0.4,0.42,bar,accepted,low,
+press-frances-mancuernas,press-banca,0.17,0.18,per_dumbbell,accepted,low,
+triceps-tras-nuca,press-banca,0.3,0.32,one_weight,accepted,low,
+patada-triceps,press-banca,0.1,0.11,per_dumbbell,accepted,low,
+remo-barra,press-banca,0.85,0.9,bar,accepted,medium,
+remo-barra-supino,press-banca,0.85,0.9,bar,accepted,low,
+remo-mancuerna,press-banca,0.45,0.48,per_dumbbell,accepted,medium,
+remo-dos-mancuernas,press-banca,0.33,0.35,per_dumbbell,accepted,low,
+remo-pecho-apoyado,press-banca,0.3,0.32,per_dumbbell,accepted,low,
+sentadilla-frontal,sentadilla,0.82,,bar,accepted,medium,
+sentadilla-profunda,sentadilla,0.95,,bar,accepted,low,
+sentadilla-cajon,sentadilla,0.95,,bar,accepted,low,
+sentadilla-goblet,sentadilla,0.33,,one_weight,accepted,low,
+sentadilla-mancuernas,sentadilla,0.28,,per_dumbbell,accepted,low,
+sentadilla-sumo,sentadilla,0.38,,one_weight,accepted,low,
+sentadilla-bulgara,sentadilla,0.24,,per_dumbbell,accepted,low,
+zancadas,sentadilla,0.24,,per_dumbbell,accepted,low,
+zancadas-barra,sentadilla,0.55,,bar,accepted,low,
+zancada-atras,sentadilla,0.24,,per_dumbbell,accepted,low,
+subida-cajon,sentadilla,0.22,,per_dumbbell,accepted,low,
+buenos-dias,sentadilla,0.45,,bar,accepted,low,
+hip-thrust,sentadilla,1.25,,bar,accepted,low,
+puente-gluteo-barra,sentadilla,1.1,,bar,accepted,low,
+peso-muerto-sumo,peso-muerto,1,,bar,accepted,medium,
+peso-muerto-rumano,peso-muerto,0.75,,bar,accepted,medium,
+peso-muerto-piernas-rigidas,peso-muerto,0.7,,bar,accepted,low,
+peso-muerto-rumano-mancuernas,peso-muerto,0.3,,per_dumbbell,accepted,low,
+peso-muerto-hexagonal,peso-muerto,1.05,,bar,accepted,medium,
+peso-muerto-parcial,peso-muerto,1.15,,bar,accepted,low,
+encogimientos-barra,peso-muerto,0.85,,bar,accepted,low,
+encogimientos-mancuernas,peso-muerto,0.4,,per_dumbbell,accepted,low,
+cargada-potencia,peso-muerto,0.55,,bar,accepted,low,
+arrancada,peso-muerto,0.42,,bar,accepted,low,
+dos-tiempos,peso-muerto,0.55,,bar,accepted,low,
+prensa-pies-juntos,prensa,0.85,,sled,accepted,low,
+press-pecho-maquina,press-banca,0.9,,machine,pending,low,machine: varies by brand
+press-pecho-hammer,press-banca,1,,machine,pending,low,machine: plate-loaded
+press-inclinado-hammer,press-banca,0.85,,machine,pending,low,machine: plate-loaded
+press-banca-multipower,press-banca,1,,machine,pending,low,Smith machine: bar weight varies
+press-inclinado-multipower,press-banca,0.82,,machine,pending,low,Smith machine
+press-hombros-maquina,press-banca,0.6,,machine,pending,low,machine
+press-hombros-multipower,press-banca,0.62,,machine,pending,low,Smith machine
+jalon-pecho,press-banca,0.75,0.85,cable,pending,low,cable: pulley ratio varies
+jalon-agarre-cerrado,press-banca,0.75,0.85,cable,pending,low,cable
+jalon-triangulo,press-banca,0.75,0.85,cable,pending,low,cable
+jalon-supino,press-banca,0.75,0.85,cable,pending,low,cable
+remo-polea-baja,press-banca,0.8,0.85,cable,pending,low,cable
+remo-t,press-banca,0.9,,machine,pending,low,lever or landmine
+remo-maquina,press-banca,0.85,,machine,pending,low,machine
+sentadilla-hack,sentadilla,1,,machine,pending,low,machine: sled angle varies
+sentadilla-multipower,sentadilla,1,,machine,pending,low,Smith machine
+dominadas-lastradas,press-banca,0.35,,bodyweight_plus,pending,low,added load only: depends on body weight

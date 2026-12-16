@@ -1,10 +1,13 @@
 import {
   ActivityKindSchema,
   CheckinSourceSchema,
+  CommunityStatusSchema,
   ConsentKindSchema,
   FoodInputMethodSchema,
   FoodOriginSchema,
   DietTypeSchema,
+  DietOriginSchema,
+  DishVariantSchema,
   EquipmentAccessSchema,
   EquipmentSchema,
   ExerciseCategorySchema,
@@ -29,6 +32,12 @@ import {
   WorkoutKindSchema,
   WorkPatternSchema,
   WorkShiftSchema,
+  ProLinkStatusSchema,
+  ProposalKindSchema,
+  ProposalStatusSchema,
+  ProStatusSchema,
+  ReportReasonSchema,
+  ReportResolutionSchema,
 } from '@pt/contracts';
 import { pgEnum } from 'drizzle-orm/pg-core';
 
@@ -74,3 +83,16 @@ export const stressLevelEnum = pgEnum('stress_level', values(StressLevelSchema))
 export const workShiftEnum = pgEnum('work_shift', values(WorkShiftSchema));
 export const checkinSourceEnum = pgEnum('checkin_source', values(CheckinSourceSchema));
 export const reviewStatusEnum = pgEnum('review_status', values(ReviewStatusSchema));
+/** Professional accounts (spec 022). */
+export const proStatusEnum = pgEnum('pro_status', values(ProStatusSchema));
+export const proLinkStatusEnum = pgEnum('pro_link_status', values(ProLinkStatusSchema));
+/** A professional's proposals (spec 022 part b). */
+export const proProposalKindEnum = pgEnum('pro_proposal_kind', values(ProposalKindSchema));
+export const proProposalStatusEnum = pgEnum('pro_proposal_status', values(ProposalStatusSchema));
+/** Meal plans (spec 025): the versions of a dish by goal, and where a dish ingredient comes from. */
+export const dishVariantEnum = pgEnum('dish_variant', values(DishVariantSchema));
+export const dietOriginEnum = pgEnum('diet_origin', values(DietOriginSchema));
+/** Community recipes (spec 026): the moderation state, a report's reason and how it was resolved. */
+export const communityStatusEnum = pgEnum('community_status', values(CommunityStatusSchema));
+export const reportReasonEnum = pgEnum('report_reason', values(ReportReasonSchema));
+export const reportResolutionEnum = pgEnum('report_resolution', values(ReportResolutionSchema));

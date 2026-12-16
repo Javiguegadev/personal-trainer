@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   numeric,
   smallint,
@@ -58,6 +59,20 @@ export const profiles = pgTable(
      * nothing until both weeks it compares start after it (spec 014 AC5b). Null: never changed.
      */
     energyCalibratedAt: timestamp('energy_calibrated_at', { withTimezone: true }),
+    /** The user's own daily water target in ml (spec 023 AC3); null means the computed one. */
+    waterTargetMl: smallint('water_target_ml'),
+    /** "Comparaciones con otros usuarios" (spec 024 AC13): off, the user leaves the next cohort. */
+    compareStrength: boolean('compare_strength').notNull().default(true),
+    /** The group a user with sex `other` is compared with (spec 024 D5); null until chosen. */
+    strengthGroup: sexEnum('strength_group'),
+    /** A synthetic user of the dev seed (spec 024 AC16); never in production. */
+    synthetic: boolean('synthetic').notNull().default(false),
+    /** The public alias of the community (spec 026 AC1): never the real name or the email. */
+    publicAlias: text('public_alias'),
+    /** The alias without case or accents (`aliasKey` of @pt/core): unique (decision D5). */
+    publicAliasKey: text('public_alias_key').unique('profiles_public_alias_key_key'),
+    /** When the alias last changed: once every 30 days (Assumptions). */
+    aliasChangedAt: timestamp('alias_changed_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
@@ -71,6 +86,19 @@ export const profiles = pgTable(
     check(
       'profiles_energy_calibration_range',
       sql`${t.energyCalibrationKcal} between -300 and 300`,
+    ),
+    // WATER_LIMITS.ownTargetMinMl and ownTargetMaxMl in @pt/contracts.
+    check(
+      'profiles_water_target_ml_range',
+      sql`${t.waterTargetMl} is null or ${t.waterTargetMl} between 500 and 5000`,
+    ),
+    check(
+      'profiles_public_alias',
+      sql`(${t.publicAlias} is null) = (${t.publicAliasKey} is null) and (${t.publicAlias} is null or char_length(${t.publicAlias}) between 3 and 24)`,
+    ),
+    check(
+      'profiles_strength_group',
+      sql`${t.strengthGroup} is null or ${t.strengthGroup} <> 'other'`,
     ),
     pgPolicy('profiles_select_own', {
       for: 'select',

@@ -13,8 +13,12 @@ export function FoodRejectedNotice() {
   const code = Object.values(rejected.fields)[0];
   const formErrors: Record<string, string> = t.onboarding.form.errors;
   const apiErrors: Record<string, string> = t.errors;
+  // A published recipe's edit with a refused name (spec 026 AC4).
+  const textProblems: Record<string, string> = t.community.textProblems;
   const reason =
-    (code ? formErrors[code] : undefined) ?? apiErrors[rejected.code] ?? t.errors.unknown;
+    (code ? (formErrors[code] ?? textProblems[code]) : undefined) ??
+    apiErrors[rejected.code] ??
+    t.errors.unknown;
   return (
     <Notice
       tone="danger"

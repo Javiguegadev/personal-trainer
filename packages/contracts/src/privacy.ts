@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { CONSENT_VERSION } from './consent-version';
 import { ExportedCheckinSchema } from './checkin';
+import { CommunityExportSchema } from './community';
 import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profile';
 import { WeightEntrySchema } from './weight';
 import { FoodSchema, MealItemSchema, RecipeIngredientSchema } from './food';
@@ -7,12 +9,11 @@ import { ExerciseSchema, ProgramSchema, WorkoutSchema } from './training';
 import { ExportedPlanSchema } from './plan';
 import { WeeklyReviewSchema } from './review';
 import { SafetyEventSchema } from './safety';
+import { ProfessionalExportSchema } from './professional';
+import { StrengthComparisonSchema } from './strength';
+import { ExportedWaterEntrySchema, WaterDaySchema } from './water';
 
-/**
- * Version of the consent text shown to the user. Bump it when the text changes: a consent given to an
- * older version no longer counts, so the app asks again (spec 002 AC13, AC14).
- */
-export const CONSENT_VERSION = '2026-12-v12';
+export { CONSENT_VERSION };
 
 export const ConsentKindSchema = z.enum(['health_data']);
 export type ConsentKind = z.infer<typeof ConsentKindSchema>;
@@ -61,6 +62,18 @@ export const ExportResponseSchema = z.object({
   weeklyReviews: z.array(WeeklyReviewSchema),
   /** When the numbers-hidden mode was raised and lifted, oldest first (spec 017 AC10). */
   safetyEvents: z.array(SafetyEventSchema),
+  /** The water counter, deleted entries included with their date (spec 023 AC13). */
+  waterEntries: z.array(ExportedWaterEntrySchema),
+  /** The days with the hot-day chip, on or off (spec 023 AC13). */
+  waterDays: z.array(WaterDaySchema),
+  /** The user's own water target in ml; null means the computed one (spec 023 AC13). */
+  waterTargetMl: z.number().int().nullable(),
+  /** "Comparaciones con otros usuarios" and the group chosen (spec 024 AC14); null without a profile. */
+  strengthComparison: StrengthComparisonSchema.nullable(),
+  /** The alias, the publications, the stars given and the reports made (spec 026 AC16). */
+  community: CommunityExportSchema,
+  /** The professional side and the links, as a client and as a professional (spec 022 AC19). */
+  professionals: ProfessionalExportSchema,
   consents: z.array(
     z.object({
       kind: ConsentKindSchema,

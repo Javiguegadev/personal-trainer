@@ -252,10 +252,179 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] ai (part c, E7) ·
+- [x] contracts · [x] core · [x] db · [x] api · [x] client · [x] ui · [x] e2e · [ ] ai (part c, E7) ·
       [ ] eval (part c)
+- Parts (a) and (b) complete on 2026-12-14: AC1–AC9 and AC14–AC16 covered by tests (AC1 and AC6 in
+  `packages/db/src/knowledge/dishes/*.test.ts` on the real catalog, the rules in
+  `packages/core/src/plan/*.test.ts`, the journeys in `apps/e2e/tests/meal-plan.spec.ts`). AC10–AC13
+  are part (c), E7. Left for the human: the phone check in Expo Go (the dish screen's version cards
+  at 360 px, the form's day toggles, the menu's "Cambiar" inline and its long scroll, the 10-second
+  "Deshacer", AC5's "under a second" on a phone); a read of the `dishes.*` and `mealPlan.*` copy in
+  es and en; the professional review (`docs/knowledge/dish-review.md` and the Open questions);
+  before merging, migration `0022`, `import:foods` and `import:dishes` on production.
+- Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
+  `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
+  importer checks the dishes with core), db with the dish content in batches, api, client, ui in three
+  commits (the dish screen; "Proponer menú" and its form; the preview), e2e (`meal-plan.spec.ts`),
+  close. Part (c) waits for E7.
+- 2026-12-11: contracts (8244401) and core (e87d2dc, domain review applied: D4, D6, D11–D15).
+  Next, db: migration `0022` (`dishes`, `dish_variants`, `foods.diet_origin`,
+  `foods.allergens_curated`, origin `dish` compared as text in the checks); a source "own content";
+  `import:dishes` with the dish CSVs (about 60 dishes, es and en, variants as recipes of catalog
+  foods) and curated allergen tags and origins in `foods.csv` for every ingredient used. CIQUAL
+  values are not in git: commit a snapshot of the per-100 g values of the dish ingredients (Etalab
+  licence, attributed) so the AC1 test (`checkDish` on every dish) and the AC6 test (10 profiles,
+  7 days, on the real catalog: no misses, no variety breaks) run offline; the importer checks the
+  snapshot against CIQUAL.
+- 2026-12-11: db (de92b54). Migration `0022` applied on dev; `import:foods` and `import:dishes`
+  run on dev (60 dishes, 213 variants, 1,040 ingredient rows; running it again changes nothing).
+  14 breakfasts, 10 snacks and 36 lunches and dinners (13 meat, 10 fish, 5 vegetarian, 8 vegan), 97
+  curated ingredients. AC1: every dish passes `checkDish` and the recipe limits
+  (`dishes/catalog.test.ts`, with the AESAN pregnancy list). AC6 on the real catalog
+  (`dishes/meal-plan.test.ts`): the 10 profiles fill 7 days with no misses and no variety breaks,
+  under 50 ms a week. `pnpm --filter @pt/db dishes:snapshot` writes the snapshot
+  (`dishes/ingredient-values.csv`) and `docs/knowledge/dish-review.md` for the professional read.
+  Next, api.
+- 2026-12-11: api. `GET /dishes?locale` (the whole catalog and a version, for the device's cache)
+  and `GET /dishes/{id}?locale` (AC3), both behind the session and the consent (401, 403; 404 for
+  an unknown dish), in `routes/foods/dishes.ts` with `services/dishes.ts` (a per-instance cache as
+  the food catalog's) and `store/dish-store.ts`. The variants' foods join the food catalog cache
+  (`listCatalog` reads origins `catalog` and `dish`, with their recipe counts), so they are found by
+  `GET /foods/search` ("Tostada con huevo · alto en proteína", after a plain food of the same
+  match: popularity 5), logged in quarters and planned like any food (AC2). Tests:
+  `routes/foods/dishes.test.ts` (17) and `store/dish-store.integration.test.ts` (read-only, passed
+  on dev: every dish, variant food and ingredient of the import). The list weighs 464 KB on dev
+  (78 KB gzipped): the client keeps one locale in its offline cache. Next, client.
+- 2026-12-11: client. `listDishes` and `getDish` on the client; `dishes.ts` (`dishesQueryOptions`,
+  kept offline in one language and fetched again after 12 h; `dishQueryOptions`, read from the
+  cached list when it has the dish; `dishesByFood`, a variant's food to its dish); hooks `useDishes`,
+  `useDish` and `useMealPlanSources` (`/me`, dishes, food log, plan, weights and, when asked, the
+  user's recipes), whose sources `mealPlanInputFrom` (`@pt/core`, with `mealPlanExisting`) turns into
+  the plan's input or the reason none is offered. "Añadir al plan" needs no new client code:
+  `acceptMealPlan` and its undo go through `useSavePlanChanges` (offline queue, AC8). The mock backend
+  serves the 60 real dishes (D22), finds the variants in the user's search but not in the drafts
+  (D20), and logs and plans them; a mock test builds 7 days for the default profile with no misses,
+  accepts them and undoes them. Next, ui part 1 (the dish screen and the search results).
+- 2026-12-14: ui part 1. A dish variant is tagged "Plato" in the food lists and "Plato · 4
+  ingredientes" in its portion sheet, with its own grams hint (AC2); the sheet offers "Ver el plato"
+  once the device has the dish catalog. `food/dishes/[id]` (AC3): the versions side by side (kcal and
+  macros per serving, none with an eating-disorder signal), the chosen one's ingredients, the steps,
+  the time and meals, the allergens (or "none of the 14") with "check the labels", the diets, and "No
+  recomendado en el embarazo" on `pregnancy_avoid` dishes; loading, error with retry and a gone dish.
+  Checked on web at 390 px, light and dark (D25, D26). Next, ui part 2 ("Proponer menú" and its form).
+- 2026-12-14: ui parts 2 and 3, in one commit (the form is not usable without its preview).
+  `mealPlanDayChoices`, `togglePlanDay` and `mealPlanDays` in `@pt/core` (the form's days, tested).
+  "Proponer menú" in the planner (the week view, current and later weeks) and under the meals of the
+  Food tab; with `ed_soft_stop` or `pregnancy` the planner shows the line of AC14 or AC15 instead.
+  `plan/menu`: the form (AC4: days, meals a day with their names, time per meal, own recipes, the
+  profile's diet, allergies and dislikes read-only with "Cambiar en tu perfil"), its loading, offline
+  and error (with retry) states, then the proposed menu (AC5, AC7, AC9): each day with its meals,
+  "Cambiar" (the alternatives inline), "Quitar", the totals against the targets, what a day misses
+  by, "Otra propuesta", the notes first; "Añadir al plan" writes once and offers "Deshacer" for 10 s
+  (AC8). Checked on web at 390 px, light and dark: 7 days, 25 meals, undo removes exactly them (D27–D30).
+  Next, e2e (`meal-plan.spec.ts`).
+- 2026-12-14: e2e. `apps/e2e/tests/meal-plan.spec.ts` (5 journeys, 15 s): a dish found by search,
+  its screen, a version logged (input method `search`) and one planned from the dish opened alone
+  (AC2, AC3, the AC15 mark); the form, the menu within tolerance every day, "Cambiar", "Quitar",
+  "Otra propuesta" on one day only, nothing written before "Añadir al plan", one write of 14 meals
+  and "Deshacer" (AC4–AC8); "lactosa, kiwi": the by-name note and no milk or kiwi dish (AC6, AC9);
+  no menus with `ed_soft_stop` (AC14) or in pregnancy (AC15). The related suites pass (planner,
+  food, recipes, feedback: 19/19).
 - Draft domain review (2026-12-08) applied: curated allergen tags and origins for every dish ingredient
   (the old check could never fail), no menus with `pregnancy` (no targets), AESAN's
   `pregnancy_avoid` list, the calorie floor and fat minimum per day, the variant from the applied goal,
   the 3- and 5-meal splits, `balanced` first with `medical_condition`.
 - Decisions taken during implementation:
+  - D1 (user's answer 2026-12-11). The food log takes servings in quarters (`servingsStep` 0.25), so a
+    plan's portion of 1.25 servings is a planned item in servings; the stepper and the AI drafts keep
+    steps of 0.5 (`servingsInputStep`).
+  - D2. A plan's day is `MealPlanDay`: its slots, the meals kept (logged or planned food already
+    there), what they bring, the targets, the totals and the misses; notes say an allergy checked by
+    name, a medical condition, or a meal no dish fits. Part (c)'s schemas come with part (c).
+  - D3 (user's answer 2026-12-11). With "usar también mis recetas", an own recipe may fill any meal
+    where 0.5–2 servings fit the meal's share of the kcal; it has no meal types, diets or time.
+  - D4 (user's answers 2026-12-11, the second after the domain review). Own recipes are checked by
+    name (the recipe's and its ingredients', through the dictionary) against the allergies, the diet
+    (words of meat, fish and seafood, dairy, egg and honey; "vegetal" or "vegano" in a name says none)
+    and the dislikes. With an allergy or a diet other than omnivore, the preview says "Tus recetas se
+    han comprobado solo por el nombre".
+  - D5. The profile's "otras restricciones" (religious, ethical) are not checked; the preview lists
+    them ("No hemos comprobado: halal").
+  - D6 (domain review). Stricter than "prefers": a profile that gets no deficit (`NO_DECREASE_FLAGS`:
+    a minor, a low BMI or target BMI) never gets `light` variants and its day never lands under its
+    kcal target (the band is target to +5 %, not −5 %); `medical_condition` never gets
+    `high_protein` variants.
+  - D7. The search is greedy per day in a seeded order; when it misses or has to break a variety rule
+    (no dish keeps them), it tries again with up to 7 seeds derived from the user's and keeps the
+    attempt that breaks the fewest rules, then misses the fewest days; a forced break takes the
+    cheapest one (a dish once too often before a dish on the next day, before the same main protein
+    at lunch and dinner). Still deterministic. The portions of the kept attempt are chosen among all
+    combinations (at most 7⁵ a day).
+  - D8. "Cambiar" offers one alternative per dish (its best variant), those that keep the day within
+    tolerance first; when the catalog cannot keep it, the best ones still show with their misses.
+  - D9. "Quitar" leaves the other portions as they are; the totals and misses update.
+  - D10. `PLANS` stays the caps of the AI features; `MEAL_PLAN_MODES` (`beta: core`) holds who chooses
+    the dishes. `CappedFeature` gains `meal_plan` with part (c).
+  - D11 (domain review). Allergy words typed in the profile are read without their negation: "sin
+    gluten" or "no lactosa" as an allergy means gluten and milk. An allergy with words the dictionary
+    does not read ("huevo y kiwi") maps what it reads and is also checked by name. In a food name only
+    the regulated claim "sin gluten" removes an allergen; "sin leche" keeps milk (traces count). The
+    dictionary covers the legal wording ("frutos de cáscara"), APLV, anisakis and common dishes
+    (tortilla, hummus, salsa de soja, bollería, natillas).
+  - D12 (domain review). A profile diet "other" filters nothing; the preview says so.
+  - D13 (domain review, KDIGO). With `medical_condition` protein aims at its target and stays at or
+    under 110 % of it.
+  - D14 (domain review). Every core entry point (`buildMealPlan`, `replanDay`, `alternativesFor`,
+    `acceptMealPlan`) refuses `ed_soft_stop` and `pregnancy` itself; `acceptMealPlan` checks the
+    hard rules again with the profile of the tap and skips (and counts) what no longer fits.
+  - D15 (domain review). `DishSchema.names` carries the dish's and its ingredients' names in es and
+    en for the name checks; AC1 also reads the dish's names and steps ("rebozar en pan rallado"); a
+    `light` serving weighs within ±10 % of the `balanced` one ("same volume"). Curation: honey and
+    other non-flesh animal foods take the origin `dairy_egg` (not vegan).
+  - D16. Dish steps are `text[]` (one step per item), es and en with the same count; the CSV
+    separates them with `|`.
+  - D17. A variant is a catalog food of origin `dish` with one serving ("1 ración"): quantities in
+    the CSV are for one person, meat and fish raw, grains and legumes cooked or canned. The
+    `balanced` food takes the dish's name; the others add a suffix ("· alto en proteína",
+    "· ligero", "· energético"; en "· high protein", "· light", "· high energy").
+  - D18. Curated foods carry traces as allergens (the label's "puede contener"): wholemeal bread
+    gluten and sesame, rice cakes sesame, nuts peanuts, sliced turkey milk and soy, curry mustard and
+    celery, frozen prawns sulphites. Plain soy yogurt is curated with soy and milk (traces); the
+    dictionary has no exception for "yogur de soja", so no dish names it without milk.
+  - D19. Dishes avoid foods the dictionary or the safety rules would flag without need: raisins
+    (sulphites), raw sprouts, stock cubes, wine and vinegar, chia, lentil pasta ("pasta" reads gluten).
+  - D20. The AI drafts of a meal (spec 007 sentence and photo, spec 021 voice) keep searching foods
+    without the dishes (`Catalog.draftIndex`), as their evals measured them; letting them pick a
+    dish needs those evals run again (it spends API money), so it waits for the human's call.
+  - D21. `GET /dishes` takes only `locale` (contracts): the device filters by meal and diet. A variant
+    whose food the food cache does not have yet (an import seen by one cache and not the other) is
+    left out, a dish without variants too, and the version counts what is served, so the device
+    fetches the whole list again once both caches agree.
+  - D22. The mock backend's dishes come from the CSVs: `dishes:snapshot` also writes
+    `api-client/src/mock/dishes.json` (the dishes and their ingredients' values, one per line, not
+    formatted by prettier), and the mock computes each variant with the importer's `@pt/core`
+    functions; `dishes/mock.test.ts` fails when the file is out of date.
+  - D23. The plan's sources wait for `/me`, the dishes, the food log, the plan and the weight log;
+    a piece never fetched without a connection says "offline". With "usar también mis recetas", a
+    recipe whose ingredients the device cannot read (an error, or never opened and offline) is left
+    out of the plan, never checked by its name alone.
+  - D24. A dish variant is a catalog recipe, so spec 020's rule holds: it is not an ingredient of a
+    user's recipe (`recipe_in_recipe`), and the recipe's food picker does not list it.
+  - D25. The dish screen opened from the add screen (`?mode=log|plan`) has one button, "Añadir al
+    registro" or "Añadir al plan": the chosen version goes back to the add screen (`dishChoice`), which
+    opens its portion in its own mode and day. Opened alone (a link, the plan preview later), "Añadir
+    al registro" opens the add screen on one serving of that version, and "Planificar" asks the day
+    first (the plan horizon) and opens it in plan mode; the logged item's input method is `search`.
+  - D26. The dish screen does not warn about the user's own allergies (AC3 does not ask for it): the
+    plan checks them (AC6), and a dish found by search is logged like any food. Worth adding after
+    the professional review if they want it.
+  - D27. The form's days count from today: "Lo que queda de semana" is today to Sunday (today only
+    on a Sunday), "La semana que viene" next Monday to Sunday, "Elegir días" any days of the plan
+    horizon up to 7. Opened from next week in the planner, it starts on "La semana que viene". The
+    first proposal uses seed 0; "Otra propuesta" moves that day's seed on by one.
+  - D28. In the preview a dish's name opens its screen to read only (`?mode=view`: no add buttons).
+  - D29. "Añadir al plan" builds the input again from what the device holds then (D14); meals that
+    no longer fit are skipped and the toast says how many. The menu closes, and the planner or the
+    Food tab underneath shows "Deshacer" for 10 s (`MENU_UNDO_MS`; other plan changes keep 5 s).
+  - D30. The Food tab offers "Proponer menú" under the meals only when menus are available; the
+    lines of AC14 and AC15 are the planner's, as the ACs say.

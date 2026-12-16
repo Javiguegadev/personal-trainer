@@ -12,14 +12,15 @@ interface FoodRowProps {
   portion: Portion;
   /** False with an eating-disorder signal: no kcal (AC18). */
   showNumbers: boolean;
-  favourite: boolean;
+  favourite?: boolean;
   onPress: () => void;
-  onToggleFavourite: () => void;
+  /** Absent where favourites are not the user's own (a professional's proposal, spec 022): no star. */
+  onToggleFavourite?: () => void;
 }
 
 /**
  * A food in search results, recents, favourites or "Mis alimentos": name, brand, portion, kcal and its
- * star (AC14). A recipe is tagged "Receta" (spec 020 AC7).
+ * star (AC14). A recipe is tagged "Receta" (spec 020 AC7), a dish variant "Plato" (spec 025 AC2).
  */
 export function FoodRow({
   food,
@@ -40,9 +41,9 @@ export function FoodRow({
           kcal: formatNumber(Math.round(preview.nutrients.kcal), locale),
         })
       : portionText;
-  const caption = [food.brand, food.recipe ? t.food.recipe.tag : null, detail]
-    .filter(Boolean)
-    .join(' · ');
+  // A dish variant is a catalog recipe: "Plato", not "Receta" (spec 025 AC2).
+  const tag = food.origin === 'dish' ? t.dishes.tag : food.recipe ? t.food.recipe.tag : null;
+  const caption = [food.brand, tag, detail].filter(Boolean).join(' · ');
 
   return (
     <View style={[styles.row, { borderBottomColor: colors.border }]} testID={`food-${food.key}`}>
@@ -60,12 +61,14 @@ export function FoodRow({
           </AppText>
         ) : null}
       </Pressable>
-      <FavouriteStar
-        name={food.name}
-        favourite={favourite}
-        onToggle={onToggleFavourite}
-        testID={`food-${food.key}-star`}
-      />
+      {onToggleFavourite ? (
+        <FavouriteStar
+          name={food.name}
+          favourite={favourite ?? false}
+          onToggle={onToggleFavourite}
+          testID={`food-${food.key}-star`}
+        />
+      ) : null}
     </View>
   );
 }

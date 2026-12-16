@@ -268,14 +268,195 @@ set, standing)` (the beaten bests, the new percentile, a league rise), `cohortEl
 - Legal check: the anonymous aggregate use under the existing consent (the spec changes the text and
   the version, with an opt-out); is an opt-in better for special-category data?
 - Should the overall league use the best three lifts, or every lift with a percentile?
-- Should the app's cohorts use age bands once they are large enough, as the reference does?
+- Should the app's cohorts use age bands once they are large enough, as the reference does? (As the
+  app's weight nears 0.91, older users are compared mostly with younger app users.)
+- From the code domain review (2026-12-15), for the professional: the plain ratio favours lighter
+  people (strength grows about with BW^0.67): allometric scaling or IPF GL points instead?; a lower
+  rep cap (5–6) for the leg press, machines and isolation lifts, where Epley overestimates; "Tu liga"
+  from the anchors only, or a lower weight for approximate lifts; hiding percentiles below about
+  P10–P20 (league only), since the top of the curve is competitive lifters; a plausibility factor of
+  about 1.2 × the 99th instead of 1.5 × the highest point; celebrating the heaviest weight only from
+  2–3 reps (it nudges towards max testing); a 7-day average body weight instead of one reading.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] data · [x] api · [x] seed · [x] client · [x] ui · [x] e2e
+- Complete on 2026-12-15: AC1–AC16 covered by tests. The ratio, the reference and blended
+  percentiles, the leagues and the eligibility (AC6, AC7, AC8, AC11) in
+  `packages/core/src/training/standing.test.ts`; the celebration on the device, one per exercise, the
+  rise and no drop (AC1–AC3, AC5) in `packages/core/src/training/celebration.test.ts`; the import's
+  rows, anchors, ratios and gaps (AC7b) in `packages/db/src/knowledge/strength/{build,opl,mock}.test.ts`;
+  the routes (200 / 400 / 401 / 403, the statuses, the reasons, the cohort minimum and D9's published
+  points, only the user's own values, the export: AC5, AC9, AC13, AC14) in
+  `apps/api/src/routes/me/strength.test.ts`; AC8 on the real SQL in
+  `apps/api/src/store/strength-store.integration.test.ts`; the seed's plan, idempotence, `--remove`
+  and environment guard (AC16) in `packages/db/src/scripts/strength-cohort-{plan,command}.test.ts`;
+  the cached standing, the optimistic and queued setting and a set placed on the device (AC13, AC15)
+  in `packages/api-client/src/strength.test.ts`; the journeys in `apps/e2e/tests/strength.spec.ts` (5
+  tests: the live celebration with its percentile and rise, its 3 s and the second record without one,
+  "Ligas" and "Tu posición" (AC1–AC3, AC10–AC12); the toast after a past session, a derived lift
+  "Aproximado" and a lift without a reference (AC4, AC9, AC10, AC12); offline with reduced motion
+  (AC3, AC15); the setting off and on (AC13); `low_bmi` (AC5)). Left for the human: add
+  `DEV_SUPABASE_REF` to `.env` and run `pnpm --filter @pt/db seed:strength-cohort` on dev (AC16, D3),
+  with `STRENGTH_COHORT_SYNTHETIC=include` in the API's dev env; the phone check in Expo Go (the
+  celebration's haptic and spring animation, with "reducir movimiento" on and off, and with VoiceOver
+  or TalkBack, where it stays until tapped; the toast; "Tu posición" and "¿Cómo se calcula?"; "Tu
+  liga" and "Ligas" at 360 px; the setting); a read of the `records.*`, `standing.*`, `leagues.*` and
+  `settings.compareStrength.*` copy in es and en; the professional review
+  (`docs/knowledge/strength-review.md` and Open questions: the ratio table, the 17 machine and cable
+  lifts, the sled factor of D6, the constants); the ACSM / Cooper license check (D4) and the legal
+  check (Open questions); before merging, migration `0024` and `import:strength` on production
+  (consent `2026-12-v15`), never `STRENGTH_COHORT_SYNTHETIC` nor the seed there.
+- Done on 2026-12-15: contracts (consent `2026-12-v15`), db (migration `0024` applied on dev), core
+  (`training/standing`, `training/celebration`), data (`import:strength` on dev: 730 rows, 73 lifts;
+  17 machine and cable lifts wait for the professional; review in
+  `docs/knowledge/strength-review.md`). Core went before data: the import uses `derivedQuantiles`.
+- API done on 2026-12-15: `GET /me/strength/standing?locale&today` and `PUT /me/strength/comparison`
+  (`routes/me/strength.ts`, `services/strength.ts`, `store/strength-store.ts`); the cohorts of the
+  user's lifts are recomputed on read when missing, older than 24 h or computed with the other
+  synthetic setting, and published only when `shouldRepublish`; nothing is read nor recomputed unless
+  the status is `on`. `STRENGTH_COHORT_SYNTHETIC=include` (dev only: an error in production). The
+  export has `strengthComparison` (null without a profile); the mock backend exports it too (mock DB
+  `pt.mock-db.v17`, the E2E keys moved with it). Tests: the routes (401, 403, 400, 200, statuses,
+  reasons, cohorts, D9, privacy) and the dev-DB test (`strength-store.integration.test.ts`: AC8 on the
+  real SQL, a cohort published or only dated).
+- Seed written on 2026-12-15 (`pnpm --filter @pt/db seed:strength-cohort [--remove]`,
+  `src/scripts/seed-strength-cohort.ts`): 400 auth users `synthetic-024-NNN@example.test` through the
+  admin API (confirmed, no password), each with a `synthetic` profile, the current consent and two
+  sessions of each of its lifts (anchors by 60–90 % of them, any other lift by 30–55 %, at least 60
+  users of each sex per lift). Each user has a latent percentile; a lift's ratio is the reference of
+  their sex and age band at that percentile ± 10 points (`ratioAtPercentile` in `@pt/core`, the
+  reference's first and last segments extended outside its points). Seeded, so every run plans the
+  same people; a second run does nothing (it completes a user a stopped run left half way and renews
+  an old consent). It drops the cohorts with `includes_synthetic` whenever it changes something, and
+  `--remove` too. Tests: the plan (AC16, sampled percentiles around the reference's median, the
+  checks of the tables), the actions of a run, the environment guard (D3). **Not run on dev yet**:
+  `.env` has no `DEV_SUPABASE_REF` (the guard refused, as it should).
+- Client done on 2026-12-15 (`packages/api-client/src/strength.ts`): `getStrengthStanding`,
+  `setStrengthComparison`; one cached standing per locale, no day in the key, kept in the offline cache
+  (AC15); `useStrengthStanding`, `useSetStrengthComparison` (optimistic, queued offline in the
+  `strength` scope, undone and reported when refused), `useApplySetToStanding` (a completed set placed
+  with `standingWithRecord`), `strengthDeviceContext` (the cached profile and today's body weight, for
+  `effectiveStatus` and the celebration). Mock: `strength:snapshot` writes `mock/strength.json` (the
+  anchor curves and the derived ratios; a test fails when it is out of date), the mock builds the
+  standing with `buildStrengthStanding` as the API, with cohorts of 320 men and 180 women per anchor
+  and 140 and 70 per derived lift; lifts without a reference have none (AC9).
+  - D12. Writes that change the standing: a saved or deleted workout and a weight write refetch it; a
+    profile save drops it (`resetQueries`) and fetches it again (sex, birth date or a flag can change
+    the status). Offline, a queued weight keeps the cached standing and the device reads the flags and
+    the body weight again (`effectiveStatus`, M3).
+- UI part 1 done on 2026-12-15 (the celebration, AC1–AC3): `RecordCelebrationOverlay` over the live
+  session (`Screen` takes an `overlay`), `useRecordCelebration` (every completed set of a live session:
+  `liveCelebration` in `@pt/core`, a success haptic, then `applySetToStanding`), `LeagueBadge` with the
+  six league colours of `@pt/ui` (`tokens.league`, AA tested; moved forward from part 5),
+  `useStrengthText`, `nameInSentence` in `@pt/core`. Checked on web at 390 px (light, dark) and
+  1280 px with reduced motion, no console errors; the training E2E still pass.
+  - D13. "Once per exercise and session" is kept in the session (`LiveSession.celebrated`, action
+    `markCelebrated`), so a reload or a restart in the gym never celebrates the same exercise again.
+  - D14. The celebration is a card over a dimmed session, closed by a tap anywhere; with a screen
+    reader it is announced and stays until tapped (3 s is too short to hear it). A one-rep set says
+    its 1RM once (the same value as its weight). When "Tu liga" rises to the lift's new league, the
+    badge shows once.
+- UI part 2 done on 2026-12-15 (the toast after a save, AC4): `RecordToast` ("Nuevo récord en press de
+  banca: 82,5 kg", "… de 1RM estimado" when only the estimate rose, "y 2 más"; a tap opens the first
+  exercise) for 8 s (`lib/recordToast.ts`), in the footer of every tab with the voice undo
+  (`useTabToasts`, which replaces `useVoiceUndoToast`); on Training a deleted workout's undo stays under
+  it. `workoutRecords` takes several workouts and makes one record of an exercise on several cards;
+  `savedWorkouts` gives the workouts of a command's writes (`useApplyVoiceCommand().apply` returns
+  them). Checked on web at 390 px (light, dark), no console errors; the training, sentence and voice
+  E2E pass.
+  - D15. The toast follows a session saved from the `draft` slot in mode `manual` (a past session, a
+    sentence draft, a planned session logged) and the gym workouts of a voice command, against the bests
+    before the save. Not a live session (each set was celebrated) nor an edit of a saved workout (its
+    own old sets are in the bests, and a first session would count). "Deshacer" of the command clears
+    it.
+- UI part 3 done on 2026-12-15 ("Tu posición", AC9, AC10, AC15): `StandingCard` on the exercise screen
+  of a weight exercise, after "Tus récords": the percentile in words with the league badge and
+  "Aproximado", the ratio, the best set with its date, the estimated 1RM and the body weight, "¿Cómo se
+  calcula?" (the estimated 1RM without testing a max, the ratio, the blend by `appWeight`, a derived
+  lift's anchor or a modelled reference, privacy), the reason instead of a percentile, and offline
+  "Actualizado el …". `useDeviceStanding` (the cached standing and `effectiveStatus`) serves the card
+  and part 4. Checked on web at 390 px (light, dark; anchor, derived, no reference, offline), no console
+  errors.
+  - D16. "Cómo se calcula" opens inside the card, as the targets card's "¿Cómo se calcula?" (spec 001),
+    instead of a sheet.
+  - D17. The card shows nothing with comparisons off or hidden (AC5, AC13) and for a weight exercise
+    never done; a weight exercise done without a set of 1–10 reps in the last year says which sets
+    count; sex `other` without a group (D5) gets "Elige con quién quieres compararte" with a link to
+    Privacidad; a lift whose only sets are implausible asks to check them, without numbers.
+- UI part 4 done on 2026-12-15 ("Tu liga" and "Ligas", AC12, AC15): `LeagueRow` on the Training tab
+  (under "Registrar entreno pasado"; the badge, or "Registra un ejercicio básico…"), the
+  `training/leagues` screen ("Tu liga" from the lifts it averages, the lifts with their league and
+  percentile best first with "aproximado", "Sin comparación" with the reasons, the six leagues with
+  their thresholds from `leagueRanges` in `@pt/core`, "solo miden tu fuerza", offline "Actualizado el
+  …"); each lift opens its exercise. Checked on web at 390 px (light, dark), no console errors.
+  - D18. Off, the row is hidden and "Ligas" says comparisons are off with a link to Privacidad; a
+    safety status hides the row and "Ligas" says only that leagues are not available (AC5: no reason
+    spelled out); sex `other` without a group (D5) gets a row that opens Privacidad.
+- UI part 5 done on 2026-12-15 (the setting, AC13, D1, D5): `CompareStrengthCard` first in Profile →
+  Privacidad: "Compararme con otros usuarios" (on by default) with the anonymous, aggregate use; off,
+  what it means; for sex `other`, "Compararme con: Hombres / Mujeres"; "Pendiente de sincronizar" and a
+  refused write said and undone. Signing out counts the queued strength writes too. Checked on web at
+  390 px (light, dark): off hides "Tu liga" and "Tu posición", on brings them back.
+- 2026-12-15: e2e. `apps/e2e/tests/strength.spec.ts` (5 journeys, about 1 min), users of 25 (the
+  18–29 band) so the numbers do not depend on the day; the percentiles are the mock's, which builds
+  the standing with `buildStrengthStanding` as the API (the live celebration at 56 % and the offline
+  one at 61 %, the same as the server's 61 % once synced). The related suites pass (training,
+  workout-sentence: 11/11).
+  - D19. The reduced-motion path is rendered in the offline journey; that the card does not animate
+    is left to the phone check (the web test cannot tell an animation from a static card).
 - The human's answers (2026-12-08): as many lifts as possible with approximate data: anchors from
   general-population norms and OpenPowerlifting, about 40 derived lifts through a ratio table.
 - Draft domain review (2026-12-08) applied: no comparisons with `low_bmi` or `low_target_bmi`; the
   reference limited to the lifts and age bands the source publishes, worded "de referencia"; the
   ranking from sets of 1–10 reps; tables cut to the 5th–95th percentiles below 200 users.
-- Decisions taken during implementation:
+- Branch `feat/spec-024-strength-leagues`, from `feat/spec-023-water` (consent `2026-12-v14` and
+  migration `0023` are there, not merged yet): this spec takes consent `2026-12-v15` and `0024`.
+- Plan approved by the human on 2026-12-14: contracts → db (`0024`) → data (`knowledge/strength`,
+  `import:strength`, `docs/knowledge/strength-review.md`) → core (`training/standing`, test-writer,
+  domain review) → api → seed (`seed:strength-cohort`) → client (+ mock) → UI in five parts (the
+  celebration; the toast after a save; "Tu posición" and its sheet; "Tu liga" and "Ligas"; the setting
+  and the league tokens) → e2e (`strength.spec.ts`) → close.
+- Decisions taken during implementation (D4–D6 chosen by the human on 2026-12-14):
+  - D1. "Comparaciones con otros usuarios" lives in Profile → Privacidad (there is no "Ajustes"
+    screen).
+  - D2. Squat and deadlift have no general-population norm: the lower part of their curve is the bench
+    press curve times OpenPowerlifting's median squat/bench (deadlift/bench) ratio by sex, so their rows
+    are `approximate`.
+  - D3. `seed:strength-cohort` needs `DEV_SUPABASE_REF` in `.env` (the human adds it) and refuses when
+    the Supabase URL or the database URL do not name that project, or `APP_ENV` is not `development`.
+  - D4. OpenPowerlifting's public-domain dump is downloaded (kept outside git) and a script computes
+    the upper percentiles; the ACSM / Cooper Institute bench press and leg press values are typed from
+    the reproduced tables, marked to be checked against the book (license pending).
+  - D5. A user with sex `other` chooses the group to be compared with in the setting ("Compararme con:
+    hombres / mujeres"); until then, no percentile, with a line that says so.
+  - D6. The leg press reference is the Cooper Institute norm (a seated machine) times a sled factor
+    for the 45° leg press of most gyms, `approximate`, flagged for the professional review.
+  - D7. The join of the two curves: above the norm's 90th percentile the reference takes the shape of
+    the upper half of raw powerlifters of the same sex and age band, scaled to meet the norm there
+    (`k = norm P90 / OPL P50`; 95th = `k × OPL P75`, 99th = `k × OPL P95`). OPL's median bench of men
+    18–29 (1.49) is the norm's 90th (1.48). The sled factor of D6 is 1.5, a placeholder.
+  - D8. Dumbbell ratios are per dumbbell (the usual way to log them); the table marks each row's load.
+  - Code domain review (2026-12-15) applied: M1, a set above the plausibility bound never ranks nor
+    raises a league: the lift ranks with its best plausible set and carries `implausibleSet` (the card
+    asks to check it); a lift with only implausible sets has reason `implausible`; the cohort counts each
+    user's best plausible set. M2, the device ranks a set by its estimated 1RM, as the server, with
+    today's body weight (a lower body weight alone raises nothing), and never announces a drop. M3,
+    the device reads the cached profile's flags again and treats a body weight under the low-BMI
+    threshold as `low_bmi` (`effectiveStatus`). The cohort is not split by age: the API gives the
+    highest reference point over the group's bands. Minor: one `isPlausible`, non-weight lifts skipped
+    in core, the real date on the device. Left for the UI and client steps: "1RM estimado" in the copy
+    of an estimated record; `standingWithRecord` on every completed set; the cached standing dropped
+    when the flags, the profile or a weight change. The strict consent version stays (a later consent
+    change empties the cohorts until users accept it again).
+  - D9 (human, 2026-12-15, after the domain review showed other users' ratios could be rebuilt from
+    tables of every percentile): a cohort table publishes every 5th percentile from the 5th to the
+    95th, values to 0.01, and the 1st and the 99th only from 1,000 users (AC14 said every point, the
+    1st to the 99th from 200); a recomputed table is published again only when it crosses 50 users or
+    n changed by 10 or more; below 50 users the standing reports n = 0.
+  - D10 (human, 2026-12-15): `pregnancy` is treated like `low_bmi`: records and celebrations, no
+    percentile or league (status `pregnancy`), out of the cohorts.
+  - D11. `GET /me/strength/standing` also takes the device's `today` (checked within a day of the
+    server clock, as the other routes): the 365-day window and the age band end on it, so a session
+    logged after midnight in Spain counts at once. The cohorts recomputed on that read use the same
+    day.

@@ -56,6 +56,7 @@ import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { usePlannedStart } from '@/hooks/usePlannedStart';
+import { useProposedBy } from '@/hooks/useProposedBy';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useTrainingActions } from '@/hooks/useTraining';
@@ -133,6 +134,7 @@ function DayScreen({
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
+  const proposedBy = useProposedBy();
   const text = useWeekText();
   const actions = useTrainingActions();
   const foodActions = useFoodLogActions();
@@ -254,6 +256,7 @@ function DayScreen({
               <MealSection
                 key={meal.mealType}
                 meal={meal.mealType}
+                proposedBy={proposedBy}
                 items={meal.items}
                 showNumbers={showNumbers}
                 pendingIds={[...pendingItems, ...pendingPlan]}
@@ -352,6 +355,7 @@ function DayScreen({
                 planned={planned}
                 action={action}
                 pending={pendingPlan.includes(planned.id)}
+                proposedBy={proposedBy(planned.proposalId)}
                 onAction={() =>
                   action === 'log' && planned.kind === 'gym'
                     ? draftGuard.guard(() => startPlanned(planned))
@@ -453,9 +457,16 @@ function DayScreen({
                   style={({ pressed }) => [styles.planItem, { opacity: pressed ? 0.6 : 1 }]}
                   testID="day-plan-item"
                 >
-                  <AppText style={styles.flex}>
-                    {[item.label, formatPortion(item, locale)].filter(Boolean).join(' · ')}
-                  </AppText>
+                  <View style={styles.flex}>
+                    <AppText>
+                      {[item.label, formatPortion(item, locale)].filter(Boolean).join(' · ')}
+                    </AppText>
+                    {item.proposalId ? (
+                      <AppText variant="caption" tone="muted" testID="day-plan-item-proposed-by">
+                        {proposedBy(item.proposalId)}
+                      </AppText>
+                    ) : null}
+                  </View>
                   {pendingPlan.includes(item.id) ? <SyncBadge /> : null}
                 </Pressable>
               ))}

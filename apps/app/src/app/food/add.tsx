@@ -39,6 +39,7 @@ import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { ChoiceGroup } from '@/components/ChoiceGroup';
 import { CustomFoodForm } from '@/components/CustomFoodForm';
+import { DishLink } from '@/components/DishLink';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
 import { FoodRow } from '@/components/FoodRow';
 import { MealDraftView } from '@/components/MealDraftView';
@@ -74,6 +75,7 @@ import {
   useSetFavouriteFood,
 } from '@/lib/api';
 import { useFoodUndo } from '@/lib/foodUndo';
+import { useDishChoice } from '@/lib/dishChoice';
 import { newId } from '@/lib/id';
 import { pickPhoto } from '@/lib/photo';
 import { usePlanUndo } from '@/lib/planUndo';
@@ -152,6 +154,11 @@ export default function FoodAddRoute() {
     plan?: string;
     describe?: string;
     pick?: string;
+    /**
+     * `dish`: the food and portion come from a dish screen opened alone (spec 025 AC3); `community`:
+     * from a community recipe's screen (spec 026 AC8).
+     */
+    via?: string;
   }>();
   // The meal is chosen once, when the screen opens: it must not change while the user adds foods.
   const [timeMeal] = useState(() => {
@@ -176,6 +183,7 @@ export default function FoodAddRoute() {
         ? requestedDate.data
         : today;
   const requestedMeal = MealTypeSchema.safeParse(params.meal);
+  const fromRecipeScreen = params.via === 'dish' || params.via === 'community';
   return (
     <FoodAdd
       date={date}
@@ -183,7 +191,13 @@ export default function FoodAddRoute() {
       initialMeal={requestedMeal.success ? requestedMeal.data : timeMeal}
       mealFixed={requestedMeal.success}
       showNumbers={showsFoodNumbers(me.data.profile.safetyFlags)}
-      suggested={planMode || pickMode ? null : suggestedFood(params.foodId, params.portion)}
+      // A dish's or a community recipe's "Planificar" brings it to the plan of a day (spec 025 AC3,
+      // spec 026 AC8); a feedback suggestion is for the log only.
+      suggested={
+        pickMode || (planMode && !fromRecipeScreen)
+          ? null
+          : suggestedFood(params.foodId, params.portion, fromRecipeScreen ? 'search' : 'recent')
+      }
       planMode={planMode}
       pickMode={pickMode}
       startDescribing={params.describe === '1' && !planMode && !pickMode}
@@ -191,15 +205,23 @@ export default function FoodAddRoute() {
   );
 }
 
-/** A food and portion suggested by the daily feedback (spec 008 AC16), from the route params. */
+/** A food and portion opened with the add screen, from the route params. */
+interface SuggestedFood {
+  foodId: string;
+  portion: Portion;
+  /** `recent` for a suggestion of the daily feedback (spec 008 AC16), `search` for a dish's version. */
+  inputMethod: 'recent' | 'search';
+}
+
 function suggestedFood(
   foodId: string | undefined,
   portion: string | undefined,
-): { foodId: string; portion: Portion } | null {
+  inputMethod: SuggestedFood['inputMethod'],
+): SuggestedFood | null {
   if (!foodId || !portion) return null;
   try {
     const parsed = PortionSchema.safeParse(JSON.parse(portion));
-    return parsed.success ? { foodId, portion: parsed.data } : null;
+    return parsed.success ? { foodId, portion: parsed.data, inputMethod } : null;
   } catch {
     return null;
   }
@@ -221,7 +243,7 @@ function FoodAdd({
   initialMeal: MealType;
   mealFixed: boolean;
   showNumbers: boolean;
-  suggested: { foodId: string; portion: Portion } | null;
+  suggested: SuggestedFood | null;
   /** Spec 013 AC5: the foods go to the plan of `date`, not to the log. */
   planMode: boolean;
   /** Spec 020 AC9: a food and its portion go to the recipe being made, then the screen closes. */
@@ -264,7 +286,7 @@ function FoodAdd({
     setStep({
       kind: 'portion',
       food: suggestion.data,
-      inputMethod: 'recent',
+      inputMethod: suggested.inputMethod,
       portion: suggested.portion,
     });
   }, [suggested, suggestion.data]);
@@ -288,6 +310,11 @@ function FoodAdd({
     setDone(format(c.saved, { food: food.name }));
     setStep({ kind: 'search' });
   });
+  // A version chosen on the dish screen above opens its portion here, for the log or the plan of this
+  // day (spec 025 AC3). A picker never opens a dish (D24).
+  useDishChoice((food) => {
+    if (!pickMode) setStep({ kind: 'portion', food, inputMethod: 'search' });
+  });
 
   // Results follow the typing after a short pause; an emptied field shows the recents at once.
   const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_MS).trim();
@@ -297,10 +324,11 @@ function FoodAdd({
     query.trim().length >= FOOD_LOG_LIMITS.searchMinLength;
   const search = useFoodSearch(searching ? debounced : '', locale);
 
-  // A food whose delete can still be undone is already gone from every list. A recipe is not an
-  // ingredient of another (spec 020 AC9, AC14).
+  // A food whose delete can still be undone is already gone from every list. A recipe, a dish's
+  // version too, is not an ingredient of another (spec 020 AC9, AC14; spec 025 D24).
   const shown = (food: Food) =>
-    food.id !== deferredDelete.pending?.id && !(pickMode && food.origin === 'recipe');
+    food.id !== deferredDelete.pending?.id &&
+    !(pickMode && (food.origin === 'recipe' || food.origin === 'dish'));
   const favouriteIds = new Set((favourites.data ?? []).map((food) => food.id));
   const lastPortion = (food: Food): Portion | null =>
     recents.data?.find((recent) => recent.food.id === food.id)?.lastPortion ?? null;
@@ -519,6 +547,9 @@ function FoodAdd({
     const { food, inputMethod } = step;
     return (
       <PortionSheet
+        // A version chosen on the dish screen replaces the open sheet's food: a new sheet, with that
+        // food's servings (spec 025 AC3).
+        key={food.id}
         food={food}
         initial={initialPortion(food, step.portion ?? lastPortion(food))}
         favourite={favouriteIds.has(food.id)}
@@ -541,7 +572,11 @@ function FoodAdd({
         }}
         onCancel={toSearch}
       >
-        {isOwnFood(food) && !pickMode ? (
+        {food.origin === 'dish' && !pickMode ? (
+          <DishLink food={food} mode={planMode ? 'plan' : 'log'} />
+        ) : null}
+        {/* Another user's recipe from the community is a recipe too, but not one to edit (spec 026). */}
+        {isOwnFood(food) && ownFoods.data?.some((f) => f.id === food.id) && !pickMode ? (
           <View style={styles.gap}>
             <Button
               variant="secondary"

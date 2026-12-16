@@ -63,12 +63,17 @@ import {
   type MeRecord,
   type ReviewDecisionResult,
   type Store,
+  type StoredDish,
   type WeekWrite,
 } from '../deps';
 import { createJwtVerifier } from '../middleware/auth';
 import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
+import { FakeProStore } from './fake-pro-store';
+import { FakeCommunityStore } from './fake-community-store';
+import { FakeStrengthStore } from './fake-strength-store';
+import { FakeWaterStore } from './fake-water-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
 export const TODAY = '2026-11-11';
@@ -122,7 +127,14 @@ export class FakeStore implements Store {
   extraFoods: CatalogFood[] = [];
   /** The ingredients of every recipe, by recipe id (spec 020). */
   recipeIngredients = new Map<string, RecipeIngredient[]>();
+  /** When each recipe was last saved (spec 026 D7). */
+  recipeSavedAt = new Map<string, Date>();
+  /** The community recipe each copy was made from (spec 026 D6). */
+  basedOnRecipe = new Map<string, string>();
   misses = new Map<string, { reason: BarcodeMissReason; checkedAt: Date }>();
+  /** The dish catalog (spec 025); tests fill it and its foods with `dishFixture()`. */
+  dishes: StoredDish[] = [];
+  dishesVersion = 'test-1';
   /** The exercise catalog (spec 009); tests fill it with `exerciseCatalogFixture()`. */
   exerciseCatalog: Exercise[] = [];
   exerciseCatalogVersion = 'test-1';
@@ -130,6 +142,110 @@ export class FakeStore implements Store {
   customExercises: StoredCustomExercise[] = [];
   /** The closed beta's invite list (spec 018), emails in lower case. */
   invites = new Set<string>();
+  /** Professional accounts and links (spec 022). */
+  readonly pro = new FakeProStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+    lastMealDate: (userId) => {
+      const rows = this.users.get(userId);
+      return rows
+        ? (this.live(rows)
+            .map((i) => i.localDate)
+            .sort()
+            .at(-1) ?? null)
+        : null;
+    },
+    lastWorkoutDate: (userId) => {
+      const rows = this.users.get(userId);
+      return rows
+        ? (this.liveWorkouts(rows)
+            .map((w) => w.localDate)
+            .sort()
+            .at(-1) ?? null)
+        : null;
+    },
+    writePlan: (userId, { mealItems, workouts }) => {
+      // The ids are checked first: a refused accept writes nothing, as the database's transaction.
+      const ids = new Set([...mealItems.upserts, ...workouts.upserts].map((r) => r.id));
+      for (const [owner, other] of this.users) {
+        const taken = [...other.plannedMealItems, ...other.plannedWorkouts].some((r) =>
+          ids.has(r.id),
+        );
+        if (owner !== userId && taken) return 'id_taken';
+      }
+      this.writePlanRows(userId, 'plannedMealItems', mealItems.upserts, mealItems.deletes);
+      this.writePlanRows(userId, 'plannedWorkouts', workouts.upserts, workouts.deletes);
+      return null;
+    },
+    liveProgram: (userId) => {
+      const live = this.users.get(userId)?.programs.find((p) => p.deletedAt === null);
+      return live ? { id: live.id, recordedAt: live.recordedAt } : null;
+    },
+    writeProgram: (userId, program) => this.upsertProgram(userId, program),
+  });
+
+  /** Alcoholic foods (spec 023): catalog drinks and scanned products marked so. */
+  alcoholicFoodIds = new Set<string>();
+  /** The water counter (spec 023). */
+  readonly water = new FakeWaterStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+    liveMealItems: (userId) => {
+      const rows = this.users.get(userId);
+      return rows ? this.live(rows) : [];
+    },
+    isAlcoholic: (foodId) =>
+      foodId !== null &&
+      (this.alcoholicFoodIds.has(foodId) ||
+        (this.recipeIngredients.get(foodId) ?? []).some(
+          (i) => i.foodId !== null && this.alcoholicFoodIds.has(i.foodId),
+        )),
+  });
+
+  /** The strength standing (spec 024). */
+  readonly strength = new FakeStrengthStore({
+    userIds: () => [...this.users.keys()],
+    profile: (userId) => this.users.get(userId)?.profile ?? null,
+    consentVersion: (userId) =>
+      this.users.get(userId)?.consents.findLast((c) => c.kind === 'health_data' && !c.revokedAt)
+        ?.version ?? null,
+    liveWorkouts: (userId) => {
+      const rows = this.users.get(userId);
+      return rows ? this.liveWorkouts(rows) : [];
+    },
+    weights: (userId) => this.users.get(userId)?.weights ?? [],
+    exercise: (userId, id) => {
+      const catalog = this.exerciseCatalog.find((e) => e.id === id);
+      if (catalog) return { nameEs: catalog.nameEs, nameEn: catalog.nameEn, ownerId: null };
+      const own = this.customExercises.find((e) => e.exercise.id === id && e.ownerId === userId);
+      return own
+        ? { nameEs: own.exercise.nameEs, nameEn: own.exercise.nameEn, ownerId: own.ownerId }
+        : null;
+    },
+  });
+
+  /** Community recipes (spec 026). */
+  readonly community = new FakeCommunityStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+    recipe: (foodId) => {
+      const food = this.extraFoods.find((f) => f.id === foodId && f.origin === 'recipe');
+      return food
+        ? {
+            food,
+            ingredients: [...(this.recipeIngredients.get(foodId) ?? [])],
+            updatedAt: this.recipeSavedAt.get(foodId) ?? new Date(0),
+          }
+        : null;
+    },
+    favouriteCounts: (foodIds) => {
+      const counts = new Map<string, number>();
+      for (const rows of this.users.values()) {
+        for (const f of rows.favourites) {
+          if (foodIds.includes(f.foodId)) counts.set(f.foodId, (counts.get(f.foodId) ?? 0) + 1);
+        }
+      }
+      return counts;
+    },
+    basedOn: (recipeId) => this.basedOnRecipe.get(recipeId) ?? null,
+  });
 
   rows(userId: string): UserRows {
     let rows = this.users.get(userId);
@@ -289,6 +405,10 @@ export class FakeStore implements Store {
     return this.sources;
   }
 
+  async listDishes() {
+    return { dishes: this.dishes, version: this.dishesVersion };
+  }
+
   async listMealItems(userId: string, from: string, to: string) {
     return this.live(this.rows(userId))
       .filter((i) => i.localDate >= from && i.localDate <= to)
@@ -350,7 +470,7 @@ export class FakeStore implements Store {
 
   private visible(userId: string): CatalogFood[] {
     return [...this.catalog, ...this.extraFoods].filter(
-      (f) => f.ownerId === null || f.ownerId === userId,
+      (f) => f.ownerId === null || f.ownerId === userId || this.community.isVisible(f.id),
     );
   }
 
@@ -394,6 +514,8 @@ export class FakeStore implements Store {
       recipe: null,
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.key !== key), food];
+    if (product.containsAlcohol) this.alcoholicFoodIds.add(food.id);
+    else this.alcoholicFoodIds.delete(food.id);
     this.misses.delete(product.barcode);
     return food;
   }
@@ -420,6 +542,8 @@ export class FakeStore implements Store {
       (f) => f.ownerId === userId && f.id !== id && food.barcode && f.barcode === food.barcode,
     );
     if (taken) return 'barcode_taken' as const;
+    if (food.unit === 'ml' && food.containsAlcohol) this.alcoholicFoodIds.add(id);
+    else this.alcoholicFoodIds.delete(id);
     const saved: CatalogFood = {
       id,
       key: `user-${id}`,
@@ -449,6 +573,7 @@ export class FakeStore implements Store {
       fetchedAt: null,
       density: null,
       recipe: null,
+      containsAlcohol: food.unit === 'ml' && food.containsAlcohol === true,
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.id !== id), saved];
     return saved;
@@ -458,10 +583,16 @@ export class FakeStore implements Store {
     const food = this.extraFoods.find(
       (f) => f.id === id && f.ownerId === userId && f.origin === 'recipe',
     );
-    return food ? { food, ingredients: [...(this.recipeIngredients.get(id) ?? [])] } : null;
+    return food
+      ? {
+          food,
+          ingredients: [...(this.recipeIngredients.get(id) ?? [])],
+          updatedAt: this.recipeSavedAt.get(id) ?? new Date(0),
+        }
+      : null;
   }
 
-  async upsertRecipe(userId: string, id: string, recipe: RecipeWrite, _at: Date) {
+  async upsertRecipe(userId: string, id: string, recipe: RecipeWrite, at: Date) {
     const existing = [...this.catalog, ...this.extraFoods].find((f) => f.id === id);
     if (existing && (existing.ownerId !== userId || existing.origin !== 'recipe')) {
       return 'not_owner' as const;
@@ -493,6 +624,8 @@ export class FakeStore implements Store {
     };
     this.extraFoods = [...this.extraFoods.filter((f) => f.id !== id), saved];
     this.recipeIngredients.set(id, recipe.ingredients);
+    this.recipeSavedAt.set(id, at);
+    if (!existing && recipe.basedOnRecipeId) this.basedOnRecipe.set(id, recipe.basedOnRecipeId);
     return saved;
   }
 
@@ -500,6 +633,7 @@ export class FakeStore implements Store {
     const owned = this.extraFoods.some((f) => f.id === id && f.ownerId === userId);
     if (!owned) return;
     this.extraFoods = this.extraFoods.filter((f) => f.id !== id);
+    this.community.deleteFood(id);
     // A recipe loses its ingredients; an ingredient of this food keeps its snapshot (spec 020 AC16).
     this.recipeIngredients.delete(id);
     for (const [recipeId, ingredients] of this.recipeIngredients) {
@@ -886,8 +1020,13 @@ export class FakeStore implements Store {
       const index = own.findIndex((r) => r.id === row.id);
       const stored = own[index];
       if (stored && Date.parse(stored.recordedAt) > Date.parse(row.recordedAt)) continue;
+      // An update keeps the row's proposal ("Propuesto por", spec 022 D27), as the database.
+      const proposalId = stored
+        ? ((stored as { proposalId?: string | null }).proposalId ?? null)
+        : ((row as { proposalId?: string | null }).proposalId ?? null);
       const next = {
         ...structuredClone(row),
+        proposalId,
         recordedAt: new Date(row.recordedAt).toISOString(),
         deletedAt: null,
       };
@@ -1059,6 +1198,10 @@ export class FakeStore implements Store {
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
       safetyEvents: structuredClone(rows.safetyEvents),
+      ...this.water.export(userId),
+      ...this.strength.export(userId),
+      ...this.community.export(userId),
+      professionals: await this.pro.export(userId),
       consents: rows.consents,
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
@@ -1095,6 +1238,83 @@ export class FakeStore implements Store {
   async getAppleToken(userId: string) {
     return this.appleTokens.get(userId) ?? null;
   }
+
+  // Professional accounts (spec 022), in `fake-pro-store.ts`.
+
+  listWaterEntries: Store['listWaterEntries'] = (...args) => this.water.listWaterEntries(...args);
+  upsertWaterEntry: Store['upsertWaterEntry'] = (...args) => this.water.upsertWaterEntry(...args);
+  deleteWaterEntry: Store['deleteWaterEntry'] = (...args) => this.water.deleteWaterEntry(...args);
+  listWaterFoodDrinks: Store['listWaterFoodDrinks'] = (...args) =>
+    this.water.listWaterFoodDrinks(...args);
+  listWaterDays: Store['listWaterDays'] = (...args) => this.water.listWaterDays(...args);
+  setWaterHotDay: Store['setWaterHotDay'] = (...args) => this.water.setWaterHotDay(...args);
+  getWaterTarget: Store['getWaterTarget'] = (userId) => this.water.getWaterTarget(userId);
+  setWaterTarget: Store['setWaterTarget'] = (userId, ml) => this.water.setWaterTarget(userId, ml);
+  getAlias: Store['getAlias'] = (...args) => this.community.getAlias(...args);
+  setAlias: Store['setAlias'] = (...args) => this.community.setAlias(...args);
+  getPublication: Store['getPublication'] = (...args) => this.community.getPublication(...args);
+  savePublication: Store['savePublication'] = (...args) => this.community.savePublication(...args);
+  withdrawPublication: Store['withdrawPublication'] = (...args) =>
+    this.community.withdrawPublication(...args);
+  countPublicationsSince: Store['countPublicationsSince'] = (...args) =>
+    this.community.countPublicationsSince(...args);
+  listCommunityRecipes: Store['listCommunityRecipes'] = (...args) =>
+    this.community.listCommunityRecipes(...args);
+  listDishRatings: Store['listDishRatings'] = () => this.community.listDishRatings();
+  countSaves: Store['countSaves'] = (...args) => this.community.countSaves(...args);
+  getRatingTotals: Store['getRatingTotals'] = (...args) => this.community.getRatingTotals(...args);
+  listUserRatings: Store['listUserRatings'] = (...args) => this.community.listUserRatings(...args);
+  setRating: Store['setRating'] = (...args) => this.community.setRating(...args);
+  countRatingsSince: Store['countRatingsSince'] = (...args) =>
+    this.community.countRatingsSince(...args);
+  listReportedFoodIds: Store['listReportedFoodIds'] = (...args) =>
+    this.community.listReportedFoodIds(...args);
+  countReportsSince: Store['countReportsSince'] = (...args) =>
+    this.community.countReportsSince(...args);
+  addReport: Store['addReport'] = (...args) => this.community.addReport(...args);
+  getBasedOnAlias: Store['getBasedOnAlias'] = (...args) => this.community.getBasedOnAlias(...args);
+  getStrengthComparison: Store['getStrengthComparison'] = (userId) =>
+    this.strength.getStrengthComparison(userId);
+  setStrengthComparison: Store['setStrengthComparison'] = (userId, comparison) =>
+    this.strength.setStrengthComparison(userId, comparison);
+  listStrengthLifts: Store['listStrengthLifts'] = (...args) =>
+    this.strength.listStrengthLifts(...args);
+  listStrengthReferences: Store['listStrengthReferences'] = (...args) =>
+    this.strength.listStrengthReferences(...args);
+  listStrengthCohorts: Store['listStrengthCohorts'] = (...args) =>
+    this.strength.listStrengthCohorts(...args);
+  listCohortUsers: Store['listCohortUsers'] = (...args) => this.strength.listCohortUsers(...args);
+  saveStrengthCohort: Store['saveStrengthCohort'] = (...args) =>
+    this.strength.saveStrengthCohort(...args);
+  getProfessional: Store['getProfessional'] = (...args) => this.pro.getProfessional(...args);
+  requestProfessional: Store['requestProfessional'] = (...args) =>
+    this.pro.requestProfessional(...args);
+  saveLinkCode: Store['saveLinkCode'] = (...args) => this.pro.saveLinkCode(...args);
+  getLinkCodeExpiry: Store['getLinkCodeExpiry'] = (...args) => this.pro.getLinkCodeExpiry(...args);
+  redeemLinkCode: Store['redeemLinkCode'] = (...args) => this.pro.redeemLinkCode(...args);
+  listClientLinks: Store['listClientLinks'] = (...args) => this.pro.listClientLinks(...args);
+  setLinkScopes: Store['setLinkScopes'] = (...args) => this.pro.setLinkScopes(...args);
+  endLink: Store['endLink'] = (...args) => this.pro.endLink(...args);
+  listProLinks: Store['listProLinks'] = (...args) => this.pro.listProLinks(...args);
+  getActiveProLink: Store['getActiveProLink'] = (...args) => this.pro.getActiveProLink(...args);
+  setLinkLabel: Store['setLinkLabel'] = (...args) => this.pro.setLinkLabel(...args);
+  recordLinkView: Store['recordLinkView'] = (...args) => this.pro.recordLinkView(...args);
+  createProposal: Store['createProposal'] = (...args) => this.pro.createProposal(...args);
+  expireProposals: Store['expireProposals'] = (...args) => this.pro.expireProposals(...args);
+  listClientProposals: Store['listClientProposals'] = (...args) =>
+    this.pro.listClientProposals(...args);
+  listProProposals: Store['listProProposals'] = (...args) => this.pro.listProProposals(...args);
+  getClientProposal: Store['getClientProposal'] = (...args) => this.pro.getClientProposal(...args);
+  getProProposal: Store['getProProposal'] = (...args) => this.pro.getProProposal(...args);
+  acceptProposal: Store['acceptProposal'] = (...args) => this.pro.acceptProposal(...args);
+  closeProposal: Store['closeProposal'] = (...args) => this.pro.closeProposal(...args);
+  getTargetOverride: Store['getTargetOverride'] = (userId) => this.pro.getTargetOverride(userId);
+  suspendTargetOverride: Store['suspendTargetOverride'] = (...args) =>
+    this.pro.suspendTargetOverride(...args);
+  removeTargetOverride: Store['removeTargetOverride'] = (...args) =>
+    this.pro.removeTargetOverride(...args);
+  deleteUnacceptedProposals: Store['deleteUnacceptedProposals'] = (proId) =>
+    this.pro.deleteUnacceptedProposals(proId);
 }
 
 export async function createTestTokens() {
@@ -1270,6 +1490,8 @@ export interface TestAppOptions {
   apple?: boolean;
   /** `ASSISTANT_LAB_EMAILS` (spec 019 AC14). Nobody by default. */
   assistantLabEmails?: string[];
+  /** `STRENGTH_COHORT_SYNTHETIC=include` (spec 024 AC16). Off by default. */
+  strengthCohortSynthetic?: boolean;
 }
 
 /** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
@@ -1292,6 +1514,21 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
       store.users.delete(userId);
       store.appleTokens.delete(userId);
+      store.pro.deleteUser(userId);
+      store.water.deleteUser(userId);
+      store.strength.deleteUser(userId);
+      // The user's foods go; other users' logs and plans keep their snapshots (spec 026 AC16).
+      const own = new Set(store.extraFoods.filter((f) => f.ownerId === userId).map((f) => f.id));
+      store.community.deleteUser(userId, own);
+      for (const rows of store.users.values()) {
+        for (const item of [...rows.mealItems, ...rows.plannedMealItems]) {
+          if (item.foodId && own.has(item.foodId)) {
+            item.foodId = null;
+            item.servingId = null;
+          }
+        }
+        rows.favourites = rows.favourites.filter((f) => !own.has(f.foodId));
+      }
       for (const f of store.extraFoods) {
         if (f.ownerId === userId) store.recipeIngredients.delete(f.id);
       }
@@ -1438,6 +1675,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
             },
           },
     assistantLabEmails: options.assistantLabEmails ?? [],
+    strengthCohortSynthetic: options.strengthCohortSynthetic ?? false,
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });
@@ -1625,6 +1863,107 @@ export function catalogFixture(): CatalogFood[] {
       density: 1.04,
     },
   ];
+}
+
+/** Ids of the dish fixture (spec 025). */
+export const DISH = {
+  toast: 'd2000000-0000-4000-8000-000000000001',
+  toastBalanced: 'd2000000-0000-4000-8000-0000000000a1',
+  toastBalancedServing: 'd2000000-0000-4000-8000-0000000000a2',
+  toastProtein: 'd2000000-0000-4000-8000-0000000000b1',
+  toastProteinServing: 'd2000000-0000-4000-8000-0000000000b2',
+} as const;
+
+/**
+ * One dish of the catalog fixture's egg and bread: "Tostada con huevo", `balanced` and `high_protein`,
+ * each a `dish` food of one serving with its values computed from its ingredients. Add `foods` to the
+ * catalog and `dishes` to the store.
+ */
+export function dishFixture(): { foods: CatalogFood[]; dishes: StoredDish[] } {
+  const catalog = new Map(catalogFixture().map((f) => [f.id, f]));
+  const ingredient = (id: string, foodId: string, grams: number): RecipeIngredient => {
+    const food = catalog.get(foodId)!;
+    const per = (value: number | null) => (value === null ? null : (value * grams) / 100);
+    return {
+      id,
+      foodId,
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      quantity: grams,
+      unit: 'g',
+      label: food.nameEs,
+      nutrients: {
+        kcal: per(food.per100g.kcal)!,
+        proteinG: per(food.per100g.proteinG)!,
+        carbsG: per(food.per100g.carbsG)!,
+        fatG: per(food.per100g.fatG)!,
+        fiberG: per(food.per100g.fiberG),
+      },
+    };
+  };
+  const variant = (
+    id: string,
+    servingId: string,
+    variantName: 'balanced' | 'high_protein',
+    ingredients: RecipeIngredient[],
+  ) => {
+    const grams = ingredients.reduce((n, i) => n + i.quantity, 0);
+    const sum = (pick: (i: RecipeIngredient) => number | null) =>
+      (ingredients.reduce((n, i) => n + (pick(i) ?? 0), 0) * 100) / grams;
+    const suffix = variantName === 'high_protein' ? ' · alto en proteína' : '';
+    const suffixEn = variantName === 'high_protein' ? ' · high protein' : '';
+    const food: CatalogFood = {
+      ...catalog.get(FOOD.bread)!,
+      id,
+      key: `dish-tostada-huevo-${variantName}`,
+      source: 'pt-dishes',
+      nameEs: `Tostada con huevo${suffix}`,
+      nameEn: `Egg on toast${suffixEn}`,
+      synonymsEs: [],
+      popularity: 5,
+      per100g: {
+        kcal: sum((i) => i.nutrients.kcal),
+        proteinG: sum((i) => i.nutrients.proteinG),
+        carbsG: sum((i) => i.nutrients.carbsG),
+        fatG: sum((i) => i.nutrients.fatG),
+        fiberG: sum((i) => i.nutrients.fiberG),
+      },
+      servings: [{ id: servingId, labelEs: '1 ración', labelEn: '1 serving', grams }],
+      origin: 'dish',
+      allergens: ['en:gluten', 'en:eggs'],
+      recipe: { servings: 1, total: null, ingredients: ingredients.length },
+    };
+    return { food, stored: { variant: variantName, foodId: id, ingredients } };
+  };
+  const protein = variant(DISH.toastProtein, DISH.toastProteinServing, 'high_protein', [
+    ingredient('d2000000-0000-4000-8000-0000000000b3', FOOD.bread, 60),
+    ingredient('d2000000-0000-4000-8000-0000000000b4', FOOD.egg, 110),
+  ]);
+  const balanced = variant(DISH.toastBalanced, DISH.toastBalancedServing, 'balanced', [
+    ingredient('d2000000-0000-4000-8000-0000000000a3', FOOD.bread, 60),
+    ingredient('d2000000-0000-4000-8000-0000000000a4', FOOD.egg, 55),
+  ]);
+  return {
+    foods: [balanced.food, protein.food],
+    dishes: [
+      {
+        id: DISH.toast,
+        key: 'tostada-huevo',
+        nameEs: 'Tostada con huevo',
+        nameEn: 'Egg on toast',
+        stepsEs: ['Tuesta el pan.', 'Cuaja el huevo a la plancha y sírvelo encima.'],
+        stepsEn: ['Toast the bread.', 'Fry the egg on a griddle and serve it on top.'],
+        mealTypes: ['breakfast', 'afternoon_snack'],
+        diets: ['omnivore', 'pescatarian', 'vegetarian'],
+        allergens: ['en:gluten', 'en:eggs'],
+        prepMinutes: 10,
+        pregnancyAvoid: false,
+        // Stored out of order: the API sorts the variants.
+        variants: [protein.stored, balanced.stored],
+      },
+    ],
+  };
 }
 
 /** Ids of the exercise catalog fixture (spec 009). */

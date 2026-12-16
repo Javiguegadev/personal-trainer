@@ -9,6 +9,7 @@ export {
   type KeyValueStorage,
   type MockApiClientOptions,
 } from './backend';
+export { MOCK_PRO_REVIEW_KEY, type MockProReview } from './professional';
 export {
   MOCK_TOKEN_PREFIX,
   mockAccessToken,

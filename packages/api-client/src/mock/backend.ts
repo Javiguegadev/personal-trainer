@@ -24,6 +24,8 @@ import {
   CustomFoodUpsertRequestSchema,
   EMPTY_WEEK,
   DailyFeedbackRequestSchema,
+  DishIdParamSchema,
+  DishListQuerySchema,
   FEEDBACK_LIMITS,
   FOOD_LOG_LIMITS,
   FoodIdParamSchema,
@@ -85,11 +87,14 @@ import {
   type Food,
   type LabelReading,
   type Locale,
+  type TargetLimits,
   type MealItem,
   type MeResponse,
+  type PlanResponse,
   type Portion,
   type Recipe,
   type RecipeIngredient,
+  type RecipeUpsertRequest,
   type Profile,
   type RecentFood,
   type DailyCheckin,
@@ -100,13 +105,39 @@ import {
   type VoiceOperation,
   type VoiceWeek,
   type WeightSaveResponse,
+  WaterDateParamSchema,
+  WaterDayQuerySchema,
+  WaterEntryDeleteQuerySchema,
+  WaterEntryIdParamSchema,
+  WaterEntryUpsertRequestSchema,
+  WaterHotDayRequestSchema,
+  WaterOwnTargetRequestSchema,
+  STRENGTH_LIMITS,
+  StrengthComparisonRequestSchema,
+  StrengthStandingQuerySchema,
+  type StrengthComparison,
+  type StrengthStandingResponse,
+  type WaterDay,
+  type WaterDayResponse,
+  type WaterEntry,
 } from '@pt/contracts';
 import {
   USUAL_SLEEP,
   WEIGHT_TREND_RULES,
   addDays,
+  buildStrengthStanding,
+  cohortGroup,
+  labelFor,
+  standingStatus,
+  type RatioSession,
+  type StandingLiftInput,
   applyLatestWeight,
   assistantBreakdown,
+  clientToday,
+  effectiveTargets,
+  targetLimits,
+  targetsChangedOn,
+  targetsHistoryInUse,
   assistantContext,
   assistantReply,
   assistantSafetySignals,
@@ -182,10 +213,19 @@ import {
   weeklyReview,
   type ExerciseSetRow,
   type LoggableExercise,
+  checkWaterDay,
+  checkWaterDayLimit,
+  checkWaterWrite,
+  foodLogDrinks,
+  waterDay,
+  waterTotals,
+  waterWeekStart,
+  type WaterDayDrink,
 } from '@pt/core';
 import type { z } from 'zod';
 import { ApiError, type ApiClient, type BetaRefusal } from '../client';
 import { MOCK_EXERCISE_CATALOG_VERSION, MOCK_EXERCISES } from './exercises';
+import { MOCK_DISH_FOODS, MOCK_DISH_SEARCHABLE, mockDishById, mockDishList } from './dishes';
 import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
 import { mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
@@ -198,8 +238,17 @@ import {
   mockStreamScript,
 } from './assistant';
 import { mockVoiceReading } from './voice';
-import { mockProduct, mockProductById } from './products';
+import { mockStrengthCohorts, mockStrengthReferences } from './strength';
+import { mockProduct, mockProductById, mockProductContainsAlcohol } from './products';
 import { parseMockToken, type MockUser } from './identity';
+import {
+  createMockCommunity,
+  emptyCommunityRecord,
+  type MockCommunityRecord,
+  type StoreRecipeOptions,
+} from './community';
+import { createMockProfessional, type MockProRecord } from './professional';
+import { createMockProposals } from './proposals';
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -221,7 +270,7 @@ export interface MockApiClientOptions {
   sentenceMs?: number;
 }
 
-interface UserRecord {
+interface UserRecord extends MockProRecord, MockCommunityRecord {
   email: string | null;
   consents: ExportResponse['consents'];
   profile: Profile | null;
@@ -258,11 +307,23 @@ interface UserRecord {
   calibratedAt: string | null;
   /** Each raise and lift of `ed_soft_stop`, oldest first, never with any text (spec 017 AC1, AC10). */
   safetyEvents: SafetyEvent[];
+  /** The water counter, deletes kept as tombstones (spec 023 AC8). */
+  waterEntries: StoredWaterEntry[];
+  /** The hot-day chip by day, an "off" kept as a row (D10). */
+  waterDays: WaterDay[];
+  /** The user's own water target (AC3). */
+  waterTargetMl: number | null;
+  /** "Comparaciones con otros usuarios" and the group of sex `other` (spec 024 AC13, D5). */
+  strengthComparison: StrengthComparison;
+  // Spec 022: `professional`, `linkCode` and `proLinks` (links where the user is the client).
+  // Spec 026: `alias`, `publications`, `ratings`, `reports` and `copiedFrom`.
 }
 
 type PlanTable = 'plannedMealItems' | 'plannedWorkouts';
 
 type StoredCheckin = DailyCheckin & { deletedAt: string | null };
+
+type StoredWaterEntry = WaterEntry & { deletedAt: string | null };
 
 type StoredProgram = Program & { deletedAt: string | null };
 
@@ -276,8 +337,28 @@ interface StoredCustomExercise {
 
 type MockDb = Record<string, UserRecord>;
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v13: spec 020). */
-export const MOCK_DB_KEY = 'pt.mock-db.v13';
+/** The catalog drinks the importer marks alcoholic (\`alcohol = yes\` in foods.csv, spec 023). */
+const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
+  'e-cerveza',
+  'e-cerveza-especial',
+  'e-clara',
+  'e-vino-tinto',
+  'e-vino-blanco',
+  'e-vino-rosado',
+  'e-cava',
+  'e-vermut',
+  'e-sangria',
+  'e-sidra',
+  'e-ginebra',
+  'e-ron',
+  'e-whisky',
+  'e-vodka',
+  'e-brandy',
+  'e-licor',
+]);
+
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v17: spec 024). */
+export const MOCK_DB_KEY = 'pt.mock-db.v18';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -358,7 +439,12 @@ const REVIEW_HISTORY = 4;
 const FEEDBACK_RECENTS_MAX = 60;
 
 const catalogById = new Map(MOCK_CATALOG.map((f) => [f.id, f]));
+/** Foods without the dishes: what the AI drafts of a meal search (spec 025 D20). */
 const searchIndex = buildFoodSearchIndex(MOCK_CATALOG);
+/** Foods and the dishes' variants: the user's search (spec 025 AC2). */
+const userSearchIndex = buildFoodSearchIndex([...MOCK_CATALOG, ...MOCK_DISH_SEARCHABLE]);
+/** A catalog food or a dish variant: no user writes over its id. */
+const isCatalogId = (id: string) => catalogById.has(id) || MOCK_DISH_FOODS.has(id);
 
 /** The portion of a logged item, to preselect it in the portion sheet (same rule as the API). */
 function lastPortion(item: MealItem, food: Food): Portion | null {
@@ -411,6 +497,27 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   misconfigured: 'The server is not configured',
   apple_unavailable: 'Apple did not accept the authorization code',
   recipe_in_recipe: 'A recipe cannot be an ingredient of another recipe',
+  not_professional: 'Only verified professionals can do this',
+  professional_pending: 'The professional request is being checked',
+  professional_suspended: 'The professional account is suspended',
+  professional_exists: 'A professional request was already sent',
+  adult_only: 'Linking a professional needs an adult account',
+  client_limit: 'The client limit of the beta is reached',
+  scope_taken: 'Another professional holds this scope',
+  targets_not_allowed: 'Targets cannot be proposed to this client',
+  stale: 'It changed since the proposal',
+  proposals_limit: 'This link already has the most pending proposals',
+  proposal_decided: 'The proposal is already decided or withdrawn',
+  proposal_expired: 'The proposal has expired',
+  text_rejected: 'A text or the alias was refused: change what the field says',
+  diet_mismatch: 'An ingredient does not fit the declared diet',
+  alias_taken: 'Another user has this alias',
+  alias_change_too_soon: 'The alias can change once every 30 days',
+  alias_required: 'Choose an alias before publishing',
+  not_publishable: 'This recipe cannot be published',
+  own_recipe: 'You cannot rate or report your own recipe',
+  already_reported: 'You already reported this recipe',
+  daily_limit: 'The daily limit is reached, try again tomorrow',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -442,6 +549,27 @@ const STATUS: Record<ApiErrorCode, number> = {
   misconfigured: 503,
   apple_unavailable: 502,
   recipe_in_recipe: 400,
+  not_professional: 403,
+  professional_pending: 403,
+  professional_suspended: 403,
+  professional_exists: 409,
+  adult_only: 403,
+  client_limit: 409,
+  scope_taken: 409,
+  targets_not_allowed: 400,
+  stale: 409,
+  proposals_limit: 409,
+  proposal_decided: 409,
+  proposal_expired: 409,
+  text_rejected: 400,
+  diet_mismatch: 400,
+  alias_taken: 409,
+  alias_change_too_soon: 409,
+  alias_required: 409,
+  not_publishable: 409,
+  own_recipe: 400,
+  already_reported: 409,
+  daily_limit: 429,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -484,6 +612,16 @@ const emptyUser = (email: string | null): UserRecord => ({
   weeklyReviews: [],
   calibratedAt: null,
   safetyEvents: [],
+  waterEntries: [],
+  waterDays: [],
+  waterTargetMl: null,
+  strengthComparison: { enabled: true, group: null },
+  professional: null,
+  linkCode: null,
+  proLinks: [],
+  proposals: [],
+  targetOverride: null,
+  ...emptyCommunityRecord(),
 });
 
 /** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
@@ -596,8 +734,150 @@ export function createMockApiClient({
   const findFood = (record: UserRecord, id: string, locale: Locale): Food | null => {
     const catalogFood = catalogById.get(id);
     if (catalogFood) return toMockFood(catalogFood, locale);
+    const dishFood = MOCK_DISH_FOODS.get(id);
+    if (dishFood) return dishFood[locale];
     const own = record.customFoods.find((f) => f.id === id);
-    return own ? recipeInLocale(own, locale) : mockProductById(id, locale);
+    if (own) return recipeInLocale(own, locale);
+    // Another user's recipe in the community (spec 026 AC8).
+    return mockProductById(id, locale) ?? community.publishedFood(id, locale);
+  };
+
+  /**
+   * Whether a food is alcoholic, as the API's `contains_alcohol` (spec 023 D4, D12, D14); a recipe is
+   * when one of its ingredients is (D7, one level, as the API).
+   */
+  const isAlcoholicFood = (record: UserRecord, foodId: string, ingredients = true): boolean => {
+    const food = findFood(record, foodId, 'es');
+    if (!food) return false;
+    if (food.containsAlcohol === true || ALCOHOLIC_CATALOG_KEYS.has(food.key)) return true;
+    if (mockProductContainsAlcohol(food.id)) return true;
+    return (
+      ingredients &&
+      food.origin === 'recipe' &&
+      (record.recipeIngredients[food.id] ?? []).some(
+        (i) => i.foodId !== null && isAlcoholicFood(record, i.foodId, false),
+      )
+    );
+  };
+
+  /** The counted drinks of the food log between two days (spec 023 AC6), as the API lists them. */
+  const waterDrinksOf = (record: UserRecord, from: string, to: string): WaterDayDrink[] =>
+    live(record)
+      .filter((item) => item.localDate >= from && item.localDate <= to)
+      .sort(
+        (a, b) =>
+          a.localDate.localeCompare(b.localDate) || a.recordedAt.localeCompare(b.recordedAt),
+      )
+      .flatMap((item) =>
+        foodLogDrinks(
+          [item],
+          () => item.foodId !== null && isAlcoholicFood(record, item.foodId),
+        ).map((drink) => ({ ...drink, localDate: item.localDate })),
+      );
+
+  const liveWaterEntries = (record: UserRecord): WaterEntry[] =>
+    record.waterEntries
+      .filter((e) => e.deletedAt === null)
+      .map(({ deletedAt: _, ...entry }) => entry);
+
+  const liveWaterEntry = (record: UserRecord, id: string): WaterEntry | null =>
+    liveWaterEntries(record).find((e) => e.id === id) ?? null;
+
+  /** `GET /me/water`, built by `waterDay` in `@pt/core` as the API does. */
+  const waterDayOf = (
+    record: UserRecord,
+    profile: Profile,
+    date: string,
+    today: string,
+  ): WaterDayResponse => {
+    const from = waterWeekStart(date);
+    const inRange = (day: string) => day >= from && day <= date;
+    return waterDay({
+      date,
+      today,
+      profile,
+      ownTargetMl: record.waterTargetMl,
+      entries: liveWaterEntries(record).filter((e) => inRange(e.localDate)),
+      drinks: waterDrinksOf(record, from, date),
+      days: record.waterDays.filter((d) => inRange(d.localDate)),
+      checkins: record.checkins.filter((c) => c.deletedAt === null && inRange(c.localDate)),
+      logged: record.workouts.filter((w) => !w.deleted && inRange(w.localDate)),
+      planned: record.plannedWorkouts.filter((w) => w.deletedAt === null && inRange(w.localDate)),
+    });
+  };
+
+  /**
+   * `GET /me/strength/standing` (spec 024), as the API's `loadStrengthStanding`: the user's weight
+   * lifts of the 365 days ending on `today`, their weight log, the references of the mock catalog's
+   * lifts and the mock's cohorts (`mock/strength.ts`). Nothing is read unless the status is `on`.
+   */
+  const strengthStandingOf = (
+    record: UserRecord,
+    profile: Profile,
+    today: string,
+    locale: Locale,
+  ): StrengthStandingResponse => {
+    const computedAt = now().toISOString();
+    const base = {
+      today,
+      computedAt,
+      profile: {
+        sex: profile.sex,
+        birthDate: profile.birthDate,
+        safetyFlags: profile.safetyFlags,
+        weightKg: profile.weightKg,
+      },
+      comparison: record.strengthComparison,
+    };
+    const status = standingStatus({ ...base.profile, comparison: base.comparison, today });
+    const group = cohortGroup(profile.sex, base.comparison.group);
+    const empty = { weights: [], lifts: [], references: [], cohorts: [], names: {} };
+    if (status !== 'on' || group === null) return buildStrengthStanding({ ...base, ...empty });
+    const from = addDays(today, -(STRENGTH_LIMITS.windowDays - 1));
+    const workouts = record.workouts
+      .filter((w) => !w.deleted && w.localDate >= from && w.localDate <= today)
+      .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    const sessions = new Map<string, RatioSession[]>();
+    for (const workout of workouts) {
+      for (const exercise of workout.exercises) {
+        if (exercise.exerciseId === null || exercise.tracking !== 'weight_reps') continue;
+        const list = sessions.get(exercise.exerciseId) ?? [];
+        list.push({ localDate: workout.localDate, sets: exercise.sets });
+        sessions.set(exercise.exerciseId, list);
+      }
+    }
+    const own = new Map(ownExercises(record).map((e) => [e.id, e]));
+    const lifts = [...sessions].flatMap(([exerciseId, liftSessions]): StandingLiftInput[] => {
+      const exercise = exerciseById.get(exerciseId) ?? own.get(exerciseId);
+      if (!exercise) return [];
+      return [
+        {
+          exerciseId,
+          name: labelFor(exercise, locale),
+          custom: !exerciseById.has(exerciseId),
+          tracking: 'weight_reps',
+          sessions: liftSessions,
+        },
+      ];
+    });
+    const compared = lifts.filter((l) => !l.custom).map((l) => l.exerciseId);
+    const references = mockStrengthReferences(group, compared);
+    const names: Record<string, string> = {};
+    for (const reference of references) {
+      const anchor = reference.anchorExerciseId && exerciseById.get(reference.anchorExerciseId);
+      if (anchor) names[anchor.id] = labelFor(anchor, locale);
+    }
+    const weightsFrom = addDays(from, -STRENGTH_LIMITS.bodyWeightWindowDays);
+    return buildStrengthStanding({
+      ...base,
+      weights: record.weights
+        .filter((w) => w.localDate >= weightsFrom && w.localDate <= today)
+        .map((w) => ({ localDate: w.localDate, weightKg: w.weightKg })),
+      lifts,
+      references,
+      cohorts: mockStrengthCohorts(group, compared, computedAt),
+      names,
+    });
   };
 
   /** A stored recipe as the API returns it, with whether an ingredient changed (spec 020 AC17). */
@@ -776,7 +1056,14 @@ export function createMockApiClient({
       const index = own.findIndex((r) => r.id === row.id);
       const stored = own[index];
       if (stored && !writeWins(stored.recordedAt, row.recordedAt)) continue;
-      const next = { ...row, recordedAt: new Date(row.recordedAt).toISOString(), deletedAt: null };
+      // An edit keeps the proposal the row came from ("Propuesto por", spec 022 D27).
+      const kept = stored && 'proposalId' in stored ? { proposalId: stored.proposalId } : {};
+      const next = {
+        ...row,
+        ...kept,
+        recordedAt: new Date(row.recordedAt).toISOString(),
+        deletedAt: null,
+      };
       if (index >= 0) own[index] = next;
       else own.push(next);
     }
@@ -840,7 +1127,8 @@ export function createMockApiClient({
           c.localDate <= today,
       ),
     );
-    const targets = currentTargets(record);
+    const used = inUse(record).targets;
+    const targets = used ? targetsOnly(used) : null;
     return assistantContext({
       today,
       locale,
@@ -928,16 +1216,66 @@ export function createMockApiClient({
       : null;
   }
 
+  /** The client's limits today (spec 022 AC13): the weights of the last 7 days. */
+  function limitsOf(record: UserRecord): TargetLimits | null {
+    const profile = record.profile;
+    if (!profile) return null;
+    const today = clientToday(now(), profile.week.dayStartMinute);
+    const from = addDays(today, -6);
+    return targetLimits(
+      profile,
+      today,
+      record.weights.filter((w) => w.localDate >= from),
+    );
+  }
+
+  /**
+   * The targets in use (spec 022 AC17, D28, D37), as the API's `effectiveMe`: the nutritionist's
+   * while they keep the safety rules as read; one found unsafe is suspended once (D29).
+   */
+  function inUse(record: UserRecord): { targets: MeResponse['targets']; applied: boolean } {
+    const computed = storedTargets(record);
+    const override = record.targetOverride;
+    if (!override || override.removedAt !== null || !record.profile) {
+      return { targets: computed, applied: false };
+    }
+    const result = effectiveTargets({
+      computed,
+      override,
+      limits: override.suspendedAt === null ? limitsOf(record) : null,
+    });
+    if (result.suspendNow) {
+      override.suspendedAt = now().toISOString();
+      persist();
+    }
+    return { targets: result.targets, applied: result.applied };
+  }
+
+  /** When the override applied, as UTC days, for the weekly review (D38). */
+  function overridePeriod(record: UserRecord) {
+    const override = record.targetOverride;
+    if (!override) return null;
+    const ends = [override.suspendedAt, override.removedAt].filter((at): at is string => !!at);
+    const endedAt = ends.sort()[0] ?? null;
+    return {
+      kcal: override.kcal,
+      fromDate: override.setAt.slice(0, 10),
+      toDate: endedAt?.slice(0, 10) ?? null,
+    };
+  }
+
   function toMe(userId: string, record: UserRecord): MeResponse {
     const consent = activeConsent(record);
+    const { targets } = inUse(record);
     return {
       userId,
       consent: { healthData: hasConsent(record), version: consent?.version ?? null },
       onboardingCompleted: record.profile?.onboardingCompletedAt != null,
       profile: record.profile,
       dietaryPrefs: record.dietaryPrefs,
-      targets: storedTargets(record),
+      targets,
       softStop: softStopStatus(record.safetyEvents, record.profile?.safetyFlags ?? [], now()),
+      targetOverride: record.targetOverride?.removedAt === null ? pro.overrideView(record) : null,
     };
   }
 
@@ -984,7 +1322,8 @@ export function createMockApiClient({
     const { jobActivity } = profile;
     if (jobActivity === null) return response;
     const hidden = profile.safetyFlags.includes('ed_soft_stop');
-    const before = currentTargets(record);
+    // Under the nutritionist's targets (spec 022 AC17) the week does not change the targets in use.
+    const before = inUse(record).applied ? null : currentTargets(record);
     const dropped = [...response.dropped];
     const operations = response.operations.flatMap((op): VoiceOperation[] => {
       if (op.kind !== 'edit_week' || !op.targetsChange) return [op];
@@ -1040,6 +1379,8 @@ export function createMockApiClient({
       }
     }
     persist();
+    // Under the nutritionist's targets (spec 022 AC17) the computed ones change out of sight.
+    if (inUse(record).applied) return { entry, targetsChange: null };
     return { entry, targetsChange: change?.targetsChange ?? null };
   }
 
@@ -1110,7 +1451,232 @@ export function createMockApiClient({
     };
   }
 
+  /** The planned items and sessions of a range (spec 013), as `GET /me/plan` lists them. */
+  function planOf(record: UserRecord, from: string, to: string): PlanResponse {
+    const inRange = (r: { localDate: string; deletedAt: string | null }) =>
+      r.deletedAt === null && r.localDate >= from && r.localDate <= to;
+    const liveWorkout = (id: string | null) =>
+      id !== null && record.workouts.some((w) => w.id === id && !w.deleted);
+    return {
+      mealItems: record.plannedMealItems
+        .filter(inRange)
+        .map(({ deletedAt: _, ...item }) => item)
+        .sort(plannedItemOrder),
+      // A deleted workout to repeat leaves a free gym session with its name (spec 013 Stale links).
+      workouts: record.plannedWorkouts
+        .filter(inRange)
+        .map(({ deletedAt: _, ...session }) => ({
+          ...session,
+          repeatWorkoutId: liveWorkout(session.repeatWorkoutId) ? session.repeatWorkoutId : null,
+        }))
+        .sort(plannedSessionOrder),
+    };
+  }
+
+  /** The live check-ins of a range, oldest first (spec 011). */
+  const checkinsOf = (record: UserRecord, from: string, to: string): DailyCheckin[] =>
+    record.checkins
+      .filter((c) => !c.deletedAt && c.localDate >= from && c.localDate <= to)
+      .sort((a, b) => a.localDate.localeCompare(b.localDate))
+      .map(({ deletedAt: _, ...c }) => c);
+
+  /**
+   * `PUT /me/recipes/:id` (spec 020): 404, 400 and `food_limit_reached` as the API; a copy keeps the
+   * original's ingredients by id (spec 026 D6), and the guard refuses a published recipe's bad edit.
+   */
+  function storeRecipe(
+    userId: string,
+    record: UserRecord,
+    recipeId: string,
+    request: RecipeUpsertRequest,
+    options: StoreRecipeOptions & {
+      guard?: (name: string, ingredients: RecipeIngredient[]) => void;
+    } = {},
+  ): Recipe {
+    const existing = record.customFoods.find((f) => f.id === recipeId);
+    const isRecipe = existing?.origin === 'recipe';
+    // Any other food's id answers 404 (spec 020 AC14).
+    const taken =
+      (existing !== undefined && !isRecipe) ||
+      isCatalogId(recipeId) ||
+      mockProductById(recipeId, 'es') !== null ||
+      Object.entries(db).some(
+        ([owner, other]) => owner !== userId && other.customFoods.some((f) => f.id === recipeId),
+      );
+    if (taken) throw fail('not_found', { id: 'not_found' });
+    const stored: ReadonlyMap<string, RecipeIngredient> = isRecipe
+      ? new Map((record.recipeIngredients[recipeId] ?? []).map((i) => [i.id, i]))
+      : (options.kept ?? new Map());
+    const foods = new Map<string, Food>();
+    for (const input of request.ingredients) {
+      const foodId = input.kind === 'food' ? input.foodId : stored.get(input.id)?.foodId;
+      const food = foodId ? findFood(record, foodId, request.locale) : null;
+      if (food) foods.set(food.id, food);
+    }
+    const built = buildRecipe(recipeId, request, foods, stored);
+    if (!built.ok) {
+      const field = `ingredients.${built.index}`;
+      switch (built.error) {
+        case 'food_not_found':
+          throw fail('not_found', { [`${field}.foodId`]: 'not_found' });
+        case 'recipe_in_recipe':
+          throw fail('recipe_in_recipe');
+        case 'serving_not_found':
+          throw fail('validation_error', { [`${field}.portion`]: 'serving_not_found' });
+        case 'portion_too_large':
+          throw fail('validation_error', { [`${field}.portion`]: 'too_big' });
+        case 'kept_not_found':
+          throw fail('validation_error', { [`${field}.id`]: 'not_found' });
+      }
+    }
+    const { problems } = checkRecipe(built.computation);
+    if (problems.length > 0) {
+      const fields: Record<string, string> = {};
+      for (const problem of problems) {
+        if (problem === 'too_concentrated') fields.totalQuantity = problem;
+        else fields.servings = problem;
+      }
+      throw fail('validation_error', fields);
+    }
+    options.guard?.(request.name, built.ingredients);
+    if (!isRecipe && record.customFoods.length >= CUSTOM_FOOD_LIMITS.foodsMax) {
+      throw fail('food_limit_reached');
+    }
+    const food = recipeAsFood(recipeId, request, built.computation, 'es');
+    record.customFoods = [food, ...record.customFoods.filter((f) => f.id !== recipeId)];
+    record.recipeIngredients[recipeId] = built.ingredients;
+    community.recipeSaved(record, recipeId);
+    persist();
+    return recipeOf(record, food, built.ingredients, request.locale);
+  }
+
+  /** Community recipes (spec 026): publications, ratings and reports live on their users' records. */
+  const community = createMockCommunity<UserRecord>({
+    db,
+    now,
+    persist,
+    ...(storage ? { storage } : {}),
+    authenticateWithConsent,
+    fail,
+    parse,
+    findFood,
+    recipeOf,
+    storeRecipe,
+  });
+
+  /** Professional accounts (spec 022 part a): the links live on the client's record. */
+  const pro = createMockProfessional<UserRecord>({
+    db,
+    now,
+    persist,
+    ...(storage ? { storage } : {}),
+    authenticateWithConsent,
+    fail,
+    parse,
+    reads: {
+      profile: (record) => record.profile,
+      dietaryPrefs: (record) => record.dietaryPrefs,
+      targets: (record) => inUse(record).targets,
+      computedTargets: storedTargets,
+      targetLimits: limitsOf,
+      weights: (record, from, to) =>
+        record.weights.filter((w) => w.localDate >= from && w.localDate <= to),
+      mealItems: (record, from, to) =>
+        live(record).filter((i) => i.localDate >= from && i.localDate <= to),
+      workouts: (record, from, to) =>
+        liveWorkouts(record)
+          .filter((w) => w.localDate >= from && w.localDate <= to)
+          .sort(newestWorkoutFirst),
+      plan: planOf,
+      checkins: checkinsOf,
+      customFoods: (record) => record.customFoods.map((f) => recipeInLocale(f, 'es')),
+      latestReview: (record) => newestReviews(record, 1)[0] ?? null,
+      program: activeProgram,
+      records: (record) => buildExerciseStats(exerciseSetRows(record)),
+    },
+  });
+
+  /** Proposals (spec 022 part b): they live on the client's record. */
+  const proposals = createMockProposals<UserRecord>({
+    db,
+    now,
+    persist,
+    fail,
+    parse,
+    session: async () => {
+      const result = await pro.session();
+      if (!hasConsent(result.record)) throw fail('consent_required');
+      return result;
+    },
+    proSession: pro.proSession,
+    toProProposal: pro.toProProposal,
+    toClientProposal: pro.toClientProposal,
+    client: {
+      profile: (record) => record.profile,
+      targetLimits: limitsOf,
+      food: findFood,
+      sessionOwner: programSessionOwner,
+      workoutOwner: (clientId, id) => ownerOf('workouts', clientId, id),
+      plan: planOf,
+      program: activeProgram,
+      loggable,
+      writePlan: (clientId, record, changes) => {
+        const liveRows = <T extends { deletedAt: string | null }>(rows: T[]) =>
+          rows.filter((r) => r.deletedAt === null);
+        const { mealItems, workouts } = changes;
+        const items = liveRows(record.plannedMealItems);
+        if (
+          overDayLimit(items, mealItems.upserts, mealItems.deletes, PLAN_LIMITS.itemsPerDayMax) >= 0
+        ) {
+          return 'too_many_items';
+        }
+        const sessions = liveRows(record.plannedWorkouts);
+        if (
+          overDayLimit(
+            sessions,
+            workouts.upserts,
+            workouts.deletes,
+            PLAN_LIMITS.sessionsPerDayMax,
+          ) >= 0
+        ) {
+          return 'too_many_sessions';
+        }
+        writePlan(clientId, record, 'plannedMealItems', mealItems.upserts, mealItems.deletes);
+        writePlan(clientId, record, 'plannedWorkouts', workouts.upserts, workouts.deletes);
+        return null;
+      },
+      writeProgram: (record, program) => {
+        const ids = new Set(program.sessions.map((s) => s.id));
+        const existing = record.programs.find((p) => p.id === program.id);
+        // Workouts and planned sessions of a session left out lose the link (spec 010 AC22).
+        for (const removed of existing?.sessions.filter((s) => !ids.has(s.id)) ?? []) {
+          for (const w of [...record.workouts, ...record.plannedWorkouts]) {
+            if (w.programSessionId === removed.id) w.programSessionId = null;
+          }
+        }
+        const next: StoredProgram = { ...program, deletedAt: null };
+        record.programs = existing
+          ? record.programs.map((p) => (p.id === program.id ? next : p))
+          : [...record.programs, next];
+      },
+    },
+  });
+
   return {
+    ...pro.methods,
+    ...proposals.methods,
+    ...community.methods,
+
+    removeTargetOverride: async () => {
+      const { user, record } = await authenticateWithConsent();
+      const override = record.targetOverride;
+      if (override && override.removedAt === null) {
+        override.removedAt = now().toISOString();
+        persist();
+      }
+      return toMe(user.userId, record);
+    },
+
     health: async () => {
       await wait();
       return { status: 'ok', service: 'api (mock)', version: 'mock', time: now().toISOString() };
@@ -1351,12 +1917,7 @@ export function createMockApiClient({
       if (daysBetween(from, to) > CHECKIN_LIMITS.listDaysMax) {
         throw fail('validation_error', { to: 'too_big' });
       }
-      return {
-        checkins: record.checkins
-          .filter((c) => !c.deletedAt && c.localDate >= from && c.localDate <= to)
-          .sort((a, b) => a.localDate.localeCompare(b.localDate))
-          .map(({ deletedAt: _, ...c }) => c),
-      };
+      return { checkins: checkinsOf(record, from, to) };
     },
 
     saveCheckin: async (day, body) => {
@@ -1429,6 +1990,117 @@ export function createMockApiClient({
       persist();
     },
 
+    getWaterDay: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { date, today } = parse(WaterDayQuerySchema, query);
+      const invalid = checkWaterDay({ localDate: date, today }, now());
+      if (invalid) {
+        const { localDate, ...rest } = invalid;
+        throw fail('validation_error', localDate ? { date: localDate } : rest);
+      }
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      return waterDayOf(record, record.profile, date, today);
+    },
+
+    saveWaterEntry: async (entryId, body) => {
+      const { record } = await authenticateWithConsent();
+      const { id } = parse(WaterEntryIdParamSchema, { id: entryId });
+      const { today, ...entry } = parse(WaterEntryUpsertRequestSchema, body);
+      const invalid = checkWaterWrite({ ...entry, today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      // The day's other entries and the food log's drinks, plus this one, stay within 10 L (AC10).
+      const counted = waterTotals(
+        liveWaterEntries(record).filter((e) => e.localDate === entry.localDate && e.id !== id),
+        waterDrinksOf(record, entry.localDate, entry.localDate),
+      ).totalMl;
+      const tooMuch = checkWaterDayLimit(counted, entry.ml);
+      if (tooMuch) throw fail('validation_error', tooMuch);
+      const stored = record.waterEntries.find((e) => e.id === id);
+      // The later device time wins, also against a delete (AC8).
+      if (writeWins(stored?.recordedAt ?? null, entry.recordedAt)) {
+        record.waterEntries = [
+          ...record.waterEntries.filter((e) => e.id !== id),
+          {
+            id,
+            localDate: entry.localDate,
+            ml: entry.ml,
+            drankAt: new Date(entry.drankAt).toISOString(),
+            recordedAt: new Date(entry.recordedAt).toISOString(),
+            deletedAt: null,
+          },
+        ];
+        persist();
+      }
+      return { entry: liveWaterEntry(record, id) };
+    },
+
+    deleteWaterEntry: async (entryId, query) => {
+      const { record } = await authenticateWithConsent();
+      const { id } = parse(WaterEntryIdParamSchema, { id: entryId });
+      const { recordedAt, today } = parse(WaterEntryDeleteQuerySchema, query);
+      const invalid = checkWaterWrite({ localDate: today, today, recordedAt }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const stored = record.waterEntries.find((e) => e.id === id);
+      if (stored && writeWins(stored.recordedAt, recordedAt)) {
+        stored.deletedAt ??= now().toISOString();
+        stored.recordedAt = new Date(recordedAt).toISOString();
+        persist();
+      }
+      return { entry: liveWaterEntry(record, id) };
+    },
+
+    setWaterHotDay: async (day, body) => {
+      const { record } = await authenticateWithConsent();
+      const { date } = parse(WaterDateParamSchema, { date: day });
+      const { hotDay, recordedAt, today } = parse(WaterHotDayRequestSchema, body);
+      const invalid = checkWaterWrite({ localDate: date, today, recordedAt }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const stored = record.waterDays.find((d) => d.localDate === date);
+      // An "off" is kept as a row, so an older "on" from another device loses (D10).
+      if (writeWins(stored?.recordedAt ?? null, recordedAt)) {
+        record.waterDays = [
+          ...record.waterDays.filter((d) => d.localDate !== date),
+          { localDate: date, hotDay, recordedAt: new Date(recordedAt).toISOString() },
+        ];
+        persist();
+      }
+      return { hotDay: record.waterDays.find((d) => d.localDate === date)?.hotDay ?? false };
+    },
+
+    setWaterTarget: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const { ml } = parse(WaterOwnTargetRequestSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      record.waterTargetMl = ml;
+      persist();
+      return { ml };
+    },
+
+    getStrengthStanding: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { locale, today } = parse(StrengthStandingQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      return strengthStandingOf(record, record.profile, today, locale);
+    },
+
+    // As the API's `saveStrengthComparison`: a group only from sex `other` (D5).
+    setStrengthComparison: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(StrengthComparisonRequestSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      const other = record.profile.sex === 'other';
+      if (!other && request.group != null) throw fail('validation_error', { group: 'not_allowed' });
+      const current = record.strengthComparison;
+      record.strengthComparison = {
+        enabled: request.enabled,
+        group: other ? (request.group === undefined ? current.group : request.group) : null,
+      };
+      persist();
+      return record.strengthComparison;
+    },
+
     searchFoods: async (q, locale) => {
       const { record } = await authenticateWithConsent();
       const query = parse(FoodSearchQuerySchema, { q, locale });
@@ -1442,7 +2114,7 @@ export function createMockApiClient({
         [...record.customFoods, ...products].map(searchableBrandedFood),
       );
       const ids = searchFoods(
-        searchIndex,
+        userSearchIndex,
         query.q,
         query.locale,
         FOOD_LOG_LIMITS.searchResultsMax,
@@ -1462,6 +2134,19 @@ export function createMockApiClient({
       const food = findFood(record, foodId, parse(FoodLocaleQuerySchema, { locale }).locale);
       if (!food) throw fail('not_found', { foodId: 'not_found' });
       return food;
+    },
+
+    listDishes: async (locale) => {
+      await authenticateWithConsent();
+      return mockDishList(parse(DishListQuerySchema, { locale }).locale);
+    },
+
+    getDish: async (id, locale) => {
+      await authenticateWithConsent();
+      const params = parse(DishIdParamSchema, { id });
+      const dish = mockDishById(params.id, parse(DishListQuerySchema, { locale }).locale);
+      if (!dish) throw fail('not_found', { id: 'not_found' });
+      return dish;
     },
 
     foodSources: async (locale) => {
@@ -1861,7 +2546,7 @@ export function createMockApiClient({
       if (back < 0) throw fail('validation_error', { localDate: 'in_future' });
       if (back > FEEDBACK_LIMITS.daysBack) throw fail('validation_error', { localDate: 'too_old' });
       const { profile } = record;
-      const targets = record.targets.find((t) => t.validTo === null);
+      const targets = inUse(record).targets;
       if (!profile || !targets || !feedbackAvailable(profile.safetyFlags, true)) {
         throw fail('feedback_unavailable');
       }
@@ -1969,7 +2654,7 @@ export function createMockApiClient({
       // The id of a catalog food, a product, a recipe or another user's food is never overwritten
       // (AC13; spec 020: a recipe's values come from its ingredients).
       const taken =
-        catalogById.has(foodId) ||
+        isCatalogId(foodId) ||
         record.customFoods.some((f) => f.id === foodId && f.origin === 'recipe') ||
         mockProductById(foodId, 'es') !== null ||
         Object.entries(db).some(
@@ -1996,6 +2681,8 @@ export function createMockApiClient({
       record.customFoods = record.customFoods.filter((f) => f.id !== foodId);
       // A recipe loses its ingredients; an ingredient of this food keeps its snapshot (spec 020 AC16).
       delete record.recipeIngredients[foodId];
+      // A published recipe leaves the community with it (spec 026).
+      community.recipeDeleted(record, foodId);
       for (const [recipeId, ingredients] of Object.entries(record.recipeIngredients)) {
         record.recipeIngredients[recipeId] = ingredients.map((i) =>
           i.foodId === foodId ? { ...i, foodId: null, servingId: null } : i,
@@ -2024,60 +2711,11 @@ export function createMockApiClient({
       const { user, record } = await authenticateWithConsent();
       const { id: recipeId } = parse(RecipeIdParamSchema, { id });
       const request = parse(RecipeUpsertRequestSchema, body);
-      const existing = record.customFoods.find((f) => f.id === recipeId);
-      const isRecipe = existing?.origin === 'recipe';
-      // Any other food's id answers 404 (spec 020 AC14).
-      const taken =
-        (existing !== undefined && !isRecipe) ||
-        catalogById.has(recipeId) ||
-        mockProductById(recipeId, 'es') !== null ||
-        Object.entries(db).some(
-          ([owner, other]) =>
-            owner !== user.userId && other.customFoods.some((f) => f.id === recipeId),
-        );
-      if (taken) throw fail('not_found', { id: 'not_found' });
-      const stored = new Map(
-        (isRecipe ? (record.recipeIngredients[recipeId] ?? []) : []).map((i) => [i.id, i]),
-      );
-      const foods = new Map<string, Food>();
-      for (const input of request.ingredients) {
-        const foodId = input.kind === 'food' ? input.foodId : stored.get(input.id)?.foodId;
-        const food = foodId ? findFood(record, foodId, request.locale) : null;
-        if (food) foods.set(food.id, food);
-      }
-      const built = buildRecipe(recipeId, request, foods, stored);
-      if (!built.ok) {
-        const field = `ingredients.${built.index}`;
-        switch (built.error) {
-          case 'food_not_found':
-            throw fail('not_found', { [`${field}.foodId`]: 'not_found' });
-          case 'recipe_in_recipe':
-            throw fail('recipe_in_recipe');
-          case 'serving_not_found':
-            throw fail('validation_error', { [`${field}.portion`]: 'serving_not_found' });
-          case 'portion_too_large':
-            throw fail('validation_error', { [`${field}.portion`]: 'too_big' });
-          case 'kept_not_found':
-            throw fail('validation_error', { [`${field}.id`]: 'not_found' });
-        }
-      }
-      const { problems } = checkRecipe(built.computation);
-      if (problems.length > 0) {
-        const fields: Record<string, string> = {};
-        for (const problem of problems) {
-          if (problem === 'too_concentrated') fields.totalQuantity = problem;
-          else fields.servings = problem;
-        }
-        throw fail('validation_error', fields);
-      }
-      if (!isRecipe && record.customFoods.length >= CUSTOM_FOOD_LIMITS.foodsMax) {
-        throw fail('food_limit_reached');
-      }
-      const food = recipeAsFood(recipeId, request, built.computation, 'es');
-      record.customFoods = [food, ...record.customFoods.filter((f) => f.id !== recipeId)];
-      record.recipeIngredients[recipeId] = built.ingredients;
-      persist();
-      return recipeOf(record, food, built.ingredients, request.locale);
+      return storeRecipe(user.userId, record, recipeId, request, {
+        // A published recipe's edit is screened again and keeps its diet (spec 026 AC4, D2).
+        guard: (name, ingredients) =>
+          community.guardRecipeSave(record, recipeId, name, ingredients),
+      });
     },
 
     scanLabel: async (body) => {
@@ -2151,24 +2789,7 @@ export function createMockApiClient({
       const { from, to } = parse(PlanQuerySchema, query);
       const invalid = checkPlanRange(from, to);
       if (invalid) throw fail('validation_error', invalid);
-      const inRange = (r: { localDate: string; deletedAt: string | null }) =>
-        r.deletedAt === null && r.localDate >= from && r.localDate <= to;
-      const liveWorkout = (id: string | null) =>
-        id !== null && record.workouts.some((w) => w.id === id && !w.deleted);
-      return {
-        mealItems: record.plannedMealItems
-          .filter(inRange)
-          .map(({ deletedAt: _, ...item }) => item)
-          .sort(plannedItemOrder),
-        // A deleted workout to repeat leaves a free gym session with its name (spec 013 Stale links).
-        workouts: record.plannedWorkouts
-          .filter(inRange)
-          .map(({ deletedAt: _, ...session }) => ({
-            ...session,
-            repeatWorkoutId: liveWorkout(session.repeatWorkoutId) ? session.repeatWorkoutId : null,
-          }))
-          .sort(plannedSessionOrder),
-      };
+      return planOf(record, from, to);
     },
 
     savePlanMealChanges: async (body) => {
@@ -2268,11 +2889,15 @@ export function createMockApiClient({
             (w) => w.localDate >= addDays(weekStart, -14) && w.localDate <= today,
           ),
           checkins: record.checkins.filter((c) => c.deletedAt === null && inWeek(c.localDate)),
-          targetsHistory: record.targets.map((t) => ({
-            kcal: t.kcal,
-            fromDate: t.validFrom.slice(0, 10),
-          })),
-          calibratedOn: record.calibratedAt?.slice(0, 10) ?? null,
+          targetsHistory: targetsHistoryInUse(
+            record.targets.map((t) => ({ kcal: t.kcal, fromDate: t.validFrom.slice(0, 10) })),
+            overridePeriod(record),
+          ),
+          calibratedOn: targetsChangedOn(
+            record.calibratedAt?.slice(0, 10) ?? null,
+            overridePeriod(record),
+          ),
+          targetsManaged: inUse(record).applied,
         });
         if (!draft) return empty;
         review = { ...draft, createdAt: now().toISOString(), decidedAt: null };
@@ -2304,6 +2929,8 @@ export function createMockApiClient({
         evaluation: ReturnType<typeof evaluateWithCalibration>;
       } | null = null;
       if (request.decision === 'accept') {
+        // Under the nutritionist's targets the review changes no calories (spec 022 D38).
+        if (inUse(record).applied) throw fail('review_stale');
         const { kcalDelta } = review.proposal;
         const stored = profile.energyCalibrationKcal;
         const base = blocksDecrease(profile.safetyFlags) ? Math.max(0, stored) : stored;
@@ -2326,7 +2953,7 @@ export function createMockApiClient({
       );
       if (calibration) writeCalibration(record, calibration.kcal, calibration.evaluation);
       persist();
-      return { review: { ...decided }, targets: storedTargets(record) };
+      return { review: { ...decided }, targets: inUse(record).targets };
     },
 
     resetCalibration: async (query) => {
@@ -2338,7 +2965,7 @@ export function createMockApiClient({
       if (!profile) throw fail('validation_error', { profile: 'required' });
       writeCalibration(record, 0, evaluateWithCalibration(record, profile, 0, today));
       persist();
-      return { targets: storedTargets(record) };
+      return { targets: inUse(record).targets };
     },
 
     liftSoftStop: async (body) => {
@@ -2411,7 +3038,7 @@ export function createMockApiClient({
         checkins: [...record.checkins].sort((a, b) => a.localDate.localeCompare(b.localDate)),
         favouriteFoods: record.favourites.map((f) => ({
           foodId: f.foodId,
-          key: catalogById.get(f.foodId)?.key ?? '',
+          key: catalogById.get(f.foodId)?.key ?? MOCK_DISH_FOODS.get(f.foodId)?.es.key ?? '',
           createdAt: f.createdAt,
         })),
         // Deleted ones too, with `deletedAt` (spec 013 AC25).
@@ -2423,6 +3050,18 @@ export function createMockApiClient({
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
+        // The water counter (spec 023 AC13).
+        waterEntries: [...record.waterEntries].sort(
+          (a, b) => a.localDate.localeCompare(b.localDate) || a.drankAt.localeCompare(b.drankAt),
+        ),
+        waterDays: [...record.waterDays].sort((a, b) => a.localDate.localeCompare(b.localDate)),
+        waterTargetMl: record.waterTargetMl,
+        // The comparison setting (spec 024 AC14).
+        strengthComparison: record.profile ? record.strengthComparison : null,
+        // The community (spec 026 AC16).
+        community: community.exportOf(record),
+        // Both sides of the professional data, no client health data (spec 022 AC19).
+        professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
         aiUsage: record.aiUsage,
       };
@@ -2431,6 +3070,8 @@ export function createMockApiClient({
     // Works without an invite, and takes the invite with it (spec 018 AC7, AC9).
     deleteAccount: async () => {
       const { user } = await authenticate('off');
+      // The links where the user was the professional go with the account (spec 022 AC20).
+      pro.deleteUser(user.userId);
       delete db[user.userId];
       persist();
       const invites = readInvites();

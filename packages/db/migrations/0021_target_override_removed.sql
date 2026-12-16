@@ -1,0 +1,1 @@
+ALTER TABLE "target_overrides" ADD COLUMN "removed_at" timestamp with time zone;

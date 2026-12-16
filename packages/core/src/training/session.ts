@@ -99,6 +99,11 @@ export interface LiveSession {
   readiness?: SessionReadiness | null;
   /** A draft of the sentence shortcut (spec 012); absent in every other session. */
   textDraft?: TextDraftState | null;
+  /**
+   * The exercises whose record was celebrated in this live session (spec 024 AC2: once per exercise
+   * and session); absent until the first one.
+   */
+  celebrated?: string[];
 }
 
 export type SessionAction =
@@ -128,7 +133,9 @@ export type SessionAction =
   | { type: 'removeMention'; index: number }
   | { type: 'removeExtraActivity'; index: number }
   /** "Cuenta como Rutina A" (spec 012 AC13). */
-  | { type: 'setRoutineLink'; on: boolean };
+  | { type: 'setRoutineLink'; on: boolean }
+  /** A record of this exercise was celebrated (spec 024 AC2). */
+  | { type: 'markCelebrated'; exerciseId: string };
 
 export function startSession(input: {
   id: string;
@@ -389,6 +396,11 @@ export function sessionReducer(session: LiveSession, action: SessionAction): Liv
       if (!linked) return session;
       return { ...session, programSessionId: action.on ? linked : null };
     }
+    case 'markCelebrated': {
+      const celebrated = session.celebrated ?? [];
+      if (celebrated.includes(action.exerciseId)) return session;
+      return { ...session, celebrated: [...celebrated, action.exerciseId] };
+    }
   }
 }
 
@@ -413,13 +425,26 @@ export function liveSetRecords(
 ): NewRecord[] {
   const target = exercise.sets.find((s) => s.id === setId);
   if (!target?.completedAt) return [];
-  if (!Object.values(exercise.bestsBefore).some((b) => b !== null)) return [];
+  if (!doneBefore(exercise)) return [];
+  return newBests(target.values, exercise.tracking, liveBestsBefore(exercise, setId, localDate));
+}
+
+/** The exercise has bests from before this session: a record can be beaten (AC10). */
+export const doneBefore = (exercise: LiveExercise): boolean =>
+  Object.values(exercise.bestsBefore).some((b) => b !== null);
+
+/** The bests a set is compared with (AC10): before the session, plus the sets completed before it. */
+export function liveBestsBefore(
+  exercise: LiveExercise,
+  setId: string,
+  localDate: string,
+): PersonalBests {
   let bests = exercise.bestsBefore;
   for (const set of completedSets(exercise)) {
     if (set.id === setId) break;
     bests = addToBests(bests, set.values, exercise.tracking, localDate);
   }
-  return newBests(target.values, exercise.tracking, bests);
+  return bests;
 }
 
 const MINUTE_MS = 60_000;

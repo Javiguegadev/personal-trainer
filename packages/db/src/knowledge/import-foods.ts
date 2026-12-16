@@ -8,52 +8,25 @@
  * to `.cache/knowledge/import-report.md`. Idempotent: running it again updates rows, never duplicates
  * them, and keeps the ids of existing servings (logged items point to them).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { createDb } from '../client';
 import { foodServings, foods, knowledgeSources } from '../schema';
-import { buildCatalogRows, formatReport } from './build';
+import { formatReport } from './build';
 import { parseCatalog } from './catalog/parse';
-import { parseCiqualComposition, toPer100g } from './ciqual/parse';
-import { CIQUAL_2025, KNOWLEDGE_SOURCES } from './sources';
+import { cacheDir, ciqualCatalogRows } from './ciqual/cache';
+import { KNOWLEDGE_SOURCES } from './sources';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, '../../../..');
-const cacheDir = resolve(root, '.cache/knowledge');
-
-async function cached(dir: string, name: string, fileId: string): Promise<string> {
-  const path = resolve(cacheDir, dir, name);
-  if (!existsSync(path)) {
-    mkdirSync(dirname(path), { recursive: true });
-    const url = `https://entrepot.recherche.data.gouv.fr/api/access/datafile/${fileId}`;
-    console.log(`Downloading ${url} → ${path}`);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Download failed (${response.status}): ${url}`);
-    writeFileSync(path, Buffer.from(await response.arrayBuffer()));
-  }
-  return readFileSync(path, 'utf8');
-}
 
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL is not set (see .env.example)');
 
   const catalog = parseCatalog(readFileSync(resolve(here, 'catalog/foods.csv'), 'utf8'));
-  const ciqualIds = new Set(
-    catalog.entries.filter((e) => e.source === CIQUAL_2025.id).map((e) => e.sourceId),
-  );
-  await cached(CIQUAL_2025.id, 'alim.xml', CIQUAL_2025.files.alim);
-  const composition = parseCiqualComposition(
-    await cached(CIQUAL_2025.id, 'compo.xml', CIQUAL_2025.files.compo),
-    ciqualIds,
-  );
-  const report = buildCatalogRows(catalog.entries, (source, sourceId) => {
-    if (source !== CIQUAL_2025.id) return null;
-    const values = composition.get(sourceId);
-    return values ? toPer100g(values) : null;
-  });
+  const report = await ciqualCatalogRows(catalog.entries);
 
   const db = createDb(databaseUrl);
   try {
@@ -91,6 +64,12 @@ async function main() {
           // A drink is stored per 100 ml with its servings in ml (spec 020 AC1).
           quantityUnit: entry.unit,
           densityGMl: entry.density,
+          // Curated for a dish ingredient (spec 025 AC1): its allergens are then complete.
+          dietOrigin: entry.dietOrigin,
+          allergens: entry.allergens,
+          allergensCurated: entry.dietOrigin !== null,
+          // An alcoholic drink does not count as water (spec 023).
+          containsAlcohol: entry.containsAlcohol,
         };
         const [food] = await tx
           .insert(foods)

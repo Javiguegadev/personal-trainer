@@ -28,6 +28,7 @@ import {
   workoutInputMethodEnum,
   workoutKindEnum,
 } from './enums';
+import { proProposals } from './professional';
 import { knowledgeSources } from './food';
 import { profiles } from './profiles';
 
@@ -357,6 +358,10 @@ export const plannedWorkouts = pgTable(
     repeatWorkoutId: uuid('repeat_workout_id').references((): AnyPgColumn => workouts.id, {
       onDelete: 'set null',
     }),
+    /** The professional's proposal it came from (spec 022 AC15); a write of the client keeps it. */
+    proposalId: uuid('proposal_id').references((): AnyPgColumn => proProposals.id, {
+      onDelete: 'set null',
+    }),
     /** Device time of the write: the later one wins, also against a delete (AC23). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -368,6 +373,10 @@ export const plannedWorkouts = pgTable(
   },
   (t) => [
     index('planned_workouts_user_date_idx').on(t.userId, t.localDate),
+    // The proposal's `on delete set null` finds its rows without scanning the table.
+    index('planned_workouts_proposal_idx')
+      .on(t.proposalId)
+      .where(sql`${t.proposalId} is not null`),
     check(
       'planned_workouts_start_minute_range',
       sql`${t.startMinute} is null or ${t.startMinute} between 0 and 1439`,

@@ -15,7 +15,15 @@
     "studio": "node --env-file-if-exists=../../.env node_modules/drizzle-kit/bin.cjs studio",
     "import:foods": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/knowledge/import-foods.ts",
     "import:exercises": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/knowledge/import-exercises.ts",
-    "beta:invite": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/beta-invite.ts"
+    "import:dishes": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/knowledge/import-dishes.ts",
+    "import:strength": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/knowledge/import-strength.ts",
+    "strength:opl": "node node_modules/tsx/dist/cli.mjs src/knowledge/strength/opl-summary.ts",
+    "dishes:snapshot": "node node_modules/tsx/dist/cli.mjs src/knowledge/dishes-snapshot.ts",
+    "strength:snapshot": "node node_modules/tsx/dist/cli.mjs src/knowledge/strength-snapshot.ts",
+    "beta:invite": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/beta-invite.ts",
+    "pro:review": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/pro-review.ts",
+    "community:review": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/community-review.ts",
+    "seed:strength-cohort": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/seed-strength-cohort.ts"
   },
   "devDependencies": {
     "@pt/config": "workspace:*",

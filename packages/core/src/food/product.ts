@@ -86,6 +86,10 @@ export interface OffProductInput {
   servingQuantityUnit?: string | null;
   allergensTags?: readonly string[] | null;
   tracesTags?: readonly string[] | null;
+  /** `en:beers`, `en:alcoholic-beverages`… (spec 023 D4). */
+  categoriesTags?: readonly string[] | null;
+  /** Alcohol by volume, in % (`nutriments.alcohol_100g`). */
+  alcohol100g?: number | null;
 }
 
 /** A scanned product as the catalog stores it. */
@@ -99,6 +103,8 @@ export interface ScannedProduct {
   servings: { kind: 'serving' | 'package'; grams: number }[];
   allergens: string[];
   traces: string[];
+  /** An alcoholic drink: it does not count as water (spec 023 D4). */
+  containsAlcohol: boolean;
 }
 
 const SERVING_MIN = 1;
@@ -147,6 +153,25 @@ const size = (value: number | null | undefined): number | null => {
   if (n === null || n < SERVING_MIN || n > SERVING_MAX) return null;
   return Math.round(n * 10) / 10;
 };
+
+/** Above this alcohol by volume a product is alcoholic (spec 023 D4). */
+export const OFF_ALCOHOL_MAX_PERCENT = 0.5;
+
+const ALCOHOL_FREE_TAG = /(^|:)(alcohol-free|non-alcoholic)(-|$)/;
+
+/**
+ * Whether a scanned product is an alcoholic drink (spec 023 D4): its alcohol by volume decides when
+ * the source gives it; otherwise the category `en:alcoholic-beverages`, unless another category says
+ * it is alcohol-free (`en:alcohol-free-beers`).
+ */
+export function offContainsAlcohol(
+  input: Pick<OffProductInput, 'categoriesTags' | 'alcohol100g'>,
+): boolean {
+  const alcohol = finite(input.alcohol100g);
+  if (alcohol !== null) return alcohol > OFF_ALCOHOL_MAX_PERCENT;
+  const tags = input.categoriesTags ?? [];
+  return tags.includes('en:alcoholic-beverages') && !tags.some((tag) => ALCOHOL_FREE_TAG.test(tag));
+}
 
 /**
  * An Open Food Facts product as a food (spec 006 AC4), or null when it cannot be logged: no name, a
@@ -198,6 +223,7 @@ export function productFromOff(input: OffProductInput): ScannedProduct | null {
     servings,
     allergens: cleanTags(input.allergensTags),
     traces: cleanTags(input.tracesTags),
+    containsAlcohol: offContainsAlcohol(input),
   };
 }
 

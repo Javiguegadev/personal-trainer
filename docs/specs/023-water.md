@@ -41,7 +41,7 @@ day, and to count what I drink with one tap, so that I drink enough without gues
 - **What counts.** Water entries from the counter, plus the drinks of the food log measured in ml
   (spec 020: milk, coffee, juice, a smoothie recipe), shown apart as "de otras bebidas". Alcoholic
   drinks do not count: the importer marks them (`contains_alcohol`) in the curated drinks CSV. A
-  custom food in ml counts.
+  custom food in ml counts unless its "Contiene alcohol" box is ticked (D14).
 - **Own target.** Anyone can set their own target (0.5–5 L), for example the one a doctor gave; it
   replaces the computed one until removed. With the `medical_condition` flag there is no computed
   target: the card asks for the user's own, with a line about following the doctor's advice.
@@ -205,8 +205,86 @@ sets `contains_alcohol`.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e
+- Complete on 2026-12-14: AC1–AC13 covered by tests. AC1, AC2 and the formula in
+  `packages/core/src/water/target.test.ts`; the totals, the caution, `ed_soft_stop` and the write
+  checks (AC5, AC6, AC9–AC12) in `packages/core/src/water/{totals,write,day}.test.ts`; the routes
+  (200 / 400 / 401 / 403, the 10 L limit, the dates, the export and the deletion, AC12, AC13) in
+  `apps/api/src/routes/me/water.test.ts`; the optimistic and queued writes (AC4, AC8, D22) in
+  `packages/api-client/src/water.test.ts`; the journeys in `apps/e2e/tests/water.spec.ts` (4 tests:
+  the card, other drinks, the hot day, "Objetivo cumplido", the detail, delete and undo, yesterday,
+  the 10 L refusal, a read-only day, "Tus datos" (AC1, AC4–AC7, AC9, AC10, AC12); offline (AC8);
+  pregnancy and the own target (AC3); `ed_soft_stop` (AC11)). Left for the human: the phone check in
+  Expo Go (the decimal keyboard of "Otra cantidad" and of the own target, the quick buttons with one
+  thumb at 360 px, the 5-second "Deshacer", the detail and its back gesture); a read of the
+  `water.*` copy in es and en (and `food.custom.containsAlcohol`); the professional review (Open
+  questions); before merging, migration `0023`, `import:foods` and `off:alcohol` on production
+  (consent `2026-12-v14`).
+- Branch `feat/spec-023-water`, from `feat/spec-025-meal-plans` (the export and the consent changed in
+  specs 022 and 025, not merged yet).
 - Draft domain review (2026-12-08) applied: no computed target with `pregnancy` (it covers
   breastfeeding and the app shows no targets with it); the caution also for 1 L within 60 min, worded
   for sport and heat too; parts shown to 0.1 L adding up to the total.
-- Decisions taken during implementation:
+- Decisions taken during implementation (the human approved D1–D8 on 2026-12-14):
+  - D1. The intensity of a session: a logged one with a session RPE reads it (1–4 light, 5–7
+    moderate, 8–10 hard); without an RPE, and for a planned one, the intensity of the profile activity
+    of the same kind (gym = strength); none: moderate. Changed after the domain review (human,
+    2026-12-14): 1–4 light, 5–6 moderate, 7–10 hard, as ACSM's moderate 5–6 and vigorous 7–8. A planned gym session without minutes counts
+    the minutes of the profile's strength activity, or 60.
+  - D2. Sex `other`: the mean of both bases, 1.8 L with a 65 kg reference (as the energy targets).
+  - D3. The 4.5 L bound shows as a part of its own, `cap` ("Tope diario de la app: −0,3 L"): the base
+    only takes the rounding difference.
+  - D4. Open Food Facts products in ml are marked alcoholic when read (category
+    `en:alcoholic-beverages` or alcohol above 0.5 %).
+  - D5. On a past day only the logged training counts: a plan not done does not raise its target.
+  - D6. The day's response lists the counted drinks of the food log (`foodDrinks`: item id, meal,
+    name, ml), so a meal item deleted offline stops counting at once (AC6).
+  - D7. A recipe in ml does not count when one of its ingredients is alcoholic (read when the day is
+    read, so no flag goes stale).
+  - D8. No purge job exists for tombstones: a write purges the user's water tombstones older than
+    30 days.
+  - D9. The day's response also carries `targetInput` (the formula's input without the hot day), so the
+    app recomputes the target with `waterTarget` when the chip or the own target changes offline.
+  - D10. A `water_days` row is kept when the chip is turned off (`hot_day = false`), so an older write
+    from another device cannot turn it back on (last write wins).
+  - D12. Every non-alcoholic catalog food in ml counts, gazpacho and broths included (they are
+    stored in ml since spec 020). 16 catalog drinks carry `alcohol = yes`; "cerveza sin alcohol" counts.
+  - D11. The export change (`waterEntries`, `waterDays`, `waterTargetMl`) lands with the API step, where
+    the store fills it.
+  - Code domain review (2026-12-14): formula, AC1 examples, caution, `ed_soft_stop` and the catalog
+    flags confirmed. The human chose on 2026-12-14:
+  - D13. Under `ed_soft_stop` the base part reads "Base por tu perfil", not "por tu sexo y peso".
+  - D14. The own food form (and so the recipe's ingredient) has a "Contiene alcohol" box, shown and
+    sent only for a food in ml (`containsAlcohol`, absent = false for older apps); ticked, the food
+    does not count as water. The label photo does not fill it.
+  - D15. Products scanned before migration 0023 keep `contains_alcohol = false`: the script
+    `pnpm --filter @pt/api off:alcohol [--dry-run]` reads again in Open Food Facts every scanned
+    product in ml and marks the alcoholic ones (one request a second). Run it once on each database
+    after 0023 (dev: 0 products on 2026-12-14).
+  - D16. `waterDay` in `@pt/core` builds the day for the API and the mock backend alike. The app
+    applies a write to the cached day at once (`withWaterEntries`, `withWaterTargetChange`); an own
+    target set offline shows on every cached day, and removing it shows on the other days of the 7
+    when the API answers. Food-log and training writes refetch the water days.
+- UI plan approved by the human on 2026-12-14, in three parts: (1) Today's card, (2) the day's detail
+  and the Profile line, (3) the "Contiene alcohol" box. Decisions approved with it:
+  - D17. The detail of one of the 6 days before today offers the same quick buttons and "Otra
+    cantidad"; the entry takes the current clock time on that day (`waterDrankAt`).
+  - D18. Deleting an entry asks nothing: it is deleted and "Deshacer" shows for 5 s, as after adding.
+  - D19. The card says "Te faltan 1,2 L" before the target (`leftMl`), never with `ed_soft_stop`.
+  - The amounts and the bar of the card open the detail; the hot-day chip is on the card and in the
+    detail, shown only with a computed target (it changes nothing with the user's own or none).
+  - "Poner mi objetivo" opens the own-target field inside the card (L or ml, fl oz for imperial
+    users). An entry that would take the day above 10 L is refused on the device with the reason
+    (AC10), before the API's 400.
+  - UI part 1 (Today's card) done on 2026-12-14.
+  - D20. The detail says "Te faltan" only on today: on a day gone by it is not something to act on.
+  - D21. Over the user's own target the detail offers "Cambiar mi objetivo" and "Volver al
+    calculado"; with no computed target (AC3) the second reads "Quitar mi objetivo".
+  - D22. A delete answered while its "Deshacer" is still queued does not touch the cached day
+    (`@pt/api-client`): the entry no longer vanishes for a moment before it comes back.
+  - UI part 2 (the day's detail `water/[date]`, the card's link to it, the line in "Tus datos") done on
+    2026-12-14.
+  - UI part 3 ("Contiene alcohol" in the own food form, D14) done on 2026-12-14.
+- 2026-12-14: e2e. `apps/e2e/tests/water.spec.ts` (4 journeys, about 1 min) on a clock fixed to a
+  Monday at noon. The related suites pass (drinks, barcode, recipes, food, weight, soft-stop,
+  privacy, onboarding: 27/27).

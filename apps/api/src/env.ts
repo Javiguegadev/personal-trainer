@@ -45,6 +45,11 @@ export interface ApiConfig {
    * or revoke Apple tokens (dev; Apple sign-in itself still works).
    */
   apple: AppleConfig | null;
+  /**
+   * `STRENGTH_COHORT_SYNTHETIC=include` (spec 024 AC16): the dev seed's synthetic users count in the
+   * strength cohorts. Refused in production, where no synthetic user may ever count.
+   */
+  strengthCohortSynthetic: boolean;
 }
 
 /** All or none: a partial Apple key is a mistake (the missing ones are named). */
@@ -155,6 +160,11 @@ export function readEnv(env: Env): EnvResult {
     problems.BETA_INVITE_ONLY = 'invalid';
   }
 
+  const syntheticRaw = value(env, 'STRENGTH_COHORT_SYNTHETIC');
+  if (syntheticRaw && (syntheticRaw !== 'include' || production)) {
+    problems.STRENGTH_COHORT_SYNTHETIC = 'invalid';
+  }
+
   const commit = value(env, 'VERCEL_GIT_COMMIT_SHA');
   return {
     config: {
@@ -174,6 +184,7 @@ export function readEnv(env: Env): EnvResult {
       offContactEmail: value(env, 'OFF_CONTACT_EMAIL'),
       assistantLabEmails: parseEmails(value(env, 'ASSISTANT_LAB_EMAILS')),
       apple: readApple(env, problems),
+      strengthCohortSynthetic: syntheticRaw === 'include' && !production,
     },
     problems,
   };

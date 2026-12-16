@@ -37,13 +37,23 @@ export function toFood(food: CatalogFood, locale: Locale): Food {
       totalQuantity: food.recipe.total,
       ingredients: food.recipe.ingredients,
     },
+    // The own food form shows it (spec 023); other foods leave it out.
+    ...(food.origin === 'manual' || food.origin === 'label'
+      ? { containsAlcohol: food.containsAlcohol ?? false }
+      : {}),
   };
 }
 
 export interface Catalog {
   foods: CatalogFood[];
   byId: Map<string, CatalogFood>;
+  /** Foods and the dishes' variants: the user's search (spec 025 AC2). */
   index: FoodSearchIndex;
+  /**
+   * Foods without the dishes: what the AI drafts of a meal (spec 007, spec 021) search, as their evals
+   * measured them (spec 025 D20).
+   */
+  draftIndex: FoodSearchIndex;
 }
 
 /** The catalog changes only when the importer runs, so each API instance keeps it for a while. */
@@ -66,6 +76,7 @@ export function createCatalogCache(store: Store, now: () => Date) {
           foods,
           byId: new Map(foods.map((f) => [f.id, f])),
           index: buildFoodSearchIndex(foods),
+          draftIndex: buildFoodSearchIndex(foods.filter((f) => f.origin !== 'dish')),
         };
         cached = { catalog, loadedAt: now().getTime() };
         return catalog;

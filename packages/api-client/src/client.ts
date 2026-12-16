@@ -1,4 +1,44 @@
 import {
+  AliasResponseSchema,
+  CommunityListResponseSchema,
+  CommunityRecipeResponseSchema,
+  DishWithRatingResponseSchema,
+  OwnRecipeResponseSchema,
+  PublicationResponseSchema,
+  RatingResponseSchema,
+  type AliasResponse,
+  type CommunityListResponse,
+  type CommunityRecipe,
+  type CommunitySort,
+  type CommunitySource,
+  type DishDiet,
+  type DishWithRatingResponse,
+  type MealType,
+  type OwnRecipeResponse,
+  type Publication,
+  type PublicationRequest,
+  type RatingSummary,
+  type RecipeBenefit,
+  type ReportRequest,
+  StrengthComparisonSchema,
+  StrengthStandingResponseSchema,
+  type StrengthComparison,
+  type StrengthComparisonRequest,
+  type StrengthStandingQuery,
+  type StrengthStandingResponse,
+  WaterDayResponseSchema,
+  WaterEntrySaveResponseSchema,
+  WaterHotDayResponseSchema,
+  WaterOwnTargetResponseSchema,
+  type WaterDayQuery,
+  type WaterDayResponse,
+  type WaterEntryDeleteQuery,
+  type WaterEntrySaveResponse,
+  type WaterEntryUpsertRequest,
+  type WaterHotDayRequest,
+  type WaterHotDayResponse,
+  type WaterOwnTargetRequest,
+  type WaterOwnTargetResponse,
   ApiErrorSchema,
   AssistantAskResponseSchema,
   AssistantLabsResponseSchema,
@@ -6,10 +46,13 @@ import {
   CalibrationResetResponseSchema,
   CheckinListResponseSchema,
   CheckinSaveResponseSchema,
+  ClientProLinksResponseSchema,
   CustomExerciseSaveResponseSchema,
   CustomFoodsResponseSchema,
   RecipeResponseSchema,
   DailyFeedbackResponseSchema,
+  DishListResponseSchema,
+  DishResponseSchema,
   ExerciseCatalogResponseSchema,
   ExerciseHistoryResponseSchema,
   ExerciseStatsResponseSchema,
@@ -27,7 +70,17 @@ import {
   PlanMealChangesResponseSchema,
   PlanResponseSchema,
   PlanWorkoutChangesResponseSchema,
+  ClientProposalResponseSchema,
+  ClientProposalsResponseSchema,
+  ProClientDaySchema,
+  ProClientOverviewSchema,
+  ProClientsResponseSchema,
+  ProfessionalResponseSchema,
   ProgramResponseSchema,
+  ProLinkCodeResponseSchema,
+  ProLinkRedeemResponseSchema,
+  ProProposalResponseSchema,
+  ProProposalsResponseSchema,
   RecentFoodsResponseSchema,
   ReviewDecisionResponseSchema,
   ReviewResponseSchema,
@@ -49,6 +102,7 @@ import {
   type CheckinListResponse,
   type CheckinSaveResponse,
   type CheckinUpsertRequest,
+  type ClientProLinksResponse,
   type ConsentRequest,
   type CustomExerciseDeleteQuery,
   type CustomExerciseSaveResponse,
@@ -59,6 +113,8 @@ import {
   type RecipeUpsertRequest,
   type DailyFeedbackRequest,
   type DailyFeedbackResponse,
+  type Dish,
+  type DishListResponse,
   type ExerciseCatalogResponse,
   type ExerciseHistoryResponse,
   type ExerciseStatsResponse,
@@ -86,6 +142,25 @@ import {
   type PlanResponse,
   type PlanWorkoutChangesRequest,
   type PlanWorkoutChangesResponse,
+  type ProClientDay,
+  type ProClientOverview,
+  type ProClientOverviewQuery,
+  type ProClientsResponse,
+  type ProfessionalRequest,
+  type ProfessionalResponse,
+  type ProLinkAcceptRequest,
+  type ProLinkCodeResponse,
+  type ProLinkLabelRequest,
+  type ProLinkRedeemRequest,
+  type ProLinkRedeemResponse,
+  type ProLinkScopeRequest,
+  type ClientProposalResponse,
+  type ClientProposalsResponse,
+  type ProposalAcceptRequest,
+  type ProposalRejectRequest,
+  type ProposalRequest,
+  type ProProposalResponse,
+  type ProProposalsResponse,
   type RecentFoodsResponse,
   type ReviewDecisionRequest,
   type ReviewDecisionResponse,
@@ -116,6 +191,38 @@ import {
 } from '@pt/contracts';
 import type { z } from 'zod';
 import { readSse } from './sse';
+
+/** The filters of `GET /community/recipes` (spec 026 AC5–AC7); the page is apart. */
+export interface CommunityListFilters {
+  source: CommunitySource;
+  query?: string;
+  /** Every one must hold. */
+  benefits?: readonly RecipeBenefit[];
+  minStars?: number;
+  mealType?: MealType;
+  diet?: DishDiet;
+  sort: CommunitySort;
+  /** "Mostrar también las que pueden tener tus alérgenos" (AC7). */
+  withAllergens?: boolean;
+  locale: Locale;
+}
+
+/** The query string of a list's page: only the filters set, in a fixed order. */
+export function communityListSearch(filters: CommunityListFilters, cursor?: number): string {
+  const params = new URLSearchParams({ source: filters.source, sort: filters.sort });
+  const query = filters.query?.trim();
+  if (query) params.set('query', query);
+  if (filters.benefits && filters.benefits.length > 0) {
+    params.set('benefits', filters.benefits.join(','));
+  }
+  if (filters.minStars !== undefined) params.set('minStars', String(filters.minStars));
+  if (filters.mealType) params.set('mealType', filters.mealType);
+  if (filters.diet) params.set('diet', filters.diet);
+  if (filters.withAllergens) params.set('withAllergens', 'true');
+  if (cursor) params.set('cursor', String(cursor));
+  params.set('locale', filters.locale);
+  return params.toString();
+}
 
 /** Code used when the response body is not an `ApiErrorSchema` body (proxy error, network, …). */
 const FALLBACK_CODES: Partial<Record<number, ApiErrorCode>> = {
@@ -334,6 +441,50 @@ export function createApiClient({
       await send('/me/checkins', { method: 'DELETE' });
     },
 
+    /** `GET /me/water`: the day's target, entries, food-log drinks and the 7 days (spec 023). */
+    getWaterDay: ({ date, today }: WaterDayQuery): Promise<WaterDayResponse> =>
+      request(`/me/water?date=${date}&today=${today}`, WaterDayResponseSchema),
+
+    /** `PUT /me/water/:id`: creates or replaces an entry; the later `recordedAt` wins (AC8). */
+    saveWaterEntry: (id: string, body: WaterEntryUpsertRequest): Promise<WaterEntrySaveResponse> =>
+      request(`/me/water/${id}`, WaterEntrySaveResponseSchema, { method: 'PUT', json: body }),
+
+    /** `DELETE /me/water/:id`: a tombstone that an older write cannot undo (AC8). */
+    deleteWaterEntry: (
+      id: string,
+      { recordedAt, today }: WaterEntryDeleteQuery,
+    ): Promise<WaterEntrySaveResponse> =>
+      request(
+        `/me/water/${id}?recordedAt=${encodeURIComponent(recordedAt)}&today=${today}`,
+        WaterEntrySaveResponseSchema,
+        { method: 'DELETE' },
+      ),
+
+    /** `PUT /me/water/days/:date`: the hot-day chip (AC4). */
+    setWaterHotDay: (date: string, body: WaterHotDayRequest): Promise<WaterHotDayResponse> =>
+      request(`/me/water/days/${date}`, WaterHotDayResponseSchema, { method: 'PUT', json: body }),
+
+    /** `PUT /me/water/target`: the user's own target, or null for the computed one (AC3). */
+    setWaterTarget: (body: WaterOwnTargetRequest): Promise<WaterOwnTargetResponse> =>
+      request('/me/water/target', WaterOwnTargetResponseSchema, { method: 'PUT', json: body }),
+
+    /**
+     * `GET /me/strength/standing`: the status, each weight lift with its percentile, league and blended
+     * table, and "Tu liga" (spec 024). `today` is the device's day (D11).
+     */
+    getStrengthStanding: ({
+      locale,
+      today,
+    }: StrengthStandingQuery): Promise<StrengthStandingResponse> =>
+      request(
+        `/me/strength/standing?locale=${locale}&today=${today}`,
+        StrengthStandingResponseSchema,
+      ),
+
+    /** `PUT /me/strength/comparison`: "Comparaciones con otros usuarios" and the group (AC13, D5). */
+    setStrengthComparison: (body: StrengthComparisonRequest): Promise<StrengthComparison> =>
+      request('/me/strength/comparison', StrengthComparisonSchema, { method: 'PUT', json: body }),
+
     /** `GET /foods/search`: at most 25 foods, best first (spec 005 AC4). */
     searchFoods: (q: string, locale: Locale): Promise<FoodSearchResponse> =>
       request(
@@ -344,6 +495,14 @@ export function createApiClient({
     /** `GET /foods/:foodId`: one catalog food, to edit a logged portion (spec 005 AC11). */
     getFood: (foodId: string, locale: Locale): Promise<Food> =>
       request(`/foods/${foodId}?locale=${locale}`, FoodSchema),
+
+    /** `GET /dishes`: the whole dish catalog and its version, kept on the device (spec 025 AC5). */
+    listDishes: (locale: Locale): Promise<DishListResponse> =>
+      request(`/dishes?locale=${locale}`, DishListResponseSchema),
+
+    /** `GET /dishes/:id`: one dish with its variants, ingredients and steps (spec 025 AC3). */
+    getDish: async (id: string, locale: Locale): Promise<Dish> =>
+      (await request(`/dishes/${id}?locale=${locale}`, DishResponseSchema)).dish,
 
     /** `GET /foods/sources`: the "Fuentes de datos" screen (spec 005 AC3). */
     foodSources: (locale: Locale): Promise<KnowledgeSourcesResponse> =>
@@ -406,13 +565,93 @@ export function createApiClient({
     recipe: async (id: string, locale: Locale): Promise<Recipe> =>
       (await request(`/me/recipes/${id}?locale=${locale}`, RecipeResponseSchema)).recipe,
 
+    /** `GET /me/recipes/:id` with its community publication and the recipe it copies (spec 026 D11). */
+    ownRecipe: (id: string, locale: Locale): Promise<OwnRecipeResponse> =>
+      request(`/me/recipes/${id}?locale=${locale}`, OwnRecipeResponseSchema),
+
     /**
      * `PUT /me/recipes/:id`: a recipe under a client id; idempotent. The API computes every value again
-     * (spec 020 AC13). 400 `recipe_in_recipe`, `food_limit_reached` or out of range, 404 (AC14).
+     * (spec 020 AC13). 400 `recipe_in_recipe`, `food_limit_reached` or out of range, 404 (AC14); for a
+     * published recipe, 400 `text_rejected` or `diet_mismatch` (spec 026 AC4, D2).
      */
     saveRecipe: async (id: string, body: RecipeUpsertRequest): Promise<Recipe> =>
       (await request(`/me/recipes/${id}`, RecipeResponseSchema, { method: 'PUT', json: body }))
         .recipe,
+
+    /** `GET /me/alias`: the public alias and when it can change again (spec 026 D3). */
+    alias: (): Promise<AliasResponse> => request('/me/alias', AliasResponseSchema),
+
+    /** `PUT /me/alias`: 400 `text_rejected`, 409 `alias_taken` or `alias_change_too_soon` (AC2). */
+    setAlias: (alias: string): Promise<AliasResponse> =>
+      request('/me/alias', AliasResponseSchema, { method: 'PUT', json: { alias } }),
+
+    /**
+     * `PUT /me/recipes/:id/publication` (spec 026 AC1, AC4): 400 `text_rejected` or `diet_mismatch`,
+     * 409 `alias_required` or `not_publishable` (reason in `fields.recipe`), 429 `daily_limit`.
+     */
+    publishRecipe: async (id: string, body: PublicationRequest): Promise<Publication | null> =>
+      (
+        await request(`/me/recipes/${id}/publication`, PublicationResponseSchema, {
+          method: 'PUT',
+          json: body,
+        })
+      ).publication,
+
+    /** `DELETE /me/recipes/:id/publication`: withdrawn at once (spec 026 AC3). */
+    withdrawRecipe: async (id: string): Promise<void> => {
+      await send(`/me/recipes/${id}/publication`, { method: 'DELETE' });
+    },
+
+    /** `GET /community/recipes`: a page of 20 cards and the count (spec 026 AC5–AC7). */
+    communityRecipes: (
+      filters: CommunityListFilters,
+      cursor?: number,
+    ): Promise<CommunityListResponse> =>
+      request(
+        `/community/recipes?${communityListSearch(filters, cursor)}`,
+        CommunityListResponseSchema,
+      ),
+
+    /** `GET /community/recipes/:id` (spec 026 AC8): 404 when it is no longer in the community. */
+    communityRecipe: async (id: string, locale: Locale): Promise<CommunityRecipe> =>
+      (await request(`/community/recipes/${id}?locale=${locale}`, CommunityRecipeResponseSchema))
+        .recipe,
+
+    /** `PUT` or, with null, `DELETE /community/recipes/:id/rating` (spec 026 AC9). */
+    rateRecipe: async (id: string, stars: number | null): Promise<RatingSummary> =>
+      (
+        await request(
+          `/community/recipes/${id}/rating`,
+          RatingResponseSchema,
+          stars === null ? { method: 'DELETE' } : { method: 'PUT', json: { stars } },
+        )
+      ).rating,
+
+    /** `PUT` or, with null, `DELETE /dishes/:id/rating` (spec 026 AC9, D8). */
+    rateDish: async (id: string, stars: number | null): Promise<RatingSummary> =>
+      (
+        await request(
+          `/dishes/${id}/rating`,
+          RatingResponseSchema,
+          stars === null ? { method: 'DELETE' } : { method: 'PUT', json: { stars } },
+        )
+      ).rating,
+
+    /** `GET /dishes/:id` with its stars and saves (spec 026 D8). */
+    dishWithRating: (id: string, locale: Locale): Promise<DishWithRatingResponse> =>
+      request(`/dishes/${id}?locale=${locale}`, DishWithRatingResponseSchema),
+
+    /** `POST /community/recipes/:id/reports`: 409 `already_reported`, 429 `daily_limit` (AC11). */
+    reportRecipe: async (id: string, body: ReportRequest): Promise<void> => {
+      await send(`/community/recipes/${id}/reports`, { method: 'POST', json: body });
+    },
+
+    /** `POST /community/recipes/:id/copy`: an independent copy under `newId` (spec 026 D6). */
+    copyRecipe: (id: string, newId: string, locale: Locale): Promise<OwnRecipeResponse> =>
+      request(`/community/recipes/${id}/copy`, OwnRecipeResponseSchema, {
+        method: 'POST',
+        json: { newId, locale },
+      }),
 
     /** `DELETE /me/foods/:id`: succeeds when the food does not exist (spec 006 AC12). */
     deleteCustomFood: async (id: string): Promise<void> => {
@@ -693,6 +932,127 @@ export function createApiClient({
         method: 'POST',
         json: body,
       }),
+
+    /** `GET /me/professional`: the user's professional side, or null (spec 022 AC1, AC2, D12). */
+    professional: (): Promise<ProfessionalResponse> =>
+      request('/me/professional', ProfessionalResponseSchema),
+
+    /**
+     * `POST /me/professional`: the request, checked by hand (spec 022 AC1). 409 `professional_exists`
+     * while one is pending, approved or suspended; 400 `{ profile: 'required' }` before onboarding.
+     */
+    requestProfessional: (body: ProfessionalRequest): Promise<ProfessionalResponse> =>
+      request('/me/professional', ProfessionalResponseSchema, { method: 'POST', json: body }),
+
+    /**
+     * `POST /me/pro-links/codes`: a one-time code for a professional, shown once (spec 022 AC3, D4); a
+     * new one voids the previous one. 403 `adult_only` for a client under 18 (AC22).
+     */
+    createLinkCode: (): Promise<ProLinkCodeResponse> =>
+      request('/me/pro-links/codes', ProLinkCodeResponseSchema, { method: 'POST' }),
+
+    /** `GET /me/pro-links`: the client's links, the live code's expiry and whether they may link. */
+    proLinks: (): Promise<ClientProLinksResponse> =>
+      request('/me/pro-links', ClientProLinksResponseSchema),
+
+    /**
+     * `POST /me/pro-links/{id}/accept`: the scopes and the link's own consent (spec 022 AC5). Answers
+     * the whole list (D16). 409 `scope_taken` (AC7), 404 when it expired or is gone.
+     */
+    acceptProLink: (id: string, body: ProLinkAcceptRequest): Promise<ClientProLinksResponse> =>
+      request(`/me/pro-links/${id}/accept`, ClientProLinksResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `PUT /me/pro-links/{id}`: "Cambiar acceso" of an active link (spec 022 AC6). 409 `scope_taken`. */
+    changeProLinkScopes: (id: string, body: ProLinkScopeRequest): Promise<ClientProLinksResponse> =>
+      request(`/me/pro-links/${id}`, ClientProLinksResponseSchema, { method: 'PUT', json: body }),
+
+    /** `DELETE /me/pro-links/{id}`: "Rechazar" a pending link or "Quitar acceso" (AC5, AC6, D15). */
+    endProLink: (id: string): Promise<ClientProLinksResponse> =>
+      request(`/me/pro-links/${id}`, ClientProLinksResponseSchema, { method: 'DELETE' }),
+
+    /**
+     * `GET /pro/clients`: "Panel profesional" (spec 022 AC8). Every `/pro/*` call answers 403
+     * `not_professional`, `professional_pending` or `professional_suspended` unless approved (AC21).
+     */
+    proClients: (): Promise<ProClientsResponse> =>
+      request('/pro/clients', ProClientsResponseSchema),
+
+    /**
+     * `POST /pro/links`: "Añadir cliente" with the client's code and a private label (spec 022 AC4).
+     * 404 for an unknown, used or expired code alike, 409 `client_limit` (AC7), 429 after 10 wrong
+     * codes in an hour.
+     */
+    redeemLinkCode: (body: ProLinkRedeemRequest): Promise<ProLinkRedeemResponse> =>
+      request('/pro/links', ProLinkRedeemResponseSchema, { method: 'POST', json: body }),
+
+    /** `PUT /pro/links/{id}`: the professional's private label of a client; answers the list (D16). */
+    setProClientLabel: (linkId: string, body: ProLinkLabelRequest): Promise<ProClientsResponse> =>
+      request(`/pro/links/${linkId}`, ProClientsResponseSchema, { method: 'PUT', json: body }),
+
+    /** `DELETE /pro/links/{id}`: the professional ends a link or withdraws a request (AC6, D15). */
+    endProClient: (linkId: string): Promise<ProClientsResponse> =>
+      request(`/pro/links/${linkId}`, ProClientsResponseSchema, { method: 'DELETE' }),
+
+    /**
+     * `GET /pro/clients/{clientId}/overview`: a range of at most 31 days of a client, read only and
+     * within the link's scopes (spec 022 AC8, AC10). 404 when the link is not active (AC21).
+     */
+    proClientOverview: (
+      clientId: string,
+      { from, to }: ProClientOverviewQuery,
+    ): Promise<ProClientOverview> =>
+      request(`/pro/clients/${clientId}/overview?from=${from}&to=${to}`, ProClientOverviewSchema),
+
+    /** `GET /pro/clients/{clientId}/day/{date}`: one day's detail of a client (spec 022 AC8). */
+    proClientDay: (clientId: string, date: string): Promise<ProClientDay> =>
+      request(`/pro/clients/${clientId}/day/${date}`, ProClientDaySchema),
+
+    /** `GET /pro/clients/{clientId}/proposals`: the proposals sent to a client (spec 022 AC18). */
+    proProposals: (clientId: string): Promise<ProProposalsResponse> =>
+      request(`/pro/clients/${clientId}/proposals`, ProProposalsResponseSchema),
+
+    /**
+     * `POST /pro/clients/{clientId}/proposals`: a plan, a routine or targets (spec 022 AC11–AC13).
+     * 400 with the rule broken next to its field or `targets_not_allowed`, 404 for a scope the link
+     * does not hold (AC21), 409 `proposals_limit` (5 pending) or `stale` (a routine changed since).
+     */
+    sendProposal: (clientId: string, body: ProposalRequest): Promise<ProProposalResponse> =>
+      request(`/pro/clients/${clientId}/proposals`, ProProposalResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `DELETE /pro/proposals/{id}`: the professional withdraws a pending proposal (AC18). */
+    withdrawProposal: (id: string): Promise<ProProposalResponse> =>
+      request(`/pro/proposals/${id}`, ProProposalResponseSchema, { method: 'DELETE' }),
+
+    /** `GET /me/proposals`: the proposals received, pending first by date (spec 022 AC14). */
+    proposals: (): Promise<ClientProposalsResponse> =>
+      request('/me/proposals', ClientProposalsResponseSchema),
+
+    /**
+     * `POST /me/proposals/{id}/accept` (spec 022 AC15–AC17). 400 `{ replacePlanned }` past the day
+     * limits, 409 `proposal_decided`, `proposal_expired` or `stale`.
+     */
+    acceptProposal: (id: string, body: ProposalAcceptRequest): Promise<ClientProposalResponse> =>
+      request(`/me/proposals/${id}/accept`, ClientProposalResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `POST /me/proposals/{id}/reject`: with an optional reason the professional sees (AC18). */
+    rejectProposal: (id: string, body: ProposalRejectRequest): Promise<ClientProposalResponse> =>
+      request(`/me/proposals/${id}/reject`, ClientProposalResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `DELETE /me/target-override`: "Volver a mis objetivos calculados" (spec 022 AC17). */
+    removeTargetOverride: (): Promise<MeResponse> =>
+      request('/me/target-override', MeResponseSchema, { method: 'DELETE' }),
 
     /**
      * `POST /me/apple/authorization`: Apple's one-time code after an Apple sign-in, so the API can

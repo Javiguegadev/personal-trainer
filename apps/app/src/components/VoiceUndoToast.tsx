@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '@/hooks/useI18n';
-import { useApplyVoiceCommand } from '@/lib/api';
+import { useApplyVoiceCommand, useMe } from '@/lib/api';
+import { clearRecordToast, useRecordToast } from '@/lib/recordToast';
 import { clearVoiceUndo, offerVoiceUndo, useVoiceUndo, type VoiceUndo } from '@/lib/voiceUndo';
+import { RecordToast } from './RecordToast';
 import { UndoToast } from './UndoToast';
 
 /**
  * "Hecho: N cambios" with "Deshacer" (spec 021 AC18), in the footer of the tab screens, where the
- * command sheet closes. It undoes every change of the command at once; an undo whose week change could
- * not be saved says so and is offered again.
+ * command sheet closes. It undoes every change of the command at once (its records too, so their toast
+ * goes); an undo whose week change could not be saved says so and is offered again.
  */
 function VoiceUndoToast({ offer }: { offer: VoiceUndo }) {
   const { t, format } = useI18n();
@@ -23,6 +25,7 @@ function VoiceUndoToast({ offer }: { offer: VoiceUndo }) {
       message={message}
       onUndo={() => {
         clearVoiceUndo();
+        clearRecordToast();
         apply
           .undo(offer.undo, new Date().toISOString(), offer.locale)
           .catch(() => offerVoiceUndo({ ...offer, failed: true }));
@@ -31,8 +34,22 @@ function VoiceUndoToast({ offer }: { offer: VoiceUndo }) {
   );
 }
 
-/** The toast while a command can be undone, else null (the screen's own footer shows). */
-export function useVoiceUndoToast(): ReactNode | null {
+/**
+ * The toasts every tab screen shows in its footer, where a sheet or a session closes onto it: the new
+ * records of a saved workout (spec 024 AC4) above a voice command's undo. Null when neither shows (the
+ * screen's own footer shows).
+ */
+export function useTabToasts(): ReactNode | null {
   const offer = useVoiceUndo();
-  return offer ? <VoiceUndoToast offer={offer} /> : null;
+  const records = useRecordToast();
+  const me = useMe();
+  if (!offer && !records) return null;
+  return (
+    <>
+      {records ? (
+        <RecordToast records={records} units={me.data?.profile?.units ?? 'metric'} />
+      ) : null}
+      {offer ? <VoiceUndoToast offer={offer} /> : null}
+    </>
+  );
 }

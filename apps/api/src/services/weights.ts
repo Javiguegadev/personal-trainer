@@ -1,6 +1,7 @@
 import type { WeightSaveResponse } from '@pt/contracts';
 import { addDays, applyLatestWeight, targetsOnly } from '@pt/core';
 import type { Deps, WeightState, WeightWrite } from '../deps';
+import { effectiveMe } from './targets';
 
 /**
  * Stores or deletes a weight entry and, when the user's most recent weight changed, evaluates the profile
@@ -36,5 +37,7 @@ export async function writeWeight(
   const recentFrom = addDays(today, -6);
   const result = await deps.store.writeWeight(userId, { ...write, recentFrom }, decide, deps.now());
   if (!result) return null;
+  // Under the nutritionist's targets (spec 022 AC17) the computed ones change out of sight.
+  if (targetsChange && (await effectiveMe(deps, userId)).overrideApplied) targetsChange = null;
   return { entry: result.entry, targetsChange };
 }

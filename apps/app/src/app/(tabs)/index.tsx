@@ -15,6 +15,8 @@ import { Screen } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { TodayCheckin } from '@/components/TodayCheckin';
 import { TodayFoodCard } from '@/components/TodayFoodCard';
+import { TodayProLinks } from '@/components/TodayProLinks';
+import { TodayProposals } from '@/components/TodayProposals';
 import { TodayWeek } from '@/components/TodayWeek';
 import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
 import { TrainingLine } from '@/components/TrainingLine';
@@ -24,7 +26,9 @@ import { WeightCard } from '@/components/WeightCard';
 import { TodayReview } from '@/components/WeeklyReviewCard';
 import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNotices';
 import { VoiceButton } from '@/components/VoiceButton';
-import { useVoiceUndoToast } from '@/components/VoiceUndoToast';
+import { WaterCard } from '@/components/WaterCard';
+import { WaterRejectedNotice } from '@/components/WaterRejectedNotice';
+import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { useToday } from '@/hooks/useToday';
@@ -37,7 +41,8 @@ import { setTodayView, useTodayView, type TodayView } from '@/lib/todayView';
  * weight, the workouts of the day (spec 009 AC21) and the planned training. Offline it shows the last
  * data received. The daily check-in sits above the workouts (spec 011 AC1, AC4). "Día" / "Semana"
  * switches to the week view (spec 010 AC7), remembered on the device. The day view opens with the
- * weekly review while it waits for a decision (spec 014 AC1).
+ * weekly review while it waits for a decision (spec 014 AC1). The water card follows the targets (spec
+ * 023 AC5).
  */
 export default function TodayScreen() {
   const { t, locale } = useI18n();
@@ -46,7 +51,7 @@ export default function TodayScreen() {
   const view = useTodayView();
   const planActions = usePlanActions();
   const planUndo = usePlanUndo();
-  const voiceToast = useVoiceUndoToast();
+  const tabToasts = useTabToasts();
   const router = useRouter();
   if (!me.data?.profile) return <BlockingState />;
 
@@ -58,9 +63,9 @@ export default function TodayScreen() {
       testID="today-screen"
       floating={<VoiceButton />}
       footer={
-        // A voice command's undo (spec 021 AC18); "Planificar con mi rutina" and "Copiar semana" close
-        // onto the week view (spec 013 AC11, AC21).
-        voiceToast ??
+        // A voice command's undo and new records (spec 021 AC18, spec 024 AC4); "Planificar con mi
+        // rutina" and "Copiar semana" close onto the week view (spec 013 AC11, AC21).
+        tabToasts ??
         (planUndo ? (
           <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
         ) : undefined)
@@ -100,17 +105,21 @@ export default function TodayScreen() {
       <TrainingRejectedNotice />
       <CheckinRejectedNotice />
       <PlanRejectedNotice />
+      <WaterRejectedNotice units={profile.units} />
       {view === 'week' ? (
         <TodayWeek profile={profile} targets={targets} />
       ) : (
         <>
+          <TodayProLinks />
+          <TodayProposals />
           <TodayReview profile={profile} today={today} />
-          <TodayFoodCard profile={profile} targets={targets} />
+          <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />
           <SafetyNotices
             notices={notices}
             // A clamped target is exactly the safety minimum (rounded up to 10 kcal).
             floorKcal={targets?.clampedReason === 'calorie_floor' ? targets.kcal : undefined}
           />
+          <WaterCard profile={profile} />
           <WeightCard profile={profile} />
           <TodayCheckin profile={profile} />
           <TodayWorkoutCard profile={profile} />
