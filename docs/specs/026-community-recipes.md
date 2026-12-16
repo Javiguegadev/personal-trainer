@@ -248,7 +248,7 @@ write policies (every write goes through the API). One new migration.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e
 - Branch `feat/spec-026-community-recipes`, from the spec 024 branch (it holds spec 025's dishes and
   allergy dictionary).
 - Done (2026-12-15): contracts fd0cd6c · db 57c6c6b (0025 on dev) · core ec7515e + domain review
@@ -296,12 +296,31 @@ write policies (every write goes through the API). One new migration.
   in `@pt/core`), the consent, export and deletion texts. Checked on web with the mock (390 px light
   and dark, 1280 px, offline; a stranger's recipe, the author's own, one with an own ingredient, a
   report, a copy, a log, a dish, the alias taken, reserved and saved).
-- Next: e2e (`apps/e2e/tests/community.spec.ts`): an author publishes (alias in the sheet); a second
-  account finds it in "Recetas", rates it, saves it (and sees it in "Guardadas"), copies it, logs it;
-  a report hides it; three reports from three accounts send it to "En revisión" for its author; the
-  mock's review (`pt.mock-community-review.v1`) removes it with a reason ("Retirada por moderación: …")
-  and the saved card turns "No disponible". The seed used for the web check (a temporary vitest on
-  `test/pro-world` writing the mock DB, injected from `.playwright-mcp/seed-*.js`) is not committed.
+- E2E done (2026-12-16, e98d11d): `apps/e2e/tests/community.spec.ts`, two journeys with several
+  accounts on the mock. (1) An author publishes from the recipe screen (the alias's format and an email
+  in the description refused on the device, nothing stored), "Publicada" with its stars and saves; a
+  second account finds it in "Recetas" by name (card with alias, time, rating, kcal and protein), opens
+  it (description, ingredients, steps, diet, values, "Denunciar"), rates it 4, then 5, removes the
+  rating and rates it 4 again, saves it, copies it ("Basada en una receta de @alias", not published),
+  logs it and sees it in "Guardadas"; the author sees "4 de 5 · 1 valoración · Guardada 1 vez" and
+  withdraws it after the confirmation; for the second account it is gone from the search and "No
+  disponible" in "Guardadas" (removed there), and the log keeps its snapshot. (2) An alias taken in
+  another case is refused on "Tu alias en la comunidad"; a report without a reason is refused; the
+  first reporter saved it, so after the report it is "Gracias por avisarnos", gone from the search and
+  "No disponible" in "Guardadas"; after the third report from a third account the author sees "En
+  revisión" and can still withdraw it; the mock's review removes it ("Retirada por moderación:
+  Publicidad"); published again unchanged it is refused (`unchanged_after_removal`), with a new
+  description it goes to "En revisión". Both pass (1.2 min).
+- Covered by the unit and route tests rather than the E2E: AC6 (`recipeBenefits` at each threshold,
+  the filters and orders), AC7 (allergens and unchecked ingredients), AC10 (`bayesianRating`), the 409
+  and 429 of AC11, the review script of AC13, AC14–AC16. AC6, AC7 and AC14 were also checked on web
+  with the mock in UI part 2.
+- Left for the human: the phone check in Expo Go (the recipe screen's "En la comunidad" and the
+  publish sheet with the keyboard, "Recetas" and the filter sheet at 360 px, a community recipe's
+  screen with the stars, the report sheet, "Tu alias en la comunidad"); a read of the copy (sheet,
+  states, cards, report, consent `2026-12-v16`, export and deletion texts); the professional review
+  and the legal check (Open questions); on production, migration `0025_community_recipes` before the
+  merge, and who runs `community:review` (it reads `DATABASE_URL`).
 - Draft domain review (2026-12-08) applied: allergens from curated tags and the dictionary on
   ingredient names, unchecked recipes hidden for users with allergies; "Hasta 400 kcal por ración"
   instead of "Baja en calorías" (a regulated claim); declared diets checked against the ingredients'

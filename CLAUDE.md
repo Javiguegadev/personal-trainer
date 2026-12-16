@@ -195,6 +195,12 @@ pnpm format
   `seed:strength-cohort` on dev, the phone check, a read of the copy, the professional review
   (`docs/knowledge/strength-review.md`), the license and legal checks, `0024` and `import:strength`
   on production.
+- Spec 026 (community recipes: an alias, "Publicar en la comunidad" from the recipe screen, "Recetas"
+  with "Comunidad", "De la app" and "Guardadas", filters by benefits, stars, meal and diet, stars,
+  saves, copies, reports with review at three, `community:review` in `@pt/db`): done with E2E on
+  2026-12-16 on `feat/spec-026-community-recipes` (from the spec 024 branch); migration `0025`
+  applied on dev; consent `2026-12-v16`. Left: the phone check, a read of the copy, the professional
+  review and the legal check (Open questions), `0025` on production.
 - Spec 022 (professional accounts: links with consent and scopes, proposals of plans, routines and
   targets; stage E11): part (a) (the request checked by hand with `pro:review`, link codes, the
   client's decision with scopes, "Panel profesional", the client's read-only screen and day) done with
