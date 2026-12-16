@@ -144,23 +144,27 @@ describe('the synthetic users of the dev seed (spec 024 AC16)', () => {
   });
 
   it('writes sets the workout checks accept, in the window and before today', () => {
+    // One assertion at the end: an expect per set (about 100 000 of them) is slow on CI.
+    const broken: string[] = [];
     for (const user of plan) {
       for (const workout of user.workouts) {
+        const where = `${user.email} ${workout.localDate}`;
         const age = daysBetween(workout.localDate, TODAY);
-        expect(age).toBeGreaterThan(0);
-        expect(age).toBeLessThan(STRENGTH_LIMITS.windowDays);
-        expect(workout.minutes).toBeLessThanOrEqual(600);
+        if (age <= 0 || age >= STRENGTH_LIMITS.windowDays) broken.push(`${where}: ${age} days ago`);
+        if (workout.minutes > 600) broken.push(`${where}: ${workout.minutes} minutes`);
         const keys = workout.sets.map((s) => `${s.position}:${s.setNumber}`);
-        expect(new Set(keys).size).toBe(keys.length);
+        if (new Set(keys).size !== keys.length) broken.push(`${where}: repeated set keys`);
         for (const s of workout.sets) {
-          expect(s.reps).toBeGreaterThanOrEqual(1);
-          expect(s.reps).toBeLessThanOrEqual(STRENGTH_LIMITS.rankingRepsMax);
-          expect(s.weightKg).toBeGreaterThan(0);
-          expect(s.weightKg).toBeLessThanOrEqual(500);
-          expect(Number.isInteger(s.weightKg * 2)).toBe(true);
+          if (s.reps < 1 || s.reps > STRENGTH_LIMITS.rankingRepsMax) {
+            broken.push(`${where}: ${s.reps} reps`);
+          }
+          if (s.weightKg <= 0 || s.weightKg > 500 || !Number.isInteger(s.weightKg * 2)) {
+            broken.push(`${where}: ${s.weightKg} kg`);
+          }
         }
       }
     }
+    expect(broken).toEqual([]);
   });
 
   it("samples each user's ratio from the reference of their sex and age band", () => {
