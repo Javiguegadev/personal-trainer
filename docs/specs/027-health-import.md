@@ -251,7 +251,7 @@ RLS: unchanged; users read only their own rows and every write goes through `app
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1 (review, 2026-12-16): two imported copies of one workout from different apps keep the first one
     (AC14), as proposed.
@@ -329,8 +329,23 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     was touched; held weights hidden under `ed_soft_stop`. Known limit: a night or weight that
     disappears from the store, or a night that moves day after a time-zone change, stays imported
     until "Borrar los datos importados".
-  - Next (client step): `api-client/src/health.ts` (keys, offline mutation of the import, delete),
-    `mock/health.ts` with `planHealthImport`; the mock backend must follow the API changes of the api
-    and review commits (weight `source`, check-in `sleepSource` and import-only rows, workout import
-    fields kept on save, streak and 10-a-day guard without imported rows), `MOCK_DB_KEY` v19 with the
-    E2E literals; then the native step (libraries, `app.json`, sources, `useHealthSync`).
+  - D23 (client, 2026-12-16): the import waits in the offline queue (scope `health`, retried on a
+    network error or a 5xx, never after a 4xx). `registerHealthMutations(queryClient, api, events)`
+    takes `imported` and `rejected` listeners, so the held weights and the counts reach the device's
+    state (D4) also for a sync queued before a restart, which may be sent before any screen mounts;
+    after a refusal the device must read the 28 days again (its anchors moved past the samples). A
+    sync that wrote nothing refetches nothing; otherwise the lists it changed, the week logs and the
+    review. The targets change of an imported weight shows the weight notice (AC12).
+  - D24 (client): "Borrar los datos importados" needs a connection (never queued or retried, like
+    "Borrar mis check-ins"); it shares the scope, so it runs after the imports already sent and none
+    brings the data back. The mock backend applies the API's rules in `mock/backend.ts` (no separate
+    file): `planHealthImport`, weight `source`, import-only check-ins, import fields kept on an edit,
+    streak and 10-a-day guard without imported rows, store ids in the export; `MOCK_DB_KEY` v19.
+  - Next (native step): `expo install` of `@kingstinct/react-native-healthkit`,
+    `react-native-nitro-modules`, `react-native-health-connect`, `expo-build-properties` (check
+    their docs first); `app.json` plugins, permission texts es/en, Android min SDK, runtime version
+    (AC20); `lib/health/source.{ios,android,web}.ts` (the web one with the scripted store of AC19 in
+    `web:mock`), the device state per user (anchors or tokens, last sync, counts, held and discarded
+    weights; cleared on sign-out), `useHealthSync` (AC4: foreground every 15 min, pull-to-refresh,
+    `healthSyncDue`, `healthReadRange`, re-read whole days touched by a delta) and
+    `registerHealthMutations` in `lib/api.ts` with the listeners. Then the UI step.

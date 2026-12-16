@@ -2,6 +2,7 @@ import {
   CATALOG_FOOD_FIELDS,
   CONSENT_VERSION,
   type CustomExerciseUpsertRequest,
+  type HealthImportRequest,
   type MealItemUpsertRequest,
   type PlanMealChangesRequest,
   type PlanWorkoutChangesRequest,
@@ -146,6 +147,16 @@ const reviewBody: WeeklyReview = {
   rulesVersion: 'review-v1',
   createdAt: '2026-11-23T08:00:00.000Z',
   decidedAt: null,
+};
+/** A sync of one night (spec 027). */
+const healthImport: HealthImportRequest = {
+  platform: 'health_connect',
+  sleep: [{ localDate: '2026-11-11', minutes: 402, endedAt: '2026-11-11T06:30:00.000Z' }],
+  weights: [],
+  workouts: [],
+  deletedWorkoutIds: [],
+  recordedAt: '2026-11-11T10:00:00.000Z',
+  today: '2026-11-11',
 };
 const healthBody = {
   status: 'ok',
@@ -320,6 +331,26 @@ describe('createApiClient', () => {
         method: 'DELETE',
         path: '/me/weights/2026-11-11?today=2026-11-11',
         res: () => Response.json({ entry: null, targetsChange: null }),
+      },
+      {
+        run: (a: Api) => a.importHealth(healthImport),
+        method: 'POST',
+        path: '/me/health/import',
+        body: healthImport,
+        res: () =>
+          Response.json({
+            sleep: { written: ['2026-11-11'], skipped: [] },
+            weights: { written: [], skipped: [], held: [] },
+            workouts: { written: [], skipped: [], deleted: [] },
+            weightsIgnored: false,
+            targetsChange: null,
+          }),
+      },
+      {
+        run: (a: Api) => a.deleteImportedHealth({ today: '2026-11-11' }),
+        method: 'DELETE',
+        path: '/me/health/imported?today=2026-11-11',
+        res: () => Response.json({ sleepDays: 1, weights: 0, workouts: 0, targetsChange: null }),
       },
       {
         run: (a: Api) => a.listCheckins({ from: '2026-08-17', to: '2026-11-11' }),

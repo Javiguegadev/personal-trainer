@@ -61,6 +61,8 @@ import {
   FoodLogResponseSchema,
   FoodSchema,
   FoodSearchResponseSchema,
+  HealthImportedDeleteResponseSchema,
+  HealthImportResponseSchema,
   HealthResponseSchema,
   KnowledgeSourcesResponseSchema,
   LabelScanResponseSchema,
@@ -124,6 +126,10 @@ import {
   type FoodLogQuery,
   type FoodLogResponse,
   type FoodSearchResponse,
+  type HealthImportedDeleteQuery,
+  type HealthImportedDeleteResponse,
+  type HealthImportRequest,
+  type HealthImportResponse,
   type HealthResponse,
   type KnowledgeSourcesResponse,
   type LabelScanRequest,
@@ -440,6 +446,21 @@ export function createApiClient({
     deleteAllCheckins: async (): Promise<void> => {
       await send('/me/checkins', { method: 'DELETE' });
     },
+
+    /**
+     * `POST /me/health/import`: the sleep, weights and workouts a sync read from Apple Health or Health
+     * Connect, summarised on the device (spec 027 AC17). The same request twice leaves the same rows.
+     */
+    importHealth: (body: HealthImportRequest): Promise<HealthImportResponse> =>
+      request('/me/health/import', HealthImportResponseSchema, { method: 'POST', json: body }),
+
+    /** `DELETE /me/health/imported`: "Borrar los datos importados" (spec 027 AC6, D7). */
+    deleteImportedHealth: ({
+      today,
+    }: HealthImportedDeleteQuery): Promise<HealthImportedDeleteResponse> =>
+      request(`/me/health/imported?today=${today}`, HealthImportedDeleteResponseSchema, {
+        method: 'DELETE',
+      }),
 
     /** `GET /me/water`: the day's target, entries, food-log drinks and the 7 days (spec 023). */
     getWaterDay: ({ date, today }: WaterDayQuery): Promise<WaterDayResponse> =>

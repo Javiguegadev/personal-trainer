@@ -55,6 +55,8 @@ import {
   WeightDeleteQuerySchema,
   WeightListQuerySchema,
   WeightUpsertRequestSchema,
+  HealthImportRequestSchema,
+  HealthImportedDeleteQuerySchema,
   WorkoutDeleteQuerySchema,
   WorkoutIdParamSchema,
   WorkoutLogQuerySchema,
@@ -132,6 +134,11 @@ import {
   type RatioSession,
   type StandingLiftInput,
   applyLatestWeight,
+  checkHealthImport,
+  clearImportedSleep,
+  healthImportResponse,
+  isImportOnlyCheckin,
+  planHealthImport,
   assistantBreakdown,
   clientToday,
   effectiveTargets,
@@ -328,7 +335,8 @@ type StoredWaterEntry = WaterEntry & { deletedAt: string | null };
 type StoredProgram = Program & { deletedAt: string | null };
 
 type StoredMealItem = MealItem & { deleted: boolean };
-type StoredWorkout = Workout & { deleted: boolean };
+/** `externalId`: the store's id of an imported workout (spec 027), never listed, only exported. */
+type StoredWorkout = Workout & { deleted: boolean; externalId?: string | null };
 interface StoredCustomExercise {
   exercise: Exercise;
   recordedAt: string;
@@ -357,8 +365,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v17: spec 024). */
-export const MOCK_DB_KEY = 'pt.mock-db.v18';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v19: spec 027). */
+export const MOCK_DB_KEY = 'pt.mock-db.v19';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -375,7 +383,8 @@ const exerciseById = new Map(MOCK_EXERCISES.map((e) => [e.id, e]));
 const newestWorkoutFirst = (a: Workout, b: Workout) =>
   b.localDate.localeCompare(a.localDate) || Date.parse(b.startedAt) - Date.parse(a.startedAt);
 
-const withoutDeleted = ({ deleted: _, ...workout }: StoredWorkout): Workout => workout;
+const withoutDeleted = ({ deleted: _, externalId: _id, ...workout }: StoredWorkout): Workout =>
+  workout;
 
 /** The typical week a voice command changes; null before "Mi semana" is set (spec 021). */
 function voiceWeekOf(profile: Profile): VoiceWeek | null {
@@ -1099,8 +1108,11 @@ export function createMockApiClient({
     [
       ...new Set([
         ...live(record).map((i) => i.localDate),
-        ...liveWorkouts(record).map((w) => w.localDate),
-        ...record.weights.map((w) => w.localDate),
+        // An imported workout or weight is not the user logging until they edit it (spec 027 D18).
+        ...liveWorkouts(record)
+          .filter((w) => w.inputMethod !== 'health_import')
+          .map((w) => w.localDate),
+        ...record.weights.filter((w) => w.source === 'manual').map((w) => w.localDate),
       ]),
     ]
       .filter((day) => day >= from && day <= to)
@@ -1893,6 +1905,10 @@ export function createMockApiClient({
       if (invalid) throw fail('validation_error', invalid);
       if (!record.profile) throw fail('validation_error', { profile: 'required' });
       const stored = record.weights.find((w) => w.localDate === localDate);
+      if (input.source === 'health_import' && record.profile.safetyFlags.includes('ed_soft_stop')) {
+        // With the numbers-hidden mode no imported weight is used, held ones included (spec 027 AC10).
+        return { entry: stored ?? null, targetsChange: null };
+      }
       // The write recorded later on its device wins (AC20).
       if (!stored || Date.parse(stored.recordedAt) <= Date.parse(input.recordedAt)) {
         putWeight(record, {
@@ -1942,8 +1958,10 @@ export function createMockApiClient({
         stored?.deletedAt === null &&
         stored.source === 'health_import' &&
         stored.sleepMinutes === answers.sleepMinutes;
-      // The later device time wins, also against a delete (AC15).
-      if (writeWins(stored?.recordedAt ?? null, answers.recordedAt)) {
+      // The later device time wins, also against a delete (AC15). A check-in that holds only an
+      // imported sleep is the user's to fill in, whatever its time (spec 027 D22).
+      const importOnly = stored?.deletedAt === null && isImportOnlyCheckin(stored);
+      if (importOnly || writeWins(stored?.recordedAt ?? null, answers.recordedAt)) {
         record.checkins = [
           ...record.checkins.filter((c) => c.localDate !== localDate),
           {
@@ -2000,6 +2018,131 @@ export function createMockApiClient({
         }
       }
       persist();
+    },
+
+    // The health import (spec 027), with the rules of `planHealthImport`, as `store/health-store.ts`.
+    importHealth: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(HealthImportRequestSchema, body);
+      const invalid = checkHealthImport(request, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = record.profile;
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+      const sleepDays = new Set(request.sleep.map((d) => d.localDate));
+      const plan = planHealthImport(request, {
+        checkins: record.checkins
+          .filter((c) => sleepDays.has(c.localDate))
+          .map((c) => ({ ...c, deleted: c.deletedAt !== null })),
+        weights: record.weights.map(({ localDate, weightKg, source }) => ({
+          localDate,
+          weightKg,
+          source,
+        })),
+        workouts: record.workouts.map((w) => ({
+          id: w.id,
+          localDate: w.localDate,
+          startedAt: w.startedAt,
+          minutes: w.minutes,
+          inputMethod: w.inputMethod,
+          importPlatform: w.importPlatform,
+          externalId: w.externalId ?? null,
+          deleted: w.deleted,
+        })),
+        profileWeightKg: profile.weightKg,
+        weightsIgnored: profile.safetyFlags.includes('ed_soft_stop'),
+        holdAllWeights: profile.safetyFlags.includes('teen_limited'),
+      });
+
+      for (const day of plan.sleep.insert) {
+        record.checkins.push({
+          localDate: day.localDate,
+          sleepMinutes: day.minutes,
+          stress: null,
+          workShift: null,
+          shiftStartMinute: null,
+          shiftEndMinute: null,
+          source: 'health_import',
+          recordedAt: new Date(day.recordedAt).toISOString(),
+          deletedAt: null,
+        });
+      }
+      for (const day of plan.sleep.update) {
+        const stored = record.checkins.find((c) => c.localDate === day.localDate);
+        if (stored?.deletedAt === null && stored.source === 'health_import') {
+          stored.sleepMinutes = day.minutes;
+        }
+      }
+      for (const day of plan.weights.upsert) {
+        putWeight(record, {
+          localDate: day.localDate,
+          weightKg: day.weightKg,
+          source: 'health_import',
+          recordedAt: new Date(day.recordedAt).toISOString(),
+        });
+      }
+      for (const workout of plan.workouts.insert) {
+        record.workouts.push({
+          id: globalThis.crypto.randomUUID(),
+          localDate: workout.localDate,
+          kind: workout.kind,
+          activity: workout.activity,
+          name: workout.name,
+          startedAt: new Date(workout.startedAt).toISOString(),
+          minutes: workout.minutes,
+          sessionRpe: null,
+          inputMethod: 'health_import',
+          programSessionId: null,
+          plannedWorkoutId: null,
+          importPlatform: request.platform,
+          originName: workout.originName,
+          exercises: [],
+          recordedAt: new Date(request.recordedAt).toISOString(),
+          deleted: false,
+          externalId: workout.externalId,
+        });
+      }
+      for (const { id } of plan.workouts.delete) {
+        const stored = record.workouts.find((w) => w.id === id);
+        // `recordedAt` stays: an edit the user made offline before still wins when it arrives.
+        if (stored && !stored.deleted && stored.inputMethod === 'health_import') {
+          stored.deleted = true;
+        }
+      }
+      // The profile weight and the targets follow the latest weight as after a typed one (AC12).
+      const { targetsChange } =
+        plan.weights.upsert.length > 0
+          ? afterWeightWrite(record, plan.weights.upsert.at(-1)!.localDate, request.today)
+          : { targetsChange: null };
+      persist();
+      return healthImportResponse(plan, targetsChange);
+    },
+
+    deleteImportedHealth: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(HealthImportedDeleteQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      const weights = record.weights.filter((w) => w.source === 'health_import').length;
+      record.weights = record.weights.filter((w) => w.source !== 'health_import');
+      let sleepDays = 0;
+      // No tombstones: connecting again reads the days again (D7).
+      record.checkins = record.checkins.flatMap((c) => {
+        const change = clearImportedSleep(c);
+        if (change === 'keep') return [c];
+        if (c.deletedAt === null) sleepDays += 1;
+        return change === 'delete' ? [] : [{ ...c, ...change }];
+      });
+      // Tombstones too (D7); a workout the user edited is theirs (`activity`) and stays.
+      const workouts = record.workouts.filter(
+        (w) => w.inputMethod === 'health_import' && !w.deleted,
+      ).length;
+      record.workouts = record.workouts.filter((w) => w.inputMethod !== 'health_import');
+      // The profile weight follows the weight log as after a deleted weight (spec 003 AC9).
+      const { targetsChange } =
+        weights > 0 ? afterWeightWrite(record, today, today) : { targetsChange: null };
+      persist();
+      return { sleepDays, weights, workouts, targetsChange };
     },
 
     getWaterDay: async (query) => {
@@ -2303,7 +2446,10 @@ export function createMockApiClient({
           [`exercises.${index}.sets.${workout.setNumber - 1}`]: 'set_mismatch',
         });
       }
-      const ofDay = liveWorkouts(record).filter((w) => w.localDate === request.localDate);
+      // Imported copies never block the user's own logging (spec 027 D21).
+      const ofDay = liveWorkouts(record).filter(
+        (w) => w.localDate === request.localDate && w.inputMethod !== 'health_import',
+      );
       if (ofDay.length >= WORKOUT_LIMITS.workoutsPerDayMax && !ofDay.some((w) => w.id === id)) {
         throw fail('validation_error', { localDate: 'too_many_workouts' });
       }
@@ -2334,6 +2480,11 @@ export function createMockApiClient({
             ...workout,
             startedAt: new Date(workout.startedAt).toISOString(),
             recordedAt: new Date(workout.recordedAt).toISOString(),
+            // An edit of an imported workout makes it the user's (`activity`) and keeps where it came
+            // from (spec 027 AC15), and its store id, so it is never imported again (AC14).
+            importPlatform: stored?.importPlatform ?? null,
+            originName: stored?.originName ?? null,
+            externalId: stored?.externalId ?? null,
             deleted: false,
           },
         ];
@@ -3038,10 +3189,12 @@ export function createMockApiClient({
         recipeIngredients: Object.entries(record.recipeIngredients).flatMap(([recipeId, list]) =>
           list.map((ingredient) => ({ ...ingredient, recipeId })),
         ),
-        workouts: liveWorkouts(record)
+        // The store's id of an imported workout (spec 027 AC18).
+        workouts: record.workouts
+          .filter((w) => !w.deleted)
+          .map((w) => ({ ...withoutDeleted(w), externalId: w.externalId ?? null }))
           .sort(newestWorkoutFirst)
-          .reverse()
-          .map((w) => ({ ...w, externalId: null })),
+          .reverse(),
         // Deleted ones too, with `deletedAt`: the tombstone is still data we hold (spec 009 AC25).
         customExercises: record.customExercises.map((e) => ({
           ...e.exercise,

@@ -71,7 +71,8 @@ export function optimisticCheckin(variables: SaveCheckinVariables): DailyCheckin
     workShift: variables.workShift,
     shiftStartMinute: variables.shiftStartMinute,
     shiftEndMinute: variables.shiftEndMinute,
-    source: 'manual',
+    // The form keeps `health_import` only for an imported sleep left as it was (spec 027 AC9).
+    source: variables.sleepSource ?? 'manual',
     recordedAt: variables.recordedAt,
   };
 }

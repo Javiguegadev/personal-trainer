@@ -10,6 +10,8 @@ import type {
   DailyFeedbackRequest,
   DailyFeedbackResponse,
   Food,
+  HealthImportedDeleteResponse,
+  HealthImportResponse,
   LabelScanRequest,
   MealPhotoDraftRequest,
   MealTextDraftRequest,
@@ -98,6 +100,14 @@ import {
   type SaveMealItemVariables,
   type SaveRecipeVariables,
 } from './foods';
+import {
+  deleteImportedMutationOptions,
+  dismissHealthRejection,
+  healthKeys,
+  type DeleteImportedVariables,
+  type HealthImportVariables,
+  type RejectedHealthImport,
+} from './health';
 import {
   dismissRejectedTrainingWrite,
   exerciseCatalogQueryOptions,
@@ -383,6 +393,43 @@ export function createApiHooks(api: ApiClient) {
         initialData: null,
       });
       return { rejected: data, dismiss: () => dismissCheckinRejection(queryClient) };
+    },
+
+    /**
+     * Sends what a sync read from Apple Health or Health Connect (spec 027 AC4). Offline-safe: the
+     * function comes from the defaults registered with `registerHealthMutations`, found by key, so a
+     * queued import survives a restart.
+     */
+    useHealthImport: () =>
+      useMutation<HealthImportResponse, unknown, HealthImportVariables>({
+        mutationKey: healthKeys.import,
+      }),
+
+    /** "Borrar los datos importados" (AC6). Needs a connection: never queued or retried. */
+    useDeleteImported: () => {
+      const queryClient = useQueryClient();
+      return useMutation<HealthImportedDeleteResponse, unknown, DeleteImportedVariables>(
+        deleteImportedMutationOptions(api, queryClient),
+      );
+    },
+
+    /** How many imports have not reached the server yet (AC4). */
+    usePendingHealthImports: (): number =>
+      useMutationState({
+        filters: { mutationKey: healthKeys.import, status: 'pending' },
+        select: (mutation) => mutation.mutationId,
+      }).length,
+
+    /** The last import the API refused, and how to dismiss it. */
+    useRejectedHealthImport: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<RejectedHealthImport | null>({
+        queryKey: healthKeys.rejected,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return { rejected: data, dismiss: () => dismissHealthRejection(queryClient) };
     },
 
     /** The water of a day: target, entries, food-log drinks and the 7 days (spec 023). Cached offline. */

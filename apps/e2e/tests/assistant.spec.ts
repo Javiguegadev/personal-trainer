@@ -25,7 +25,7 @@ const MONDAY = new Date('2026-11-30T12:00:00+01:00');
 const UTC_DAY = '2026-11-30';
 
 /** Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts. */
-const MOCK_DB_KEY = 'pt.mock-db.v18';
+const MOCK_DB_KEY = 'pt.mock-db.v19';
 
 interface StoredRecord {
   profile: { safetyFlags: string[] };

@@ -10,6 +10,7 @@ export * from './community';
 export * from './dishes';
 export * from './feedback';
 export * from './foods';
+export * from './health';
 export * from './hooks';
 export * from './meal-plan';
 export * from './plan';
