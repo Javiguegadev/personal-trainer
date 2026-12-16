@@ -234,9 +234,8 @@ function toWorkout(row: WorkoutRow, sets: SetRow[]): Workout {
     inputMethod: row.inputMethod,
     programSessionId: row.programSessionId,
     plannedWorkoutId: row.plannedWorkoutId,
-    // The columns arrive with migration 0026 (spec 027); until then nothing is imported
-    importPlatform: null,
-    originName: null,
+    importPlatform: row.importPlatform,
+    originName: row.originName,
     exercises: [...byPosition.values()],
     recordedAt: row.recordedAt.toISOString(),
   };
@@ -529,8 +528,12 @@ export function createTrainingStore(db: Db): TrainingStore {
  * included (spec 010 AC24), for "Download my data".
  */
 export async function exportTrainingLog(db: Db, userId: string) {
-  const [log, custom, programs] = await Promise.all([
+  const [log, imported, custom, programs] = await Promise.all([
     loadWorkouts(db, liveWorkouts(userId)),
+    db
+      .select({ id: workouts.id, externalId: workouts.externalId })
+      .from(workouts)
+      .where(and(eq(workouts.userId, userId), isNotNull(workouts.externalId))),
     db
       .select()
       .from(exercises)
@@ -538,8 +541,10 @@ export async function exportTrainingLog(db: Db, userId: string) {
       .orderBy(asc(exercises.createdAt)),
     loadPrograms(db, eq(workoutPrograms.userId, userId)),
   ]);
+  const storeIds = new Map(imported.map((w) => [w.id, w.externalId]));
   return {
-    workouts: log.reverse().map((w) => ({ ...w, externalId: null })),
+    // The store's id of an imported workout (spec 027 AC18)
+    workouts: log.reverse().map((w) => ({ ...w, externalId: storeIds.get(w.id) ?? null })),
     programs,
     customExercises: custom.map((row) => ({
       ...toExercise(row),

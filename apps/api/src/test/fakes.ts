@@ -43,7 +43,13 @@ import type {
   WeeklyReview,
   SafetyEvent,
 } from '@pt/contracts';
-import { USER_FOOD_SOURCE, customExercise, type ExerciseSetRow, type ReviewDraft } from '@pt/core';
+import {
+  USER_FOOD_SOURCE,
+  clearImportedSleep,
+  customExercise,
+  type ExerciseSetRow,
+  type ReviewDraft,
+} from '@pt/core';
 import { randomUUID } from 'node:crypto';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import { createApp } from '../app';
@@ -60,6 +66,7 @@ import {
   type RecipeWrite,
   type ExportRecord,
   type KnowledgeSourceRecord,
+  type LatestWeightFollow,
   type MeRecord,
   type ReviewDecisionResult,
   type Store,
@@ -92,8 +99,9 @@ interface UserRows {
   /** The food log, with deleted items kept as tombstones (spec 005 AC20). */
   mealItems: (MealItem & { deleted: boolean })[];
   favourites: { foodId: string; createdAt: string }[];
-  /** The training log, with deleted workouts kept as tombstones (spec 009 AC23). */
-  workouts: (Workout & { deleted: boolean })[];
+  /** The training log, with deleted workouts kept as tombstones (spec 009 AC23); `externalId`: the
+   * store's id of an imported workout (spec 027). */
+  workouts: (Workout & { deleted: boolean; externalId?: string | null })[];
   /** Routines, oldest first, with deleted ones kept as tombstones (spec 010 AC22). */
   programs: (Program & { deletedAt: string | null })[];
   /** Daily check-ins, with deleted ones kept as tombstones (spec 011 AC15). */
@@ -341,6 +349,152 @@ export class FakeStore implements Store {
     );
   }
 
+  /** The profile follows the most recent weight (spec 003 AC10), as `followLatestWeight` of the store. */
+  private followLatestWeight(rows: UserRows, follow: LatestWeightFollow, at: Date) {
+    const iso = at.toISOString();
+    const current = rows.targets.find((t) => t.validTo === null);
+    const previousTargets = current ? (({ validTo: _, ...t }) => t)(current) : null;
+    const decision = follow.decide({
+      profile: rows.profile!,
+      targets: previousTargets,
+      latest: rows.weights.at(-1) ?? null,
+      recent: rows.weights.filter((w) => w.localDate >= follow.recentFrom),
+    });
+    if (decision) {
+      rows.profile = {
+        ...rows.profile!,
+        weightKg: decision.weightKg,
+        goal: decision.goal,
+        safetyFlags: decision.safetyFlags,
+      };
+      if (decision.newTargets !== undefined) {
+        for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
+        if (decision.newTargets) {
+          rows.targets.push({ ...decision.newTargets, validFrom: iso, validTo: null });
+        }
+      }
+    }
+    return previousTargets;
+  }
+
+  // The health import (spec 027), same semantics as `store/health-store.ts`.
+
+  async importHealth(
+    userId: string,
+    request: Parameters<Store['importHealth']>[1],
+    plan: Parameters<Store['importHealth']>[2],
+    follow: LatestWeightFollow,
+    at: Date,
+  ) {
+    const rows = this.rows(userId);
+    if (!rows.profile) return null;
+    const sleepDays = new Set(request.sleep.map((d) => d.localDate));
+    const written = plan({
+      safetyFlags: rows.profile.safetyFlags,
+      checkins: rows.checkins
+        .filter((c) => sleepDays.has(c.localDate))
+        .map((c) => ({ ...c, deleted: c.deletedAt !== null })),
+      weights: rows.weights.map(({ localDate, weightKg, source }) => ({
+        localDate,
+        weightKg,
+        source,
+      })),
+      workouts: rows.workouts.map((w) => ({
+        id: w.id,
+        localDate: w.localDate,
+        startedAt: w.startedAt,
+        minutes: w.minutes,
+        inputMethod: w.inputMethod,
+        importPlatform: w.importPlatform,
+        externalId: w.externalId ?? null,
+        deleted: w.deleted,
+      })),
+    });
+
+    for (const day of written.sleep.insert) {
+      if (rows.checkins.some((c) => c.localDate === day.localDate)) continue;
+      rows.checkins.push({
+        localDate: day.localDate,
+        sleepMinutes: day.minutes,
+        stress: null,
+        workShift: null,
+        shiftStartMinute: null,
+        shiftEndMinute: null,
+        source: 'health_import',
+        recordedAt: new Date(day.recordedAt).toISOString(),
+        deletedAt: null,
+      });
+    }
+    for (const day of written.sleep.update) {
+      const stored = rows.checkins.find((c) => c.localDate === day.localDate);
+      if (stored && !stored.deletedAt && stored.source === 'health_import') {
+        stored.sleepMinutes = day.minutes;
+      }
+    }
+    for (const day of written.weights.upsert) {
+      const stored = rows.weights.find((w) => w.localDate === day.localDate);
+      if (stored && stored.source !== 'health_import') continue;
+      this.putWeight(rows, {
+        localDate: day.localDate,
+        weightKg: day.weightKg,
+        source: 'health_import',
+        recordedAt: new Date(day.recordedAt).toISOString(),
+      });
+    }
+    for (const w of written.workouts.insert) {
+      const known = rows.workouts.some(
+        (r) => r.importPlatform === request.platform && r.externalId === w.externalId,
+      );
+      if (known) continue;
+      rows.workouts.push({
+        id: randomUUID(),
+        localDate: w.localDate,
+        kind: w.kind,
+        activity: w.activity,
+        name: w.name,
+        startedAt: new Date(w.startedAt).toISOString(),
+        minutes: w.minutes,
+        sessionRpe: null,
+        inputMethod: 'health_import',
+        programSessionId: null,
+        plannedWorkoutId: null,
+        importPlatform: request.platform,
+        originName: w.originName,
+        exercises: [],
+        recordedAt: new Date(request.recordedAt).toISOString(),
+        deleted: false,
+        externalId: w.externalId,
+      });
+    }
+    for (const { id } of written.workouts.delete) {
+      const stored = rows.workouts.find((w) => w.id === id);
+      if (stored && !stored.deleted && stored.inputMethod === 'health_import')
+        stored.deleted = true;
+    }
+    if (written.weights.upsert.length > 0) this.followLatestWeight(rows, follow, at);
+    return { plan: written };
+  }
+
+  async deleteImportedHealth(userId: string, follow: LatestWeightFollow, at: Date) {
+    const rows = this.rows(userId);
+    if (!rows.profile) return null;
+    const weights = rows.weights.filter((w) => w.source === 'health_import').length;
+    rows.weights = rows.weights.filter((w) => w.source !== 'health_import');
+    let sleepDays = 0;
+    rows.checkins = rows.checkins.flatMap((c) => {
+      const change = clearImportedSleep(c);
+      if (change === 'keep') return [c];
+      if (c.deletedAt === null) sleepDays += 1;
+      return change === 'delete' ? [] : [{ ...c, ...change }];
+    });
+    const workouts = rows.workouts.filter(
+      (w) => w.inputMethod === 'health_import' && !w.deleted,
+    ).length;
+    rows.workouts = rows.workouts.filter((w) => w.inputMethod !== 'health_import');
+    if (weights > 0) this.followLatestWeight(rows, follow, at);
+    return { sleepDays, weights, workouts };
+  }
+
   async listWeights(userId: string, from: string, to: string) {
     return this.rows(userId).weights.filter((w) => w.localDate >= from && w.localDate <= to);
   }
@@ -353,7 +507,6 @@ export class FakeStore implements Store {
   ) {
     const rows = this.rows(userId);
     if (!rows.profile) return null;
-    const iso = at.toISOString();
     const stored = rows.weights.find((w) => w.localDate === write.localDate);
     if (!write.entry) {
       rows.weights = rows.weights.filter((w) => w.localDate !== write.localDate);
@@ -361,32 +514,15 @@ export class FakeStore implements Store {
       this.putWeight(rows, {
         localDate: write.localDate,
         weightKg: write.entry.weightKg,
-        source: 'manual',
+        source: write.entry.source,
         recordedAt: new Date(write.entry.recordedAt).toISOString(),
       });
     }
-    const current = rows.targets.find((t) => t.validTo === null);
-    const previousTargets = current ? (({ validTo: _, ...t }) => t)(current) : null;
-    const decision = decide({
-      profile: rows.profile,
-      targets: previousTargets,
-      latest: rows.weights.at(-1) ?? null,
-      recent: rows.weights.filter((w) => w.localDate >= write.recentFrom),
-    });
-    if (decision) {
-      rows.profile = {
-        ...rows.profile,
-        weightKg: decision.weightKg,
-        goal: decision.goal,
-        safetyFlags: decision.safetyFlags,
-      };
-      if (decision.newTargets !== undefined) {
-        for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
-        if (decision.newTargets) {
-          rows.targets.push({ ...decision.newTargets, validFrom: iso, validTo: null });
-        }
-      }
-    }
+    const previousTargets = this.followLatestWeight(
+      rows,
+      { recentFrom: write.recentFrom, decide },
+      at,
+    );
     return {
       entry: rows.weights.find((w) => w.localDate === write.localDate) ?? null,
       previousTargets,
@@ -728,7 +864,9 @@ export class FakeStore implements Store {
   // Exercise catalog and workout log (spec 009), same semantics as `store/training-store.ts`.
 
   private liveWorkouts(rows: UserRows): Workout[] {
-    return rows.workouts.filter((w) => !w.deleted).map(({ deleted: _, ...w }) => w);
+    return rows.workouts
+      .filter((w) => !w.deleted)
+      .map(({ deleted: _, externalId: _id, ...w }) => w);
   }
 
   async listExerciseCatalog() {
@@ -795,12 +933,17 @@ export class FakeStore implements Store {
         ...structuredClone(workout),
         startedAt: new Date(workout.startedAt).toISOString(),
         recordedAt: new Date(workout.recordedAt).toISOString(),
+        importPlatform: stored?.importPlatform ?? null,
+        originName: stored?.originName ?? null,
+        externalId: stored?.externalId ?? null,
         deleted: false,
       };
       rows.workouts = [...rows.workouts.filter((w) => w.id !== workout.id), next];
     }
     const current = rows.workouts.find((w) => w.id === workout.id);
-    return current && !current.deleted ? (({ deleted: _, ...w }) => w)(current) : null;
+    return current && !current.deleted
+      ? (({ deleted: _, externalId: _id, ...w }) => w)(current)
+      : null;
   }
 
   async listCheckins(userId: string, from: string, to: string) {
@@ -1185,10 +1328,11 @@ export class FakeStore implements Store {
         .flatMap((f) =>
           (this.recipeIngredients.get(f.id) ?? []).map((i) => ({ recipeId: f.id, ...i })),
         ),
-      workouts: this.liveWorkouts(rows)
+      workouts: rows.workouts
+        .filter((w) => !w.deleted)
+        .map(({ deleted: _, ...w }) => ({ ...w, externalId: w.externalId ?? null }))
         .sort(newestWorkoutFirst)
-        .reverse()
-        .map((w) => ({ ...w, externalId: null })),
+        .reverse(),
       customExercises: this.customExercises
         .filter((e) => e.ownerId === userId)
         .map((e) => ({ ...e.exercise, deletedAt: e.deletedAt })),

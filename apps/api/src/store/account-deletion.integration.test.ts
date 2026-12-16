@@ -209,7 +209,11 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       {
         localDate: TODAY,
         recentFrom: TODAY,
-        entry: { weightKg: 90, recordedAt: new Date(now.getTime() - 60_000).toISOString() },
+        entry: {
+          weightKg: 90,
+          source: 'manual',
+          recordedAt: new Date(now.getTime() - 60_000).toISOString(),
+        },
       },
       () => null,
       now,
@@ -221,7 +225,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       {
         localDate: TODAY,
         recentFrom: TODAY,
-        entry: { weightKg: 69.4, recordedAt: later.toISOString() },
+        entry: { weightKg: 69.4, source: 'manual', recordedAt: later.toISOString() },
       },
       ({ profile, latest }) => ({
         weightKg: latest?.weightKg ?? profile.weightKg,
@@ -274,7 +278,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       {
         localDate: TODAY,
         recentFrom: TODAY,
-        entry: { weightKg: 70, recordedAt: later.toISOString() },
+        entry: { weightKg: 70, source: 'manual', recordedAt: later.toISOString() },
       },
       () => null,
       later,

@@ -3,6 +3,7 @@ import type {
   ConsentKind,
   PlannedActivity,
   SafetyFlag,
+  StoredTargets,
   WorkBlock,
 } from '@pt/contracts';
 import { SafetyFlagSchema } from '@pt/contracts';
@@ -20,13 +21,14 @@ import {
   sql,
   type Db,
 } from '@pt/db';
-import { FAILED_AI_STATUSES, type Store } from '../deps';
+import { FAILED_AI_STATUSES, type LatestWeightFollow, type Store } from '../deps';
 import { SafetyEventActionSchema, SafetyEventSourceSchema, type SafetyEvent } from '@pt/contracts';
 import { createBetaStore } from './beta-store';
 import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createCommunityStore, exportCommunity } from './community-store';
 import { createDishStore } from './dish-store';
+import { createHealthStore } from './health-store';
 import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
 import { createProStore, exportProfessionals } from './pro-store';
@@ -222,10 +224,78 @@ function toWeight(row: WeightRow) {
   return {
     localDate: row.localDate,
     weightKg: row.weightKg,
-    // The column arrives with migration 0026 (spec 027); until then every weight is typed
-    source: 'manual' as const,
+    source: row.source,
     recordedAt: row.recordedAt.toISOString(),
   };
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Inside a transaction that locked the profile row: the profile follows the user's most recent weight
+ * (spec 003 AC10–AC13), for a weight write, a health import or the deletion of imported data (spec 027).
+ */
+async function followLatestWeight(
+  tx: Tx,
+  userId: string,
+  profile: ProfileRow,
+  follow: LatestWeightFollow,
+  at: Date,
+): Promise<StoredTargets | null> {
+  const [[latest], recent, profileRows, [targets]] = await Promise.all([
+    tx
+      .select()
+      .from(bodyMeasurements)
+      .where(eq(bodyMeasurements.userId, userId))
+      .orderBy(desc(bodyMeasurements.localDate))
+      .limit(1),
+    tx
+      .select()
+      .from(bodyMeasurements)
+      .where(
+        and(
+          eq(bodyMeasurements.userId, userId),
+          gte(bodyMeasurements.localDate, follow.recentFrom),
+        ),
+      )
+      .orderBy(asc(bodyMeasurements.localDate)),
+    loadProfileRows(tx, userId),
+    tx
+      .select()
+      .from(nutritionTargets)
+      .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)))
+      .orderBy(desc(nutritionTargets.validFrom))
+      .limit(1),
+  ]);
+  const previousTargets = targets ? toTargets(targets) : null;
+
+  const decision = follow.decide({
+    profile: toProfile(profile, profileRows),
+    targets: previousTargets,
+    latest: latest ? toWeight(latest) : null,
+    recent: recent.map(toWeight),
+  });
+  if (decision) {
+    await tx
+      .update(profiles)
+      .set({
+        weightKg: decision.weightKg,
+        goal: decision.goal,
+        safetyFlags: decision.safetyFlags,
+        updatedAt: at,
+      })
+      .where(eq(profiles.id, userId));
+    if (decision.newTargets !== undefined) {
+      await tx
+        .update(nutritionTargets)
+        .set({ validTo: at })
+        .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)));
+      if (decision.newTargets) {
+        await tx.insert(nutritionTargets).values({ userId, ...decision.newTargets, validFrom: at });
+      }
+    }
+  }
+  return previousTargets;
 }
 
 export function createDrizzleStore(db: Db): Store {
@@ -243,6 +313,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createCommunityStore(db),
     ...createTrainingStore(db),
     ...createCheckinStore(db),
+    ...createHealthStore(db, followLatestWeight),
     ...createWaterStore(db),
     ...createStrengthStore(db),
     ...createPlanStore(db),
@@ -408,6 +479,7 @@ export function createDrizzleStore(db: Db): Store {
         if (write.entry) {
           const entry = {
             weightKg: write.entry.weightKg,
+            source: write.entry.source,
             recordedAt: new Date(write.entry.recordedAt),
             updatedAt: at,
           };
@@ -424,62 +496,14 @@ export function createDrizzleStore(db: Db): Store {
           await tx.delete(bodyMeasurements).where(day);
         }
 
-        const [[entry], [latest], recent, profileRows, [targets]] = await Promise.all([
-          tx.select().from(bodyMeasurements).where(day),
-          tx
-            .select()
-            .from(bodyMeasurements)
-            .where(eq(bodyMeasurements.userId, userId))
-            .orderBy(desc(bodyMeasurements.localDate))
-            .limit(1),
-          tx
-            .select()
-            .from(bodyMeasurements)
-            .where(
-              and(
-                eq(bodyMeasurements.userId, userId),
-                gte(bodyMeasurements.localDate, write.recentFrom),
-              ),
-            )
-            .orderBy(asc(bodyMeasurements.localDate)),
-          loadProfileRows(tx, userId),
-          tx
-            .select()
-            .from(nutritionTargets)
-            .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)))
-            .orderBy(desc(nutritionTargets.validFrom))
-            .limit(1),
-        ]);
-        const previousTargets = targets ? toTargets(targets) : null;
-
-        const decision = decide({
-          profile: toProfile(profile, profileRows),
-          targets: previousTargets,
-          latest: latest ? toWeight(latest) : null,
-          recent: recent.map(toWeight),
-        });
-        if (decision) {
-          await tx
-            .update(profiles)
-            .set({
-              weightKg: decision.weightKg,
-              goal: decision.goal,
-              safetyFlags: decision.safetyFlags,
-              updatedAt: at,
-            })
-            .where(eq(profiles.id, userId));
-          if (decision.newTargets !== undefined) {
-            await tx
-              .update(nutritionTargets)
-              .set({ validTo: at })
-              .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)));
-            if (decision.newTargets) {
-              await tx
-                .insert(nutritionTargets)
-                .values({ userId, ...decision.newTargets, validFrom: at });
-            }
-          }
-        }
+        const previousTargets = await followLatestWeight(
+          tx,
+          userId,
+          profile,
+          { recentFrom: write.recentFrom, decide },
+          at,
+        );
+        const [entry] = await tx.select().from(bodyMeasurements).where(day);
         return { entry: entry ? toWeight(entry) : null, previousTargets };
       });
     },

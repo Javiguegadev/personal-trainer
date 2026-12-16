@@ -71,11 +71,15 @@ import type {
   StrengthComparison,
   StrengthGroup,
   StrengthReference,
+  HealthImportRequest,
+  RecordSource,
 } from '@pt/contracts';
 import type {
   AnswerRefusal,
   CohortCandidate,
   ExerciseSetRow,
+  HealthImportPlan,
+  HealthImportState,
   LoggableExercise,
   PlanChanges,
   RatioSession,
@@ -144,7 +148,34 @@ export interface WeightWrite {
   localDate: string;
   /** First day of `WeightState.recent`. */
   recentFrom: string;
-  entry: { weightKg: number; recordedAt: string } | null;
+  /** `source`: `health_import` for a held imported weight the user added (spec 027 AC11). */
+  entry: { weightKg: number; source: RecordSource; recordedAt: string } | null;
+}
+
+/**
+ * How a write that may change the most recent weight lets the profile follow it (spec 003 AC10, spec
+ * 027 AC12): the first day of `WeightState.recent`, and what the profile becomes.
+ */
+export interface LatestWeightFollow {
+  recentFrom: string;
+  decide: (state: WeightState) => WeightDecision | null;
+}
+
+/** What a health import reads (spec 027): the state of `planHealthImport`, and the profile's flags. */
+export interface HealthImportRead extends Omit<HealthImportState, 'weightsIgnored'> {
+  safetyFlags: SafetyFlag[];
+}
+
+export interface HealthImportWriteResult {
+  /** The plan as written. A row another write took first meanwhile is left as that write made it. */
+  plan: HealthImportPlan;
+}
+
+/** What "Borrar los datos importados" removed (spec 027 AC6). */
+export interface ImportedDeleteResult {
+  sleepDays: number;
+  weights: number;
+  workouts: number;
 }
 
 /** What `writeWeight` shows its `decide` callback, read inside the transaction after the write. */
@@ -408,6 +439,31 @@ export interface Store {
     decide: (state: WeightState) => WeightDecision | null,
     at: Date,
   ): Promise<WeightWriteResult | null>;
+  /**
+   * In one transaction (spec 027 AC17): locks the profile; reads the check-ins of the request's sleep
+   * days, the weight log from 7 days before its first weight day, its workouts (a day around each)
+   * and every row with one of its store ids; asks `plan` what to write and writes it (new workouts
+   * get a random id); when a weight was written, the profile follows the most recent one as in
+   * `writeWeight`. Returns null when the user has no profile (nothing is written).
+   */
+  importHealth(
+    userId: string,
+    request: HealthImportRequest,
+    plan: (read: HealthImportRead) => HealthImportPlan,
+    follow: LatestWeightFollow,
+    at: Date,
+  ): Promise<HealthImportWriteResult | null>;
+  /**
+   * "Borrar los datos importados" in one transaction (spec 027 AC6, D7): deletes the imported weights
+   * (the profile follows the log as after a weight delete), clears imported sleep (`clearImportedSleep`
+   * of @pt/core: a check-in left with nothing is deleted for good) and deletes for good the imported
+   * workouts the user never edited, tombstones included. Null when the user has no profile.
+   */
+  deleteImportedHealth(
+    userId: string,
+    follow: LatestWeightFollow,
+    at: Date,
+  ): Promise<ImportedDeleteResult | null>;
   /**
    * In one transaction (spec 015 AC11, spec 017 AC1, AC6): locks the profile, asks `decide` what its
    * goal, flags and targets become, applies it and records its safety event. Returns true when something

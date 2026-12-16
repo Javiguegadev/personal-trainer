@@ -9,7 +9,7 @@ import {
   CheckinSaveResponseSchema,
   CheckinUpsertRequestSchema,
 } from '@pt/contracts';
-import { checkCheckinWrite, daysBetween } from '@pt/core';
+import { checkCheckinWrite, checkinSleepSource, daysBetween } from '@pt/core';
 import type { Deps } from '../../deps';
 import { apiError, createRouter } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
@@ -108,16 +108,21 @@ export function checkinRoutes(deps: Deps) {
     })
     .openapi(putCheckin, async (c) => {
       const { localDate } = c.req.valid('param');
-      const { today, ...answers } = c.req.valid('json');
+      const { today, sleepSource, ...answers } = c.req.valid('json');
       const invalid = checkCheckinWrite(
         { localDate, today, recordedAt: answers.recordedAt },
         deps.now(),
       );
       if (invalid) return apiError(c, 400, 'validation_error', invalid);
+      // An imported sleep stays imported only while it is the stored imported value (spec 027 AC9, D2).
+      const [stored] =
+        sleepSource === 'health_import'
+          ? await deps.store.listCheckins(c.var.user.userId, localDate, localDate)
+          : [];
       const checkin = await deps.store.upsertCheckin(c.var.user.userId, {
         localDate,
         ...answers,
-        source: 'manual',
+        source: sleepSource === 'health_import' ? checkinSleepSource(stored, answers) : 'manual',
       });
       return c.json({ checkin }, 200);
     })

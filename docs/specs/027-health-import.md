@@ -236,7 +236,7 @@ RLS: unchanged; users read only their own rows and every write goes through `app
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1 (review, 2026-12-16): two imported copies of one workout from different apps keep the first one
     (AC14), as proposed.
@@ -283,3 +283,8 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     reading, so a check-in or a weight the user saves that morning wins a conflict with a sync that
     was queued offline (spec 011 AC15, spec 003 AC20). Updating an imported sleep keeps the row's
     `recorded_at`.
+  - D16 (api, 2026-12-16): one store call per sync (`importHealth`) locks the profile, reads only the
+    request's days (workouts a day around them, and every row with one of its store ids) and writes
+    with guards, so a write the user made meanwhile keeps its row. An imported workout gets the
+    request's `recordedAt`; a store deletion leaves `recorded_at` as it was, so an edit made offline
+    before still wins. "Borrar los datos importados" counts only rows that were live.

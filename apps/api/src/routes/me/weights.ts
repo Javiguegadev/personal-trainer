@@ -96,7 +96,10 @@ export function weightRoutes(deps: Deps) {
       const result = await writeWeight(
         deps,
         c.var.user.userId,
-        { localDate, entry: { weightKg: body.weightKg, recordedAt: body.recordedAt } },
+        {
+          localDate,
+          entry: { weightKg: body.weightKg, source: body.source, recordedAt: body.recordedAt },
+        },
         body.today,
       );
       if (!result) return apiError(c, 400, 'validation_error', { profile: 'required' });
