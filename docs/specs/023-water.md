@@ -69,7 +69,8 @@ day, and to count what I drink with one tap, so that I drink enough without gues
   _(free)_
 - **AC2** — Given a day with logged sessions and planned ones, then only the logged ones count; given
   only planned ones, then they count; given a training sum above 1.5 L, then the part is 1.5 L.
-  _(free)_
+  _(free)_ Amended by spec 027 D19 (2026-12-16): on today or a later day, a logged session replaces
+  only the planned ones of its kind; the planned ones of other kinds still count.
 - **AC3** — Given the user's own target, then it is the day's target with source `custom` and no parts;
   given the `medical_condition` or the `pregnancy` flag and no own target, then the source is `none`,
   no number is shown, and the card offers "Poner mi objetivo" with the line "Si tu médico te ha

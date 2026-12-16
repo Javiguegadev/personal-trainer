@@ -17,6 +17,8 @@ export const HEALTH_IMPORT_LIMITS = {
   sleepDaysMax: 31,
   weightDaysMax: 31,
   workoutsMax: 200,
+  /** Imported workouts stop at this many a day, so the user keeps room for their own (D21). */
+  workoutsPerDayMax: 6,
   deletedWorkoutIdsMax: 200,
   externalIdMax: 128,
   originNameMax: 60,

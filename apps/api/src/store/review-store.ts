@@ -1,5 +1,5 @@
 import type { ReviewReason, WeeklyReview } from '@pt/contracts';
-import { and, asc, desc, eq, gte, isNull, lte, schema, type Db } from '@pt/db';
+import { and, asc, desc, eq, gte, isNull, lte, ne, schema, type Db } from '@pt/db';
 import type { CalibrationWrite, Store } from '../deps';
 
 const {
@@ -108,6 +108,8 @@ export function createReviewStore(
               gte(workouts.localDate, from),
               lte(workouts.localDate, to),
               isNull(workouts.deletedAt),
+              // An imported copy is not the user logging (spec 027 D18).
+              ne(workouts.inputMethod, 'health_import'),
             ),
           ),
         db
@@ -118,6 +120,7 @@ export function createReviewStore(
               eq(bodyMeasurements.userId, userId),
               gte(bodyMeasurements.localDate, from),
               lte(bodyMeasurements.localDate, to),
+              eq(bodyMeasurements.source, 'manual'),
             ),
           ),
       ]);

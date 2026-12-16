@@ -29,7 +29,9 @@ const empty: HealthImportState = {
   checkins: [],
   weights: [],
   workouts: [],
+  profileWeightKg: 70,
   weightsIgnored: false,
+  holdAllWeights: false,
 };
 
 const sleepDay = (localDate: string, minutes: number) => ({
@@ -143,16 +145,44 @@ describe('planHealthImport: weight (spec 027 AC10, AC11)', () => {
     expect(same.weights.skipped).toEqual([TODAY]);
   });
 
-  it('holds a weight more than 3 % away from the latest of the 7 days before it', () => {
+  it('holds a weight more than 3 % away from the latest weight before it, whatever its age (D17)', () => {
     const state = {
       ...empty,
-      weights: [{ localDate: '2026-12-14', weightKg: 70, source: 'manual' as const }],
+      profileWeightKg: 90,
+      weights: [{ localDate: '2026-10-01', weightKg: 70, source: 'manual' as const }],
     };
     const plan = planHealthImport(request({ weights: [weight(TODAY, 72.2)] }), state);
     expect(plan.weights.upsert).toEqual([]);
     expect(plan.weights.held).toEqual([{ ...weight(TODAY, 72.2), previousKg: 70 }]);
     const close = planHealthImport(request({ weights: [weight(TODAY, 72.1)] }), state);
     expect(close.weights.upsert.map((w) => w.weightKg)).toEqual([72.1]);
+  });
+
+  it('with no weight before it, compares with the profile weight', () => {
+    const state = { ...empty, profileWeightKg: 82 };
+    const plan = planHealthImport(request({ weights: [weight(TODAY, 58)] }), state);
+    expect(plan.weights.held).toEqual([{ ...weight(TODAY, 58), previousKg: 82 }]);
+  });
+
+  it('a shared scale never takes over: held days do not become the reference (D17)', () => {
+    const state = { ...empty, profileWeightKg: 82 };
+    const days = [
+      weight('2026-12-01', 82),
+      ...Array.from({ length: 14 }, (_, i) =>
+        weight(`2026-12-${String(i + 2).padStart(2, '0')}`, 58),
+      ),
+    ];
+    const plan = planHealthImport(request({ weights: days }), state);
+    expect(plan.weights.upsert.map((w) => w.localDate)).toEqual(['2026-12-01']);
+    expect(plan.weights.held).toHaveLength(14);
+    expect(new Set(plan.weights.held.map((h) => h.previousKg))).toEqual(new Set([82]));
+  });
+
+  it('holds every imported weight of a minor for a tap (D17)', () => {
+    const state = { ...empty, holdAllWeights: true };
+    const plan = planHealthImport(request({ weights: [weight(TODAY, 70.2)] }), state);
+    expect(plan.weights.upsert).toEqual([]);
+    expect(plan.weights.held).toEqual([{ ...weight(TODAY, 70.2), previousKg: 70 }]);
   });
 
   it('compares each day with the import’s own earlier days, oldest first', () => {
@@ -237,8 +267,8 @@ describe('planHealthImport: workouts (spec 027 AC14, AC16)', () => {
     expect(both.workouts.skipped).toEqual(['hk-strava']);
   });
 
-  it('stops at 10 workouts a day', () => {
-    const day = Array.from({ length: 10 }, (_, i) =>
+  it('stops at 6 workouts a day, so the user always has room for their own (D21)', () => {
+    const day = Array.from({ length: 6 }, (_, i) =>
       stored({
         id: `w-${i}`,
         inputMethod: 'manual',

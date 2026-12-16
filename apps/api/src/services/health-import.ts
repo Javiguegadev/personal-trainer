@@ -10,7 +10,7 @@ import { latestWeightFollow, visibleTargetsChange } from './weights';
 /**
  * `POST /me/health/import` (spec 027 AC17): the write rules of `planHealthImport`, applied by the store
  * in one transaction. With the numbers-hidden mode no imported weight is used (AC10), whenever the
- * device was connected. Returns null when the user has no profile yet.
+ * device was connected; a minor's imported weights all wait for a tap (D17). Returns null when the user has no profile yet.
  */
 export async function importHealth(
   deps: Deps,
@@ -25,6 +25,7 @@ export async function importHealth(
       planHealthImport(request, {
         ...state,
         weightsIgnored: safetyFlags.includes('ed_soft_stop'),
+        holdAllWeights: safetyFlags.includes('teen_limited'),
       }),
     follow,
     deps.now(),

@@ -93,6 +93,14 @@ export function weightRoutes(deps: Deps) {
       const body = c.req.valid('json');
       const invalid = checkWeightWrite({ localDate, ...body }, deps.now());
       if (invalid) return apiError(c, 400, 'validation_error', invalid);
+      if (body.source === 'health_import') {
+        // With the numbers-hidden mode no imported weight is used, held ones included (spec 027 AC10).
+        const safety = await deps.store.getSafetyContext(c.var.user.userId, localDate);
+        if (safety.flags.includes('ed_soft_stop')) {
+          const [entry] = await deps.store.listWeights(c.var.user.userId, localDate, localDate);
+          return c.json({ entry: entry ?? null, targetsChange: null }, 200);
+        }
+      }
       const result = await writeWeight(
         deps,
         c.var.user.userId,

@@ -35,18 +35,22 @@ describe('mainSleepByDay (spec 027 AC7)', () => {
     expect(mainSleepByDay([watch, phone], midnight)[0]?.minutes).toBe(480);
   });
 
-  it('splits a block where the gap is over 90 min and keeps the longest one', () => {
-    const early = s('2026-12-14T21:00', '2026-12-14T22:00');
-    const night = s('2026-12-14T23:31', '2026-12-15T06:31');
-    expect(mainSleepByDay([early, night], midnight)).toEqual([
-      { localDate: '2026-12-15', minutes: 420, endedAt: '2026-12-15T05:31:00.000Z' },
+  it('sums the parts of a fragmented night: a long awakening does not cut it (D20)', () => {
+    const first = s('2026-12-14T23:00', '2026-12-15T02:00');
+    const second = s('2026-12-15T03:45', '2026-12-15T07:30');
+    expect(mainSleepByDay([first, second], midnight)).toEqual([
+      { localDate: '2026-12-15', minutes: 180 + 225, endedAt: '2026-12-15T06:30:00.000Z' },
     ]);
+    const almostThreeHours = s('2026-12-15T04:59', '2026-12-15T07:30');
+    expect(mainSleepByDay([first, almostThreeHours], midnight)[0]?.minutes).toBe(180 + 151);
   });
 
-  it('keeps a gap of exactly 90 min inside the block', () => {
-    const first = s('2026-12-14T22:00', '2026-12-15T00:00');
-    const second = s('2026-12-15T01:30', '2026-12-15T06:30');
-    expect(mainSleepByDay([first, second], midnight)[0]?.minutes).toBe(120 + 300);
+  it('splits where the gap is 3 h or more, and keeps the longest block', () => {
+    const early = s('2026-12-14T19:00', '2026-12-14T20:00');
+    const night = s('2026-12-14T23:00', '2026-12-15T06:00');
+    expect(mainSleepByDay([early, night], midnight)).toEqual([
+      { localDate: '2026-12-15', minutes: 420, endedAt: '2026-12-15T05:00:00.000Z' },
+    ]);
   });
 
   it('never adds a nap to the night', () => {
@@ -66,6 +70,13 @@ describe('mainSleepByDay (spec 027 AC7)', () => {
       s('2026-12-14T23:30', '2026-12-15T06:30'),
     ];
     expect(mainSleepByDay(withAsleep, midnight)[0]?.minutes).toBe(420);
+
+    // Reading in bed right before the watch says asleep is not sleep.
+    const reading = [
+      s('2026-12-14T22:30', '2026-12-14T23:30', 'in_bed'),
+      s('2026-12-14T23:30', '2026-12-15T06:30'),
+    ];
+    expect(mainSleepByDay(reading, midnight)[0]?.minutes).toBe(420);
   });
 
   it('places a night by the day start of spec 010', () => {
@@ -77,7 +88,7 @@ describe('mainSleepByDay (spec 027 AC7)', () => {
   });
 
   it('gives no value for a main sleep under 3 h or over 16 h, never 0', () => {
-    expect(MAIN_SLEEP).toEqual({ gapMinutes: 90, minMinutes: 180, maxMinutes: 960 });
+    expect(MAIN_SLEEP).toEqual({ gapMinutes: 180, minMinutes: 180, maxMinutes: 960 });
     const short = s('2026-12-15T03:00', '2026-12-15T05:59');
     expect(mainSleepByDay([short], midnight)).toEqual([]);
     const exact = s('2026-12-15T03:00', '2026-12-15T06:00');

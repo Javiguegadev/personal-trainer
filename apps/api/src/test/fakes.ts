@@ -391,6 +391,7 @@ export class FakeStore implements Store {
     const sleepDays = new Set(request.sleep.map((d) => d.localDate));
     const written = plan({
       safetyFlags: rows.profile.safetyFlags,
+      profileWeightKg: rows.profile.weightKg,
       checkins: rows.checkins
         .filter((c) => sleepDays.has(c.localDate))
         .map((c) => ({ ...c, deleted: c.deletedAt !== null })),
@@ -918,7 +919,7 @@ export class FakeStore implements Store {
 
   async listWorkoutIdsOfDay(userId: string, localDate: string) {
     return this.liveWorkouts(this.rows(userId))
-      .filter((w) => w.localDate === localDate)
+      .filter((w) => w.localDate === localDate && w.inputMethod !== 'health_import')
       .map((w) => w.id);
   }
 
@@ -961,7 +962,12 @@ export class FakeStore implements Store {
   async upsertCheckin(userId: string, checkin: DailyCheckin) {
     const rows = this.rows(userId);
     const stored = rows.checkins.find((c) => c.localDate === checkin.localDate);
-    if (!stored || Date.parse(stored.recordedAt) <= Date.parse(checkin.recordedAt)) {
+    const importOnly =
+      stored?.source === 'health_import' &&
+      stored.stress === null &&
+      stored.workShift === null &&
+      !stored.deletedAt;
+    if (!stored || importOnly || Date.parse(stored.recordedAt) <= Date.parse(checkin.recordedAt)) {
       const next = {
         ...checkin,
         recordedAt: new Date(checkin.recordedAt).toISOString(),
@@ -1226,8 +1232,10 @@ export class FakeStore implements Store {
     const rows = this.rows(userId);
     const days = [
       ...rows.mealItems.filter((i) => !i.deleted).map((i) => i.localDate),
-      ...rows.workouts.filter((w) => !w.deleted).map((w) => w.localDate),
-      ...rows.weights.map((w) => w.localDate),
+      ...rows.workouts
+        .filter((w) => !w.deleted && w.inputMethod !== 'health_import')
+        .map((w) => w.localDate),
+      ...rows.weights.filter((w) => w.source === 'manual').map((w) => w.localDate),
     ].filter((day) => day >= from && day <= to);
     return [...new Set(days)].sort();
   }

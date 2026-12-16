@@ -162,7 +162,10 @@ export interface LatestWeightFollow {
 }
 
 /** What a health import reads (spec 027): the state of `planHealthImport`, and the profile's flags. */
-export interface HealthImportRead extends Omit<HealthImportState, 'weightsIgnored'> {
+export interface HealthImportRead extends Omit<
+  HealthImportState,
+  'weightsIgnored' | 'holdAllWeights'
+> {
   safetyFlags: SafetyFlag[];
 }
 
@@ -643,7 +646,8 @@ export interface Store {
   deleteCustomExercise(userId: string, id: string, recordedAt: string): Promise<void>;
   /** Live workouts dated from `from` to `to` (inclusive), newest first. */
   listWorkouts(userId: string, from: string, to: string): Promise<Workout[]>;
-  /** Ids of the live workouts of one day (the 10-workouts guard). */
+  /** Ids of the user's own live workouts of one day (the 10-workouts guard; imported copies do not
+   * count, so they never block the user's own logging, spec 027 D21). */
   listWorkoutIdsOfDay(userId: string, localDate: string): Promise<string[]>;
   /**
    * Replaces the workout and its sets unless the stored row of that id (live or deleted) was recorded
@@ -801,7 +805,10 @@ export interface Store {
   // Weekly review, streak and calibration (spec 014)
   /** The kcal targets history, oldest first (`validFrom` as an ISO time). */
   listTargetsHistory(userId: string): Promise<{ kcal: number; validFrom: string }[]>;
-  /** The local dates from `from` to `to` with a live meal item, a live workout or a weight entry. */
+  /**
+   * The local dates from `from` to `to` with a live meal item, a live workout or a weight entry,
+   * imported ones left out until the user edits them (spec 027 D18).
+   */
   listLoggedDays(userId: string, from: string, to: string): Promise<string[]>;
   /** When the calibration last changed, or null (AC5b). */
   getCalibrationChange(userId: string): Promise<Date | null>;

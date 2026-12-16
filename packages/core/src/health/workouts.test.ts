@@ -75,7 +75,8 @@ describe('mapHealthWorkout (spec 027 AC13)', () => {
     expect(mapHealthWorkout('apple_health', 9999)).toEqual(other);
     expect(mapHealthWorkout('health_connect', 0)).toEqual(other);
     expect(mapHealthWorkout('health_connect', 999)).toEqual(other);
-    for (const type of [33, 80, 83, 2998])
+    // 29: mind and body (meditation), like Health Connect's guided breathing (D13).
+    for (const type of [29, 33, 80, 83, 2998])
       expect(mapHealthWorkout('apple_health', type)).toBeNull();
     expect(mapHealthWorkout('health_connect', 33)).toBeNull();
   });

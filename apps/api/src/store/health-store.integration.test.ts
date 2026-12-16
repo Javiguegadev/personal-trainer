@@ -91,6 +91,7 @@ describe.skipIf(!enabled)('health import on the dev database (spec 027 AC6, AC16
         planHealthImport(request, {
           ...state,
           weightsIgnored: safetyFlags.includes('ed_soft_stop'),
+          holdAllWeights: safetyFlags.includes('teen_limited'),
         }),
       follow,
       now,
@@ -170,6 +171,22 @@ describe.skipIf(!enabled)('health import on the dev database (spec 027 AC6, AC16
       expect(after.checkins).toEqual(before.checkins);
       expect(after.workouts).toEqual(before.workouts);
       expect(after.workouts.map((w) => w.externalId)).toEqual(['hc-run-1']);
+
+      // Imported rows keep no streak and leave the user room for their own 10 (D18, D21).
+      expect(await store.listLoggedDays(userId, addDays(TODAY, -30), tomorrow)).toEqual([TODAY]);
+      expect(await store.listWorkoutIdsOfDay(userId, yesterday)).toEqual([]);
+      // A check-in the user saves fills an import-only one, even with an earlier device time.
+      const mine = await store.upsertCheckin(userId, {
+        localDate: yesterday,
+        sleepMinutes: 420,
+        stress: 'normal',
+        workShift: null,
+        shiftStartMinute: null,
+        shiftEndMinute: null,
+        source: 'manual',
+        recordedAt: iso(yesterday, '05:00'),
+      });
+      expect(mine).toMatchObject({ sleepMinutes: 420, stress: 'normal', source: 'manual' });
     },
   );
 

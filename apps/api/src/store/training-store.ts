@@ -384,7 +384,13 @@ export function createTrainingStore(db: Db): TrainingStore {
       const rows = await db
         .select({ id: workouts.id })
         .from(workouts)
-        .where(and(liveWorkouts(userId), eq(workouts.localDate, localDate)));
+        .where(
+          and(
+            liveWorkouts(userId),
+            eq(workouts.localDate, localDate),
+            ne(workouts.inputMethod, 'health_import'),
+          ),
+        );
       return rows.map((r) => r.id);
     },
 

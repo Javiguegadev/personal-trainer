@@ -64,14 +64,15 @@ export function createCheckinStore(
         recordedAt: new Date(checkin.recordedAt),
         deletedAt: null,
       };
-      // The later device time wins, also against a delete (a tombstone keeps its `recorded_at`).
+      // The later device time wins, also against a delete (a tombstone keeps its `recorded_at`). A
+      // check-in that holds only an imported sleep is the user's to fill in, whatever its time (spec 027).
       await db
         .insert(dailyCheckins)
         .values({ userId, localDate: checkin.localDate, ...answers })
         .onConflictDoUpdate({
           target: [dailyCheckins.userId, dailyCheckins.localDate],
           set: { ...answers, updatedAt: sql`now()` },
-          setWhere: sql`${dailyCheckins.recordedAt} <= ${checkin.recordedAt}::timestamptz`,
+          setWhere: sql`${dailyCheckins.recordedAt} <= ${checkin.recordedAt}::timestamptz or (${dailyCheckins.source} = 'health_import' and ${dailyCheckins.stress} is null and ${dailyCheckins.workShift} is null and ${dailyCheckins.deletedAt} is null)`,
         });
       return liveCheckin(db, userId, checkin.localDate);
     },

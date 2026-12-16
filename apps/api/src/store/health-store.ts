@@ -1,7 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { SafetyFlagSchema } from '@pt/contracts';
 import { addDays, clearImportedSleep, type StoredWorkoutForImport } from '@pt/core';
-import { and, eq, gte, inArray, isNull, lte, or, schema, sql, type Db, type SQL } from '@pt/db';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  schema,
+  sql,
+  type Db,
+  type SQL,
+} from '@pt/db';
 import type { LatestWeightFollow, Store } from '../deps';
 
 const { bodyMeasurements, dailyCheckins, profiles, workouts } = schema;
@@ -63,7 +77,7 @@ export function createHealthStore(
           );
         }
 
-        const [checkins, weights, workoutList] = await Promise.all([
+        const [checkins, weights, before, workoutList] = await Promise.all([
           sleepDays.length === 0
             ? []
             : tx
@@ -83,11 +97,24 @@ export function createHealthStore(
                 .where(
                   and(
                     eq(bodyMeasurements.userId, userId),
-                    // The 3 % rule compares with the latest weight of the 7 days before (spec 003).
-                    gte(bodyMeasurements.localDate, addDays(weightDays[0]!, -7)),
+                    gte(bodyMeasurements.localDate, weightDays[0]!),
                     lte(bodyMeasurements.localDate, weightDays.at(-1)!),
                   ),
                 ),
+          // The 3 % rule compares with the latest weight before, whatever its age (D17).
+          weightDays.length === 0
+            ? []
+            : tx
+                .select()
+                .from(bodyMeasurements)
+                .where(
+                  and(
+                    eq(bodyMeasurements.userId, userId),
+                    lt(bodyMeasurements.localDate, weightDays[0]!),
+                  ),
+                )
+                .orderBy(desc(bodyMeasurements.localDate))
+                .limit(1),
           workoutRows.length === 0
             ? []
             : tx
@@ -119,7 +146,8 @@ export function createHealthStore(
             recordedAt: c.recordedAt.toISOString(),
             deleted: c.deletedAt !== null,
           })),
-          weights: weights.map((w) => ({
+          profileWeightKg: profile.weightKg,
+          weights: [...before, ...weights].map((w) => ({
             localDate: w.localDate,
             weightKg: w.weightKg,
             source: w.source,

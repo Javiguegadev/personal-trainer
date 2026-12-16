@@ -1,6 +1,5 @@
 import {
   HEALTH_IMPORT_LIMITS,
-  WORKOUT_LIMITS,
   type CheckinSource,
   type DailyCheckin,
   type HealthHeldWeight,
@@ -14,7 +13,7 @@ import {
 } from '@pt/contracts';
 import { addDays, daysBetween } from '../dates';
 import { checkClientDates } from '../profile/evaluate';
-import { weightNeedingConfirmation } from '../weight/form';
+import { WEIGHT_CONFIRM_RATIO } from '../weight/form';
 import { workoutsOverlap } from './workouts';
 
 /**
@@ -52,16 +51,20 @@ export interface StoredWorkoutForImport {
 }
 
 /**
- * What the store reads for one request: the check-ins of its sleep days; the weight log from 7 days
- * before its first weight day; the workouts of its days (the day before and after too) and every row
- * with one of its store ids, whatever its day.
+ * What the store reads for one request: the check-ins of its sleep days; the weight log of its weight
+ * days and the latest entry before the first one, whatever its age; the workouts of its days (the day
+ * before and after too) and every row with one of its store ids, whatever its day.
  */
 export interface HealthImportState {
   checkins: readonly StoredCheckinForImport[];
   weights: readonly StoredWeightForImport[];
   workouts: readonly StoredWorkoutForImport[];
+  /** The reference of a weight with no entry before it (D17). */
+  profileWeightKg: number;
   /** The profile has the numbers-hidden mode (`ed_soft_stop`): no imported weight is used (AC10). */
   weightsIgnored: boolean;
+  /** A minor (`teen_limited`): every imported weight waits for a tap (D17). */
+  holdAllWeights: boolean;
 }
 
 export interface HealthImportPlan {
@@ -114,6 +117,23 @@ function planSleep(
   return plan;
 }
 
+/**
+ * What an imported weight is compared with (D17): the latest weight before its day, whatever its age,
+ * or the profile weight. A held weight never becomes one, so a shared scale cannot take over.
+ */
+function referenceWeight(
+  localDate: string,
+  log: ReadonlyMap<string, StoredWeightForImport>,
+  profileWeightKg: number,
+): number {
+  let latest: StoredWeightForImport | null = null;
+  for (const entry of log.values()) {
+    if (entry.localDate < localDate && (!latest || entry.localDate > latest.localDate))
+      latest = entry;
+  }
+  return latest?.weightKg ?? profileWeightKg;
+}
+
 function planWeights(
   request: HealthImportRequest,
   state: HealthImportState,
@@ -131,8 +151,9 @@ function planWeights(
       plan.skipped.push(day.localDate);
       continue;
     }
-    const previousKg = weightNeedingConfirmation(day.weightKg, day.localDate, [...log.values()]);
-    if (previousKg !== null) {
+    const previousKg = referenceWeight(day.localDate, log, state.profileWeightKg);
+    const away = Math.abs(day.weightKg - previousKg) / previousKg > WEIGHT_CONFIRM_RATIO;
+    if (state.holdAllWeights || away) {
       plan.held.push({ ...day, previousKg });
       continue;
     }
@@ -175,7 +196,7 @@ function planWorkouts(
     if (
       known.has(workout.externalId) ||
       taken.some((w) => workoutsOverlap(workout, w)) ||
-      liveThatDay >= WORKOUT_LIMITS.workoutsPerDayMax
+      liveThatDay >= HEALTH_IMPORT_LIMITS.workoutsPerDayMax
     ) {
       plan.skipped.push(workout.externalId);
       continue;

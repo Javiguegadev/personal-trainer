@@ -72,7 +72,7 @@ export type HealthWorkoutNameKey =
   | 'yoga'
   | 'pilates'
   | 'tai_chi'
-  | 'mind_body'
+  | 'track_and_field'
   | 'flexibility'
   | 'dance'
   | 'barre'
@@ -133,7 +133,8 @@ export const HEALTHKIT_WORKOUT_TYPES: Table = {
   26: other(null),
   27: sport('lacrosse'),
   28: sport('martial_arts'),
-  29: other('mind_body'),
+  // Mind and body (meditation, mindful cool-downs): not a workout, like guided breathing (D13)
+  29: null,
   30: cardio('cardio'),
   31: sport('paddling'),
   32: other(null),
@@ -153,7 +154,7 @@ export const HEALTHKIT_WORKOUT_TYPES: Table = {
   46: m('cardio', 'swimming'),
   47: sport('table_tennis'),
   48: sport('tennis'),
-  49: m('cardio', 'running'),
+  49: sport('track_and_field'),
   50: strength,
   51: sport('volleyball'),
   52: m('cardio', 'walking'),

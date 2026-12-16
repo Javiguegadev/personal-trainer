@@ -556,3 +556,96 @@ describe('export (AC18)', () => {
     ]);
   });
 });
+
+describe('domain review fixes (D17, D18, D21)', () => {
+  beforeEach(() => onboard());
+
+  it('compares a weight with the latest one before it, whatever its age, or the profile', async () => {
+    t.store.rows(USER_ID).weights = [];
+    const res = await sync(
+      request({ weights: [{ localDate: '2026-11-05', weightKg: 58, measuredAt: at(-500000) }] }),
+    );
+    expect(res.weights.held).toEqual([
+      { localDate: '2026-11-05', weightKg: 58, measuredAt: at(-500000), previousKg: 70 },
+    ]);
+  });
+
+  it('holds every imported weight of a minor', async () => {
+    t.store.rows(USER_ID).profile!.safetyFlags = ['teen_limited'];
+    const res = await sync(
+      request({ weights: [{ localDate: '2026-11-05', weightKg: 70.2, measuredAt: at(-500000) }] }),
+    );
+    expect(res.weights.written).toEqual([]);
+    expect(res.weights.held.map((h) => h.weightKg)).toEqual([70.2]);
+  });
+
+  it('the weight route ignores an imported weight with ed_soft_stop (AC10)', async () => {
+    t.store.rows(USER_ID).profile!.safetyFlags = ['ed_soft_stop'];
+    const res = await t.call('PUT', '/me/weights/2026-11-07', {
+      weightKg: 74,
+      source: 'health_import',
+      recordedAt: at(30),
+      today: TODAY,
+    });
+    expect(res.status).toBe(200);
+    expect(WeightSaveResponseSchema.parse(await res.json())).toEqual({
+      entry: null,
+      targetsChange: null,
+    });
+    expect((await weights()).map((w) => w.localDate)).toEqual([TODAY]);
+  });
+
+  it('imported workouts and weights do not keep the streak alive', async () => {
+    await sync(
+      request({
+        weights: [{ localDate: '2026-11-05', weightKg: 70.4, measuredAt: at(-500000) }],
+        workouts: [workout()],
+      }),
+    );
+    expect(await t.store.listLoggedDays(USER_ID, '2026-11-01', TODAY)).toEqual([TODAY]);
+  });
+
+  it('imports stop at 6 a day and never block the user’s own 10', async () => {
+    const many = Array.from({ length: 8 }, (_, i) =>
+      workout({
+        externalId: `hk-walk-${i}`,
+        localDate: '2026-11-10',
+        startedAt: `2026-11-10T${String(8 + i).padStart(2, '0')}:00:00.000Z`,
+        minutes: 15,
+        activity: 'walking',
+      }),
+    );
+    const res = await sync(request({ workouts: many }));
+    expect(res.workouts.written).toHaveLength(6);
+    for (let i = 0; i < 10; i++) {
+      const own = await t.call('PUT', `/me/workouts/${crypto.randomUUID()}`, {
+        kind: 'other',
+        activity: 'other',
+        name: null,
+        minutes: 20,
+        inputMethod: 'activity',
+        localDate: '2026-11-10',
+        startedAt: `2026-11-10T${String(i).padStart(2, '0')}:30:00.000Z`,
+        sessionRpe: null,
+        recordedAt: at(i),
+        today: TODAY,
+      });
+      expect(own.status).toBe(200);
+    }
+  });
+
+  it('a check-in the user saves replaces an import-only one, whatever its device time', async () => {
+    await sync(request({ sleep: [{ localDate: TODAY, minutes: 402, endedAt: at(-600) }] }));
+    const res = await t.call(
+      'PUT',
+      `/me/checkins/${TODAY}`,
+      checkinBody({ sleepMinutes: 420, recordedAt: at(-3600) }),
+    );
+    expect(res.status).toBe(200);
+    expect((await checkins())[0]).toMatchObject({
+      sleepMinutes: 420,
+      stress: 'normal',
+      source: 'manual',
+    });
+  });
+});

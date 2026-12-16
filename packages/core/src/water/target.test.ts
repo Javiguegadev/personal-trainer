@@ -164,12 +164,27 @@ describe('waterTrainingItems (spec 023 AC2, D1, D5)', () => {
     ...over,
   });
 
-  it('counts only the logged sessions when the day has logged and planned ones', () => {
+  it('a logged session replaces the planned ones of its kind; the others still count (spec 027 D19)', () => {
     const items = waterTrainingItems({
       date: today,
       today,
       logged: [logged()],
-      planned: [planned()],
+      planned: [planned(), planned({ kind: 'gym', minutes: 90 })],
+      activities: [strength],
+    });
+    // The planned gym session is the logged one; the planned cardio is still to come.
+    expect(items).toEqual([
+      { minutes: 60, intensity: 'hard' },
+      { minutes: 40, intensity: 'moderate' },
+    ]);
+  });
+
+  it('on a past day counts only the logged sessions', () => {
+    const items = waterTrainingItems({
+      date: '2026-12-13',
+      today,
+      logged: [logged({ localDate: '2026-12-13' })],
+      planned: [planned({ localDate: '2026-12-13' })],
       activities: [strength],
     });
     expect(items).toEqual([{ minutes: 60, intensity: 'hard' }]);
