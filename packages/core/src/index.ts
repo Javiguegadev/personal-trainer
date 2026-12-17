@@ -90,6 +90,8 @@ export * from './assistant/safety';
 export * from './assistant/sentences';
 export * from './assistant/suggestions';
 export * from './knowledge/corpus';
+export * from './knowledge/numbers';
+export * from './knowledge/search';
 export * from './knowledge/sources';
 export * from './voice/voice';
 export * from './voice/command';
