@@ -18,5 +18,6 @@ export * from './training';
 export * from './strength';
 export * from './privacy';
 export * from './ai';
+export * from './plan';
 export * from './beta';
 export * from './professional';

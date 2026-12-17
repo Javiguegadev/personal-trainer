@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { authUsers } from 'drizzle-orm/supabase';
 
 /**
@@ -13,6 +13,8 @@ export const betaInvites = pgTable(
     email: text('email').primaryKey(),
     /** Who the person is, for the human (`BETA_INVITE_LIMITS.noteMaxLength`). */
     note: text('note'),
+    /** A lab account (spec 028 AC8): the premium features with the lab caps, set with `beta:invite lab`. */
+    lab: boolean('lab').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

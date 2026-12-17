@@ -39,6 +39,9 @@ import {
   ReportReasonSchema,
   ReportResolutionSchema,
   HealthPlatformSchema,
+  AiJobStatusSchema,
+  PlanContainerKindSchema,
+  PlannedOriginSchema,
 } from '@pt/contracts';
 import { pgEnum } from 'drizzle-orm/pg-core';
 
@@ -99,3 +102,8 @@ export const reportReasonEnum = pgEnum('report_reason', values(ReportReasonSchem
 export const reportResolutionEnum = pgEnum('report_resolution', values(ReportResolutionSchema));
 /** The health import (spec 027): the platform store an imported workout was read from. */
 export const healthPlatformEnum = pgEnum('health_platform', values(HealthPlatformSchema));
+/** AI jobs (spec 028, ADR 009): where a job is. */
+export const aiJobStatusEnum = pgEnum('ai_job_status', values(AiJobStatusSchema));
+/** The plan container (spec 028): what it holds, and where a planned row came from. */
+export const planContainerKindEnum = pgEnum('plan_kind', values(PlanContainerKindSchema));
+export const plannedOriginEnum = pgEnum('planned_origin', values(PlannedOriginSchema));

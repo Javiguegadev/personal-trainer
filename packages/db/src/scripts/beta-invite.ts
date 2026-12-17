@@ -4,6 +4,8 @@
  *
  *   pnpm --filter @pt/db beta:invite add ana@example.com "gym friend"
  *   pnpm --filter @pt/db beta:invite remove ana@example.com
+ *   pnpm --filter @pt/db beta:invite lab ana@example.com     (spec 028 AC11)
+ *   pnpm --filter @pt/db beta:invite unlab ana@example.com
  *   pnpm --filter @pt/db beta:invite list
  */
 import { asc, eq } from 'drizzle-orm';
@@ -25,7 +27,8 @@ async function main(): Promise<void> {
     if (command.action === 'list') {
       const rows = await db.select().from(betaInvites).orderBy(asc(betaInvites.email));
       for (const row of rows) {
-        console.log(`${row.email}\t${row.createdAt.toISOString()}\t${row.note ?? ''}`);
+        const lab = row.lab ? 'lab' : '';
+        console.log(`${row.email}\t${lab}\t${row.createdAt.toISOString()}\t${row.note ?? ''}`);
       }
       console.log(`${rows.length} invite(s)`);
     } else if (command.action === 'add') {
@@ -34,6 +37,21 @@ async function main(): Promise<void> {
         .values({ email: command.email, note: command.note })
         .onConflictDoUpdate({ target: betaInvites.email, set: { note: command.note } });
       console.log(`Invited ${command.email}`);
+    } else if (command.action === 'lab') {
+      await db
+        .insert(betaInvites)
+        .values({ email: command.email, lab: true })
+        .onConflictDoUpdate({ target: betaInvites.email, set: { lab: true } });
+      console.log(`${command.email}: lab`);
+    } else if (command.action === 'unlab') {
+      const updated = await db
+        .update(betaInvites)
+        .set({ lab: false })
+        .where(eq(betaInvites.email, command.email))
+        .returning({ email: betaInvites.email });
+      console.log(
+        updated.length ? `${command.email}: not lab` : `${command.email} was not invited`,
+      );
     } else {
       const removed = await db
         .delete(betaInvites)

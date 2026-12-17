@@ -28,7 +28,9 @@ import {
   programOriginEnum,
   workoutInputMethodEnum,
   workoutKindEnum,
+  plannedOriginEnum,
 } from './enums';
+import { planContainers } from './plan';
 import { proProposals } from './professional';
 import { knowledgeSources } from './food';
 import { profiles } from './profiles';
@@ -386,6 +388,12 @@ export const plannedWorkouts = pgTable(
     proposalId: uuid('proposal_id').references((): AnyPgColumn => proProposals.id, {
       onDelete: 'set null',
     }),
+    /** The plan container it belongs to (spec 028); a write of the client keeps it. */
+    containerId: uuid('container_id').references((): AnyPgColumn => planContainers.id, {
+      onDelete: 'set null',
+    }),
+    /** Where it came from (spec 028 AC17), set by the API: by hand, an AI plan, a proposal. */
+    origin: plannedOriginEnum('origin').notNull().default('manual'),
     /** Device time of the write: the later one wins, also against a delete (AC23). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -397,6 +405,9 @@ export const plannedWorkouts = pgTable(
   },
   (t) => [
     index('planned_workouts_user_date_idx').on(t.userId, t.localDate),
+    index('planned_workouts_container_idx')
+      .on(t.containerId)
+      .where(sql`${t.containerId} is not null`),
     // The proposal's `on delete set null` finds its rows without scanning the table.
     index('planned_workouts_proposal_idx')
       .on(t.proposalId)
