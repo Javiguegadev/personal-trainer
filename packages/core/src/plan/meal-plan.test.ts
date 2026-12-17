@@ -473,11 +473,23 @@ describe('acceptMealPlan (AC8)', () => {
     const input = planInput({ request: { days: days(2) } });
     const plan = buildMealPlan(input);
     const recordedAt = '2026-12-11T10:00:00.000Z';
-    const { items, changes, undo } = acceptMealPlan(plan, input, idSequence(), recordedAt);
+    const { items, changes, undo, container } = acceptMealPlan(
+      plan,
+      input,
+      idSequence(),
+      recordedAt,
+    );
     expect(items).toHaveLength(slotsOf(plan).length);
     expect(changes.mealItems.upserts).toEqual(items);
     expect(changes.mealItems.deletes).toEqual([]);
     expect(undo.mealItems.deletes).toEqual(items.map((i) => ({ id: i.id, recordedAt })));
+    // Spec 028 AC14: one menu container over the plan's days, every item in it.
+    expect(container).toMatchObject({ kind: 'meal', origin: 'menu', aiJobId: null, recordedAt });
+    expect(container.fromDate).toBe(MONDAY);
+    expect(container.toDate).toBe(addDays(MONDAY, 1));
+    expect(changes.mealItems.containers).toEqual([container]);
+    expect(undo.mealItems.containerDeletes).toEqual([{ id: container.id, recordedAt }]);
+    expect(items.every((i) => i.containerId === container.id && i.origin === 'menu')).toBe(true);
     const first = plan.days[0]?.slots[0];
     expect(items[0]).toMatchObject({
       localDate: MONDAY,

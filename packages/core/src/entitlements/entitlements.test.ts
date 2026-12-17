@@ -9,7 +9,14 @@ import {
   WORKOUT_DRAFT_LIMITS,
 } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
-import { canUse, MEAL_PLAN_MODES, PLANS } from './entitlements';
+import {
+  canUse,
+  isPremiumFeature,
+  isPremiumPlan,
+  MEAL_PLAN_MODES,
+  planFor,
+  PLANS,
+} from './entitlements';
 
 describe('canUse and the beta plan (spec 014 AC14)', () => {
   it('keeps the daily caps the AI routes have today', () => {
@@ -70,5 +77,28 @@ describe('the premium beta plans (spec 028 AC9)', () => {
 describe('the meal plan mode (spec 025)', () => {
   it('gives the beta the free plan until the AI plan ships', () => {
     expect(MEAL_PLAN_MODES).toEqual({ beta: 'core', beta_premium: 'core', beta_lab: 'core' });
+  });
+});
+
+describe('the plan of an account in the beta (spec 028 AC8)', () => {
+  it('gives a lab account the lab plan unless premium is off', () => {
+    expect(planFor({ lab: true, access: 'lab' })).toBe('beta_lab');
+    expect(planFor({ lab: true, access: 'beta' })).toBe('beta_lab');
+    expect(planFor({ lab: true, access: 'off' })).toBe('beta');
+  });
+
+  it('gives everyone else the premium plan only when it is open to the beta', () => {
+    expect(planFor({ lab: false, access: 'beta' })).toBe('beta_premium');
+    expect(planFor({ lab: false, access: 'lab' })).toBe('beta');
+    expect(planFor({ lab: false, access: 'off' })).toBe('beta');
+  });
+
+  it('knows the premium features and plans', () => {
+    expect(isPremiumFeature('meal_plan')).toBe(true);
+    expect(isPremiumFeature('workout_program')).toBe(true);
+    expect(isPremiumFeature('assistant')).toBe(false);
+    expect(isPremiumPlan('beta')).toBe(false);
+    expect(isPremiumPlan('beta_premium')).toBe(true);
+    expect(isPremiumPlan('beta_lab')).toBe(true);
   });
 });

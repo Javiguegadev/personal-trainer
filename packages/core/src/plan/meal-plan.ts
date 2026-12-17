@@ -18,6 +18,7 @@ import {
   type MealPlanSlot,
   type MealType,
   type Nutrients,
+  type PlanContainer,
   type PlannedMealItem,
   type Profile,
   type SafetyFlag,
@@ -37,6 +38,7 @@ import { ENERGY_RULES, blocksDecrease, energyBasis } from '../nutrition/targets'
 import { storedProfileContext } from '../profile/evaluate';
 import type { WeightPoint } from '../weight/trend';
 import type { PlanChanges } from './changes';
+import { menuContainer } from './containers';
 import { plannedMealItemFromUpsert } from './items';
 
 /**
@@ -1091,7 +1093,13 @@ export function acceptMealPlan(
   input: MealPlanInput,
   newId: () => string,
   recordedAt: string,
-): { changes: PlanChanges; undo: PlanChanges; items: PlannedMealItem[]; skipped: number } {
+): {
+  changes: PlanChanges;
+  undo: PlanChanges;
+  items: PlannedMealItem[];
+  skipped: number;
+  container: PlanContainer;
+} {
   const foods = new Map<string, Food>();
   if (offered(input)) {
     for (const { variants } of eligibleDishes(input)) {
@@ -1123,15 +1131,31 @@ export function acceptMealPlan(
       if (!('error' in row)) items.push(row);
     }
   }
+  // Spec 028 AC14: one container over the menu's days; the API sets the items' origin from it.
+  const container = menuContainer(
+    newId(),
+    plan.days.map((day) => day.localDate),
+    recordedAt,
+  );
+  const inMenu = items.map((item) => ({
+    ...item,
+    containerId: container.id,
+    origin: 'menu' as const,
+  }));
   return {
-    items,
+    items: inMenu,
     skipped,
+    container,
     changes: {
-      mealItems: { upserts: items, deletes: [] },
+      mealItems: { upserts: inMenu, deletes: [], containers: [container] },
       workouts: { upserts: [], deletes: [] },
     },
     undo: {
-      mealItems: { upserts: [], deletes: items.map((item) => ({ id: item.id, recordedAt })) },
+      mealItems: {
+        upserts: [],
+        deletes: inMenu.map((item) => ({ id: item.id, recordedAt })),
+        containerDeletes: [{ id: container.id, recordedAt }],
+      },
       workouts: { upserts: [], deletes: [] },
     },
   };

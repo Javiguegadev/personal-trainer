@@ -3,6 +3,7 @@
  * Rules: no React, no DB, no fetch, no Date.now() without injection. 100% unit-testable.
  * May import only from @pt/contracts.
  */
+export * from './ai-jobs/jobs';
 export * from './dates';
 export * from './format';
 export * from './units';
@@ -58,6 +59,7 @@ export * from './training/standing';
 export * from './training/view';
 export * from './training/write';
 export * from './plan/changes';
+export * from './plan/containers';
 export * from './plan/copy';
 export * from './plan/dish-check';
 export * from './plan/energy';

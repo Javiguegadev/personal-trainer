@@ -4,11 +4,14 @@ import {
   LABEL_SCAN_LIMITS,
   MEAL_DRAFT_LIMITS,
   PREMIUM_LIMITS,
+  PremiumFeatureSchema,
   VOICE_COMMAND_LIMITS,
   WORKOUT_DRAFT_LIMITS,
   type CappedFeature,
   type MealPlanMode,
   type PlanId,
+  type PremiumAccess,
+  type PremiumFeature,
 } from '@pt/contracts';
 
 /** The standard AI features' caps: the same on every beta plan (spec 028 AC9). */
@@ -59,4 +62,24 @@ export function canUse(
   const cap = PLANS[plan][feature];
   const remaining = Math.max(0, cap - usedToday);
   return { allowed: remaining > 0, remaining, cap };
+}
+
+/**
+ * The plan of an account in the beta (spec 028 AC8): a lab account gets `beta_lab`, everyone else
+ * `beta_premium` once `PREMIUM_AI_ACCESS=beta`; `off` turns the premium features off for all.
+ */
+export function planFor({ lab, access }: { lab: boolean; access: PremiumAccess }): PlanId {
+  if (access === 'off') return 'beta';
+  if (lab) return 'beta_lab';
+  return access === 'beta' ? 'beta_premium' : 'beta';
+}
+
+/** A premium feature runs as an AI job on Opus and stops at the premium share of the budget. */
+export function isPremiumFeature(feature: string): feature is PremiumFeature {
+  return PremiumFeatureSchema.safeParse(feature).success;
+}
+
+/** Whether a plan has any premium feature (Profile's "Plan: Beta con IA avanzada", AC12). */
+export function isPremiumPlan(plan: PlanId): boolean {
+  return PremiumFeatureSchema.options.some((feature) => PLANS[plan][feature] > 0);
 }
