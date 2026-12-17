@@ -1,8 +1,11 @@
 import {
   ASSISTANT_LIMITS,
+  CappedFeatureSchema,
   FEEDBACK_LIMITS,
   LABEL_SCAN_LIMITS,
   MEAL_DRAFT_LIMITS,
+  PREMIUM_LIMITS,
+  PremiumFeatureSchema,
   WORKOUT_DRAFT_LIMITS,
 } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +21,8 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
       workout_text: WORKOUT_DRAFT_LIMITS.textsPerDay,
       assistant: ASSISTANT_LIMITS.perDay,
       voice_command: 40,
+      meal_plan: 0,
+      workout_program: 0,
     });
   });
 
@@ -39,8 +44,31 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
   });
 });
 
+describe('the premium beta plans (spec 028 AC9)', () => {
+  it('keep the standard caps of the beta plan', () => {
+    for (const plan of ['beta_premium', 'beta_lab'] as const) {
+      for (const feature of CappedFeatureSchema.options) {
+        if (PremiumFeatureSchema.safeParse(feature).success) continue;
+        expect(PLANS[plan][feature], feature).toBe(PLANS.beta[feature]);
+      }
+    }
+  });
+
+  it('give the premium features a few uses a day, more to the lab', () => {
+    expect(canUse('beta', 'meal_plan', 0)).toEqual({ allowed: false, remaining: 0, cap: 0 });
+    expect(canUse('beta_premium', 'meal_plan', 0)).toEqual({ allowed: true, remaining: 1, cap: 1 });
+    expect(canUse('beta_premium', 'workout_program', 1).allowed).toBe(false);
+    expect(canUse('beta_lab', 'workout_program', 4)).toEqual({
+      allowed: true,
+      remaining: 1,
+      cap: 5,
+    });
+    expect(PLANS.beta_lab.meal_plan).toBe(PREMIUM_LIMITS.perDay.beta_lab);
+  });
+});
+
 describe('the meal plan mode (spec 025)', () => {
   it('gives the beta the free plan until the AI plan ships', () => {
-    expect(MEAL_PLAN_MODES.beta).toBe('core');
+    expect(MEAL_PLAN_MODES).toEqual({ beta: 'core', beta_premium: 'core', beta_lab: 'core' });
   });
 });

@@ -718,6 +718,7 @@ export function createDrizzleStore(db: Db): Store {
           grantedAt: c.grantedAt.toISOString(),
           revokedAt: c.revokedAt?.toISOString() ?? null,
         })),
+        aiJobs: [],
         aiUsage: usageRows.map((u) => ({
           feature: u.feature,
           model: u.model,

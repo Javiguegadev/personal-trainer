@@ -69,6 +69,11 @@ export const ApiErrorCodeSchema = z.enum([
   'own_recipe',
   'already_reported',
   'daily_limit',
+  // AI jobs and premium access (spec 028): a premium feature off on the user's plan, a job of that
+  // kind already running, a job that finished before its cancel
+  'not_entitled',
+  'job_running',
+  'job_finished',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

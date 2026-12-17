@@ -363,5 +363,6 @@ export async function exportPlan(db: Reader, userId: string) {
   return {
     mealItems: items.map((row) => ({ ...toPlannedItem(row), deletedAt: deletedAt(row) })),
     workouts: sessions.map((row) => ({ ...toPlannedWorkout(row), deletedAt: deletedAt(row) })),
+    containers: [],
   };
 }

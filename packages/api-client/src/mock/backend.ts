@@ -527,6 +527,9 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   own_recipe: 'You cannot rate or report your own recipe',
   already_reported: 'You already reported this recipe',
   daily_limit: 'The daily limit is reached, try again tomorrow',
+  not_entitled: 'This feature is not on your plan',
+  job_running: 'A job of this kind is already running',
+  job_finished: 'The job already finished',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -579,6 +582,9 @@ const STATUS: Record<ApiErrorCode, number> = {
   own_recipe: 400,
   already_reported: 409,
   daily_limit: 429,
+  not_entitled: 403,
+  job_running: 409,
+  job_finished: 409,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -3213,6 +3219,7 @@ export function createMockApiClient({
         plan: {
           mealItems: [...record.plannedMealItems].sort(plannedItemOrder),
           workouts: [...record.plannedWorkouts].sort(plannedSessionOrder),
+          containers: [],
         },
         // With their numbers and decisions (spec 014 AC16).
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
@@ -3231,6 +3238,7 @@ export function createMockApiClient({
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
+        aiJobs: [],
         aiUsage: record.aiUsage,
       };
     },

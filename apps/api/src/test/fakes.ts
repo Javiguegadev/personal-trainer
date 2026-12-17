@@ -1352,6 +1352,7 @@ export class FakeStore implements Store {
       plan: {
         mealItems: structuredClone(rows.plannedMealItems).sort(byDayThenTime),
         workouts: structuredClone(rows.plannedWorkouts).sort(byDayThenStart),
+        containers: [],
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
       safetyEvents: structuredClone(rows.safetyEvents),
@@ -1360,6 +1361,7 @@ export class FakeStore implements Store {
       ...this.community.export(userId),
       professionals: await this.pro.export(userId),
       consents: rows.consents,
+      aiJobs: [],
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
         model: u.model,

@@ -61,6 +61,9 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   own_recipe: 'You cannot rate or report your own recipe',
   already_reported: 'You already reported this recipe',
   daily_limit: 'The daily limit is reached, try again tomorrow',
+  not_entitled: 'This feature is not on your plan',
+  job_running: 'A job of this kind is already running',
+  job_finished: 'The job already finished',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {
