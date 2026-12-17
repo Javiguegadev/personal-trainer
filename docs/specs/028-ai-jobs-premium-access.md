@@ -257,5 +257,21 @@ apps/api. `beta_invites` keeps no policies.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts (a25c617) · [x] db (e4cfce6, `0027` applied on dev 2026-12-17) · [x] core (d2df49f)
+  · [x] api (0120514, 5d6fa43) · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
+  - D1: the premium or standard tier of a call comes from `PremiumFeatureSchema` in the contracts
+    (`isPremiumFeature`), not from a `tier` field in `@pt/ai`'s `FEATURES`.
+  - D2: a used-up premium cap reuses the code `ai_cap_reached` (429), not a new `cap_reached`.
+  - D3: `GET /me/entitlements` needs a token and the invite, not the consent: it holds no health
+    data and the app reads it on open. The AI job routes need the consent (a job holds health data).
+  - D4: the standard features count against `beta` (their caps are the same on the three plans), so
+    their routes do not read the invite list; only `/me/entitlements` and the job starts do.
+  - D5: a job asks the premium share of the budget before its work starts; past 75 % it fails with
+    `budget` without calling the work. The runner records a failed model call from the thrown
+    `AiUnavailableError`; the work records its answered calls with `context.recordCall`.
+  - D6: a container's AI job that is not the user's (or expired) is stored as null, like a stale link;
+    a container of the other kind is 400 `containers.N.kind`; a removed container takes no new row.
+  - D7: `vercel.json` sets `maxDuration: 300` on the function and the daily cron at 03:00 UTC.
+  - The account deletion integration test failed before this spec on the weight `source` of spec 027;
+    fixed with the spec 028 checks (it now takes about 90 s on the dev pooler).
