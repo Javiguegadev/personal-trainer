@@ -1,13 +1,42 @@
-import type { CappedFeature, PlanId, PremiumFeature } from '@pt/contracts';
-import { canUse } from '@pt/core';
-import type { CountAiUsageOptions, Deps } from '../deps';
+import {
+  CappedFeatureSchema,
+  type CappedFeature,
+  type EntitlementsResponse,
+  type FeatureAllowance,
+  type PlanId,
+  type PremiumFeature,
+} from '@pt/contracts';
+import { canUse, isPremiumFeature, isPremiumPlan, MEAL_PLAN_MODES, planFor } from '@pt/core';
+import type { AuthUser, CountAiUsageOptions, Deps } from '../deps';
 import { utcDayStart } from '../images';
 
-/** Every user is on the beta plan until E6 adds `entitlements` (spec 014 AC14). */
-const planOf = (_userId: string): PlanId => 'beta';
+/**
+ * The standard features' caps are the same on every beta plan (spec 028 AC9), so their routes count
+ * against `beta` without reading the invite list.
+ */
+const STANDARD_PLAN: PlanId = 'beta';
 
 /** The features counted by their `ai_usage` rows; a premium feature counts its jobs (spec 028). */
 type StandardFeature = Exclude<CappedFeature, PremiumFeature>;
+
+/** How each feature counts its day: the assistant counts only its answers (spec 015 AC15). */
+const COUNT_OPTIONS: Partial<Record<StandardFeature, CountAiUsageOptions>> = {
+  assistant: { answeredOnly: true },
+};
+
+/**
+ * The user's plan (spec 028 AC8): the lab mark of the invite list and `PREMIUM_AI_ACCESS`. Emails are
+ * stored in lower case. Every account is on a beta plan until E6 adds `entitlements`.
+ */
+export async function planOf(
+  deps: Pick<Deps, 'store' | 'premiumAiAccess'>,
+  user: AuthUser,
+): Promise<PlanId> {
+  const email = user.email?.toLowerCase();
+  const lab =
+    deps.premiumAiAccess !== 'off' && email ? await deps.store.isLabAccount(email) : false;
+  return planFor({ lab, access: deps.premiumAiAccess });
+}
 
 /**
  * Whether the user may call an AI feature once more today (UTC day): the plan's cap against the
@@ -21,13 +50,49 @@ export async function withinDailyCap(
   return (await dailyCap(deps, userId, feature)).allowed;
 }
 
-/** The plan's cap of a feature today and what is left (UTC day). */
+/** The plan's cap of a standard feature today and what is left (UTC day). */
 export async function dailyCap(
   deps: Pick<Deps, 'store' | 'now'>,
   userId: string,
   feature: StandardFeature,
-  options?: CountAiUsageOptions,
+  options: CountAiUsageOptions | undefined = COUNT_OPTIONS[feature],
 ): Promise<ReturnType<typeof canUse>> {
   const used = await deps.store.countAiUsage(userId, feature, utcDayStart(deps.now()), options);
-  return canUse(planOf(userId), feature, used);
+  return canUse(STANDARD_PLAN, feature, used);
+}
+
+/**
+ * The plan's cap of a premium feature today and what is left (spec 028 AC9): its jobs of the UTC day,
+ * cancelled and failed ones included, but those the budget refused.
+ */
+export async function premiumCap(
+  deps: Pick<Deps, 'store' | 'now'>,
+  userId: string,
+  plan: PlanId,
+  feature: PremiumFeature,
+): Promise<ReturnType<typeof canUse>> {
+  const used = await deps.store.countAiJobs(userId, feature, utcDayStart(deps.now()));
+  return canUse(plan, feature, used);
+}
+
+/** `GET /me/entitlements` (spec 028 AC10): the plan, each capped feature's cap and what is left. */
+export async function entitlementsView(
+  deps: Pick<Deps, 'store' | 'now' | 'premiumAiAccess'>,
+  user: AuthUser,
+): Promise<EntitlementsResponse> {
+  const plan = await planOf(deps, user);
+  const allowances = await Promise.all(
+    CappedFeatureSchema.options.map(async (feature): Promise<[CappedFeature, FeatureAllowance]> => {
+      const { cap, remaining } = isPremiumFeature(feature)
+        ? await premiumCap(deps, user.userId, plan, feature)
+        : await dailyCap(deps, user.userId, feature);
+      return [feature, { cap, remaining }];
+    }),
+  );
+  return {
+    plan,
+    premium: isPremiumPlan(plan),
+    features: Object.fromEntries(allowances) as Record<CappedFeature, FeatureAllowance>,
+    mealPlanMode: MEAL_PLAN_MODES[plan],
+  };
 }

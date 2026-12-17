@@ -167,32 +167,34 @@ describe('the global daily AI budget (spec 018 AC14)', () => {
   });
 });
 
-describe('the budget alerts (spec 018 AC15)', () => {
+describe('the budget alerts (spec 018 AC15, spec 028 AC13)', () => {
   // Label calls cost 0.000195 USD in the fakes; the budget is 0.001 USD.
   it('warns once per threshold and day, with the date in the fingerprint', async () => {
     const { t, scan } = await setup({ aiDailyBudgetUsd: 0.001 }, 0.0007);
 
-    expect((await scan()).status).toBe(200); // 0.000895: past 80 %
+    expect((await scan()).status).toBe(200); // 0.000895: past 75 % and 80 %
     expect(t.monitor.warnings.map((w) => w.fingerprint)).toEqual([
+      ['ai-budget', '75', '2026-11-11'],
       ['ai-budget', '80', '2026-11-11'],
     ]);
-    expect(t.monitor.warnings[0]?.message).not.toMatch(/@|Galletas/);
+    expect(t.monitor.warnings[0]?.message).toMatch(/^AI daily budget at 75 %, premium AI paused:/);
+    expect(t.monitor.warnings[1]?.message).not.toMatch(/@|Galletas|premium/);
 
     expect((await scan()).status).toBe(200); // 0.00109: past 100 %
-    expect(t.monitor.warnings.map((w) => w.fingerprint[1])).toEqual(['80', '100']);
+    expect(t.monitor.warnings.map((w) => w.fingerprint[1])).toEqual(['75', '80', '100']);
 
     expect((await scan()).status).toBe(503); // at the budget: refused, no new warning
-    expect(t.monitor.warnings).toHaveLength(2);
+    expect(t.monitor.warnings).toHaveLength(3);
   });
 
-  it('sends both warnings when one call crosses both lines', async () => {
-    // Budget 0.0002: 0.00001 + 0.000195 = 0.000205 passes 0.00016 and 0.0002 at once.
+  it('sends every warning when one call crosses every line', async () => {
+    // Budget 0.0002: 0.00001 + 0.000195 = 0.000205 passes 0.00015, 0.00016 and 0.0002 at once.
     const { t, scan } = await setup({ aiDailyBudgetUsd: 0.0002 }, 0.00001);
     expect((await scan()).status).toBe(200);
-    expect(t.monitor.warnings.map((w) => w.fingerprint[1])).toEqual(['80', '100']);
+    expect(t.monitor.warnings.map((w) => w.fingerprint[1])).toEqual(['75', '80', '100']);
   });
 
-  it('does not warn below 80 %', async () => {
+  it('does not warn below 75 %', async () => {
     const { t, scan } = await setup({ aiDailyBudgetUsd: 2 });
     expect((await scan()).status).toBe(200);
     expect(t.monitor.warnings).toEqual([]);

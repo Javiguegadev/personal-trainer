@@ -115,6 +115,17 @@ describe('readEnv (spec 018 AC2)', () => {
     expect(production.problems).toEqual({ STRENGTH_COHORT_SYNTHETIC: 'invalid' });
     expect(production.config.strengthCohortSynthetic).toBe(false);
   });
+
+  it('opens the premium AI to the lab accounts by default (spec 028 AC8)', () => {
+    expect(readEnv({}).config).toMatchObject({ premiumAiAccess: 'lab', cronSecret: null });
+    expect(readEnv({ ...PRODUCTION }).problems).toEqual({});
+    const beta = readEnv({ PREMIUM_AI_ACCESS: 'beta', CRON_SECRET: ' s3cret ' });
+    expect(beta.problems).toEqual({});
+    expect(beta.config).toMatchObject({ premiumAiAccess: 'beta', cronSecret: 's3cret' });
+    expect(readEnv({ PREMIUM_AI_ACCESS: 'everyone' }).problems).toEqual({
+      PREMIUM_AI_ACCESS: 'invalid',
+    });
+  });
 });
 
 describe('a misconfigured production API (spec 018 AC2)', () => {

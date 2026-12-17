@@ -23,6 +23,7 @@ import {
 } from '@pt/db';
 import { FAILED_AI_STATUSES, type LatestWeightFollow, type Store } from '../deps';
 import { SafetyEventActionSchema, SafetyEventSourceSchema, type SafetyEvent } from '@pt/contracts';
+import { createAiJobStore, exportAiJobs } from './ai-job-store';
 import { createBetaStore } from './beta-store';
 import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
@@ -319,6 +320,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createPlanStore(db),
     ...createReviewStore(db),
     ...createBetaStore(db),
+    ...createAiJobStore(db),
     ...createProStore(db),
 
     async getMe(userId) {
@@ -508,9 +510,10 @@ export function createDrizzleStore(db: Db): Store {
       });
     },
 
-    async recordAiUsage(userId, usage, at) {
+    async recordAiUsage(userId, usage, at, jobId) {
       await db.insert(aiUsage).values({
         userId,
+        jobId: jobId ?? null,
         feature: usage.feature,
         model: usage.model,
         inputTokens: usage.inputTokens,
@@ -718,7 +721,7 @@ export function createDrizzleStore(db: Db): Store {
           grantedAt: c.grantedAt.toISOString(),
           revokedAt: c.revokedAt?.toISOString() ?? null,
         })),
-        aiJobs: [],
+        aiJobs: await exportAiJobs(db, userId),
         aiUsage: usageRows.map((u) => ({
           feature: u.feature,
           model: u.model,

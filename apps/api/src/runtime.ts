@@ -114,7 +114,15 @@ function offUserAgent(config: ApiConfig): string {
   return `${app} (${config.offContactEmail})`;
 }
 
-function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
+/** How the host keeps work running after a response (spec 028, ADR 009). */
+export type Background = Deps['background'];
+
+/** The local server: the process stays up, so the promise just runs. */
+const runInProcess: Background = (task) => {
+  void task;
+};
+
+function createDeps(config: ApiConfig, monitor: Monitor, background: Background): Deps | undefined {
   const { supabase, anthropicApiKey } = config;
   if (!supabase) {
     console.warn(
@@ -149,6 +157,9 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     assistantLabEmails: config.assistantLabEmails,
     aiDailyBudgetUsd: config.aiDailyBudgetUsd,
     strengthCohortSynthetic: config.strengthCohortSynthetic,
+    premiumAiAccess: config.premiumAiAccess,
+    cronSecret: config.cronSecret,
+    background,
     apple: config.apple ? createAppleClient(config.apple) : null,
     now: () => new Date(),
   };
@@ -158,7 +169,10 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
  * The API as configured by the environment: the same app for the local server (`index.ts`) and for
  * Vercel (`vercel.ts`, spec 018 AC2).
  */
-export function appFromEnv(env: Record<string, string | undefined>) {
+export function appFromEnv(
+  env: Record<string, string | undefined>,
+  background: Background = runInProcess,
+) {
   const { config, problems } = readEnv(env);
   const monitor = config.sentryDsn
     ? createSentryMonitor({
@@ -177,7 +191,9 @@ export function appFromEnv(env: Record<string, string | undefined>) {
     webOrigins: config.webOrigins,
     version: config.version,
     monitor,
-    ...(missing.length > 0 ? { misconfigured: problems } : { deps: createDeps(config, monitor) }),
+    ...(missing.length > 0
+      ? { misconfigured: problems }
+      : { deps: createDeps(config, monitor, background) }),
   });
   return { app, config };
 }

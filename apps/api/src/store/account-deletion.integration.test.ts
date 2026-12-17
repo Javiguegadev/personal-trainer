@@ -71,6 +71,9 @@ const COVERED_USER_TABLES = [
   'published_recipes',
   'recipe_ratings',
   'recipe_reports',
+  // Spec 028: the AI jobs and the plan containers.
+  'ai_jobs',
+  'plan_containers',
 ] as const;
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
@@ -182,6 +185,94 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(usageRow).toBeDefined();
     // Spec 018 AC14: the day's spend of every user, as a number.
     expect(await store.sumAiCost(new Date(now.getTime() - 1))).toBeGreaterThanOrEqual(0.000123);
+
+    // Spec 028: an AI job (AC1–AC6), its unique indexes and checks, and its usage row.
+    const jobId = crypto.randomUUID();
+    const requestId = crypto.randomUUID();
+    const newJob = {
+      id: jobId,
+      kind: 'meal_plan' as const,
+      clientRequestId: requestId,
+      input: { days: 7 },
+      snapshot: { kcal: 2100 },
+      startedAt: now,
+    };
+    expect(await store.insertAiJob(id, newJob)).toBe('inserted');
+    // The same request id (a retry), and a second running job of the kind: nothing written.
+    expect(await store.insertAiJob(id, { ...newJob, id: crypto.randomUUID() })).toBe('conflict');
+    expect(
+      await store.insertAiJob(id, {
+        ...newJob,
+        id: crypto.randomUUID(),
+        clientRequestId: crypto.randomUUID(),
+      }),
+    ).toBe('conflict');
+    expect((await store.findAiJobByRequest(id, requestId))?.id).toBe(jobId);
+    expect((await store.findRunningAiJob(id, 'meal_plan'))?.id).toBe(jobId);
+    expect(await store.findRunningAiJob(id, 'workout_program')).toBeNull();
+    await store.setAiJobStep(id, jobId, 'checking');
+    expect(await store.getAiJob(id, jobId)).toMatchObject({ status: 'running', step: 'checking' });
+    expect(await store.listUnseenAiJobs(id, now)).toHaveLength(1);
+    await store.recordAiUsage(
+      id,
+      {
+        feature: 'label_scan',
+        model: 'claude-opus-5-5',
+        inputTokens: 1,
+        outputTokens: 1,
+        costUsd: 0.000321,
+        latencyMs: 1,
+        status: 'ok',
+      },
+      now,
+      jobId,
+    );
+    const jobEnd = new Date(now.getTime() + 1000);
+    expect(
+      await store.finishAiJob(id, jobId, { status: 'succeeded', result: { ok: 1 } }, jobEnd),
+    ).toBe(true);
+    // A finished job keeps its outcome (AC5: a cancel after the end changes nothing).
+    expect(await store.finishAiJob(id, jobId, { status: 'cancelled' }, jobEnd)).toBe(false);
+    expect(await store.getAiJob(id, jobId)).toMatchObject({
+      status: 'succeeded',
+      step: null,
+      failure: null,
+      result: { ok: 1 },
+      finishedAt: jobEnd.toISOString(),
+    });
+    expect(await store.getAiJob(crypto.randomUUID(), jobId)).toBeNull();
+    // A budget refusal does not use the cap (AC13).
+    const refusedId = crypto.randomUUID();
+    await store.insertAiJob(id, { ...newJob, id: refusedId, clientRequestId: crypto.randomUUID() });
+    await store.finishAiJob(id, refusedId, { status: 'failed', failure: 'budget' }, jobEnd);
+    expect(await store.countAiJobs(id, 'meal_plan', new Date(now.getTime() - 1))).toBe(1);
+    expect((await store.listUnseenAiJobs(id, now)).map((j) => j.id).sort()).toEqual(
+      [jobId, refusedId].sort(),
+    );
+    expect(await store.markAiJobSeen(id, jobId, jobEnd)).toBe(true);
+    expect(await store.markAiJobSeen(crypto.randomUUID(), jobId, jobEnd)).toBe(false);
+    expect((await store.listUnseenAiJobs(id, now)).map((j) => j.id)).toEqual([refusedId]);
+    // The daily cron (AC7): a job of 40 days ago goes, today's stay.
+    const oldId = crypto.randomUUID();
+    await store.insertAiJob(id, {
+      ...newJob,
+      id: oldId,
+      kind: 'workout_program',
+      clientRequestId: crypto.randomUUID(),
+      startedAt: new Date(now.getTime() - 40 * 86_400_000),
+    });
+    expect(
+      await store.deleteAiJobsBefore(new Date(now.getTime() - 30 * 86_400_000)),
+    ).toBeGreaterThanOrEqual(1);
+    expect(await store.getAiJob(id, oldId)).toBeNull();
+    expect((await store.exportUser(id)).aiJobs.map((j) => j.id).sort()).toEqual(
+      [jobId, refusedId].sort(),
+    );
+    const [jobUsage] = await db
+      .select({ id: schema.aiUsage.id })
+      .from(schema.aiUsage)
+      .where(eq(schema.aiUsage.jobId, jobId));
+    expect(jobUsage).toBeDefined();
     // Spec 018 AC11: a Sign in with Apple token goes with the auth user.
     expect(await store.getAppleToken(id)).toBeNull();
     await store.saveAppleToken(id, 'first-refresh-token', now);
@@ -1535,5 +1626,12 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
     expect(kept).toEqual({ userId: null });
     await db.delete(schema.aiUsage).where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
+    // Spec 028 AC18: the job's usage row keeps its cost without the user or the job.
+    const [keptJobUsage] = await db
+      .select({ userId: schema.aiUsage.userId, jobId: schema.aiUsage.jobId })
+      .from(schema.aiUsage)
+      .where(eq(schema.aiUsage.id, (jobUsage as { id: string }).id));
+    expect(keptJobUsage).toEqual({ userId: null, jobId: null });
+    await db.delete(schema.aiUsage).where(eq(schema.aiUsage.id, (jobUsage as { id: string }).id));
   }, 120_000); // About 65 s on the dev pooler since spec 022.
 });

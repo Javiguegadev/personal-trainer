@@ -42,6 +42,7 @@ import type {
   TrainingProfileUpdate,
   WeeklyReview,
   SafetyEvent,
+  PremiumAccess,
 } from '@pt/contracts';
 import {
   USER_FOOD_SOURCE,
@@ -80,6 +81,7 @@ import { toFood } from '../services/foods';
 import { FakeProStore } from './fake-pro-store';
 import { FakeCommunityStore } from './fake-community-store';
 import { FakeStrengthStore } from './fake-strength-store';
+import { FakeAiJobStore } from './fake-ai-job-store';
 import { FakeWaterStore } from './fake-water-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
@@ -93,7 +95,7 @@ interface UserRows {
   profile: MeRecord['profile'];
   dietaryPrefs: MeRecord['dietaryPrefs'];
   targets: ExportRecord['targets'];
-  aiUsage: (AiUsageRecord & { createdAt: string })[];
+  aiUsage: (AiUsageRecord & { createdAt: string; jobId?: string })[];
   /** Kept sorted by day. */
   weights: WeightEntry[];
   /** The food log, with deleted items kept as tombstones (spec 005 AC20). */
@@ -150,6 +152,10 @@ export class FakeStore implements Store {
   customExercises: StoredCustomExercise[] = [];
   /** The closed beta's invite list (spec 018), emails in lower case. */
   invites = new Set<string>();
+  /** The invites with the lab mark (spec 028 AC8), lower case. */
+  labInvites = new Set<string>();
+  /** AI jobs (spec 028). */
+  readonly aiJobs = new FakeAiJobStore();
   /** Professional accounts and links (spec 022). */
   readonly pro = new FakeProStore({
     hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
@@ -848,8 +854,12 @@ export class FakeStore implements Store {
     return true;
   }
 
-  async recordAiUsage(userId: string, usage: AiUsageRecord, at: Date) {
-    this.rows(userId).aiUsage.push({ ...usage, createdAt: at.toISOString() });
+  async recordAiUsage(userId: string, usage: AiUsageRecord, at: Date, jobId?: string) {
+    this.rows(userId).aiUsage.push({
+      ...usage,
+      createdAt: at.toISOString(),
+      ...(jobId ? { jobId } : {}),
+    });
   }
 
   /** Rows of deleted accounts (spec 001 AC24: kept without a user id); tests add to it. */
@@ -1361,7 +1371,7 @@ export class FakeStore implements Store {
       ...this.community.export(userId),
       professionals: await this.pro.export(userId),
       consents: rows.consents,
-      aiJobs: [],
+      aiJobs: this.aiJobs.export(userId),
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
         model: u.model,
@@ -1385,7 +1395,25 @@ export class FakeStore implements Store {
 
   async deleteInvite(email: string) {
     this.invites.delete(email);
+    this.labInvites.delete(email);
   }
+
+  async isLabAccount(email: string) {
+    return this.invites.has(email) && this.labInvites.has(email);
+  }
+
+  getAiJob: Store['getAiJob'] = (...args) => this.aiJobs.getAiJob(...args);
+  findAiJobByRequest: Store['findAiJobByRequest'] = (...args) =>
+    this.aiJobs.findAiJobByRequest(...args);
+  findRunningAiJob: Store['findRunningAiJob'] = (...args) => this.aiJobs.findRunningAiJob(...args);
+  insertAiJob: Store['insertAiJob'] = (...args) => this.aiJobs.insertAiJob(...args);
+  countAiJobs: Store['countAiJobs'] = (...args) => this.aiJobs.countAiJobs(...args);
+  setAiJobStep: Store['setAiJobStep'] = (...args) => this.aiJobs.setAiJobStep(...args);
+  finishAiJob: Store['finishAiJob'] = (...args) => this.aiJobs.finishAiJob(...args);
+  markAiJobSeen: Store['markAiJobSeen'] = (...args) => this.aiJobs.markAiJobSeen(...args);
+  listUnseenAiJobs: Store['listUnseenAiJobs'] = (...args) => this.aiJobs.listUnseenAiJobs(...args);
+  deleteAiJobsBefore: Store['deleteAiJobsBefore'] = (...args) =>
+    this.aiJobs.deleteAiJobsBefore(...args);
 
   /** Apple refresh tokens by account (spec 018 AC11); the fake auth admin cascades them. */
   appleTokens = new Map<string, string>();
@@ -1651,6 +1679,10 @@ export interface TestAppOptions {
   assistantLabEmails?: string[];
   /** `STRENGTH_COHORT_SYNTHETIC=include` (spec 024 AC16). Off by default. */
   strengthCohortSynthetic?: boolean;
+  /** `PREMIUM_AI_ACCESS` (spec 028 AC8). `lab` by default, as in production. */
+  premiumAiAccess?: PremiumAccess;
+  /** `CRON_SECRET` (spec 028 AC7). Unset by default. */
+  cronSecret?: string;
 }
 
 /** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
@@ -1670,7 +1702,10 @@ export async function createTestApp(options: TestAppOptions = {}) {
     async deleteUser(userId) {
       // Mirrors the DB: cascade on everything except ai_usage, which only loses its user id.
       deleted.push(userId);
-      store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
+      store.orphanAiUsage.push(
+        ...(store.users.get(userId)?.aiUsage ?? []).map(({ jobId: _, ...usage }) => usage),
+      );
+      store.aiJobs.deleteUser(userId);
       store.users.delete(userId);
       store.appleTokens.delete(userId);
       store.pro.deleteUser(userId);
@@ -1802,6 +1837,11 @@ export async function createTestApp(options: TestAppOptions = {}) {
     exchanged: [],
     revoked: [],
   };
+  /** The work started after a response (spec 028); `settle()` waits for all of it. */
+  const background: Promise<void>[] = [];
+  async function settle() {
+    while (background.length > 0) await Promise.all(background.splice(0));
+  }
   const deps: Deps = {
     verifyToken: tokens.verifyToken,
     store,
@@ -1835,6 +1875,11 @@ export async function createTestApp(options: TestAppOptions = {}) {
           },
     assistantLabEmails: options.assistantLabEmails ?? [],
     strengthCohortSynthetic: options.strengthCohortSynthetic ?? false,
+    premiumAiAccess: options.premiumAiAccess ?? 'lab',
+    cronSecret: options.cronSecret ?? null,
+    background: (task) => {
+      background.push(task);
+    },
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });
@@ -1868,6 +1913,8 @@ export async function createTestApp(options: TestAppOptions = {}) {
     clock,
     monitor,
     apple,
+    deps,
+    settle,
   };
 }
 

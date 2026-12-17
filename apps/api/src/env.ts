@@ -6,6 +6,7 @@
  * invalid value is still an error.
  */
 
+import { PremiumAccessSchema, type PremiumAccess } from '@pt/contracts';
 import type { AppleConfig } from './apple/client';
 
 export const PRODUCTION_REQUIRED = [
@@ -50,6 +51,13 @@ export interface ApiConfig {
    * strength cohorts. Refused in production, where no synthetic user may ever count.
    */
   strengthCohortSynthetic: boolean;
+  /**
+   * `PREMIUM_AI_ACCESS` (spec 028 AC8): who gets the premium AI in the beta. `lab` (the default) only the
+   * lab accounts of the invite list, `beta` every invited account, `off` nobody.
+   */
+  premiumAiAccess: PremiumAccess;
+  /** `CRON_SECRET` (spec 028 AC7): the bearer Vercel's cron sends. Unset: the cron route answers 401. */
+  cronSecret: string | null;
 }
 
 /** All or none: a partial Apple key is a mistake (the missing ones are named). */
@@ -165,6 +173,10 @@ export function readEnv(env: Env): EnvResult {
     problems.STRENGTH_COHORT_SYNTHETIC = 'invalid';
   }
 
+  const accessRaw = value(env, 'PREMIUM_AI_ACCESS');
+  const access = PremiumAccessSchema.safeParse(accessRaw ?? 'lab');
+  if (!access.success) problems.PREMIUM_AI_ACCESS = 'invalid';
+
   const commit = value(env, 'VERCEL_GIT_COMMIT_SHA');
   return {
     config: {
@@ -185,6 +197,8 @@ export function readEnv(env: Env): EnvResult {
       assistantLabEmails: parseEmails(value(env, 'ASSISTANT_LAB_EMAILS')),
       apple: readApple(env, problems),
       strengthCohortSynthetic: syntheticRaw === 'include' && !production,
+      premiumAiAccess: access.success ? access.data : 'lab',
+      cronSecret: value(env, 'CRON_SECRET'),
     },
     problems,
   };

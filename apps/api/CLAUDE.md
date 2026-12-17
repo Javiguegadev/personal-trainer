@@ -42,5 +42,10 @@ minimal personal data) → `@pt/ai` (tools query the knowledge base) → Zod val
 persist → record tokens and cost in `ai_usage`.
 
 - Fast tasks (Haiku: food/workout logging, swaps) respond inline, with streaming where it helps the UI.
-- Long tasks (Opus: meal plans, programs, weekly adaptation) are queued (Supabase Queues) and processed
-  by a worker. The app polls the job status or listens via Supabase Realtime.
+- Long tasks (Opus: meal plans, programs, weekly adaptation) are AI jobs (ADR 009, spec 028): the
+  feature's route calls `startAiJob` (`services/ai-jobs.ts`), which stores an `ai_jobs` row, answers 202
+  and runs the work after the response with `deps.background` (`waitUntil` on Vercel); the work stops
+  itself at 240 s. The app polls `GET /me/ai-jobs/{id}`. The daily Vercel cron
+  (`GET /internal/cron/daily`, bearer `CRON_SECRET`) deletes jobs after 30 days.
+- Premium features (`PremiumFeatureSchema`) count their day's jobs against the plan (`planOf` reads the
+  invite list's lab mark and `PREMIUM_AI_ACCESS`) and stop at 75 % of `AI_DAILY_BUDGET_USD`.

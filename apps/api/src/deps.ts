@@ -73,6 +73,11 @@ import type {
   StrengthReference,
   HealthImportRequest,
   RecordSource,
+  AiJob,
+  AiJobFailure,
+  AiJobKind,
+  AiJobStep,
+  PremiumAccess,
 } from '@pt/contracts';
 import type {
   AnswerRefusal,
@@ -217,6 +222,22 @@ export type ExportRecord = Omit<ExportResponse, 'exportedAt' | 'userId' | 'email
 export type AiUsageRecord = Omit<AiUsage, 'status'> & {
   status: AiCallStatus | `ungrounded:${AnswerRefusal}` | `incomplete:${AnswerRefusal}`;
 };
+
+/** A job as a feature's route starts it (spec 028 AC1): validated input and the snapshot it used. */
+export interface NewAiJob {
+  id: string;
+  kind: AiJobKind;
+  clientRequestId: string;
+  input: unknown;
+  snapshot: unknown;
+  startedAt: Date;
+}
+
+/** How a running job ends (spec 028 AC3, AC5, AC6). */
+export type AiJobOutcome =
+  | { status: 'succeeded'; result: unknown }
+  | { status: 'failed'; failure: AiJobFailure }
+  | { status: 'cancelled' };
 
 /** The statuses of a call that gave no answer (`AiUnavailableError`). */
 export const FAILED_AI_STATUSES: readonly AiCallStatus[] = [
@@ -477,7 +498,8 @@ export interface Store {
     decide: (state: SafetyState) => SafetyChange | null,
     at: Date,
   ): Promise<boolean>;
-  recordAiUsage(userId: string, usage: AiUsageRecord, at: Date): Promise<void>;
+  /** `jobId`: the AI job the call belongs to (spec 028 AC6), so a job's cost is the sum of its rows. */
+  recordAiUsage(userId: string, usage: AiUsageRecord, at: Date, jobId?: string): Promise<void>;
   /** The cost in USD of every model call of every user from `since` on (spec 018 AC14). */
   sumAiCost(since: Date): Promise<number>;
   exportUser(userId: string): Promise<ExportRecord>;
@@ -839,6 +861,36 @@ export interface Store {
   hasAccountData(userId: string): Promise<boolean>;
   /** Removes the invite of a deleted account (AC9). */
   deleteInvite(email: string): Promise<void>;
+  /** Whether this email (lower case) is on the invite list with the lab mark (spec 028 AC8). */
+  isLabAccount(email: string): Promise<boolean>;
+
+  // AI jobs (spec 028, ADR 009)
+  /** The user's job, or null (another user's job too, AC3). */
+  getAiJob(userId: string, id: string): Promise<AiJob | null>;
+  /** The job a start with this request id stored, or null (a retry, AC2). */
+  findAiJobByRequest(userId: string, clientRequestId: string): Promise<AiJob | null>;
+  /** The user's running job of a kind, or null (AC2). */
+  findRunningAiJob(userId: string, kind: AiJobKind): Promise<AiJob | null>;
+  /**
+   * Stores a running job at step `reading` (AC1). `conflict`: the request id or a running job of the
+   * kind is already stored (two starts at once); nothing is written and the caller reads again.
+   */
+  insertAiJob(userId: string, job: NewAiJob): Promise<'inserted' | 'conflict'>;
+  /** The user's jobs of a kind created from `since` on that use the cap: all but `budget` failures. */
+  countAiJobs(userId: string, kind: AiJobKind, since: Date): Promise<number>;
+  /** The step of a running job; nothing once it finished. */
+  setAiJobStep(userId: string, id: string, step: AiJobStep): Promise<void>;
+  /**
+   * Ends a job that is still running (AC3, AC5, AC6); false when it had already finished, so the result
+   * of a cancelled job is discarded.
+   */
+  finishAiJob(userId: string, id: string, outcome: AiJobOutcome, at: Date): Promise<boolean>;
+  /** Marks a job seen (AC4); false when the user has no such job. */
+  markAiJobSeen(userId: string, id: string, at: Date): Promise<boolean>;
+  /** The jobs not seen yet that finished from `since` on, and the running ones (AC4). */
+  listUnseenAiJobs(userId: string, since: Date): Promise<AiJob[]>;
+  /** Deletes every job of every user created before `before` (AC7); returns how many. */
+  deleteAiJobsBefore(before: Date): Promise<number>;
   /** Stores (or replaces) the account's Apple refresh token (AC11). Never returned to the app. */
   saveAppleToken(userId: string, refreshToken: string, at: Date): Promise<void>;
   /** The account's Apple refresh token, read only to revoke it (AC11). */
@@ -1166,5 +1218,14 @@ export interface Deps {
   assistantLabEmails: readonly string[];
   /** `STRENGTH_COHORT_SYNTHETIC=include` (spec 024 AC16): the dev seed's users count in the cohorts. */
   strengthCohortSynthetic: boolean;
+  /** `PREMIUM_AI_ACCESS` (spec 028 AC8): who gets the premium AI in the beta. */
+  premiumAiAccess: PremiumAccess;
+  /** `CRON_SECRET` (spec 028 AC7). Null: the cron route answers 401. */
+  cronSecret: string | null;
+  /**
+   * Runs work after the response (spec 028, ADR 009): `waitUntil` on Vercel, so the function lives
+   * until the work ends; the local server just lets the promise run. The task never rejects.
+   */
+  background: (task: Promise<void>) => void;
   now: () => Date;
 }

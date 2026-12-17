@@ -11,7 +11,12 @@ export function createBetaStore(
   db: Db,
 ): Pick<
   Store,
-  'isInvited' | 'hasAccountData' | 'deleteInvite' | 'saveAppleToken' | 'getAppleToken'
+  | 'isInvited'
+  | 'isLabAccount'
+  | 'hasAccountData'
+  | 'deleteInvite'
+  | 'saveAppleToken'
+  | 'getAppleToken'
 > {
   return {
     async isInvited(email) {
@@ -21,6 +26,15 @@ export function createBetaStore(
         .where(eq(betaInvites.email, email))
         .limit(1);
       return row !== undefined;
+    },
+
+    async isLabAccount(email) {
+      const [row] = await db
+        .select({ lab: betaInvites.lab })
+        .from(betaInvites)
+        .where(eq(betaInvites.email, email))
+        .limit(1);
+      return row?.lab ?? false;
     },
 
     async hasAccountData(userId) {

@@ -9,7 +9,9 @@ import {
 } from '@pt/contracts';
 import { addDays, evaluateProfileInput } from '@pt/core';
 import type { Deps } from '../../deps';
+import { aiJobRoutes } from './ai-jobs';
 import { appleRoutes } from './apple';
+import { entitlementsRoutes } from './entitlements';
 import { assistantRoutes } from './assistant';
 import { voiceRoutes } from './voice';
 import { professionalRoutes } from './professional';
@@ -174,5 +176,7 @@ export function meRoutes(deps: Deps) {
     .route('/', safetyRoutes(deps))
     .route('/', appleRoutes(deps))
     .route('/', professionalRoutes(deps))
-    .route('/', proposalRoutes(deps));
+    .route('/', proposalRoutes(deps))
+    .route('/', entitlementsRoutes(deps))
+    .route('/', aiJobRoutes(deps));
 }
