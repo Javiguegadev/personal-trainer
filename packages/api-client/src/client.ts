@@ -57,6 +57,9 @@ import {
   ExerciseHistoryResponseSchema,
   ExerciseStatsResponseSchema,
   ExportResponseSchema,
+  AiJobListResponseSchema,
+  AiJobStartResponseSchema,
+  EntitlementsResponseSchema,
   FavouriteFoodsResponseSchema,
   FoodLogResponseSchema,
   FoodSchema,
@@ -121,6 +124,9 @@ import {
   type ExerciseHistoryResponse,
   type ExerciseStatsResponse,
   type ExportResponse,
+  type AiJobListResponse,
+  type AiJobStartResponse,
+  type EntitlementsResponse,
   type FavouriteFoodsResponse,
   type Food,
   type FoodLogQuery,
@@ -270,6 +276,14 @@ export function betaRefusal(error: unknown): BetaRefusal | null {
 }
 
 /**
+ * A capped feature refused the call (spec 028 AC10): its plan has no use of it (403 `not_entitled`) or
+ * the day's uses are spent (429 `ai_cap_reached`). The app refreshes the entitlements then.
+ */
+export function isCapRefusal(error: unknown): boolean {
+  return isApiError(error, 'not_entitled') || isApiError(error, 'ai_cap_reached');
+}
+
+/**
  * How long a request waits for the response. Without a limit, a request to an address that does not
  * answer (a stale LAN IP in Expo Go) hangs and the app spins forever. The AI calls get more: the API
  * itself gives the model up to 20 s, and a photo takes time to upload.
@@ -297,6 +311,8 @@ export interface ApiClientOptions {
    * leaves its screens for the not-invited one even when the refusal comes from a write.
    */
   onAccessRefused?: (code: BetaRefusal) => void;
+  /** Called on every 403 `not_entitled` and 429 `ai_cap_reached` (spec 028 AC10). */
+  onCapRefusal?: () => void;
   fetchImpl?: typeof fetch;
   /** The time-out of every request but the AI ones (`API_TIMEOUTS.defaultMs` by default). */
   timeoutMs?: number;
@@ -322,6 +338,7 @@ export function createApiClient({
   getAccessToken,
   onUnauthorized,
   onAccessRefused,
+  onCapRefusal,
   fetchImpl = fetch,
   timeoutMs: defaultTimeoutMs = API_TIMEOUTS.defaultMs,
 }: ApiClientOptions) {
@@ -363,6 +380,7 @@ export function createApiClient({
         );
         const refusal = betaRefusal(error);
         if (refusal) onAccessRefused?.(refusal);
+        if (isCapRefusal(error)) onCapRefusal?.();
         throw error;
       }
       return res;
@@ -1070,6 +1088,27 @@ export function createApiClient({
         method: 'POST',
         json: body,
       }),
+
+    /** `GET /me/entitlements`: the plan and what each capped feature has left today (spec 028 AC10). */
+    getEntitlements: (): Promise<EntitlementsResponse> =>
+      request('/me/entitlements', EntitlementsResponseSchema),
+
+    /** `GET /me/ai-jobs/{id}`: a job's status, step, result or failure, polled while it runs (AC3). */
+    getAiJob: (id: string): Promise<AiJobStartResponse> =>
+      request(`/me/ai-jobs/${id}`, AiJobStartResponseSchema),
+
+    /** `GET /me/ai-jobs?unseen=true`: the jobs that finished in the last 24 h, not seen yet (AC4). */
+    listUnseenAiJobs: (): Promise<AiJobListResponse> =>
+      request('/me/ai-jobs?unseen=true', AiJobListResponseSchema),
+
+    /** `POST /me/ai-jobs/{id}/seen` (AC4). */
+    markAiJobSeen: async (id: string): Promise<void> => {
+      await send(`/me/ai-jobs/${id}/seen`, { method: 'POST' });
+    },
+
+    /** `POST /me/ai-jobs/{id}/cancel`: 409 `job_finished` once it ended (AC5). */
+    cancelAiJob: (id: string): Promise<AiJobStartResponse> =>
+      request(`/me/ai-jobs/${id}/cancel`, AiJobStartResponseSchema, { method: 'POST' }),
 
     /** `DELETE /me/target-override`: "Volver a mis objetivos calculados" (spec 022 AC17). */
     removeTargetOverride: (): Promise<MeResponse> =>

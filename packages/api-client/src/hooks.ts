@@ -206,6 +206,13 @@ import {
   type RejectedStrengthWrite,
   type SetStrengthComparisonVariables,
 } from './strength';
+import {
+  aiJobQueryOptions,
+  entitlementsQueryOptions,
+  setAiJob,
+  unseenAiJobsQueryOptions,
+  withoutSeenJob,
+} from './ai-jobs';
 import type { DeviceContext } from '@pt/core';
 
 export const queryKeys = {
@@ -1143,6 +1150,40 @@ export function createApiHooks(api: ApiClient) {
         ...proClientDayQueryOptions(api, clientId, date),
         enabled: options.enabled ?? true,
       }),
+
+    /**
+     * What the user's plan allows today (spec 028 AC10): kept offline; read again on app open and after
+     * a refusal of a capped route (`onCapRefusal` of the client).
+     */
+    useEntitlements: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...entitlementsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** An AI job, polled every 2 s while it runs (spec 028 AC3). `null` until there is one. */
+    useAiJob: (id: string | null) => useQuery(aiJobQueryOptions(api, id)),
+
+    /** The jobs that finished while the app was closed or elsewhere, not seen yet (spec 028 AC4). */
+    useUnseenAiJobs: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...unseenAiJobsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Cancelar" while a job runs (AC5): needs a connection; 409 `job_finished` once it ended. */
+    useCancelAiJob: () => {
+      const queryClient = useQueryClient();
+      return useMutation({
+        mutationFn: async (id: string) => (await api.cancelAiJob(id)).job,
+        networkMode: 'always',
+        retry: false,
+        onSuccess: (job) => setAiJob(queryClient, job),
+      });
+    },
+
+    /** Marks a finished job seen once its result is shown (AC4); it leaves the list at once. */
+    useMarkAiJobSeen: () => {
+      const queryClient = useQueryClient();
+      return useMutation({
+        mutationFn: (id: string) => api.markAiJobSeen(id),
+        onMutate: (id: string) => withoutSeenJob(queryClient, id),
+      });
+    },
 
     /** The proposals received as a client (spec 022 AC14): the Today card and the list. */
     useProposals: (options: { enabled?: boolean } = {}) =>

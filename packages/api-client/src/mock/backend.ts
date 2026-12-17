@@ -77,6 +77,10 @@ import {
   ReviewWeekParamSchema,
   SoftStopLiftRequestSchema,
   type PlanDelete,
+  type PlanContainer,
+  type PlanContainerKind,
+  type PlannedOrigin,
+  AiJobParamsSchema,
   type PlannedMealItem,
   type PlannedWorkout,
   type Program,
@@ -127,6 +131,7 @@ import {
   USUAL_SLEEP,
   WEIGHT_TREND_RULES,
   addDays,
+  resolvePlannedOrigin,
   buildStrengthStanding,
   cohortGroup,
   labelFor,
@@ -230,7 +235,7 @@ import {
   type WaterDayDrink,
 } from '@pt/core';
 import type { z } from 'zod';
-import { ApiError, type ApiClient, type BetaRefusal } from '../client';
+import { ApiError, isCapRefusal, type ApiClient, type BetaRefusal } from '../client';
 import { MOCK_EXERCISE_CATALOG_VERSION, MOCK_EXERCISES } from './exercises';
 import { MOCK_DISH_FOODS, MOCK_DISH_SEARCHABLE, mockDishById, mockDishList } from './dishes';
 import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
@@ -256,6 +261,16 @@ import {
 } from './community';
 import { createMockProfessional, type MockProRecord } from './professional';
 import { createMockProposals } from './proposals';
+import {
+  MOCK_PLAN_KEY,
+  cancelMockJob,
+  exportMockJobs,
+  mockEntitlements,
+  readMockJob,
+  readMockPlan,
+  unseenMockJobs,
+  type MockAiJob,
+} from './ai-jobs';
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -268,6 +283,8 @@ export interface MockApiClientOptions {
   onUnauthorized?: () => void;
   /** Called on every 403 `not_invited` or `invite_removed`, as the real client (spec 018). */
   onAccessRefused?: (code: BetaRefusal) => void;
+  /** Called on every 403 `not_entitled` and 429 `ai_cap_reached`, as the real client (spec 028). */
+  onCapRefusal?: () => void;
   /** Persists the mock database between reloads (e.g. localStorage). In memory when omitted. */
   storage?: KeyValueStorage;
   now?: () => Date;
@@ -308,6 +325,10 @@ interface UserRecord extends MockProRecord, MockCommunityRecord {
   /** The plan, deletes kept as tombstones (spec 013 AC23). */
   plannedMealItems: (PlannedMealItem & { deletedAt: string | null })[];
   plannedWorkouts: (PlannedWorkout & { deletedAt: string | null })[];
+  /** The plan containers, removed ones kept as tombstones (spec 028). */
+  planContainers: (PlanContainer & { deletedAt: string | null })[];
+  /** The AI jobs (spec 028); seeded by tests until a feature starts them (specs 025c, 030). */
+  aiJobs: MockAiJob[];
   /** The weekly reviews, oldest week first (spec 014). */
   weeklyReviews: WeeklyReview[];
   /** When the energy calibration last changed (spec 014 AC5b). */
@@ -365,8 +386,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v19: spec 027). */
-export const MOCK_DB_KEY = 'pt.mock-db.v19';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v20: spec 028). */
+export const MOCK_DB_KEY = 'pt.mock-db.v20';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -624,6 +645,8 @@ const emptyUser = (email: string | null): UserRecord => ({
   checkins: [],
   plannedMealItems: [],
   plannedWorkouts: [],
+  planContainers: [],
+  aiJobs: [],
   weeklyReviews: [],
   calibratedAt: null,
   safetyEvents: [],
@@ -673,6 +696,7 @@ export function createMockApiClient({
   getAccessToken,
   onUnauthorized,
   onAccessRefused,
+  onCapRefusal,
   storage,
   now = () => new Date(),
   latencyMs = 0,
@@ -1045,21 +1069,108 @@ export function createMockApiClient({
     }
   }
 
-  /** A bulk plan write, as the API's transaction: deletes, then rows; the later `recordedAt` wins. */
-  function writePlan<R extends { id: string; recordedAt: string }>(
+  /**
+   * The containers of a plan write (spec 028): of the route's kind, no device time far ahead; an AI
+   * plan's job that is not the user's is left out (D6).
+   */
+  function planContainerWrites(
+    record: UserRecord,
+    body: { containers: PlanContainer[]; containerDeletes: PlanDelete[] },
+    kind: PlanContainerKind,
+  ) {
+    const upserts = body.containers.map((container, i) => {
+      if (container.kind !== kind) {
+        throw fail('validation_error', { [`containers.${i}.kind`]: 'invalid' });
+      }
+      if (inFuture(container.recordedAt)) {
+        throw fail('validation_error', { [`containers.${i}.recordedAt`]: 'in_future' });
+      }
+      const ownJob = record.aiJobs.some((j) => j.id === container.aiJobId);
+      return { ...container, aiJobId: ownJob ? container.aiJobId : null };
+    });
+    for (const [i, del] of body.containerDeletes.entries()) {
+      if (inFuture(del.recordedAt)) {
+        throw fail('validation_error', { [`containerDeletes.${i}.recordedAt`]: 'in_future' });
+      }
+    }
+    return { upserts, deletes: body.containerDeletes };
+  }
+
+  /**
+   * A bulk plan write, as the API's transaction: containers, deletes, then rows; the later
+   * `recordedAt` wins. Spec 028: a stored row keeps its container and origin; a new row of a proposal
+   * is `professional`, else it takes its container's origin, or `manual` (AC17).
+   */
+  function writePlan<
+    R extends {
+      id: string;
+      recordedAt: string;
+      containerId?: string | null;
+      origin?: PlannedOrigin;
+      proposalId?: string | null;
+    },
+  >(
     userId: string,
     record: UserRecord,
     table: PlanTable,
     rows: readonly R[],
     deletes: readonly PlanDelete[],
+    containers: { upserts: readonly PlanContainer[]; deletes: readonly PlanDelete[] } = {
+      upserts: [],
+      deletes: [],
+    },
   ): R[] {
-    const ids = new Set(rows.map((r) => r.id));
+    const ids = new Set([...rows.map((r) => r.id), ...containers.upserts.map((c) => c.id)]);
     for (const [owner, other] of Object.entries(db)) {
-      if (owner !== userId && other[table].some((r) => ids.has(r.id))) {
+      if (owner === userId) continue;
+      if (
+        other[table].some((r) => ids.has(r.id)) ||
+        other.planContainers.some((c) => ids.has(c.id))
+      ) {
         throw fail('id_taken', { id: 'taken' });
       }
     }
     const own = record[table] as unknown as (R & { deletedAt: string | null })[];
+    const kind: PlanContainerKind = table === 'plannedMealItems' ? 'meal' : 'training';
+    const liveOrigin = new Map<string, 'menu' | 'ai'>();
+    for (const c of record.planContainers) {
+      if (c.kind === kind && c.deletedAt === null) liveOrigin.set(c.id, c.origin);
+    }
+    for (const c of containers.upserts) if (c.kind === kind) liveOrigin.set(c.id, c.origin);
+    for (const d of containers.deletes) liveOrigin.delete(d.id);
+    const origins = rows.map((row, i) => {
+      const stored = own.find((r) => r.id === row.id);
+      if (!stored && row.proposalId) return { containerId: null, origin: 'professional' as const };
+      const resolved = resolvePlannedOrigin({
+        stored: stored
+          ? { containerId: stored.containerId ?? null, origin: stored.origin ?? 'manual' }
+          : null,
+        containerId: row.containerId,
+        containerOrigin: (id) => liveOrigin.get(id) ?? null,
+      });
+      if (resolved === 'unknown_container') {
+        throw fail('validation_error', { [`upserts.${i}.containerId`]: 'not_found' });
+      }
+      return resolved;
+    });
+    for (const c of containers.upserts) {
+      const index = record.planContainers.findIndex((o) => o.id === c.id);
+      const stored = record.planContainers[index];
+      if (stored && !writeWins(stored.recordedAt, c.recordedAt)) continue;
+      const recordedAt = new Date(c.recordedAt).toISOString();
+      const next = stored
+        ? { ...stored, fromDate: c.fromDate, toDate: c.toDate, recordedAt, deletedAt: null }
+        : { ...c, recordedAt, deletedAt: null };
+      if (index >= 0) record.planContainers[index] = next;
+      else record.planContainers.push(next);
+    }
+    for (const del of containers.deletes) {
+      const stored = record.planContainers.find((c) => c.id === del.id);
+      if (stored && writeWins(stored.recordedAt, del.recordedAt)) {
+        stored.deletedAt ??= now().toISOString();
+        stored.recordedAt = new Date(del.recordedAt).toISOString();
+      }
+    }
     for (const del of deletes) {
       const stored = own.find((r) => r.id === del.id);
       if (stored && writeWins(stored.recordedAt, del.recordedAt)) {
@@ -1067,7 +1178,7 @@ export function createMockApiClient({
         stored.recordedAt = new Date(del.recordedAt).toISOString();
       }
     }
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
       const index = own.findIndex((r) => r.id === row.id);
       const stored = own[index];
       if (stored && !writeWins(stored.recordedAt, row.recordedAt)) continue;
@@ -1076,6 +1187,7 @@ export function createMockApiClient({
       const next = {
         ...row,
         ...kept,
+        ...origins[i]!,
         recordedAt: new Date(row.recordedAt).toISOString(),
         deletedAt: null,
       };
@@ -1476,6 +1588,11 @@ export function createMockApiClient({
     const liveWorkout = (id: string | null) =>
       id !== null && record.workouts.some((w) => w.id === id && !w.deleted);
     return {
+      // The live containers whose days overlap the range (spec 028).
+      containers: record.planContainers
+        .filter((c) => c.deletedAt === null && c.fromDate <= to && c.toDate >= from)
+        .map(({ deletedAt: _, ...container }) => container)
+        .sort((a, b) => a.fromDate.localeCompare(b.fromDate)),
       mealItems: record.plannedMealItems
         .filter(inRange)
         .map(({ deletedAt: _, ...item }) => item)
@@ -1680,10 +1797,52 @@ export function createMockApiClient({
     },
   });
 
-  return {
+  /** The user's job, read as the API reads it (a stale one fails with `timeout`), or 404. */
+  function ownJob(record: UserRecord, id: string) {
+    const job = record.aiJobs.find((j) => j.id === parse(AiJobParamsSchema, { id }).id);
+    if (!job) throw fail('not_found');
+    return job;
+  }
+
+  const client: ApiClient = {
     ...pro.methods,
     ...proposals.methods,
     ...community.methods,
+
+    // Entitlements and AI jobs (spec 028).
+    getEntitlements: async () => {
+      const { record } = await authenticate();
+      return mockEntitlements(readMockPlan(storage?.getItem(MOCK_PLAN_KEY)), record, now());
+    },
+
+    getAiJob: async (id) => {
+      const { record } = await authenticateWithConsent();
+      const job = readMockJob(ownJob(record, id), now());
+      persist();
+      return { job };
+    },
+
+    listUnseenAiJobs: async () => {
+      const { record } = await authenticateWithConsent();
+      const jobs = unseenMockJobs(record, now());
+      persist();
+      return { jobs };
+    },
+
+    markAiJobSeen: async (id) => {
+      const { record } = await authenticateWithConsent();
+      const job = ownJob(record, id);
+      job.seenAt ??= now().toISOString();
+      persist();
+    },
+
+    cancelAiJob: async (id) => {
+      const { record } = await authenticateWithConsent();
+      const result = cancelMockJob(ownJob(record, id), now());
+      persist();
+      if (result === 'job_finished') throw fail('job_finished');
+      return result;
+    },
 
     removeTargetOverride: async () => {
       const { user, record } = await authenticateWithConsent();
@@ -2963,8 +3122,10 @@ export function createMockApiClient({
 
     savePlanMealChanges: async (body) => {
       const { user, record } = await authenticateWithConsent();
-      const { locale, upserts, deletes } = parse(PlanMealChangesRequestSchema, body);
+      const request = parse(PlanMealChangesRequestSchema, body);
+      const { locale, upserts, deletes } = request;
       checkPlanDates(upserts, deletes);
+      const containers = planContainerWrites(record, request, 'meal');
       const rows: PlannedMealItem[] = [];
       for (const [i, upsert] of upserts.entries()) {
         const food = upsert.kind === 'food' ? findFood(record, upsert.foodId, locale) : null;
@@ -2984,13 +3145,17 @@ export function createMockApiClient({
       if (over >= 0) {
         throw fail('validation_error', { [`upserts.${over}.localDate`]: 'too_many_items' });
       }
-      return { mealItems: writePlan(user.userId, record, 'plannedMealItems', rows, deletes) };
+      return {
+        mealItems: writePlan(user.userId, record, 'plannedMealItems', rows, deletes, containers),
+      };
     },
 
     savePlanWorkoutChanges: async (body) => {
       const { user, record } = await authenticateWithConsent();
-      const { upserts, deletes } = parse(PlanWorkoutChangesRequestSchema, body);
+      const request = parse(PlanWorkoutChangesRequestSchema, body);
+      const { upserts, deletes } = request;
       checkPlanDates(upserts, deletes);
+      const containers = planContainerWrites(record, request, 'training');
       const rows: PlannedWorkout[] = [];
       for (const [i, upsert] of upserts.entries()) {
         let row = plannedWorkoutFromUpsert(upsert);
@@ -3016,7 +3181,9 @@ export function createMockApiClient({
       if (over >= 0) {
         throw fail('validation_error', { [`upserts.${over}.localDate`]: 'too_many_sessions' });
       }
-      return { workouts: writePlan(user.userId, record, 'plannedWorkouts', rows, deletes) };
+      return {
+        workouts: writePlan(user.userId, record, 'plannedWorkouts', rows, deletes, containers),
+      };
     },
 
     getReview: async (query) => {
@@ -3219,7 +3386,9 @@ export function createMockApiClient({
         plan: {
           mealItems: [...record.plannedMealItems].sort(plannedItemOrder),
           workouts: [...record.plannedWorkouts].sort(plannedSessionOrder),
-          containers: [],
+          containers: [...record.planContainers].sort((a, b) =>
+            a.fromDate.localeCompare(b.fromDate),
+          ),
         },
         // With their numbers and decisions (spec 014 AC16).
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
@@ -3238,7 +3407,7 @@ export function createMockApiClient({
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
-        aiJobs: [],
+        aiJobs: exportMockJobs(record),
         aiUsage: record.aiUsage,
       };
     },
@@ -3260,4 +3429,25 @@ export function createMockApiClient({
       }
     },
   };
+  return withCapRefusal(client, onCapRefusal);
+}
+
+/**
+ * Calls `onCapRefusal` on every 403 `not_entitled` and 429 `ai_cap_reached`, as the real client does in
+ * `send` (spec 028 AC10).
+ */
+function withCapRefusal(client: ApiClient, onCapRefusal: (() => void) | undefined): ApiClient {
+  if (!onCapRefusal) return client;
+  const wrapped: Record<string, unknown> = {};
+  for (const [name, method] of Object.entries(client)) {
+    wrapped[name] = (...args: unknown[]) => {
+      const result: unknown = (method as (...a: unknown[]) => unknown)(...args);
+      if (!(result instanceof Promise)) return result;
+      return result.catch((error: unknown) => {
+        if (isCapRefusal(error)) onCapRefusal();
+        throw error;
+      });
+    };
+  }
+  return wrapped as ApiClient;
 }

@@ -1,4 +1,5 @@
 import {
+  afterCapRefusal,
   createApiClient,
   createApiHooks,
   registerCheckinMutations,
@@ -28,6 +29,8 @@ const session = {
   onUnauthorized: () => void signOut(),
   /** The closed beta refused the account, from any call: the root guard shows why (spec 018 AC8). */
   onAccessRefused: refuseBetaAccess,
+  /** A capped route refused the call: what the plan has left today changed (spec 028 AC10). */
+  onCapRefusal: () => void afterCapRefusal(queryClient),
 };
 
 /**
