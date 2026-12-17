@@ -220,5 +220,8 @@ pnpm format
   development builds and the phone checks, a read of the copy, the App Review and Play Console
   declarations, the privacy policy paragraph, the professional review (Open questions), `0026` and
   an EAS build on production.
-- Next (ADR 003, ADR 006, ADR 007, plan above): spec 027 → E7 premium AI → E8 → E6 payments → E9 launch
-  → E10 (watch APIs such as Garmin).
+- Spec 028 (E7 first: AI jobs run in the request's function with `waitUntil` and are polled by the app,
+  ADR 009; beta plans `beta`, `beta_premium`, `beta_lab` with the lab mark on the invite list and
+  `PREMIUM_AI_ACCESS`; premium AI stops at 75 % of the daily budget; the plan container with "Quitar
+  este menú"): approved on 2026-12-17, on `feat/spec-028-ai-jobs` (from the spec 027 branch).
+- Next (ADR 003, ADR 006, ADR 007, plan above): spec 028 → the rest of E7 (029, 025c, 030, 032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).

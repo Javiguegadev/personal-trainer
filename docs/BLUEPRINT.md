@@ -420,6 +420,6 @@ project skills, agents and hooks in `.claude/`. See `CLAUDE.md`.
   in Spanish (E5b spec). A speech-to-text provider is the fallback and would need an ADR.
 - Which model answers the questions assistant (an eval decides between Haiku 5.5 and Opus 5.5).
 - Accuracy thresholds for plate photos (E4 spec, from a weighed reference set).
-- Where long AI jobs run. Recommended: an internal route of the API triggered by Supabase Cron / Queues.
-  Decide in the E7 spec.
+- ~~Where long AI jobs run.~~ Decided in ADR 009 (spec 028): jobs in the request's function with
+  `waitUntil`, polled by the app; scheduled work on a daily Vercel cron route.
 - App name, bundle identifiers and store accounts (Apple Developer: paid yearly; Google Play: one-time fee).

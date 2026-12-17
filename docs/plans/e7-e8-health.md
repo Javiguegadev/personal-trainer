@@ -92,6 +92,8 @@ Exit criterion (BLUEPRINT §7): a weekly summary is generated for all test users
 - **D3. Where long AI work runs.** Recommended: interactive generation (meal plan, program) in the request
   with progress over SSE as spec 019, if it fits the function time limit of the API host (check it in the
   ADR); weekly work (031, 035) on Supabase Cron → an internal API route → the Message Batches API.
+  **Decided in ADR 009 (spec 028, 2026-12-17):** interactive work runs as a job (202, `waitUntil`, the
+  app polls `ai_jobs`), not over SSE; scheduled work uses one daily Vercel cron route.
 - **D4. Knowledge storage.** `guidelines-v1` lives as passages in `@pt/core`. Recommended: keep that until
   the corpus outgrows it; pgvector (BLUEPRINT §4) only when retrieval needs it. Decided in 029.
 - **D5. E8 before E6?** ADR 003 keeps E7 → E6 → E8. Recommended: 034 notifications may go earlier;
