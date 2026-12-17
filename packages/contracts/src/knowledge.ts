@@ -1,0 +1,110 @@
+import { z } from 'zod';
+import { GuidelinePassageIdSchema, GuidelineSourceIdSchema } from './assistant';
+
+/**
+ * Knowledge base v2 (spec 029): `guidelines-v2` lives in @pt/core (the passages, in code and versioned)
+ * and is read on demand with the `get_guideline` tool of @pt/ai. The questions assistant keeps
+ * `guidelines-v1` and its own schemas (`GuidelineSourceIdSchema`), which do not change.
+ */
+
+/** The sources of `guidelines-v2`: every v1 source plus the new ones (AC2, "Sources" of the spec). */
+export const KnowledgeSourceIdSchema = z.enum([
+  ...GuidelineSourceIdSchema.options,
+  'schoenfeld_volume_2017',
+  'schoenfeld_frequency_2016',
+  'grgic_frequency_2018',
+  'schoenfeld_load_2017',
+  'grgic_failure_2022',
+  'bell_deload_2023',
+  'fradkin_warmup_2010',
+  'schumann_concurrent_2022',
+  'nsca_older_2019',
+  'icfsr_older_2021',
+  'csep_youth_2008',
+  'issn_timing_2017',
+  'issn_creatine_2017',
+  'issn_caffeine_2021',
+  'acsm_fluid_2007',
+  'issn_diets_2017',
+]);
+export type KnowledgeSourceId = z.infer<typeof KnowledgeSourceIdSchema>;
+
+/** The topics of `guidelines-v2`: v1's first, then the new ones (AC1). */
+export const KnowledgeTopicSchema = z.enum([
+  'energy',
+  'training',
+  'protein',
+  'carbs',
+  'fiber',
+  'fat',
+  'water',
+  'activity',
+  'resistance',
+  'sleep',
+  'lowbmi',
+  'targets',
+  'review',
+  'readiness',
+  'weight',
+  'volume',
+  'frequency',
+  'intensity',
+  'failure',
+  'deload',
+  'warmup',
+  'concurrent',
+  'recovery',
+  'aging',
+  'youth',
+  'pregnancy',
+  'injury',
+  'timing',
+  'supplements',
+  'hydration',
+  'bodycomp',
+]);
+export type KnowledgeTopic = z.infer<typeof KnowledgeTopicSchema>;
+
+/**
+ * What kind of document a source is (AC2), so 030 and 033 can say "una guía", "una revisión de
+ * estudios" and so on. `study`: an original study or a compendium (Mifflin 1990, Ainsworth 2011;
+ * decided with the human on 2026-12-17).
+ */
+export const GuidelineEvidenceSchema = z.enum([
+  'guideline',
+  'position_stand',
+  'consensus',
+  'meta_analysis',
+  'study',
+  'app_rules',
+]);
+export type GuidelineEvidence = z.infer<typeof GuidelineEvidenceSchema>;
+
+export const KNOWLEDGE_LIMITS = {
+  queryMin: 3,
+  queryMax: 120,
+  /** Ids one call may ask for (AC9), and the most passages one answer holds (AC7). */
+  idsMax: 8,
+  limitDefault: 6,
+  limitMax: 8,
+} as const;
+
+/**
+ * The input of the `get_guideline` tool (AC9). The model writes it; the caller adds the user's safety
+ * flags, never the model. A null field is read as absent (a non-strict tool may send one).
+ */
+export const GetGuidelineInputSchema = z
+  .object({
+    query: z
+      .string()
+      .trim()
+      .min(KNOWLEDGE_LIMITS.queryMin)
+      .max(KNOWLEDGE_LIMITS.queryMax)
+      .nullish(),
+    topic: KnowledgeTopicSchema.nullish(),
+    ids: z.array(GuidelinePassageIdSchema).min(1).max(KNOWLEDGE_LIMITS.idsMax).nullish(),
+  })
+  .refine((input) => input.query != null || input.topic != null || input.ids != null, {
+    message: 'Give a query, a topic or ids.',
+  });
+export type GetGuidelineInput = z.infer<typeof GetGuidelineInputSchema>;
