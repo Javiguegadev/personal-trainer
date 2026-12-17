@@ -2216,6 +2216,23 @@ export const es = {
       save: 'Guardar',
       pastDay: 'Este día ya ha pasado: no se puede cambiar su plan.',
     },
+    /** Where a planned row came from (spec 028 AC15); a row made by hand shows nothing. */
+    origin: {
+      menu: 'Del menú propuesto',
+      ai: 'Del plan con IA',
+    },
+    /** "Quitar este menú" (spec 028 AC16): its pending meals from today on. */
+    removeMenu: {
+      action: 'Quitar este menú',
+      bodyOne: 'Se quitará 1 comida pendiente del menú {days}. Lo que ya registraste se queda.',
+      bodyOther:
+        'Se quitarán {count} comidas pendientes del menú {days}. Lo que ya registraste se queda.',
+      range: 'del {from} al {to}',
+      oneDay: 'del {day}',
+      confirm: 'Quitar el menú',
+      cancel: 'Cancelar',
+      done: 'Menú quitado del plan',
+    },
     workout: {
       open: 'Planificar entreno',
       title: 'Planificar entreno',
@@ -2720,6 +2737,12 @@ export const es = {
       'Tienes {count} cambios sin sincronizar. Si cierras sesión ahora, se perderán.',
     signOutAnyway: 'Cerrar sesión igualmente',
     cancel: 'Cancelar',
+    /** The beta plan (spec 028 AC12), from the cached entitlements. */
+    plan: {
+      label: 'Plan: {plan}',
+      beta: 'Beta',
+      premium: 'Beta con IA avanzada',
+    },
   },
   settings: {
     profile: {

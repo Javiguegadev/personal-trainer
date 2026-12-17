@@ -38,7 +38,7 @@ import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
-import { useProposedBy } from '@/hooks/useProposedBy';
+import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useFoodLog, useMe, usePendingMealItemIds, usePendingPlanIds, usePlan } from '@/lib/api';
@@ -72,7 +72,7 @@ function FoodLog({
   override: TargetOverride | null;
 }) {
   const { t, format } = useI18n();
-  const proposedBy = useProposedBy();
+  const plannedOrigin = usePlannedOrigin();
   const { colors } = useTheme();
   const router = useRouter();
   const today = useToday();
@@ -156,7 +156,7 @@ function FoodLog({
             onRepeat={() => actions.repeatYesterday(items, meal, day)}
             onOpenItem={open}
             planned={plannedOf(meal)}
-            proposedBy={proposedBy}
+            originLine={plannedOrigin}
             onLogPlanned={() => planActions.logPlanned(plannedOf(meal))}
             onOpenPlanned={(item) =>
               router.push({ pathname: '/plan/item/[id]', params: { id: item.id } })

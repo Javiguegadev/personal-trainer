@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { BlockingState } from '@/components/BlockingState';
+import { EntitlementsRefresh } from '@/components/EntitlementsRefresh';
 import { HealthSync } from '@/components/HealthSync';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
@@ -156,6 +157,8 @@ function RootNavigator() {
       </Stack>
       {/* Apple Health or Health Connect, once connected (spec 027 AC4). */}
       {ready ? <HealthSync /> : null}
+      {/* What the beta plan allows today (spec 028 AC10). */}
+      {ready ? <EntitlementsRefresh /> : null}
       {loading ? <BlockingState /> : null}
       {failed ? (
         <BlockingState

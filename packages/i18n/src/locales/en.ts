@@ -2202,6 +2202,21 @@ export const en: DeepStringRecord<typeof es> = {
       save: 'Save',
       pastDay: 'This day has passed: its plan cannot be changed.',
     },
+    origin: {
+      menu: 'From the suggested menu',
+      ai: 'From the AI plan',
+    },
+    removeMenu: {
+      action: 'Remove this menu',
+      bodyOne: '1 pending meal of the menu {days} will be removed. What you already logged stays.',
+      bodyOther:
+        '{count} pending meals of the menu {days} will be removed. What you already logged stays.',
+      range: 'from {from} to {to}',
+      oneDay: 'of {day}',
+      confirm: 'Remove the menu',
+      cancel: 'Cancel',
+      done: 'Menu removed from the plan',
+    },
     workout: {
       open: 'Plan a workout',
       title: 'Plan a workout',
@@ -2704,6 +2719,11 @@ export const en: DeepStringRecord<typeof es> = {
       'You have {count} changes waiting to sync. If you sign out now, they will be lost.',
     signOutAnyway: 'Sign out anyway',
     cancel: 'Cancel',
+    plan: {
+      label: 'Plan: {plan}',
+      beta: 'Beta',
+      premium: 'Beta with advanced AI',
+    },
   },
   settings: {
     profile: {

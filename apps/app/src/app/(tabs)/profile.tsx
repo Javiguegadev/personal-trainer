@@ -15,7 +15,7 @@ import { VoiceButton } from '@/components/VoiceButton';
 import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useCanListen } from '@/hooks/useCanListen';
 import { useI18n } from '@/hooks/useI18n';
-import { useProfessional } from '@/lib/api';
+import { useEntitlements, useProfessional } from '@/lib/api';
 import { THEME_PREFERENCES } from '@/lib/colorScheme';
 import { signOut } from '@/lib/session';
 import { setThemePreference, useThemePreference } from '@/lib/themePreference';
@@ -25,7 +25,8 @@ import { setSpeakSummary, useSpeakSummary } from '@/lib/voicePrefs';
  * Profile tab (spec 003 AC2, AC22): the profile form, "Lo que sé de ti" (spec 014 AC11), privacy,
  * data sources (spec 005 AC3), "Salud conectada" (spec 027), appearance (system, light or dark, per device), "Leer el resumen en voz
  * alta" where the phone can listen (spec 021 AC16, per device), "Mis profesionales" and the
- * professional side (spec 022 AC1–AC3), the alias of the community (spec 026) and sign out. Signing out deletes the
+ * professional side (spec 022 AC1–AC3), the alias of the community (spec 026), the beta plan (spec 028
+ * AC12) and sign out. Signing out deletes the
  * queue of writes, so with writes waiting it asks first and says how many would be lost.
  */
 export default function ProfileTabScreen() {
@@ -41,11 +42,20 @@ export default function ProfileTabScreen() {
     useIsMutating({ mutationKey: waterKeys.mutations }) +
     useIsMutating({ mutationKey: strengthKeys.mutations });
   const [confirming, setConfirming] = useState(false);
+  const entitlements = useEntitlements();
   const p = t.profileTab;
 
   return (
     <Screen testID="profile-tab-screen" floating={<VoiceButton />} footer={tabToasts ?? undefined}>
       <AppText variant="title">{p.title}</AppText>
+      {/* From the cache; nothing while it loads (spec 028 AC12). */}
+      {entitlements.data ? (
+        <AppText tone="muted" testID="profile-plan">
+          {format(p.plan.label, {
+            plan: entitlements.data.premium ? p.plan.premium : p.plan.beta,
+          })}
+        </AppText>
+      ) : null}
       <OfflineBanner />
       <Button
         variant="secondary"

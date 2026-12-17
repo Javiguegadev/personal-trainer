@@ -29,7 +29,7 @@ import { profileActivities } from '@/lib/week';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
-import { useProposedBy } from '@/hooks/useProposedBy';
+import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
 import { PlannedSessionRow } from './PlannedSessionRow';
 import { SyncBadge } from './SyncBadge';
 
@@ -54,7 +54,7 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
   const startPlanned = usePlannedStart();
   const [showAll, setShowAll] = useState(false);
   const r = t.routine;
-  const proposedBy = useProposedBy();
+  const plannedOrigin = usePlannedOrigin();
   const activities = profileActivities(profile);
   const todays = todayPlannedSessions(plan.data?.workouts ?? [], log.data ?? [], today);
 
@@ -73,7 +73,7 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
           // any time.
           action={planned.kind === 'gym' ? (live || !startPlanned.ready ? null : 'start') : 'done'}
           pending={pendingPlanIds.includes(planned.id)}
-          proposedBy={proposedBy(planned.proposalId)}
+          proposedBy={plannedOrigin(planned)}
           onAction={() => startPlanned.start(planned)}
         />
       ))}
