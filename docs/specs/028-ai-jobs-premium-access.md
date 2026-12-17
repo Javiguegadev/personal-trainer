@@ -258,7 +258,7 @@ apps/api. `beta_invites` keeps no policies.
 ## Progress
 
 - [x] contracts (a25c617) · [x] db (e4cfce6, `0027` applied on dev 2026-12-17) · [x] core (d2df49f)
-  · [x] api (0120514, 5d6fa43) · [ ] client · [ ] ui · [ ] e2e
+      · [x] api (0120514, 5d6fa43) · [x] client (88e870b) · [x] ui · [x] e2e (`plan-container.spec.ts`)
 - Decisions taken during implementation:
   - D1: the premium or standard tier of a call comes from `PremiumFeatureSchema` in the contracts
     (`isPremiumFeature`), not from a `tier` field in `@pt/ai`'s `FEATURES`.
@@ -273,5 +273,22 @@ apps/api. `beta_invites` keeps no policies.
   - D6: a container's AI job that is not the user's (or expired) is stored as null, like a stale link;
     a container of the other kind is 400 `containers.N.kind`; a removed container takes no new row.
   - D7: `vercel.json` sets `maxDuration: 300` on the function and the daily cron at 03:00 UTC.
+  - D8: "Quitar este menú" removes the menu's pending meals from today on; the past days of the menu
+    stay as they were (the planner no longer changes past days), as do the logged meals and the meals
+    added by hand. The confirmation names the days from today (or the menu's first day) to its last.
+  - D9: the confirmation of "Quitar este menú" is a warning notice inside the item's sheet (as the
+    sign-out one in Profile), not a new screen; the copy keys are `plan.removeMenu.{action, bodyOne,
+bodyOther, range, oneDay, confirm, cancel, done}` ("Deshacer" is the planner toast's own).
+  - D10: the plan line sits under the Profile title, `profileTab.plan.{label, beta, premium}` (there
+    is no `profile` key or account section in Profile).
+  - D11: one origin line for planned rows (`usePlannedOrigin`): "Propuesto por …" for a proposal,
+    "Del menú propuesto", "Del plan con IA" (025c, 030); it is also read with the row by screen
+    readers. The test ids became `meal-planned-origin` and `day-plan-item-origin`.
+  - D12: the mock backend picks the plan from the storage key `pt.mock-plan.v1`
+    (`{ "plan": "beta_lab" }`), as the lab mark and `PREMIUM_AI_ACCESS` do on the API; the mock DB
+    key is now `pt.mock-db.v20`. No route starts a job yet, so the job tests seed the mock database.
+  - D13: the app reads the entitlements when the signed-in app opens and comes back to the front
+    (`EntitlementsRefresh`), and both clients call `onCapRefusal` on a 403 `not_entitled` or a 429
+    `ai_cap_reached`, which marks them stale.
   - The account deletion integration test failed before this spec on the weight `source` of spec 027;
     fixed with the spec 028 checks (it now takes about 90 s on the dev pooler).

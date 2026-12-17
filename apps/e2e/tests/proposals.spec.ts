@@ -256,9 +256,7 @@ test.describe('proposals (spec 022, part b)', () => {
 
     await page.goto(`/day/${tomorrow}`);
     const day = await screen(page, 'day-screen');
-    await expect(day.getByTestId('day-plan-item-proposed-by')).toHaveText(
-      `Propuesto por ${PRO_NAME}`,
-    );
+    await expect(day.getByTestId('day-plan-item-origin')).toHaveText(`Propuesto por ${PRO_NAME}`);
 
     // The professional sees how each ended, the client's reason, and withdraws a new one (AC18).
     await switchTo(page, PRO);
