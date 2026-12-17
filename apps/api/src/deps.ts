@@ -78,6 +78,7 @@ import type {
   AiJobKind,
   AiJobStep,
   PremiumAccess,
+  PlanContainer,
 } from '@pt/contracts';
 import type {
   AnswerRefusal,
@@ -222,6 +223,18 @@ export type ExportRecord = Omit<ExportResponse, 'exportedAt' | 'userId' | 'email
 export type AiUsageRecord = Omit<AiUsage, 'status'> & {
   status: AiCallStatus | `ungrounded:${AnswerRefusal}` | `incomplete:${AnswerRefusal}`;
 };
+
+/** The plan containers a bulk write of the planner stores and removes (spec 028 AC14, AC16). */
+export interface PlanContainerWrites {
+  upserts: readonly PlanContainer[];
+  deletes: readonly PlanDelete[];
+}
+
+/**
+ * A bulk write of the planner: the live rows written, `id_taken` (an id of another user), or the index
+ * of a row that points at a container that is not one of the user's live ones of its kind (AC17).
+ */
+export type PlanWriteResult<R> = R[] | 'id_taken' | { unknownContainer: number };
 
 /** A job as a feature's route starts it (spec 028 AC1): validated input and the snapshot it used. */
 export interface NewAiJob {
@@ -805,19 +818,23 @@ export interface Store {
    * In one transaction (AC23): marks each delete's row deleted unless it was recorded after the delete,
    * and stores each row unless the stored row of that id (live or deleted) was recorded later. Returns
    * the live rows of the stored ids after the write (the newer ones where another write won).
-   * `id_taken`: an id of `rows` belongs to another user, and nothing is written.
+   * `id_taken`: an id of `rows` or of a container belongs to another user, and nothing is written.
+   * Spec 028: the containers are written first; the store sets each row's container and origin
+   * (AC17), and writes nothing when a row points at a container that is not the user's.
    */
   writePlannedMealItems(
     userId: string,
     rows: readonly PlannedMealItem[],
     deletes: readonly PlanDelete[],
-  ): Promise<PlannedMealItem[] | 'id_taken'>;
+    containers?: PlanContainerWrites,
+  ): Promise<PlanWriteResult<PlannedMealItem>>;
   /** The same for planned sessions (AC23). */
   writePlannedWorkouts(
     userId: string,
     rows: readonly PlannedWorkout[],
     deletes: readonly PlanDelete[],
-  ): Promise<PlannedWorkout[] | 'id_taken'>;
+    containers?: PlanContainerWrites,
+  ): Promise<PlanWriteResult<PlannedWorkout>>;
   /** Who owns a planned item or session, deleted or not (a log's link, AC23). */
   plannedItemOwner(userId: string, id: string): Promise<Ownership>;
   plannedWorkoutOwner(userId: string, id: string): Promise<Ownership>;

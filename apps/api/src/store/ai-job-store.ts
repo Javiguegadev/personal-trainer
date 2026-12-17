@@ -135,7 +135,7 @@ export function createAiJobStore(
     async markAiJobSeen(userId, id, at) {
       const updated = await db
         .update(aiJobs)
-        .set({ seenAt: sql`coalesce(${aiJobs.seenAt}, ${at})` })
+        .set({ seenAt: sql`coalesce(${aiJobs.seenAt}, ${at.toISOString()}::timestamptz)` })
         .where(own(userId, id))
         .returning({ id: aiJobs.id });
       return updated.length > 0;

@@ -43,11 +43,15 @@ import type {
   WeeklyReview,
   SafetyEvent,
   PremiumAccess,
+  PlanContainer,
+  PlanContainerKind,
+  PlannedOrigin,
 } from '@pt/contracts';
 import {
   USER_FOOD_SOURCE,
   clearImportedSleep,
   customExercise,
+  resolvePlannedOrigin,
   type ExerciseSetRow,
   type ReviewDraft,
 } from '@pt/core';
@@ -69,6 +73,8 @@ import {
   type KnowledgeSourceRecord,
   type LatestWeightFollow,
   type MeRecord,
+  type PlanContainerWrites,
+  type PlanWriteResult,
   type ReviewDecisionResult,
   type Store,
   type StoredDish,
@@ -111,6 +117,8 @@ interface UserRows {
   /** The plan, with deleted rows kept as tombstones (spec 013 AC23). */
   plannedMealItems: (PlannedMealItem & { deletedAt: string | null })[];
   plannedWorkouts: (PlannedWorkout & { deletedAt: string | null })[];
+  /** The plan containers, removed ones kept as tombstones (spec 028). */
+  planContainers: (PlanContainer & { deletedAt: string | null })[];
   /** Weekly reviews, oldest week first (spec 014). */
   weeklyReviews: WeeklyReview[];
   /** When the calibration last changed (spec 014 AC5b). */
@@ -278,6 +286,7 @@ export class FakeStore implements Store {
         checkins: [],
         plannedMealItems: [],
         plannedWorkouts: [],
+        planContainers: [],
         weeklyReviews: [],
         calibratedAt: null,
         safetyEvents: [],
@@ -1143,6 +1152,10 @@ export class FakeStore implements Store {
     const liveWorkout = (id: string | null) =>
       id !== null && rows.workouts.some((w) => w.id === id && !w.deleted);
     return {
+      containers: rows.planContainers
+        .filter((c) => c.deletedAt === null && c.fromDate <= to && c.toDate >= from)
+        .sort((a, b) => a.fromDate.localeCompare(b.fromDate))
+        .map(({ deletedAt: _, ...c }) => structuredClone(c)),
       mealItems: rows.plannedMealItems
         .filter(inRange)
         .sort(byDayThenTime)
@@ -1158,18 +1171,86 @@ export class FakeStore implements Store {
     };
   }
 
-  /** The bulk write of one plan table: deletes, then the rows; the later `recordedAt` wins. */
-  private writePlanRows<R extends { id: string; recordedAt: string }>(
+  /**
+   * The bulk write of one plan table: containers, deletes, then the rows; the later `recordedAt` wins.
+   * Spec 028: a stored row keeps its container and origin; a new row of a proposal is
+   * `professional`, else it takes its container's origin, or `manual`.
+   */
+  private writePlanRows<
+    R extends {
+      id: string;
+      recordedAt: string;
+      containerId?: string | null;
+      origin?: PlannedOrigin;
+      proposalId?: string | null;
+    },
+  >(
     userId: string,
     table: 'plannedMealItems' | 'plannedWorkouts',
     rows: readonly R[],
     deletes: readonly PlanDelete[],
-  ): R[] | 'id_taken' {
-    const ids = new Set(rows.map((r) => r.id));
+    containers: PlanContainerWrites = { upserts: [], deletes: [] },
+  ): PlanWriteResult<R> {
+    const ids = new Set([...rows.map((r) => r.id), ...containers.upserts.map((c) => c.id)]);
     for (const [owner, other] of this.users) {
-      if (owner !== userId && other[table].some((r) => ids.has(r.id))) return 'id_taken';
+      if (owner === userId) continue;
+      if (other[table].some((r) => ids.has(r.id))) return 'id_taken';
+      if (other.planContainers.some((c) => ids.has(c.id))) return 'id_taken';
     }
     const own = this.rows(userId)[table] as unknown as (R & { deletedAt: string | null })[];
+    const kind: PlanContainerKind = table === 'plannedMealItems' ? 'meal' : 'training';
+    const ownContainers = this.rows(userId).planContainers;
+    const liveOrigin = new Map<string, 'menu' | 'ai'>();
+    for (const c of ownContainers) {
+      if (c.kind === kind && c.deletedAt === null) liveOrigin.set(c.id, c.origin);
+    }
+    for (const c of containers.upserts) if (c.kind === kind) liveOrigin.set(c.id, c.origin);
+    for (const d of containers.deletes) liveOrigin.delete(d.id);
+    const origins: { containerId: string | null; origin: PlannedOrigin }[] = [];
+    for (const [i, row] of rows.entries()) {
+      const stored = own.find((r) => r.id === row.id);
+      if (!stored && row.proposalId) {
+        origins.push({ containerId: null, origin: 'professional' });
+        continue;
+      }
+      const resolved = resolvePlannedOrigin({
+        stored: stored
+          ? { containerId: stored.containerId ?? null, origin: stored.origin ?? 'manual' }
+          : null,
+        containerId: row.containerId,
+        containerOrigin: (id) => liveOrigin.get(id) ?? null,
+      });
+      if (resolved === 'unknown_container') return { unknownContainer: i };
+      origins.push(resolved);
+    }
+
+    for (const c of containers.upserts) {
+      const index = ownContainers.findIndex((o) => o.id === c.id);
+      const stored = ownContainers[index];
+      if (stored && Date.parse(stored.recordedAt) > Date.parse(c.recordedAt)) continue;
+      const next = stored
+        ? {
+            ...stored,
+            fromDate: c.fromDate,
+            toDate: c.toDate,
+            recordedAt: new Date(c.recordedAt).toISOString(),
+            deletedAt: null,
+          }
+        : {
+            ...structuredClone(c),
+            recordedAt: new Date(c.recordedAt).toISOString(),
+            deletedAt: null,
+          };
+      if (index >= 0) ownContainers[index] = next;
+      else ownContainers.push(next);
+    }
+    for (const d of containers.deletes) {
+      const stored = ownContainers.find((c) => c.id === d.id);
+      if (stored && Date.parse(stored.recordedAt) <= Date.parse(d.recordedAt)) {
+        stored.deletedAt ??= NOW.toISOString();
+        stored.recordedAt = new Date(d.recordedAt).toISOString();
+      }
+    }
     for (const d of deletes) {
       const stored = own.find((r) => r.id === d.id);
       if (stored && Date.parse(stored.recordedAt) <= Date.parse(d.recordedAt)) {
@@ -1177,7 +1258,7 @@ export class FakeStore implements Store {
         stored.recordedAt = new Date(d.recordedAt).toISOString();
       }
     }
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
       const index = own.findIndex((r) => r.id === row.id);
       const stored = own[index];
       if (stored && Date.parse(stored.recordedAt) > Date.parse(row.recordedAt)) continue;
@@ -1188,6 +1269,7 @@ export class FakeStore implements Store {
       const next = {
         ...structuredClone(row),
         proposalId,
+        ...origins[i]!,
         recordedAt: new Date(row.recordedAt).toISOString(),
         deletedAt: null,
       };
@@ -1205,16 +1287,18 @@ export class FakeStore implements Store {
     userId: string,
     rows: readonly PlannedMealItem[],
     deletes: readonly PlanDelete[],
+    containers?: PlanContainerWrites,
   ) {
-    return this.writePlanRows(userId, 'plannedMealItems', rows, deletes);
+    return this.writePlanRows(userId, 'plannedMealItems', rows, deletes, containers);
   }
 
   async writePlannedWorkouts(
     userId: string,
     rows: readonly PlannedWorkout[],
     deletes: readonly PlanDelete[],
+    containers?: PlanContainerWrites,
   ) {
-    return this.writePlanRows(userId, 'plannedWorkouts', rows, deletes);
+    return this.writePlanRows(userId, 'plannedWorkouts', rows, deletes, containers);
   }
 
   private ownerOf(test: (rows: UserRows) => boolean, userId: string) {
@@ -1362,7 +1446,9 @@ export class FakeStore implements Store {
       plan: {
         mealItems: structuredClone(rows.plannedMealItems).sort(byDayThenTime),
         workouts: structuredClone(rows.plannedWorkouts).sort(byDayThenStart),
-        containers: [],
+        containers: structuredClone(rows.planContainers).sort((a, b) =>
+          a.fromDate.localeCompare(b.fromDate),
+        ),
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
       safetyEvents: structuredClone(rows.safetyEvents),

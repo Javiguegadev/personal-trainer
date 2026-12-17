@@ -216,7 +216,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     await store.recordAiUsage(
       id,
       {
-        feature: 'label_scan',
+        feature: 'workout_text',
         model: 'claude-opus-5-5',
         inputTokens: 1,
         outputTokens: 1,
@@ -293,7 +293,12 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     // Spec 003: the profile save stored today's entry (AC13); a write recorded earlier loses (AC20);
     // the latest weight reaches the profile and the targets in one transaction (AC10).
     expect(await store.listWeights(id, TODAY, TODAY)).toEqual([
-      { localDate: TODAY, weightKg: input.weightKg, recordedAt: now.toISOString() },
+      {
+        localDate: TODAY,
+        weightKg: input.weightKg,
+        source: 'manual',
+        recordedAt: now.toISOString(),
+      },
     ]);
     const stale = await store.writeWeight(
       id,
@@ -852,6 +857,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       nutrients: { kcal: 80.5, proteinG: 6.5, carbsG: 0.5, fatG: 5.5, fiberG: null },
       recordedAt: iso(9000),
       proposalId: null as string | null,
+      containerId: null as string | null,
+      origin: 'manual' as 'manual' | 'menu',
     };
     const plannedQuick = {
       ...plannedEgg,
@@ -887,6 +894,58 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       'id_taken',
     );
 
+    // Spec 028: a menu stored with its items in one write; the store sets their origin (AC14, AC17).
+    const menu = {
+      id: crypto.randomUUID(),
+      kind: 'meal' as const,
+      origin: 'menu' as const,
+      aiJobId: null,
+      fromDate: TODAY,
+      toDate: addDays(TODAY, 1),
+      recordedAt: iso(9300),
+    };
+    const menuItem = {
+      ...plannedEgg,
+      id: crypto.randomUUID(),
+      containerId: menu.id as string | null,
+      recordedAt: iso(9300),
+    };
+    expect(
+      await store.writePlannedMealItems(id, [menuItem], [], { upserts: [menu], deletes: [] }),
+    ).toEqual([{ ...menuItem, origin: 'menu' }]);
+    expect((await store.listPlan(id, TODAY, TODAY)).containers).toEqual([menu]);
+    // Edited without its container: it keeps it (AC17).
+    expect(
+      await store.writePlannedMealItems(
+        id,
+        [{ ...menuItem, containerId: null, mealType: 'lunch', recordedAt: iso(9310) }],
+        [],
+      ),
+    ).toEqual([{ ...menuItem, mealType: 'lunch', origin: 'menu', recordedAt: iso(9310) }]);
+    // A container that is not the user's: nothing written.
+    expect(
+      await store.writePlannedMealItems(
+        id,
+        [plannedEgg, { ...menuItem, id: crypto.randomUUID(), containerId: crypto.randomUUID() }],
+        [],
+      ),
+    ).toEqual({ unknownContainer: 1 });
+    // "Quitar este menú" (AC16): its pending items and the container.
+    expect(
+      await store.writePlannedMealItems(id, [], [{ id: menuItem.id, recordedAt: iso(9320) }], {
+        upserts: [],
+        deletes: [{ id: menu.id, recordedAt: iso(9320) }],
+      }),
+    ).toEqual([]);
+    expect((await store.listPlan(id, TODAY, TODAY)).containers).toEqual([]);
+    expect((await store.exportUser(id)).plan.containers).toEqual([
+      expect.objectContaining({
+        id: menu.id,
+        recordedAt: iso(9320),
+        deletedAt: expect.any(String),
+      }),
+    ]);
+
     const liveSession = second.sessions[0]!;
     const plannedGym = {
       id: crypto.randomUUID(),
@@ -901,6 +960,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       repeatWorkoutId: null as string | null,
       recordedAt: iso(9200),
       proposalId: null as string | null,
+      containerId: null as string | null,
+      origin: 'manual' as const,
     };
     // A session of the deleted routine keeps its link (its row is kept); core reads it as stale.
     const staleGym = { ...plannedGym, id: crypto.randomUUID(), startMinute: null };
@@ -959,6 +1020,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(exportedPlan.plan.mealItems.map((i) => [i.id, i.deletedAt !== null])).toEqual([
       [plannedEgg.id, false],
       [plannedQuick.id, true],
+      // Spec 028: the item of the removed menu.
+      [menuItem.id, true],
     ]);
     expect(exportedPlan.plan.workouts).toHaveLength(4);
     expect(exportedPlan.mealItems.find((i) => i.id === fromPlan.id)?.plannedItemId).toBe(
@@ -1633,5 +1696,5 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .where(eq(schema.aiUsage.id, (jobUsage as { id: string }).id));
     expect(keptJobUsage).toEqual({ userId: null, jobId: null });
     await db.delete(schema.aiUsage).where(eq(schema.aiUsage.id, (jobUsage as { id: string }).id));
-  }, 120_000); // About 65 s on the dev pooler since spec 022.
+  }, 180_000); // About 90 s on the dev pooler since spec 028.
 });

@@ -287,6 +287,10 @@ describe('a plan proposal (AC11, AC14, AC15)', () => {
     expect(ClientProposalResponseSchema.parse(await res.json()).proposal.status).toBe('accepted');
     const afterAdd = (await myPlan()).mealItems;
     expect(afterAdd.map((i) => i.proposalId ?? null).sort()).toEqual([added.id, null, null].sort());
+    // Spec 028 AC17: the proposal's item is professional, the client's own items manual.
+    expect(afterAdd.map((i) => (i.proposalId ? 'professional' : 'manual')).sort()).toEqual(
+      afterAdd.map((i) => i.origin).sort(),
+    );
 
     const replacing = await sent(proToken);
     expect((await acceptIt(replacing.id, { replacePlanned: true })).status).toBe(200);
