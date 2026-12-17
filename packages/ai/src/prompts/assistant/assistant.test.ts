@@ -197,3 +197,10 @@ describe('the prompt blocks', () => {
     expect(ASSISTANT_SYSTEM_PROMPT).toContain('at most 600 characters');
   });
 });
+
+describe('the assistant stays on guidelines-v1 (spec 029 AC11)', () => {
+  it('keeps its cached system prompt and guideline block byte for byte', () => {
+    expect(ASSISTANT_SYSTEM_PROMPT).toMatchSnapshot();
+    expect(assistantGuidelinesBlock(GUIDELINES)).toMatchSnapshot();
+  });
+});

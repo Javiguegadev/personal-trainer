@@ -5,6 +5,7 @@
  *   src/config.ts        models, pricing and the settings of each feature; changing them requires an eval run
  *   src/client.ts        SDK wrapper (injectable `CreateMessage`), usage metering type, errors
  *   src/prompts/<name>/  one folder per feature: system prompt, tools, runner
+ *   src/tools/           tools shared by features, such as `get_guideline` (spec 029), which reads `guidelines-v2`
  *   evals/               fixtures + graders; run on any prompt, model or knowledge-base change
  *
  * Features: `label_scan` (spec 006), which reads a nutrition label from a photo; `meal_text` and
@@ -26,3 +27,4 @@ export * from './prompts/label';
 export * from './prompts/meal';
 export * from './prompts/voice';
 export * from './prompts/workout';
+export * from './tools/get-guideline';
