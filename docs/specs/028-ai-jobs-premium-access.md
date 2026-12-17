@@ -258,7 +258,22 @@ apps/api. `beta_invites` keeps no policies.
 ## Progress
 
 - [x] contracts (a25c617) · [x] db (e4cfce6, `0027` applied on dev 2026-12-17) · [x] core (d2df49f)
-      · [x] api (0120514, 5d6fa43) · [x] client (88e870b) · [x] ui · [x] e2e (`plan-container.spec.ts`)
+      · [x] api (0120514, 5d6fa43) · [x] client (88e870b) · [x] ui (c095300) · [x] e2e (bf8bbea,
+      `plan-container.spec.ts`; full run 119/119 on 2026-12-17) · [x] close
+- Every AC is covered: AC1–AC10, AC13, AC18 by `apps/api/src/routes/me/ai-jobs.test.ts` and the
+  api-client `ai-jobs.test.ts`; AC9 and AC13 also by `@pt/core`; AC11 by `beta:invite` in `@pt/db`;
+  AC12, AC14–AC16 by `plan-container.spec.ts`; AC14–AC17 by `apps/api/src/routes/plan/plan.test.ts`
+  and the api-client tests; AC18 also by the account deletion integration test.
+- Left for the human:
+  - Before the merge: migration `0027` on production (with its backfill of `origin`).
+  - Vercel (production): `CRON_SECRET` (a long random value) and `PREMIUM_AI_ACCESS=lab`; the cron
+    in `vercel.json` runs on the production deployment only. After the deploy, `GET
+/internal/cron/daily` with the bearer answers `{ "deletedJobs": 0 }`.
+  - `beta:invite lab <email>` on production for the lab accounts.
+  - The phone check in Expo Go: the origin line, "Quitar este menú" and its confirmation, "Deshacer",
+    "Plan: Beta" in Profile.
+  - A read of the copy (es and en): `plan.origin`, `plan.removeMenu`, `profileTab.plan`.
+  - No feature starts a job yet: 025c (the AI menu) and 030 use `startAiJob`.
 - Decisions taken during implementation:
   - D1: the premium or standard tier of a call comes from `PremiumFeatureSchema` in the contracts
     (`isPremiumFeature`), not from a `tier` field in `@pt/ai`'s `FEATURES`.

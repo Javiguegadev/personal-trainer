@@ -223,5 +223,7 @@ pnpm format
 - Spec 028 (E7 first: AI jobs run in the request's function with `waitUntil` and are polled by the app,
   ADR 009; beta plans `beta`, `beta_premium`, `beta_lab` with the lab mark on the invite list and
   `PREMIUM_AI_ACCESS`; premium AI stops at 75 % of the daily budget; the plan container with "Quitar
-  este menú"): approved on 2026-12-17, on `feat/spec-028-ai-jobs` (from the spec 027 branch).
+  este menú"): done with E2E on 2026-12-17 on `feat/spec-028-ai-jobs` (from the spec 027 branch);
+  migration `0027` applied on dev; no consent change. Left: `0027` on production, `CRON_SECRET` and
+  `PREMIUM_AI_ACCESS` on Vercel, `beta:invite lab` on production, the phone check, a read of the copy.
 - Next (ADR 003, ADR 006, ADR 007, plan above): spec 028 → the rest of E7 (029, 025c, 030, 032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
