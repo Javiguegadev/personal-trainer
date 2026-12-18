@@ -360,8 +360,19 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   - D47. `plan/menu?job=` opens a job's wait or its menu; a failed job, or one the API no longer
     has, shows the form with "No hemos podido preparar ese menú con IA" (its request is not on the
     device, so no free menu in its place).
-- Next, the E2E (`meal-plan-ai.spec.ts`), the eval (only with the human's OK, about 5 USD; report
-  the reasons dropped and the replacements) and the close.
+- 2026-12-18: e2e. `apps/e2e/tests/meal-plan-ai.spec.ts` (7 journeys, 23 s): the preference, the
+  wait's step, a reason per day, "Orientativo" and the "sin gluten" rule, the job's snapshot with
+  the slice's keys only and no email (AC10), every day within tolerance, "Otra propuesta" dropping
+  its day's reason, nothing written before "Añadir al plan", one `ai` container with the job, the
+  job seen (AC10, AC11, D33, D43); the free menu in place of a failed AI with its line, no reason,
+  "sin lactosa" kept and no milk dish (AC12, D41); the day's cap with no call (D40); leaving the
+  wait, Today's card running then ready, the menu opened from it, a cancelled job never on Today
+  (D42, D46); a failed job's card opening the form (D46); a safety term's reply then the AC14 line
+  (D44); no AI part on the `beta` plan. The related suites pass (meal plans, plan containers,
+  planner: 19 of 20; the planner's ed_soft_stop test timed out under the parallel run and passes
+  alone, the known flaky reload).
+- Next, the eval (`apps/api/evals/meal-plan/`, only with the human's OK, about 5 USD; report the
+  reasons dropped and the replacements), then the close.
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three
