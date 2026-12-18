@@ -69,6 +69,13 @@ export type AiJobStartFields = z.infer<typeof AiJobStartFieldsSchema>;
 export const AiJobStartResponseSchema = z.object({ job: AiJobSchema });
 export type AiJobStartResponse = z.infer<typeof AiJobStartResponseSchema>;
 
+/** 409 `job_running` of a start route: the error and the running job, which the app follows (AC2). */
+export const AiJobRunningResponseSchema = AiJobStartResponseSchema.extend({
+  code: z.literal('job_running'),
+  message: z.string(),
+});
+export type AiJobRunningResponse = z.infer<typeof AiJobRunningResponseSchema>;
+
 export const AiJobParamsSchema = z.object({ id: z.uuid() });
 
 /** `GET /me/ai-jobs?unseen=true`: the only list there is (AC4). */

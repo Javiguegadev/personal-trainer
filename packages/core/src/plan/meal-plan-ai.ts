@@ -218,3 +218,33 @@ export function mealPlanFromAi(
     replaced,
   };
 }
+
+/**
+ * The names of the foods the user logs most (AC10's tastes): logged items of catalog or own foods
+ * (quick adds have no food), counted by food, most logged first, ties by the most recent; each with
+ * its latest name.
+ */
+export function frequentFoodNames(
+  items: readonly { foodId: string | null; label: string; localDate: string }[],
+  limit: number = MEAL_PLAN_AI_LIMITS.frequentFoods,
+): string[] {
+  const byFood = new Map<string, { count: number; last: string; label: string }>();
+  for (const item of items) {
+    if (item.foodId === null) continue;
+    const seen = byFood.get(item.foodId);
+    if (!seen) {
+      byFood.set(item.foodId, { count: 1, last: item.localDate, label: item.label });
+      continue;
+    }
+    seen.count++;
+    if (item.localDate >= seen.last) {
+      seen.last = item.localDate;
+      seen.label = item.label;
+    }
+  }
+  const names = [...byFood.values()]
+    .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
+    .map((food) => food.label.trim())
+    .filter((label) => label.length > 0);
+  return [...new Set(names)].slice(0, limit);
+}

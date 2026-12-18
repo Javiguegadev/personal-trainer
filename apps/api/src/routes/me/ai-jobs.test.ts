@@ -108,7 +108,7 @@ describe('GET /me/entitlements (spec 028 AC8, AC9, AC10)', () => {
     const res = await t.call('GET', '/me/entitlements');
     expect(res.status).toBe(200);
     const body = EntitlementsResponseSchema.parse(await res.json());
-    expect(body).toMatchObject({ plan: 'beta_lab', premium: true, mealPlanMode: 'core' });
+    expect(body).toMatchObject({ plan: 'beta_lab', premium: true, mealPlanMode: 'ai' });
     expect(body.features.meal_plan).toEqual({ cap: 5, remaining: 5 });
     expect(body.features.workout_program).toEqual({ cap: 5, remaining: 5 });
     expect(body.features.assistant).toEqual({ cap: 20, remaining: 20 });

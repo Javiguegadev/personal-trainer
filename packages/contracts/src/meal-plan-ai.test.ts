@@ -18,6 +18,7 @@ const request = {
   seed: 0,
   preference: 'cenas rápidas entre semana',
   locale: 'es',
+  localDate: '2026-12-18',
   clientRequestId: '00000000-0000-4000-8000-000000000001',
 };
 

@@ -8,6 +8,8 @@ import {
   createLabelReader,
   createMealReader,
   createVoiceCommandReader,
+  createMealPlanChooser,
+  type ChooseMealPlan,
   createWorkoutReader,
   createMessageFn,
   type AiFeature,
@@ -96,6 +98,13 @@ function createReadVoiceCommand(apiKey: string | null): ReadVoiceCommand {
   };
 }
 
+function createChooseMealPlan(apiKey: string | null): ChooseMealPlan {
+  if (apiKey) return createMealPlanChooser(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('meal_plan');
+  };
+}
+
 /** The same, streamed (spec 019): without an API key it fails before any sentence (503). */
 function createStreamAssistant(apiKey: string | null): StreamAssistant {
   if (apiKey) return createAssistantStreamer(createStreamFn(apiKey));
@@ -151,6 +160,7 @@ function createDeps(config: ApiConfig, monitor: Monitor, background: Background)
     readWorkout: createReadWorkout(anthropicApiKey),
     askAssistant: createAskAssistant(anthropicApiKey),
     readVoiceCommand: createReadVoiceCommand(anthropicApiKey),
+    chooseMealPlan: createChooseMealPlan(anthropicApiKey),
     streamAssistant: createStreamAssistant(anthropicApiKey),
     monitor,
     betaInviteOnly: config.betaInviteOnly,

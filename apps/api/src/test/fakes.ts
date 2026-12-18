@@ -13,6 +13,8 @@ import {
   type WordFeedback,
   type ReadWorkout,
   type ReadVoiceCommand,
+  type ChooseMealPlan,
+  type MealPlanChooseInput,
   type VoiceCommandInput,
   type WorkoutReadInput,
   handleVoiceTool,
@@ -28,6 +30,8 @@ import type {
   LabelReading,
   MealReading,
   VoiceReading,
+  MealPlanAiOutput,
+  MealPlanAiSlice,
   WorkoutReading,
   MealItem,
   ProfileInput,
@@ -1729,6 +1733,24 @@ export function voiceUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/** The meal plan model (spec 025 part c): its answer, built from the slice, and the inputs it received. */
+export interface FakeMealPlanModel {
+  answer: ((slice: MealPlanAiSlice) => MealPlanAiOutput) | AiUnavailableError | null;
+  calls: MealPlanChooseInput[];
+}
+
+export function mealPlanUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'meal_plan',
+    model: 'claude-opus-5-5',
+    inputTokens: status === 'error' ? 0 : 6000,
+    outputTokens: status === 'error' ? 0 : 2500,
+    costUsd: status === 'error' ? 0 : 0.074,
+    latencyMs: 40000,
+    status,
+  };
+}
+
 /** The assistant model (spec 015): its answer, built from the input, and the inputs it received. */
 export interface FakeAssistantModel {
   answer: ((input: AssistantAskInput) => AssistantReading) | AiUnavailableError | null;
@@ -1883,6 +1905,13 @@ export async function createTestApp(options: TestAppOptions = {}) {
     if (voice.answer instanceof AiUnavailableError) throw voice.answer;
     return { reading: voice.answer(results), usage: voiceUsage() };
   };
+  const mealPlan: FakeMealPlanModel = { answer: null, calls: [] };
+  const chooseMealPlan: ChooseMealPlan = async (input) => {
+    mealPlan.calls.push(input);
+    if (mealPlan.answer === null) throw new Error('no fake meal plan answer set');
+    if (mealPlan.answer instanceof AiUnavailableError) throw mealPlan.answer;
+    return { output: mealPlan.answer(input.slice), usage: mealPlanUsage() };
+  };
   /**
    * The same model, streamed (spec 019): its reading as JSON in the schema's order (the facts first),
    * reported in chunks of 8 characters.
@@ -1942,6 +1971,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     readWorkout,
     askAssistant,
     readVoiceCommand,
+    chooseMealPlan,
     streamAssistant,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
@@ -1996,6 +2026,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     workout,
     assistant,
     voice,
+    mealPlan,
     clock,
     monitor,
     apple,

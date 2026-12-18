@@ -9,7 +9,12 @@ import {
 import { describe, expect, it } from 'vitest';
 import { DISHES, MONDAY, days, mealProfile, ownRecipe, planInput, targets } from './dish-fixtures';
 import { acceptMealPlan, buildMealPlan, eligibleDishes, planFromPicks } from './meal-plan';
-import { mealPlanAiSlice, mealPlanFromAi, screenMealPlanReason } from './meal-plan-ai';
+import {
+  frequentFoodNames,
+  mealPlanAiSlice,
+  mealPlanFromAi,
+  screenMealPlanReason,
+} from './meal-plan-ai';
 import { idSequence } from './test-fixtures';
 
 const tastes = {
@@ -411,5 +416,31 @@ describe('accepting an AI plan (spec 028 AC14)', () => {
     }
     const free = acceptMealPlan(plan, input, idSequence(), '2026-12-14T09:00:00.000Z');
     expect(free.container).toMatchObject({ origin: 'menu', aiJobId: null });
+  });
+});
+
+describe('frequentFoodNames (AC10: the foods the user logs most)', () => {
+  const item = (foodId: string | null, label: string, localDate = '2026-12-10') => ({
+    foodId,
+    label,
+    localDate,
+  });
+
+  it('counts by food, most logged first, ties by the most recent, without quick adds', () => {
+    const names = frequentFoodNames([
+      item('a', 'Arroz'),
+      item('b', 'Pollo', '2026-12-11'),
+      item('a', 'Arroz blanco', '2026-12-12'),
+      item(null, 'Comida rápida'),
+      item(null, 'Comida rápida'),
+      item(null, 'Comida rápida'),
+      item('c', 'Yogur', '2026-12-12'),
+    ]);
+    expect(names).toEqual(['Arroz blanco', 'Yogur', 'Pollo']);
+  });
+
+  it('keeps at most the limit', () => {
+    const items = Array.from({ length: 30 }, (_, i) => item(`f${i}`, `Alimento ${i}`));
+    expect(frequentFoodNames(items)).toHaveLength(MEAL_PLAN_AI_LIMITS.frequentFoods);
   });
 });

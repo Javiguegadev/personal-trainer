@@ -36,6 +36,8 @@ export const MealPlanAiRequestSchema = MealPlanRequestSchema.extend({
   preference: z.string().trim().max(MEAL_PLAN_AI_LIMITS.preferenceMax),
   /** The language of the dish names and of the reasons. */
   locale: LocaleSchema,
+  /** The device's date: the days must be within the plan horizon from it (spec 013 AC1). */
+  localDate: IsoDateSchema,
 }).extend(AiJobStartFieldsSchema.shape);
 export type MealPlanAiRequest = z.infer<typeof MealPlanAiRequestSchema>;
 
