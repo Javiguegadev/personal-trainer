@@ -74,6 +74,8 @@ export const ApiErrorCodeSchema = z.enum([
   'not_entitled',
   'job_running',
   'job_finished',
+  // The AI meal plan (spec 025 part c): menus are not offered (ed_soft_stop, pregnancy, no targets)
+  'menus_unavailable',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

@@ -262,6 +262,20 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   "Deshacer", AC5's "under a second" on a phone); a read of the `dishes.*` and `mealPlan.*` copy in
   es and en; the professional review (`docs/knowledge/dish-review.md` and the Open questions);
   before merging, migration `0022`, `import:foods` and `import:dishes` on production.
+- Plan of part (c) approved on 2026-12-18 on `feat/spec-025c-ai-meal-plan` (from the spec 029 branch;
+  no migration): contracts, core (`plan/meal-plan-ai.ts`), ai (`meal_plan`, Opus 5.5), api (`POST
+/me/meal-plans/ai` starts a `meal_plan` job, spec 028), client, ui in two commits (the form, the wait
+  and the preview; the "Tu menú está listo" card), e2e (`meal-plan-ai.spec.ts`), the eval (run only
+  with the human's OK), close. The human's answers: the dishes go in the prompt as a compact list of
+  those the user may eat, not a `search_dishes` tool (D31); the beta caps stay 1 a day on
+  `beta_premium` and 5 on `beta_lab` (D32).
+- 2026-12-18: contracts. `meal-plan-ai.ts`: `MEAL_PLAN_AI_LIMITS`, `MealPlanAiRequestSchema` (the form,
+  `preference` ≤ 200, `locale`, `clientRequestId`), `MealPlanAiSliceSchema` (what the model sees, the
+  job's snapshot: no name, email, age, weight, allergies or flags), `MealPlanAiOutputSchema` (loose:
+  core checks it), `MealPlanAiResultSchema` (the job's result: the request, the plan, a reason per
+  day, how many picks core replaced), `MealPlanAiSafetyResponseSchema` (a preference with a safety
+  term: no job, the assistant's fixed reply, as spec 021 D8); error code `menus_unavailable`;
+  `CONSENT_VERSION` `2026-12-v18` with the AI menu in `consent.points.use` (kept 30 days with the job).
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three

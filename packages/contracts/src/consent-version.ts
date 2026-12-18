@@ -5,6 +5,7 @@
  * Spec 023 names the water drunk. Spec 024 names the anonymous, aggregate use of the best marks and
  * the weight to compare users' strength. Spec 026 says that published recipes are seen by other users
  * with the alias. Spec 027 names the sleep, weight and workouts read from Apple Health or Health
- * Connect.
+ * Connect. Spec 025 part (c) names what the AI provider receives for a menu, kept 30 days with the
+ * job.
  */
-export const CONSENT_VERSION = '2026-12-v17';
+export const CONSENT_VERSION = '2026-12-v18';
