@@ -1,4 +1,5 @@
 import {
+  MEAL_PLAN_AI_LIMITS,
   MEAL_PLAN_LIMITS,
   MEAL_PLAN_MEALS,
   MEALS_PER_DAY,
@@ -25,6 +26,7 @@ import { Checkbox } from './Checkbox';
 import { ChoiceGroup } from './ChoiceGroup';
 import { useDayLabel } from './DaySelector';
 import { Screen } from './Screen';
+import { TextField } from './TextField';
 
 /** The longest preparation per meal; null is "any". */
 export type MaxPrepMinutes = (typeof PREP_MINUTES_OPTIONS)[number] | null;
@@ -36,6 +38,13 @@ export interface MealPlanFormValues {
   mealsPerDay: MealsPerDay;
   maxPrepMinutes: MaxPrepMinutes;
   useOwnRecipes: boolean;
+  /** For the AI menu (spec 025 AC10): "cenas rápidas entre semana"; empty: none. */
+  preference: string;
+}
+
+/** The AI menu on the user's plan (spec 025 part c): what is left of today's. */
+export interface MealPlanFormAi {
+  remaining: number;
 }
 
 const ANY = 'any';
@@ -47,6 +56,8 @@ interface MealPlanFormProps {
   today: string;
   /** Null when the profile has none: the plan uses no filter but the dishes' own. */
   prefs: DietaryPrefs | null;
+  /** Null when the plan's menus are the free ones (`mealPlanMode` `core`). */
+  ai: MealPlanFormAi | null;
   /** The days the request would take now: "Proponer" needs at least one. */
   dayCount: number;
   /** Why "Proponer" cannot run yet (loading, offline, an error): shown above the buttons. */
@@ -67,6 +78,7 @@ export function MealPlanForm({
   choices,
   today,
   prefs,
+  ai,
   dayCount,
   status,
   canSubmit,
@@ -89,7 +101,7 @@ export function MealPlanForm({
         <>
           {status}
           <Button
-            label={f.submit}
+            label={ai && ai.remaining > 0 ? t.mealPlan.ai.submit : f.submit}
             onPress={onSubmit}
             disabled={!canSubmit || dayCount === 0}
             testID="meal-plan-submit"
@@ -175,6 +187,14 @@ export function MealPlanForm({
         testID="meal-plan-own-recipes"
       />
 
+      {ai ? (
+        <AiSection
+          remaining={ai.remaining}
+          preference={values.preference}
+          onPreference={(preference) => set({ preference })}
+        />
+      ) : null}
+
       <View style={styles.profile} testID="meal-plan-profile">
         <AppText variant="label" accessibilityRole="header">
           {f.profile}
@@ -202,6 +222,58 @@ export function MealPlanForm({
         </View>
       </View>
     </Screen>
+  );
+}
+
+/**
+ * The AI menu's part of the form (spec 025 AC10): an optional preference text and what is left of
+ * today's AI menus; with none left, the line that the menu will be the free one (AC12).
+ */
+function AiSection({
+  remaining,
+  preference,
+  onPreference,
+}: {
+  remaining: number;
+  preference: string;
+  onPreference: (preference: string) => void;
+}) {
+  const { t, format } = useI18n();
+  const a = t.mealPlan.ai;
+  const max = MEAL_PLAN_AI_LIMITS.preferenceMax;
+  return (
+    <View style={styles.ai} testID="meal-plan-ai">
+      <AppText variant="label" accessibilityRole="header">
+        {a.section}
+      </AppText>
+      {remaining === 0 ? (
+        <AppText tone="muted" testID="meal-plan-ai-none-left">
+          {a.noneLeft}
+        </AppText>
+      ) : (
+        <>
+          <AppText tone="muted">{a.sectionIntro}</AppText>
+          <TextField
+            label={a.preference}
+            placeholder={a.preferencePlaceholder}
+            value={preference}
+            onChangeText={onPreference}
+            maxLength={max}
+            multiline
+            hint={format(a.preferenceCount, {
+              count: String(preference.length),
+              max: String(max),
+            })}
+            testID="meal-plan-preference"
+          />
+          <AppText variant="caption" tone="muted" testID="meal-plan-ai-remaining">
+            {remaining === 1
+              ? a.remainingOne
+              : format(a.remainingOther, { count: String(remaining) })}
+          </AppText>
+        </>
+      )}
+    </View>
   );
 }
 
@@ -261,6 +333,7 @@ function DayPicker({
 
 const styles = StyleSheet.create({
   profile: { gap: tokens.space.xs },
+  ai: { gap: tokens.space.sm },
   link: { alignSelf: 'flex-start' },
   picker: { gap: tokens.space.sm },
   days: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.sm },

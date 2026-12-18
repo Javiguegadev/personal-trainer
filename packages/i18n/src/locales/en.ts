@@ -2689,6 +2689,52 @@ export const en: DeepStringRecord<typeof es> = {
         no_dish: 'No dish fits “{meal}” with what you chose.',
       },
     },
+    ai: {
+      section: 'With AI',
+      sectionIntro:
+        'The AI picks the dishes with what you usually eat in mind; the app works out the amounts.',
+      preference: 'Anything to keep in mind (optional)',
+      preferencePlaceholder: 'For example: quick dinners on weekdays',
+      preferenceCount: '{count} of {max} characters',
+      remainingOne: 'You have 1 AI menu left today.',
+      remainingOther: 'You have {count} AI menus left today.',
+      noneLeft: 'You have used your AI menus for today: we will propose the menu without AI.',
+      submit: 'Propose with AI',
+      waiting: {
+        label: 'Preparing your menu with AI',
+        title: 'Preparing your menu',
+        steps: {
+          reading: 'Reading your week…',
+          choosing: 'Choosing dishes…',
+          checking: 'Checking amounts and allergies…',
+        },
+        hint: 'It can take a minute. If you leave, the menu keeps being prepared and you will see it on Today.',
+        joined: 'You were already preparing a menu: we will show it as soon as it is ready.',
+        offline:
+          'No connection. The menu keeps being prepared and you will see it on Today once you are back online.',
+        withoutAi: 'See the menu without AI',
+        cancel: 'Cancel',
+        cancelError: 'We could not cancel. Check your connection.',
+      },
+      fallback: {
+        cap: 'You have used your AI menus for today. This is the menu without AI.',
+        unavailable:
+          'The AI is not available right now. This is the menu without AI; you can try again later.',
+        network: 'Without a connection we cannot prepare the AI menu. This is the menu without AI.',
+        not_entitled: 'Your plan does not include AI menus. This is the menu without AI.',
+        failed: 'We could not prepare the AI menu. This is the menu without AI.',
+      },
+      approximate:
+        'A guide: the AI chose the dishes and the app worked out the amounts. Check it before you add it.',
+      reasonLabel: 'Why these dishes: {reason}',
+      rules:
+        'You asked for {list}: we kept it in mind for this menu. Add it to your profile so it always counts.',
+      ruleAllergy: 'no {term}',
+      ruleDiet: 'a {diet} diet',
+      restriction: 'The menu follows your targets for each day.',
+      unavailable: 'Proposed menus are not available right now.',
+      back: 'Back',
+    },
   },
   sources: {
     title: 'Data sources',

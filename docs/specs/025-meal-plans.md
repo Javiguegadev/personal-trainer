@@ -317,18 +317,39 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   after a safety reply that raised a flag), `mealPlanAiStartFailure`, `mealPlanAiResultOf`. The mock
   runs `meal_plan` jobs in the API's order with a rule-based chooser, steps by the clock, and
   `pt.mock-meal-plan.v1` (`{ stepMs, fail }`) for the E2E.
-- Next, UI part 1 (`apps/app/src/app/plan/menu.tsx` and the preview): with `mealPlanMode` `ai`, the
-  form's preference field (≤ 200) and "Te quedan N menús con IA hoy"; the wait in steps from the
-  job's `step` with "Cancelar"; the preview with a reason per day, the "Orientativo" line, the note of
-  the preference's rules (D33: "Has pedido sin gluten: lo hemos tenido en cuenta. Añádelo a tu
-  perfil…") and the restriction line (D36: "El menú sigue tus objetivos de cada día"); "Cambiar" and
-  "Otra propuesta" on the device apply `withPreferenceRules(input, result.preferenceRules)`; the
-  fallback lines with the free plan for a failure, the cap, the budget or no connection (AC12); the
-  safety reply; check `mealPlanAvailability` again before showing a job's result (D14); accept with
-  the job id (an `ai` container, "Del plan con IA"). UI part 2: the "Tu menú está listo" card on
-  Today from the unseen `meal_plan` jobs (a failed one: "No hemos podido…" with "Volver a
-  intentarlo"); i18n es and en. Then the E2E (`meal-plan-ai.spec.ts`), the eval (only with the
-  human's OK, about 5 USD; report the reasons dropped and the replacements) and the close.
+- 2026-12-18: UI part 1. `plan/menu` with `mealPlanMode` `ai`: the form's "Con IA" part (the
+  preference, ≤ 200 with its count, "Hoy te quedan N menús con IA", "Proponer con IA"); the wait
+  (`MealPlanAiWaiting`) from the job's real step with "Cancelar"; the menu with a reason per day, the
+  "Orientativo" line, the preference's rules with "Cambiar en tu perfil" (D33) and the restriction
+  line (D36) (`MealPlanAiLines`); changes and "Añadir al plan" with `withPreferenceRules` and the
+  job id (an `ai` container); the free menu with a line for the cap, the AI or budget unavailable,
+  no connection, a plan without AI menus or any other failure (`mealPlanAiFallback` in the client,
+  AC12); the assistant's fixed reply for a safety term. Checked on web at 390 px (light and dark)
+  and 1280 px on the mock: the steps, the reasons, "Otra propuesta" dropping its day's reason, the
+  container `ai` with its job seen, the fallback, the cancel, the cap, the safety reply then the
+  AC14 line, "solo 1000 kcal" keeping the targets. Decisions:
+  - D40. With no AI menus left today (the cached entitlements) the form says so and "Proponer"
+    builds the free menu at once with the cap line, with no call; offline at the tap, the free menu
+    with the connection line.
+  - D41. The free menu shown in place of the AI's keeps the preference's rules (D33) and its
+    restriction line (D36), read on the device with `readMealPlanPreference`: "sin gluten" holds
+    whoever chooses the dishes.
+  - D42. "Cancelar" waits for the job's id; a cancel that finds the job finished shows its menu; a
+    cancelled job goes back to the form. A job that cannot be read (no connection) keeps running:
+    the wait says so and offers "Ver el menú sin IA" (the job is not marked seen, so Today can offer
+    it later).
+  - D43. A day changed on the device ("Cambiar", "Quitar", "Otra propuesta") loses its reason (as
+    D38). A finished job shown here, as its menu or as its fallback, is marked seen.
+  - D44. `menus_unavailable` from the API reads `/me` again and shows the planner's line for the
+    flag, or "Los menús propuestos no están disponibles ahora". The safety reply shows before the
+    availability check, so a reply that raised `ed_soft_stop` keeps its resources and "No me
+    refería a eso"; "Volver" then shows the AC14 line.
+  - D45. The preview does not show how many picks core replaced (the eval reports it).
+- Next, UI part 2: the "Tu menú está listo" card on Today from the unseen `meal_plan` jobs (opens
+  the job's menu in `plan/menu`, checking `mealPlanAvailability` first, D14; a failed one: "No hemos
+  podido…" with "Volver a intentarlo"); i18n es and en. Then the E2E (`meal-plan-ai.spec.ts`), the
+  eval (only with the human's OK, about 5 USD; report the reasons dropped and the replacements) and
+  the close.
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three

@@ -6,6 +6,7 @@
 import {
   MealPlanAiResultSchema,
   type AiJob,
+  type AiJobFailure,
   type MealPlanAiRequest,
   type MealPlanAiResult,
 } from '@pt/contracts';
@@ -34,6 +35,32 @@ export function mealPlanAiStartFailure(error: unknown): MealPlanAiStartFailure {
     return 'network';
   }
   return 'other';
+}
+
+/**
+ * Why the free plan is shown in place of the AI menu (AC12), for its line: the day's AI menus used up,
+ * the AI unavailable now (the global budget, the model), no connection, a plan without AI menus, or
+ * any other failure (an invalid answer, a time-out).
+ */
+export type MealPlanAiFallback = 'cap' | 'unavailable' | 'network' | 'not_entitled' | 'failed';
+
+/** The fallback of a start that failed or a job that failed (`menus_unavailable` offers no plan). */
+export function mealPlanAiFallback(
+  failure: Exclude<MealPlanAiStartFailure, 'menus_unavailable'> | AiJobFailure | null,
+): MealPlanAiFallback {
+  switch (failure) {
+    case 'ai_cap_reached':
+      return 'cap';
+    case 'budget':
+    case 'ai_unavailable':
+      return 'unavailable';
+    case 'network':
+      return 'network';
+    case 'not_entitled':
+      return 'not_entitled';
+    default:
+      return 'failed';
+  }
 }
 
 /**

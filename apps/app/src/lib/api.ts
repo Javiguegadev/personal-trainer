@@ -167,6 +167,7 @@ export const {
   useProposals,
   useEntitlements,
   useAiJob,
+  useStartMealPlanAi,
   useUnseenAiJobs,
   useCancelAiJob,
   useMarkAiJobSeen,

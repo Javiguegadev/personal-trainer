@@ -2707,6 +2707,53 @@ export const es = {
         no_dish: 'Ningún plato encaja en «{meal}» con lo que has elegido.',
       },
     },
+    /** The AI menu (spec 025 part c). */
+    ai: {
+      section: 'Con IA',
+      sectionIntro:
+        'La IA elige los platos pensando en lo que sueles comer; la app calcula las cantidades.',
+      preference: 'Algo que quieras tener en cuenta (opcional)',
+      preferencePlaceholder: 'Por ejemplo: cenas rápidas entre semana',
+      preferenceCount: '{count} de {max} caracteres',
+      remainingOne: 'Hoy te queda 1 menú con IA.',
+      remainingOther: 'Hoy te quedan {count} menús con IA.',
+      noneLeft: 'Hoy ya has usado tus menús con IA: te propondremos el menú sin IA.',
+      submit: 'Proponer con IA',
+      waiting: {
+        label: 'Preparando tu menú con IA',
+        title: 'Preparando tu menú',
+        steps: {
+          reading: 'Leyendo tu semana…',
+          choosing: 'Eligiendo platos…',
+          checking: 'Comprobando cantidades y alergias…',
+        },
+        hint: 'Puede tardar un minuto. Si sales, el menú se sigue preparando y lo verás en Hoy.',
+        joined: 'Ya estabas preparando un menú: te lo enseñamos en cuanto esté.',
+        offline:
+          'Sin conexión. El menú se sigue preparando y lo verás en Hoy cuando vuelva la conexión.',
+        withoutAi: 'Ver el menú sin IA',
+        cancel: 'Cancelar',
+        cancelError: 'No hemos podido cancelar. Comprueba la conexión.',
+      },
+      fallback: {
+        cap: 'Hoy ya has usado tus menús con IA. Este es el menú sin IA.',
+        unavailable:
+          'La IA no está disponible ahora mismo. Este es el menú sin IA; puedes volver a intentarlo más tarde.',
+        network: 'Sin conexión no podemos preparar el menú con IA. Este es el menú sin IA.',
+        not_entitled: 'Tu plan no incluye menús con IA. Este es el menú sin IA.',
+        failed: 'No hemos podido preparar el menú con IA. Este es el menú sin IA.',
+      },
+      approximate:
+        'Orientativo: la IA ha elegido los platos y la app ha calculado las cantidades. Revísalo antes de añadirlo.',
+      reasonLabel: 'Por qué estos platos: {reason}',
+      rules:
+        'Has pedido {list}: lo hemos tenido en cuenta en este menú. Añádelo a tu perfil para que cuente siempre.',
+      ruleAllergy: 'sin {term}',
+      ruleDiet: 'dieta {diet}',
+      restriction: 'El menú sigue tus objetivos de cada día.',
+      unavailable: 'Los menús propuestos no están disponibles ahora.',
+      back: 'Volver',
+    },
   },
   sources: {
     title: 'Fuentes de datos',

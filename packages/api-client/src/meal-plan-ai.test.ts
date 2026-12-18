@@ -10,6 +10,7 @@ import { aiJobKeys, entitlementsKeys } from './ai-jobs';
 import { ApiError, ApiTimeoutError, createApiClient, isApiError } from './client';
 import { meKey } from './keys';
 import {
+  mealPlanAiFallback,
   mealPlanAiResultOf,
   mealPlanAiStartFailure,
   mealPlanAiStartMutationOptions,
@@ -100,6 +101,26 @@ describe('startMealPlanAi (POST /me/meal-plans/ai)', () => {
     expect(mealPlanAiStartFailure(new TypeError('Network request failed'))).toBe('network');
     expect(mealPlanAiStartFailure(new ApiTimeoutError('/me/meal-plans/ai', 1000))).toBe('network');
     expect(mealPlanAiStartFailure(new ApiError(500, 'internal_error', 'x'))).toBe('other');
+  });
+});
+
+describe('mealPlanAiFallback', () => {
+  it('gives the line of the free plan shown in place of the AI menu (AC12)', () => {
+    const cases = [
+      ['ai_cap_reached', 'cap'],
+      ['not_entitled', 'not_entitled'],
+      ['network', 'network'],
+      ['other', 'failed'],
+      ['budget', 'unavailable'],
+      ['ai_unavailable', 'unavailable'],
+      ['invalid_output', 'failed'],
+      ['timeout', 'failed'],
+      ['error', 'failed'],
+      [null, 'failed'],
+    ] as const;
+    for (const [failure, line] of cases) {
+      expect(mealPlanAiFallback(failure), String(failure)).toBe(line);
+    }
   });
 });
 
