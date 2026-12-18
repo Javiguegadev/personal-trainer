@@ -224,7 +224,7 @@ export function eligibleDishes(
  * The own recipes the plan may use (D3, D4): checked by the names of the recipe and its ingredients,
  * with the dictionary, against the allergies, the diet and the dislikes.
  */
-function eligibleOwnRecipes(input: MealPlanInput): OwnRecipe[] {
+export function eligibleOwnRecipes(input: MealPlanInput): OwnRecipe[] {
   if (!input.request.useOwnRecipes) return [];
   const rules = rulesOf(input.prefs);
   return input.ownRecipes.filter((recipe) => {
@@ -608,15 +608,15 @@ function keptOf(input: MealPlanInput, date: string): { kept: Macros; mealTypes: 
 
 /** The kcal each open meal aims at: what is left of the day, split by the meals' shares. */
 function budgetsOf(
-  ctx: PlanContext,
+  input: MealPlanInput,
   open: readonly MealType[],
   kept: Macros,
 ): Map<MealType, number> {
-  const split = MEAL_PLAN_LIMITS.kcalSplit[ctx.input.request.mealsPerDay] as Partial<
+  const split = MEAL_PLAN_LIMITS.kcalSplit[input.request.mealsPerDay] as Partial<
     Record<MealType, number>
   >;
   const sum = open.reduce((s, meal) => s + (split[meal] ?? 0), 0);
-  const left = Math.max(0, ctx.input.targets.kcal - kept.kcal);
+  const left = Math.max(0, input.targets.kcal - kept.kcal);
   return new Map(open.map((meal) => [meal, sum > 0 ? (left * (split[meal] ?? 0)) / sum : 0]));
 }
 
@@ -722,7 +722,7 @@ function pickDay(ctx: PlanContext, date: string, seed: number, others: readonly 
   const random = generator(daySeed(seed, date));
   const { kept, mealTypes: keptMeals } = keptOf(ctx.input, date);
   const open = ctx.meals.filter((meal) => !keptMeals.includes(meal));
-  const budgets = budgetsOf(ctx, open, kept);
+  const budgets = budgetsOf(ctx.input, open, kept);
   const dayCtx: DayContext = { bands: ctx.bands, kept };
   const split = MEAL_PLAN_LIMITS.kcalSplit[ctx.input.request.mealsPerDay] as Partial<
     Record<MealType, number>
@@ -947,6 +947,141 @@ function planAttempt(ctx: PlanContext, seed: number): Attempt {
   };
 }
 
+// ── The AI plan's picks (part c) ──────────────────────────────────────────────────────────────────
+
+/** The open meals of each day of a plan (none kept), with the kcal each aims at: the day's split. */
+export function mealPlanOpenMeals(
+  input: MealPlanInput,
+): { localDate: string; meals: { mealType: MealType; kcalAim: number }[] }[] {
+  const meals = MEAL_PLAN_MEALS[input.request.mealsPerDay];
+  return [...input.request.days].sort().map((localDate) => {
+    const { kept, mealTypes } = keptOf(input, localDate);
+    const open = meals.filter((meal) => !mealTypes.includes(meal));
+    const budgets = budgetsOf(input, open, kept);
+    return {
+      localDate,
+      meals: open.map((mealType) => ({
+        mealType,
+        kcalAim: Math.round(budgets.get(mealType) ?? 0),
+      })),
+    };
+  });
+}
+
+/** A pick of the AI plan: the food of a dish variant, or of an own recipe, for a meal of a day. */
+export interface MealPlanPick {
+  localDate: string;
+  mealType: MealType;
+  foodId: string;
+}
+
+/** A pick the hard rules allow for a meal: a variant of a dish that suits it, or an own recipe that fits. */
+function candidateForMeal(
+  ctx: PlanContext,
+  meal: MealType,
+  foodId: string,
+  budget: number,
+): Candidate | null {
+  const fromDish = (ctx.byMeal.get(meal) ?? []).flat().find((c) => c.food.id === foodId);
+  if (fromDish) return fromDish;
+  const own = ctx.ownRecipes.find((c) => c.food.id === foodId);
+  return own && fitsBudget(own, budget) ? own : null;
+}
+
+/**
+ * The free plan's pick for a slot (AC11), or, when that dish is already on the day, the first dish of
+ * the meal that is not (the preferred variant first).
+ */
+function fallbackFor(
+  ctx: PlanContext,
+  meal: MealType,
+  freeDay: MealPlanDay | undefined,
+  onDay: readonly Candidate[],
+  budget: number,
+): Candidate | null {
+  const free = freeDay?.slots.find((slot) => slot.mealType === meal);
+  const pick = free ? candidateFromSlot(ctx, free) : null;
+  const clash = (c: Candidate) => onDay.some((other) => other.key === c.key);
+  if (pick && !clash(pick)) return pick;
+  const pool = (ctx.byMeal.get(meal) ?? []).flat().filter((c) => !clash(c));
+  return (
+    pool.find((c) => c.preferred && fitsBudget(c, budget)) ??
+    pool.find((c) => fitsBudget(c, budget)) ??
+    pool[0] ??
+    null
+  );
+}
+
+/**
+ * The AI plan from its picks (part c, AC11, AC16). A pick stays when the hard rules allow it: a variant
+ * the profile may have, of a dish of the user's diet, without their allergens or dislikes, within the
+ * time, that suits the meal (an own recipe whose 0.5–2 servings fit the meal's share), and not a dish
+ * already on that day. Any other pick, and any open meal without one, takes the free plan's pick for
+ * that slot: `replaced` counts them. The portions are then scaled within the tolerances of the free
+ * plan; a day still out of them may switch a dish to another of its variants (Assumptions). Variety
+ * across days is the model's: the preference may ask to repeat a dish.
+ */
+export function planFromPicks(
+  input: MealPlanInput,
+  picks: readonly MealPlanPick[],
+): { plan: MealPlan; replaced: number } {
+  if (!offered(input)) return { plan: { days: [], notes: [] }, replaced: 0 };
+  const ctx = contextOf(input);
+  const free = buildMealPlan(input);
+  let replaced = 0;
+  const days: MealPlanDay[] = [];
+  for (const date of [...input.request.days].sort()) {
+    const { kept, mealTypes: keptMeals } = keptOf(input, date);
+    const open = ctx.meals.filter((meal) => !keptMeals.includes(meal));
+    const budgets = budgetsOf(input, open, kept);
+    const freeDay = free.days.find((day) => day.localDate === date);
+    const meals: MealType[] = [];
+    let chosen: Candidate[] = [];
+    for (const meal of open) {
+      const budget = budgets.get(meal) ?? 0;
+      const wanted = picks.find((p) => p.localDate === date && p.mealType === meal);
+      let pick = wanted ? candidateForMeal(ctx, meal, wanted.foodId, budget) : null;
+      if (pick && chosen.some((c) => c.key === pick?.key)) pick = null;
+      if (!pick) {
+        pick = fallbackFor(ctx, meal, freeDay, chosen, budget);
+        if (pick) replaced++;
+      }
+      if (pick) {
+        meals.push(meal);
+        chosen.push(pick);
+      }
+    }
+
+    const dayCtx: DayContext = { bands: ctx.bands, kept };
+    let current = scalePortions(chosen, dayCtx);
+    for (let pass = 0; pass < 3 && !within(current.evaluation); pass++) {
+      let best: { i: number; pick: Candidate; scaled: Scaled } | null = null;
+      for (let i = 0; i < chosen.length; i++) {
+        const now = chosen[i] as Candidate;
+        if (now.dishId === null) continue;
+        const group =
+          (ctx.byMeal.get(meals[i] as MealType) ?? []).find((g) => g[0]?.key === now.key) ?? [];
+        for (const other of group) {
+          if (other.food.id === now.food.id) continue;
+          const trial = chosen.map((c, j) => (j === i ? other : c));
+          const scaled = quickScale(trial, current.servings, dayCtx);
+          const bar = best?.scaled.evaluation.miss ?? current.evaluation.miss;
+          if (scaled.evaluation.miss < bar - 1e-9) best = { i, pick: other, scaled };
+        }
+      }
+      if (!best) break;
+      const { i, pick } = best;
+      chosen = chosen.map((c, j) => (j === i ? pick : c));
+      current = scalePortions(chosen, dayCtx);
+    }
+    const slots = chosen.map((pick, i) =>
+      slotOf(pick, meals[i] as MealType, current.servings[i] ?? 1),
+    );
+    days.push(finishDay(ctx, date, slots, kept, keptMeals));
+  }
+  return { plan: { days, notes: free.notes }, replaced };
+}
+
 /** "Otra propuesta" (AC7): the day again with another seed, the other days as they are. */
 export function replanDay(
   plan: MealPlan,
@@ -1005,7 +1140,7 @@ export function alternativesFor(
     ...rest.map((slot, i) => useOf(fixed[i] as Candidate, slot.mealType, date)),
   ];
   const budget =
-    budgetsOf(ctx, [...rest.map((s) => s.mealType), mealType], kept).get(mealType) ?? 0;
+    budgetsOf(input, [...rest.map((s) => s.mealType), mealType], kept).get(mealType) ?? 0;
   const pool = [
     ...(ctx.byMeal.get(mealType) ?? []).flat(),
     ...ctx.ownRecipes.filter((c) => fitsBudget(c, budget)),
@@ -1093,6 +1228,8 @@ export function acceptMealPlan(
   input: MealPlanInput,
   newId: () => string,
   recordedAt: string,
+  /** An AI plan (part c): the container's origin is `ai` with its job (spec 028 AC14). */
+  aiJobId: string | null = null,
 ): {
   changes: PlanChanges;
   undo: PlanChanges;
@@ -1136,11 +1273,12 @@ export function acceptMealPlan(
     newId(),
     plan.days.map((day) => day.localDate),
     recordedAt,
+    aiJobId,
   );
   const inMenu = items.map((item) => ({
     ...item,
     containerId: container.id,
-    origin: 'menu' as const,
+    origin: container.origin,
   }));
   return {
     items: inMenu,

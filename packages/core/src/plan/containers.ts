@@ -19,14 +19,16 @@ export function menuContainer(
   id: string,
   localDates: readonly string[],
   recordedAt: string,
+  /** The AI job of an AI menu (spec 025 part c): origin `ai`; null: the free menu, `menu`. */
+  aiJobId: string | null = null,
 ): PlanContainer {
   const sorted = [...localDates].sort();
   const fromDate = sorted[0] ?? '';
   return {
     id,
     kind: 'meal',
-    origin: 'menu',
-    aiJobId: null,
+    origin: aiJobId === null ? 'menu' : 'ai',
+    aiJobId,
     fromDate,
     toDate: sorted[sorted.length - 1] ?? fromDate,
     recordedAt,

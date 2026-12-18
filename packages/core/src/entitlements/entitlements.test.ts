@@ -75,8 +75,8 @@ describe('the premium beta plans (spec 028 AC9)', () => {
 });
 
 describe('the meal plan mode (spec 025)', () => {
-  it('gives the beta the free plan until the AI plan ships', () => {
-    expect(MEAL_PLAN_MODES).toEqual({ beta: 'core', beta_premium: 'core', beta_lab: 'core' });
+  it('gives the beta the free plan and the premium plans the AI plan (part c)', () => {
+    expect(MEAL_PLAN_MODES).toEqual({ beta: 'core', beta_premium: 'ai', beta_lab: 'ai' });
   });
 });
 

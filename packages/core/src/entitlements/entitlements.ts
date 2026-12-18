@@ -44,13 +44,13 @@ export const PLANS: Record<PlanId, Record<CappedFeature, number>> = {
 };
 
 /**
- * Who chooses the dishes of a proposed menu on each plan (spec 025): `core` (the free plan) on every plan
- * until part (c) ships the AI plan and turns it to `ai` on the premium plans (spec 028 Assumptions).
+ * Who chooses the dishes of a proposed menu on each plan (spec 025): `core` (the free plan) on `beta`, the
+ * AI (part c) on the premium plans, within their daily cap of `meal_plan` jobs.
  */
 export const MEAL_PLAN_MODES: Record<PlanId, MealPlanMode> = {
   beta: 'core',
-  beta_premium: 'core',
-  beta_lab: 'core',
+  beta_premium: 'ai',
+  beta_lab: 'ai',
 };
 
 /** Whether the plan allows one more use of `feature` after `usedToday` uses this UTC day. */
