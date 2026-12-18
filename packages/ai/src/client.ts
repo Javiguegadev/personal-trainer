@@ -4,7 +4,8 @@ import type { AiFeature, ModelId } from './config';
 /** The one SDK call the features use. Injected so tests and evals can swap it. */
 export type CreateMessage = (
   params: Anthropic.MessageCreateParamsNonStreaming,
-  options?: { signal?: AbortSignal },
+  /** `timeout` (ms) overrides the client's 30 s for one call (spec 025c). */
+  options?: { signal?: AbortSignal; timeout?: number },
 ) => Promise<Anthropic.Message>;
 
 export function createMessageFn(apiKey: string): CreateMessage {

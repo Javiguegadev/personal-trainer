@@ -70,6 +70,13 @@ export const FEATURES = {
    * with these settings on 2026-12-08 (248 of 259 cases, `apps/api/evals/voice-command/`).
    */
   voice_command: { model: MODELS.haiku, effort: 'low', maxTokens: 8192, maxToolRounds: 2 },
+  /**
+   * The AI meal plan (spec 025 part c, premium): the model picks a dish version for each meal of up to
+   * 7 days from the dishes the user may eat (a compact list in the user turn, D31: no tool), with a
+   * short reason per day; core checks every pick and scales the portions. Opus 5.5 (planning).
+   * Medium effort and 16000 tokens (thinking included) are provisional until the meal plan eval runs.
+   */
+  meal_plan: { model: MODELS.opus, effort: 'medium', maxTokens: 16_000, maxToolRounds: 0 },
 } as const satisfies Record<string, FeatureConfig>;
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;
