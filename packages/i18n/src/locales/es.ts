@@ -2732,6 +2732,7 @@ export const es = {
         offline:
           'Sin conexión. El menú se sigue preparando y lo verás en Hoy cuando vuelva la conexión.',
         withoutAi: 'Ver el menú sin IA',
+        leave: 'Seguir en Hoy',
         cancel: 'Cancelar',
         cancelError: 'No hemos podido cancelar. Comprueba la conexión.',
       },
@@ -2753,6 +2754,21 @@ export const es = {
       restriction: 'El menú sigue tus objetivos de cada día.',
       unavailable: 'Los menús propuestos no están disponibles ahora.',
       back: 'Volver',
+      jobFailed: 'No hemos podido preparar ese menú con IA. Puedes pedir otro.',
+      /** Today's card (spec 025 part c, spec 028 AC4). */
+      today: {
+        runningTitle: 'Preparando tu menú con IA',
+        view: 'Ver',
+        viewLabel: 'Ver cómo va tu menú con IA',
+        readyTitle: 'Tu menú con IA está listo',
+        readyOne: 'Tienes una propuesta para 1 día. Revísala antes de añadirla al plan.',
+        readyOther: 'Tienes una propuesta para {count} días. Revísala antes de añadirla al plan.',
+        open: 'Ver el menú',
+        failedTitle: 'No hemos podido preparar tu menú con IA',
+        failed: 'Puedes volver a intentarlo o pedir el menú sin IA.',
+        retry: 'Volver a intentarlo',
+        dismiss: 'Descartar',
+      },
     },
   },
   sources: {

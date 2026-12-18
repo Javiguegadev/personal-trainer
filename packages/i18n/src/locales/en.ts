@@ -2713,6 +2713,7 @@ export const en: DeepStringRecord<typeof es> = {
         offline:
           'No connection. The menu keeps being prepared and you will see it on Today once you are back online.',
         withoutAi: 'See the menu without AI',
+        leave: 'Wait on Today',
         cancel: 'Cancel',
         cancelError: 'We could not cancel. Check your connection.',
       },
@@ -2734,6 +2735,21 @@ export const en: DeepStringRecord<typeof es> = {
       restriction: 'The menu follows your targets for each day.',
       unavailable: 'Proposed menus are not available right now.',
       back: 'Back',
+      jobFailed: 'We could not prepare that AI menu. You can ask for another one.',
+      today: {
+        runningTitle: 'Preparing your AI menu',
+        view: 'View',
+        viewLabel: 'See how your AI menu is going',
+        readyTitle: 'Your AI menu is ready',
+        readyOne: 'You have a proposal for 1 day. Check it before you add it to your plan.',
+        readyOther:
+          'You have a proposal for {count} days. Check it before you add it to your plan.',
+        open: 'See the menu',
+        failedTitle: 'We could not prepare your AI menu',
+        failed: 'You can try again or ask for the menu without AI.',
+        retry: 'Try again',
+        dismiss: 'Dismiss',
+      },
     },
   },
   sources: {

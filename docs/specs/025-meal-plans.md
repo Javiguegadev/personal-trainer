@@ -345,11 +345,23 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
     availability check, so a reply that raised `ed_soft_stop` keeps its resources and "No me
     refería a eso"; "Volver" then shows the AC14 line.
   - D45. The preview does not show how many picks core replaced (the eval reports it).
-- Next, UI part 2: the "Tu menú está listo" card on Today from the unseen `meal_plan` jobs (opens
-  the job's menu in `plan/menu`, checking `mealPlanAvailability` first, D14; a failed one: "No hemos
-  podido…" with "Volver a intentarlo"); i18n es and en. Then the E2E (`meal-plan-ai.spec.ts`), the
-  eval (only with the human's OK, about 5 USD; report the reasons dropped and the replacements) and
-  the close.
+- 2026-12-18: UI part 2. Today's card (`TodayMealPlanJob`, from `mealPlanJobCard` in the client):
+  "Preparando tu menú con IA" with the job's step and "Ver" while the menu this device asked for
+  runs; then "Tu menú con IA está listo" ("Tienes una propuesta para 3 días…") with "Ver el menú"
+  (`plan/menu?job=`), or "No hemos podido preparar tu menú con IA" with "Volver a intentarlo" (the
+  form); "Descartar" marks it seen; nothing when menus are not offered (D14). The wait gains
+  "Seguir en Hoy". Checked on web at 390 px, light and dark: leave the wait, the card runs, turns
+  ready, opens the menu and goes; a failed job's card opens the form and goes. Decisions:
+  - D46. The menu this device asked for is followed outside the screen (`lib/mealPlanJob`, in
+    memory): Today polls it while it runs, so leaving the wait never loses it; after a restart the
+    API's unseen list tells instead. The start is read as a promise, not `mutate`'s callbacks, so a
+    wait left before the start answers still records the job. A cancelled job is marked seen and
+    never shown on Today.
+  - D47. `plan/menu?job=` opens a job's wait or its menu; a failed job, or one the API no longer
+    has, shows the form with "No hemos podido preparar ese menú con IA" (its request is not on the
+    device, so no free menu in its place).
+- Next, the E2E (`meal-plan-ai.spec.ts`), the eval (only with the human's OK, about 5 USD; report
+  the reasons dropped and the replacements) and the close.
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three

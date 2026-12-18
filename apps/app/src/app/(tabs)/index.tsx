@@ -17,6 +17,7 @@ import { Screen } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { TodayCheckin } from '@/components/TodayCheckin';
 import { TodayFoodCard } from '@/components/TodayFoodCard';
+import { TodayMealPlanJob } from '@/components/TodayMealPlanJob';
 import { TodayProLinks } from '@/components/TodayProLinks';
 import { TodayProposals } from '@/components/TodayProposals';
 import { TodayWeek } from '@/components/TodayWeek';
@@ -123,6 +124,7 @@ export default function TodayScreen() {
         <>
           <TodayProLinks />
           <TodayProposals />
+          <TodayMealPlanJob profile={profile} hasTargets={targets !== null} />
           <HealthTodayCard profile={profile} />
           <TodayReview profile={profile} today={today} />
           <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />

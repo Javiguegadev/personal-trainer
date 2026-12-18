@@ -90,6 +90,42 @@ export function mealPlanAiStartMutationOptions(api: ApiClient, queryClient: Quer
   };
 }
 
+/**
+ * The AI menu Today tells about (spec 025 part c): the one this device asked for while it is still
+ * being prepared, or the newest finished one not seen yet, ready (with a valid result) or failed. A
+ * cancelled job is never told about.
+ */
+export type MealPlanJobCard =
+  | { kind: 'running'; job: AiJob }
+  | { kind: 'ready'; job: AiJob; result: MealPlanAiResult }
+  | { kind: 'failed'; job: AiJob };
+
+export function mealPlanJobCard(
+  /** `GET /me/ai-jobs?unseen=true`. */
+  unseen: readonly AiJob[] | undefined,
+  /** The job this device asked for and has not shown yet, as last read. */
+  followed: AiJob | undefined,
+): MealPlanJobCard | null {
+  if (followed?.kind === 'meal_plan' && followed.status === 'running') {
+    return { kind: 'running', job: followed };
+  }
+  const jobs = new Map<string, AiJob>();
+  for (const job of unseen ?? []) jobs.set(job.id, job);
+  // The followed job as last read is fresher than the list.
+  if (followed) jobs.set(followed.id, followed);
+  const newest = [...jobs.values()]
+    .filter(
+      (job) =>
+        job.kind === 'meal_plan' &&
+        job.seenAt === null &&
+        (job.status === 'succeeded' || job.status === 'failed'),
+    )
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  if (!newest) return null;
+  const result = mealPlanAiResultOf(newest);
+  return result ? { kind: 'ready', job: newest, result } : { kind: 'failed', job: newest };
+}
+
 /** A finished `meal_plan` job's result, or null (running, failed, or not a result of this kind). */
 export function mealPlanAiResultOf(job: AiJob | undefined): MealPlanAiResult | null {
   if (!job || job.kind !== 'meal_plan' || job.status !== 'succeeded') return null;

@@ -14,6 +14,7 @@ import {
   mealPlanAiResultOf,
   mealPlanAiStartFailure,
   mealPlanAiStartMutationOptions,
+  mealPlanJobCard,
 } from './meal-plan-ai';
 import { MOCK_PLAN_KEY } from './mock/ai-jobs';
 import { createMockApiClient, type KeyValueStorage } from './mock/backend';
@@ -121,6 +122,62 @@ describe('mealPlanAiFallback', () => {
     for (const [failure, line] of cases) {
       expect(mealPlanAiFallback(failure), String(failure)).toBe(line);
     }
+  });
+});
+
+describe('mealPlanJobCard', () => {
+  const RESULT = {
+    request: {
+      days: ['2026-12-18'],
+      mealsPerDay: 4,
+      maxPrepMinutes: null,
+      useOwnRecipes: false,
+      seed: 0,
+    },
+    plan: { days: [], notes: [] },
+    reasons: [],
+    replaced: 0,
+    preferenceRules: { allergies: [], dietType: null },
+    restrictionAsked: false,
+  };
+  const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
+  const job = (n: number, over: Partial<AiJob>): AiJob => ({
+    ...JOB,
+    id: id(n),
+    startedAt: at(n),
+    status: 'succeeded',
+    step: null,
+    result: RESULT,
+    finishedAt: at(n + 1),
+    ...over,
+  });
+
+  it('tells about the followed job while it runs, then the newest unseen finished one', () => {
+    const running = job(9, { status: 'running', step: 'choosing', result: null, finishedAt: null });
+    expect(mealPlanJobCard([job(1, {})], running)).toEqual({ kind: 'running', job: running });
+    const ready = job(2, {});
+    expect(mealPlanJobCard([job(1, {}), ready], undefined)).toEqual({
+      kind: 'ready',
+      job: ready,
+      result: RESULT,
+    });
+    // The followed job as last read wins over the list's copy of it.
+    const finished = job(9, {});
+    expect(mealPlanJobCard([running, job(1, {})], finished)?.job).toBe(finished);
+  });
+
+  it('reads a failed job, or one without a valid result, as failed', () => {
+    const failed = job(3, { status: 'failed', failure: 'ai_unavailable', result: null });
+    expect(mealPlanJobCard([failed], undefined)).toEqual({ kind: 'failed', job: failed });
+    const broken = job(4, { result: { plan: 'nope' } });
+    expect(mealPlanJobCard([broken], undefined)).toEqual({ kind: 'failed', job: broken });
+  });
+
+  it('never tells about a cancelled, seen or other kind of job', () => {
+    expect(mealPlanJobCard([job(1, { status: 'cancelled', result: null })], undefined)).toBeNull();
+    expect(mealPlanJobCard([], job(2, { seenAt: at(5) }))).toBeNull();
+    expect(mealPlanJobCard([job(3, { kind: 'workout_program' })], undefined)).toBeNull();
+    expect(mealPlanJobCard(undefined, undefined)).toBeNull();
   });
 });
 

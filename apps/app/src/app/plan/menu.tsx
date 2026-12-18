@@ -58,6 +58,7 @@ import {
   useStartMealPlanAi,
 } from '@/lib/api';
 import { newId } from '@/lib/id';
+import { followMealPlanJob, forgetMealPlanJob } from '@/lib/mealPlanJob';
 import { queryClient } from '@/lib/query';
 import { MENU_UNDO_MS } from '@/lib/planUndo';
 
@@ -83,7 +84,8 @@ interface Proposal {
 /** The AI menu being asked: its job once the start answered (null until then). */
 interface AiRun {
   kind: 'ai';
-  request: MealPlanRequest;
+  /** Null for a job opened from Today (`?job=`): its menu, or a line when it has none. */
+  request: MealPlanRequest | null;
   preference: string;
   jobId: string | null;
   /** The start found a menu already being prepared (409 `job_running`). */
@@ -125,18 +127,27 @@ function aiProposal(jobId: string, result: MealPlanAiResult): Proposal {
  * a 10-second undo (AC8). With `mealPlanMode` `ai` (part c) the form takes a preference, the AI job is
  * followed in steps, and its menu, or the free one with a line when it cannot be had (AC10–AC12), is
  * changed and accepted the same way. Never offered with `ed_soft_stop` or `pregnancy` (AC14, AC15).
- * `?week=` (a Monday) comes from the planner: next week's opens on "La semana que viene".
+ * `?week=` (a Monday) comes from the planner: next week's opens on "La semana que viene". `?job=` comes
+ * from Today's card: that AI menu's wait or its menu.
  */
 export default function MealPlanRoute() {
   const me = useMe();
   const today = useToday();
-  const { week } = useLocalSearchParams<{ week?: string }>();
+  const { week, job } = useLocalSearchParams<{ week?: string; job?: string }>();
   if (!me.data?.profile) return <BlockingState />;
   const nextWeek = week !== undefined && week === mealPlanDayChoices(today).nextWeek[0];
-  return <MealPlanScreen today={today} startNextWeek={nextWeek} />;
+  return <MealPlanScreen today={today} startNextWeek={nextWeek} openJobId={job ?? null} />;
 }
 
-function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek: boolean }) {
+function MealPlanScreen({
+  today,
+  startNextWeek,
+  openJobId,
+}: {
+  today: string;
+  startNextWeek: boolean;
+  openJobId: string | null;
+}) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
@@ -158,7 +169,11 @@ function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek
     useOwnRecipes: false,
     preference: '',
   }));
-  const [phase, setPhase] = useState<Phase>({ kind: 'form', notice: null });
+  const [phase, setPhase] = useState<Phase>(() =>
+    openJobId
+      ? { kind: 'ai', request: null, preference: '', jobId: openJobId, joined: false }
+      : { kind: 'form', notice: null },
+  );
   const [changing, setChanging] = useState<OpenAlternatives | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   /** The API refused the menu (`menus_unavailable`): `/me` is read again for the reason. */
@@ -227,6 +242,7 @@ function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek
     const result = mealPlanAiResultOf(finished);
     if (result) return { kind: 'proposal', proposal: aiProposal(finished.id, result) };
     const failure = finished.status === 'failed' ? finished.failure : null;
+    if (!run.request) return { kind: 'form', notice: t.mealPlan.ai.jobFailed };
     return freePhase(run.request, run.preference, mealPlanAiFallback(failure), finished.id);
   };
 
@@ -242,11 +258,21 @@ function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek
     setCancelError(false);
     setPhase(afterJob(phase, finished));
   }
+  // A job opened from Today that the API no longer has (a refusal, not a lost connection).
+  const gone =
+    phase.kind === 'ai' &&
+    phase.request === null &&
+    job.isError &&
+    isApiError(job.error) &&
+    job.error.status < 500;
+  if (gone) setPhase({ kind: 'form', notice: t.mealPlan.ai.jobFailed });
 
   // A finished job shown here leaves the unseen list (spec 028 AC4): Today offers it no more.
   const seenJobId = phase.kind === 'proposal' ? phase.proposal.seenJobId : null;
   useEffect(() => {
-    if (seenJobId) markSeen(seenJobId);
+    if (!seenJobId) return;
+    markSeen(seenJobId);
+    forgetMealPlanJob(seenJobId);
   }, [seenJobId, markSeen]);
 
   // A preference with a safety term (spec 021 D8): the assistant's fixed reply, before any check of
@@ -305,7 +331,7 @@ function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek
   }
 
   if (phase.kind === 'ai') {
-    const { jobId } = phase;
+    const { jobId, request, preference } = phase;
     return (
       <MealPlanAiWaiting
         step={job.data?.step ?? 'reading'}
@@ -318,6 +344,10 @@ function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek
                 setCancelError(false);
                 cancelJob.mutate(jobId, {
                   // The cancelled job is cached at once: the render above goes back to the form.
+                  onSuccess: (cancelled) => {
+                    markSeen(cancelled.id);
+                    forgetMealPlanJob(cancelled.id);
+                  },
                   onError: (error) => {
                     // It finished first: read it, and its menu is shown.
                     if (isApiError(error, 'job_finished')) void job.refetch();
@@ -326,9 +356,10 @@ function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek
                 });
               }
         }
+        onLeave={() => router.dismissTo('/')}
         cancelling={cancelJob.isPending}
         cancelError={cancelError}
-        onWithoutAi={() => setPhase(freePhase(phase.request, phase.preference, 'network'))}
+        onWithoutAi={request ? () => setPhase(freePhase(request, preference, 'network')) : null}
       />
     );
   }
@@ -431,20 +462,24 @@ function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek
     if (ai.remaining === 0) return setPhase(freePhase(request, preference, 'cap'));
     if (!online) return setPhase(freePhase(request, preference, 'network'));
     setPhase({ kind: 'ai', request, preference, jobId: null, joined: false });
-    startAi.mutate(
-      { ...request, preference, locale, localDate: today, clientRequestId: newId() },
-      {
-        onSuccess: (started) => {
+    // A promise, not `mutate`'s callbacks: those never run once the screen is left, and Today must
+    // still learn about the job.
+    startAi
+      .mutateAsync({ ...request, preference, locale, localDate: today, clientRequestId: newId() })
+      .then(
+        (started) => {
           if (started.status === 'safety') {
             return setPhase({ kind: 'safety', safety: started.kind });
           }
+          // Today follows it if the wait is left (D46).
+          followMealPlanJob(started.job.id);
           setPhase((current) =>
             current.kind === 'ai' && current.jobId === null
               ? { ...current, jobId: started.job.id, joined: started.status === 'job_running' }
               : current,
           );
         },
-        onError: (error) => {
+        (error: unknown) => {
           const failure = mealPlanAiStartFailure(error);
           if (failure === 'menus_unavailable') {
             setRefused(true);
@@ -453,8 +488,7 @@ function MealPlanScreen({ today, startNextWeek }: { today: string; startNextWeek
           }
           setPhase(freePhase(request, preference, mealPlanAiFallback(failure)));
         },
-      },
-    );
+      );
   };
 
   const status =

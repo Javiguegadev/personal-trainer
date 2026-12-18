@@ -19,12 +19,15 @@ interface MealPlanAiWaitingProps {
   onCancel: (() => void) | null;
   cancelling: boolean;
   cancelError: boolean;
-  onWithoutAi: () => void;
+  /** Null for a job opened from Today: its request is not on the device. */
+  onWithoutAi: (() => void) | null;
+  /** Closes the screen; the job keeps running and Today tells when it is ready. */
+  onLeave: () => void;
 }
 
 /**
  * The wait of the AI menu (spec 025 part c, as spec 019's): an activity indicator and the job's step,
- * "Cancelar", and the free menu when the connection is lost. Screen readers hear the label once: the
+ * "Seguir en Hoy" (the job keeps running), "Cancelar", and the free menu when the connection is lost. Screen readers hear the label once: the
  * changing step is hidden from them, so the live region never repeats.
  */
 export function MealPlanAiWaiting({
@@ -35,6 +38,7 @@ export function MealPlanAiWaiting({
   cancelling,
   cancelError,
   onWithoutAi,
+  onLeave,
 }: MealPlanAiWaitingProps) {
   const { t } = useI18n();
   const { colors } = useTheme();
@@ -47,7 +51,7 @@ export function MealPlanAiWaiting({
           {cancelError ? (
             <Notice tone="warning" message={w.cancelError} testID="meal-plan-ai-cancel-error" />
           ) : null}
-          {offline ? (
+          {offline && onWithoutAi ? (
             <Button
               variant="secondary"
               label={w.withoutAi}
@@ -55,6 +59,12 @@ export function MealPlanAiWaiting({
               testID="meal-plan-ai-without"
             />
           ) : null}
+          <Button
+            variant="secondary"
+            label={w.leave}
+            onPress={onLeave}
+            testID="meal-plan-ai-leave"
+          />
           <Button
             variant="ghost"
             label={w.cancel}
