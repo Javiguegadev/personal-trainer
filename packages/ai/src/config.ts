@@ -5,6 +5,8 @@
 export const MODELS = {
   haiku: 'claude-haiku-5-5',
   opus: 'claude-opus-5-5',
+  /** Eval-only: the fidelity review of the knowledge base (spec 029 AC12). */
+  fable: 'claude-fable-5-2',
 } as const;
 export type ModelId = (typeof MODELS)[keyof typeof MODELS];
 
@@ -12,6 +14,7 @@ export type ModelId = (typeof MODELS)[keyof typeof MODELS];
 export const PRICING_USD_PER_MTOK: Record<ModelId, { input: number; output: number }> = {
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
   'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-fable-5-2': { input: 8, output: 40 },
 };
 
 /** Settings of one AI feature. */

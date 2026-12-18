@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GuidelineSourceIdSchema } from './assistant';
 import {
   GetGuidelineInputSchema,
+  GuidelineReviewSchema,
   KNOWLEDGE_LIMITS,
   KnowledgeSourceIdSchema,
   KnowledgeTopicSchema,
@@ -44,5 +45,24 @@ describe('knowledge base v2 (spec 029)', () => {
     const parsed = GetGuidelineInputSchema.parse({ query: '  deload week ', topic: null });
     expect(parsed.query).toBe('deload week');
     expect(parsed.topic).toBeNull();
+  });
+});
+
+describe('GuidelineReviewSchema (AC12)', () => {
+  it('takes one verdict and a reason per passage', () => {
+    const review = {
+      verdicts: [{ id: 'g-volume-01', verdict: 'overstated', reason: 'The source says may.' }],
+    };
+    expect(GuidelineReviewSchema.parse(review)).toEqual(review);
+    expect(() =>
+      GuidelineReviewSchema.parse({
+        verdicts: [{ id: 'g-volume-01', verdict: 'wrong', reason: 'x' }],
+      }),
+    ).toThrow();
+    expect(() =>
+      GuidelineReviewSchema.parse({
+        verdicts: [{ id: 'g-volume-01', verdict: 'faithful', reason: '' }],
+      }),
+    ).toThrow();
   });
 });

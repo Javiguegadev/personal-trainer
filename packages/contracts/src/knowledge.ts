@@ -108,3 +108,25 @@ export const GetGuidelineInputSchema = z
     message: 'Give a query, a topic or ids.',
   });
 export type GetGuidelineInput = z.infer<typeof GetGuidelineInputSchema>;
+
+/**
+ * The fidelity review of the new passages (AC12): Claude Fable 5.2 reads each source and gives one
+ * verdict per passage that cites it. Eval-only: the API never calls it.
+ */
+export const GuidelineReviewVerdictKindSchema = z.enum([
+  'faithful',
+  'number_mismatch',
+  'overstated',
+  'not_in_source',
+]);
+export type GuidelineReviewVerdictKind = z.infer<typeof GuidelineReviewVerdictKindSchema>;
+
+export const GuidelineReviewVerdictSchema = z.object({
+  id: GuidelinePassageIdSchema,
+  verdict: GuidelineReviewVerdictKindSchema,
+  reason: z.string().min(1),
+});
+export type GuidelineReviewVerdict = z.infer<typeof GuidelineReviewVerdictSchema>;
+
+export const GuidelineReviewSchema = z.object({ verdicts: z.array(GuidelineReviewVerdictSchema) });
+export type GuidelineReview = z.infer<typeof GuidelineReviewSchema>;

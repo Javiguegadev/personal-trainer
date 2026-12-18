@@ -23,6 +23,7 @@ export * from './prompts/assistant/partial';
 export * from './prompts/assistant/stream';
 export * from './prompts/assistant/judge';
 export * from './prompts/feedback';
+export * from './prompts/guidelines-review';
 export * from './prompts/label';
 export * from './prompts/meal';
 export * from './prompts/voice';

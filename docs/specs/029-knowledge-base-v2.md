@@ -232,6 +232,22 @@ es/en names.
 
 ## Progress
 
-- [ ] contracts · [ ] core (corpus, search, eval fixture) · [ ] ai (`get_guideline`) · [ ] review
+- [x] contracts · [x] core (corpus, search, eval fixture) · [x] ai (`get_guideline`) · [ ] review
       (Fable run, review document) · [ ] close
+- 2026-12-17: contracts (1602795), corpus (e911023: v1 plus 67 passages from 16 new sources, 4 of them
+  app rules), search (22901fe), `get_guideline` (77990bc), search eval (a5bb9f2: 172 cases, first
+  80.9 %, top 3 93.8 %, no withheld passage for the 24 flagged cases).
+- 2026-12-18: the review tooling (AC12, AC13): `GuidelineReviewSchema`, the Fable 5.2 reviewer in
+  `@pt/ai`, `eval:guidelines-review` (`:check` free, `:doc` writes the table of
+  `docs/knowledge/guidelines-review.md`). `:check` passes: 63 passages to review from 18 sources
+  (9 full texts from PubMed Central, 9 abstracts), estimate about 7.56 USD. **The paid run waits for
+  the human's OK.**
 - Decisions taken during implementation:
+  - Sources different from the candidate table: youth from the CSEP position paper (Behm et al. 2008)
+    instead of Lloyd et al. 2014; pregnancy from WHO 2020 only (no Mottola 2018); caffeine from the
+    ISSN position stand only (no EFSA 2015); added Grgic et al. 2018 (frequency and strength) and the
+    ICFSR 2021 guidelines (older adults).
+  - The review has no refusal fallback to another model: the spec names Fable as the reviewer, so a
+    refused source is reported as not reviewed.
+  - The source of a passage reviewed against its abstract only is listed as such in the review
+    document; the professional reads those first.
