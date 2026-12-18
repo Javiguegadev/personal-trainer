@@ -15,6 +15,8 @@ import {
   mealPlanFromAi,
   mealPlanAvailability,
   mealPlanInputFrom,
+  readMealPlanPreference,
+  withPreferenceRules,
   voiceSafetyKind,
   voiceSafetyRaisesSoftStop,
   type OwnRecipe,
@@ -57,13 +59,21 @@ type MealPlanAiDeps = Pick<
 /** At most this many own recipes are read for a plan (each is one read). */
 const OWN_RECIPES_MAX = 30;
 
-/** The user's recipes with their ingredients' names (D4), as the device reads them. */
+/**
+ * The user's recipes with their ingredients' names (D4), as the device reads them, and whether an
+ * ingredient is a food marked "Contiene alcohol" (spec 023): such a recipe is never proposed (D34).
+ */
 async function ownRecipesOf(
   deps: Pick<Deps, 'store'>,
   userId: string,
   locale: Locale,
+  catalog: Catalog,
 ): Promise<OwnRecipe[]> {
   const foods = await deps.store.listCustomFoods(userId);
+  const alcoholic = new Set(foods.filter((f) => f.containsAlcohol === true).map((f) => f.id));
+  const hasAlcohol = (foodId: string | null) =>
+    foodId !== null &&
+    (alcoholic.has(foodId) || catalog.byId.get(foodId)?.containsAlcohol === true);
   const recipes = foods.filter((food) => food.origin === 'recipe').slice(0, OWN_RECIPES_MAX);
   const stored = await Promise.all(recipes.map((food) => deps.store.getRecipe(userId, food.id)));
   return stored.flatMap((recipe) =>
@@ -72,10 +82,29 @@ async function ownRecipesOf(
           {
             food: toFood(recipe.food, locale),
             ingredientNames: recipe.ingredients.map((ingredient) => ingredient.label),
+            containsAlcohol: recipe.ingredients.some((ingredient) => hasAlcohol(ingredient.foodId)),
           },
         ]
       : [],
   );
+}
+
+/**
+ * The logged items the AI menu's frequent foods are counted from (D39): only foods of the curated
+ * catalog, named as the catalog names them in the locale, never a user's own food, a product read from
+ * Open Food Facts, a quick add or a drink with alcohol.
+ */
+function curatedItems(
+  items: readonly { foodId: string | null; localDate: string }[],
+  catalog: Catalog,
+  locale: Locale,
+) {
+  return items.flatMap((item) => {
+    const food = item.foodId === null ? undefined : catalog.byId.get(item.foodId);
+    if (!food || food.origin !== 'catalog' || food.containsAlcohol === true) return [];
+    const label = locale === 'en' ? food.nameEn : food.nameEs;
+    return [{ foodId: food.id, label, localDate: item.localDate }];
+  });
 }
 
 export function createMealPlanAi(
@@ -121,14 +150,14 @@ export function createMealPlanAi(
     }
 
     const frequentFrom = addDays(today, -(MEAL_PLAN_AI_LIMITS.frequentFoodsDays - 1));
-    const [catalog, dishCatalog, logged, planned, ratings, ownRecipes] = await Promise.all([
-      sources.getFoodCatalog(),
+    const catalog = await sources.getFoodCatalog();
+    const [dishCatalog, logged, planned, ratings, ownRecipes] = await Promise.all([
       sources.getDishes(),
       deps.store.listMealItems(userId, frequentFrom < first ? frequentFrom : first, last),
       deps.store.listPlan(userId, first, last),
       deps.store.listUserRatings(userId),
       request.useOwnRecipes
-        ? ownRecipesOf(deps, userId, request.locale)
+        ? ownRecipesOf(deps, userId, request.locale, catalog)
         : Promise.resolve<OwnRecipe[]>([]),
     ]);
 
@@ -151,14 +180,24 @@ export function createMealPlanAi(
       planned: planned.mealItems,
     });
     if (!start.ok) return { status: 'menus_unavailable' };
-    const { input } = start;
+    // An allergy or a diet the preference names is a hard rule of this plan (D33).
+    const preference = readMealPlanPreference(request.preference, start.input.prefs);
+    const input = withPreferenceRules(start.input, preference.rules);
 
-    const { slice, refs } = mealPlanAiSlice(input, {
+    const sliced = mealPlanAiSlice(input, {
       locale: request.locale,
       preference: request.preference,
-      frequentFoods: frequentFoodNames(logged.filter((item) => item.localDate <= today)),
+      frequentFoods: frequentFoodNames(
+        curatedItems(
+          logged.filter((item) => item.localDate <= today),
+          catalog,
+          request.locale,
+        ),
+      ),
       ratings: ratings.flatMap((r) => (r.dishId ? [{ dishId: r.dishId, stars: r.stars }] : [])),
     });
+    if (!sliced) return { status: 'menus_unavailable' };
+    const { slice, refs } = sliced;
 
     const { clientRequestId, ...asked } = request;
     return startAiJob(
@@ -171,8 +210,10 @@ export function createMealPlanAi(
         const { output, usage } = await deps.chooseMealPlan({ slice, signal: context.signal });
         await context.recordCall(usage);
         await context.setStep('checking');
-        const parsed = MealPlanAiResultSchema.safeParse(mealPlanFromAi(input, output, refs));
-        if (!parsed.success) throw new AiJobInvalidOutput();
+        // Null: the model gave no usable pick for more than half the meals (D38).
+        const result = mealPlanFromAi(input, output, refs, preference);
+        const parsed = MealPlanAiResultSchema.safeParse(result);
+        if (!result || !parsed.success) throw new AiJobInvalidOutput();
         return parsed.data;
       },
     );

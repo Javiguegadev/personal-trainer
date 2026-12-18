@@ -304,13 +304,12 @@ describe('POST /me/meal-plans/ai (spec 025 AC10–AC12)', () => {
         },
       },
     });
-    t.mealPlan.answer = (slice) => ({
-      days: slice.days.map((day) => ({
-        date: day.date,
-        reason: 'Para adelgazar 2 kilos',
-        meals: day.meals.map((m) => ({ mealType: m.mealType, ref: 'd99b' })),
-      })),
-    });
+    t.mealPlan.answer = (slice) => {
+      const picked = firstPicks(slice);
+      // One unknown ref a day: 2 of 8 picks.
+      for (const day of picked.days) day.meals[0] = { ...day.meals[0]!, ref: 'd99b' };
+      return picked;
+    };
     const res = await start(t);
     const { job } = AiJobStartResponseSchema.parse(await res.json());
     await t.settle();
@@ -318,11 +317,42 @@ describe('POST /me/meal-plans/ai (spec 025 AC10–AC12)', () => {
     expect(slice.dishes.map((d) => d.name)).not.toContain('Tostadas con leche');
     expect(slice.dishes.map((d) => d.name)).not.toContain('Leche con pan');
     const result = MealPlanAiResultSchema.parse((await jobOf(t, job.id)).result);
-    expect(result.replaced).toBe(8);
+    expect(result.replaced).toBeGreaterThanOrEqual(2);
+    // A changed day's reason may speak of the dish that left (D38).
     expect(result.reasons).toEqual([]);
     const names = result.plan.days.flatMap((d) => d.slots.map((s) => s.label));
     expect(names).not.toContain('Tostadas con leche');
     expect(names).not.toContain('Leche con pan');
+  });
+
+  it('fails with invalid_output when most picks are unusable: the app shows the free plan (D38)', async () => {
+    const t = await setup();
+    t.mealPlan.answer = (slice) => ({
+      days: slice.days.map((day) => ({
+        date: day.date,
+        reason: 'Platos variados',
+        meals: day.meals.map((m) => ({ mealType: m.mealType, ref: 'd99b' })),
+      })),
+    });
+    const { job } = AiJobStartResponseSchema.parse(await (await start(t)).json());
+    await t.settle();
+    expect(await jobOf(t, job.id)).toMatchObject({ status: 'failed', failure: 'invalid_output' });
+    expect(t.store.rows(USER_ID).aiUsage).toMatchObject([{ feature: 'meal_plan', status: 'ok' }]);
+  });
+
+  it('applies an allergy the preference names, and says so in the result (D33, D36)', async () => {
+    const t = await setup();
+    t.mealPlan.answer = firstPicks;
+    const res = await start(t, { preference: 'tengo alergia al huevo; solo 1200 kcal' });
+    const { job } = AiJobStartResponseSchema.parse(await res.json());
+    await t.settle();
+    const slice = MealPlanAiSliceSchema.parse(t.mealPlan.calls[0]?.slice);
+    expect(slice.dishes.map((d) => d.name).sort()).toEqual(['Leche con pan', 'Tostadas con leche']);
+    const result = MealPlanAiResultSchema.parse((await jobOf(t, job.id)).result);
+    expect(result.preferenceRules).toEqual({ allergies: ['huevo'], dietType: null });
+    expect(result.restrictionAsked).toBe(true);
+    const names = result.plan.days.flatMap((d) => d.slots.map((s) => s.label));
+    expect(names.every((n) => n === 'Leche con pan' || n === 'Tostadas con leche')).toBe(true);
   });
 
   it('fails the job with ai_unavailable and records the failed call (AC12)', async () => {

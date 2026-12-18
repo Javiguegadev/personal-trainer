@@ -25,6 +25,7 @@ import {
   type TrainingFocus,
 } from '@pt/contracts';
 import { addDays } from '../dates';
+import { namesAlcohol } from '../food/alcohol';
 import {
   allergyTags,
   mentionsAllergy,
@@ -54,6 +55,8 @@ import { plannedMealItemFromUpsert } from './items';
 export interface OwnRecipe {
   food: Food;
   ingredientNames: readonly string[];
+  /** An ingredient is a food marked "Contiene alcohol" (spec 023), when the caller knows it (D34). */
+  containsAlcohol?: boolean;
 }
 
 /** A logged or planned item of a plan's day: it is kept and counted (Assumptions). */
@@ -156,9 +159,10 @@ function excludedVariants(flags: readonly SafetyFlag[]): DishVariant[] {
   return out;
 }
 
-/** Never a plan with `ed_soft_stop` or `pregnancy`, whoever calls (AC14, AC15). */
-const offered = (input: Pick<MealPlanInput, 'profile'>) =>
+/** Never a plan with `ed_soft_stop` or `pregnancy`, whoever calls (AC14, AC15, D14). */
+export const mealPlanOffered = (input: Pick<MealPlanInput, 'profile'>) =>
   mealPlanAvailability(input.profile.flags, true) === 'ok';
+const offered = mealPlanOffered;
 
 // ── Hard rules ────────────────────────────────────────────────────────────────────────────────────
 
@@ -222,14 +226,17 @@ export function eligibleDishes(
 
 /**
  * The own recipes the plan may use (D3, D4): checked by the names of the recipe and its ingredients,
- * with the dictionary, against the allergies, the diet and the dislikes.
+ * with the dictionary, against the allergies, the diet and the dislikes; never one with alcohol, for
+ * anyone (D34).
  */
 export function eligibleOwnRecipes(input: MealPlanInput): OwnRecipe[] {
   if (!input.request.useOwnRecipes) return [];
   const rules = rulesOf(input.prefs);
   return input.ownRecipes.filter((recipe) => {
     if (recipe.food.servings.length === 0) return false;
+    if (recipe.containsAlcohol === true || recipe.food.containsAlcohol === true) return false;
     const names = [recipe.food.name, ...recipe.ingredientNames];
+    if (names.some(namesAlcohol)) return false;
     if (names.some((name) => nameAllergens(name).some((tag) => rules.tags.includes(tag)))) {
       return false;
     }
@@ -953,6 +960,7 @@ function planAttempt(ctx: PlanContext, seed: number): Attempt {
 export function mealPlanOpenMeals(
   input: MealPlanInput,
 ): { localDate: string; meals: { mealType: MealType; kcalAim: number }[] }[] {
+  if (!offered(input)) return [];
   const meals = MEAL_PLAN_MEALS[input.request.mealsPerDay];
   return [...input.request.days].sort().map((localDate) => {
     const { kept, mealTypes } = keptOf(input, localDate);
@@ -988,9 +996,38 @@ function candidateForMeal(
   return own && fitsBudget(own, budget) ? own : null;
 }
 
+/** What `planFromPicks` made of the model's picks. */
+export interface MealPlanFromPicks {
+  plan: MealPlan;
+  /** Slots not taken from the model: a refused pick, a dish past its repeats (D35), a floor (D37). */
+  replaced: number;
+  /** Open meals the model gave no usable pick for (a broken rule, an unknown ref, none): D38. */
+  refused: number;
+  /** The days with a slot not taken from the model, in date order: their reason may not fit (D38). */
+  changedDays: string[];
+}
+
 /**
- * The free plan's pick for a slot (AC11), or, when that dish is already on the day, the first dish of
- * the meal that is not (the preferred variant first).
+ * How far a day breaks the rules no plan may break (AC16, D6, D13), 0 when it keeps them: under the
+ * kcal floor `max(target × 0.95, floor)` (the target itself without a deficit), under the fat minimum,
+ * or, with a medical condition, over 110 % of the protein target. Half a unit is rounding.
+ */
+function hardMiss(totals: Macros, ctx: PlanContext): number {
+  const { kcal, fat, protein } = ctx.bands;
+  const under = (value: number, band: Band) => Math.max(0, band.lo - value - 0.5) / band.target;
+  let miss = under(totals.kcal, kcal) + under(totals.fatG, fat);
+  if (ctx.input.profile.flags.includes('medical_condition')) {
+    miss += Math.max(0, totals.proteinG - protein.hi - 0.5) / protein.target;
+  }
+  return miss;
+}
+
+const totalsOf = (picks: readonly Candidate[], servings: readonly number[], kept: Macros) =>
+  picks.reduce<Macros>((sum, pick, i) => add(sum, pick.perServing, servings[i] ?? 1), kept);
+
+/**
+ * The free plan's pick for a slot (AC11), or, when that dish is already on the day or past its repeats,
+ * the first dish of the meal that is neither (the preferred variant first).
  */
 function fallbackFor(
   ctx: PlanContext,
@@ -998,15 +1035,18 @@ function fallbackFor(
   freeDay: MealPlanDay | undefined,
   onDay: readonly Candidate[],
   budget: number,
+  capped: (c: Candidate) => boolean,
 ): Candidate | null {
   const free = freeDay?.slots.find((slot) => slot.mealType === meal);
   const pick = free ? candidateFromSlot(ctx, free) : null;
   const clash = (c: Candidate) => onDay.some((other) => other.key === c.key);
-  if (pick && !clash(pick)) return pick;
+  if (pick && !clash(pick) && !capped(pick)) return pick;
   const pool = (ctx.byMeal.get(meal) ?? []).flat().filter((c) => !clash(c));
+  const open = pool.filter((c) => !capped(c));
   return (
-    pool.find((c) => c.preferred && fitsBudget(c, budget)) ??
-    pool.find((c) => fitsBudget(c, budget)) ??
+    open.find((c) => c.preferred && fitsBudget(c, budget)) ??
+    open.find((c) => fitsBudget(c, budget)) ??
+    open[0] ??
     pool[0] ??
     null
   );
@@ -1015,37 +1055,54 @@ function fallbackFor(
 /**
  * The AI plan from its picks (part c, AC11, AC16). A pick stays when the hard rules allow it: a variant
  * the profile may have, of a dish of the user's diet, without their allergens or dislikes, within the
- * time, that suits the meal (an own recipe whose 0.5–2 servings fit the meal's share), and not a dish
- * already on that day. Any other pick, and any open meal without one, takes the free plan's pick for
- * that slot: `replaced` counts them. The portions are then scaled within the tolerances of the free
- * plan; a day still out of them may switch a dish to another of its variants (Assumptions). Variety
- * across days is the model's: the preference may ask to repeat a dish.
+ * time, that suits the meal (an own recipe whose 0.5–2 servings fit the meal's share), not a dish
+ * already on that day, and within the free plan's repeats per plan (D35). Any other pick, and any open
+ * meal without one, takes the free plan's pick for that slot. The portions are then scaled within the
+ * tolerances of the free plan; a day still out of them may switch a dish to another of its variants.
+ * A day under its kcal floor or fat minimum, or over the protein cap of a medical condition, changes
+ * one dish at a time for the one that helps most; if it still breaks them and the free plan's day
+ * does not, it is the free plan's day (D37).
  */
 export function planFromPicks(
   input: MealPlanInput,
   picks: readonly MealPlanPick[],
-): { plan: MealPlan; replaced: number } {
-  if (!offered(input)) return { plan: { days: [], notes: [] }, replaced: 0 };
+): MealPlanFromPicks {
+  if (!offered(input))
+    return { plan: { days: [], notes: [] }, replaced: 0, refused: 0, changedDays: [] };
   const ctx = contextOf(input);
   const free = buildMealPlan(input);
   let replaced = 0;
+  let refused = 0;
+  const changedDays: string[] = [];
   const days: MealPlanDay[] = [];
+  const uses = new Map<string, number>();
+  const capOf = (meal: MealType) =>
+    REPEATABLE.includes(meal)
+      ? MEAL_PLAN_LIMITS.repeatableMaxPerPlan
+      : MEAL_PLAN_LIMITS.dishMaxPerPlan;
+  const capped = (meal: MealType) => (c: Candidate) => (uses.get(c.key) ?? 0) + 1 > capOf(meal);
+
   for (const date of [...input.request.days].sort()) {
     const { kept, mealTypes: keptMeals } = keptOf(input, date);
     const open = ctx.meals.filter((meal) => !keptMeals.includes(meal));
     const budgets = budgetsOf(input, open, kept);
     const freeDay = free.days.find((day) => day.localDate === date);
+    const changed = new Set<MealType>();
     const meals: MealType[] = [];
     let chosen: Candidate[] = [];
     for (const meal of open) {
       const budget = budgets.get(meal) ?? 0;
       const wanted = picks.find((p) => p.localDate === date && p.mealType === meal);
       let pick = wanted ? candidateForMeal(ctx, meal, wanted.foodId, budget) : null;
-      if (pick && chosen.some((c) => c.key === pick?.key)) pick = null;
+      let refusedPick = pick === null || chosen.some((c) => c.key === pick?.key);
+      if (refusedPick) pick = null;
+      if (pick && capped(meal)(pick)) pick = null;
       if (!pick) {
-        pick = fallbackFor(ctx, meal, freeDay, chosen, budget);
-        if (pick) replaced++;
+        pick = fallbackFor(ctx, meal, freeDay, chosen, budget, capped(meal));
+        if (!pick) refusedPick = false;
+        else changed.add(meal);
       }
+      if (refusedPick) refused++;
       if (pick) {
         meals.push(meal);
         chosen.push(pick);
@@ -1074,12 +1131,67 @@ export function planFromPicks(
       chosen = chosen.map((c, j) => (j === i ? pick : c));
       current = scalePortions(chosen, dayCtx);
     }
-    const slots = chosen.map((pick, i) =>
-      slotOf(pick, meals[i] as MealType, current.servings[i] ?? 1),
+
+    // The floors (AC16): one dish at a time, the change that brings the day closest to them.
+    let miss = hardMiss(totalsOf(chosen, current.servings, kept), ctx);
+    for (let pass = 0; pass < chosen.length && miss > 0; pass++) {
+      let best: { i: number; pick: Candidate; miss: number; score: number } | null = null;
+      for (let i = 0; i < chosen.length; i++) {
+        const meal = meals[i] as MealType;
+        const budget = budgets.get(meal) ?? 0;
+        const pool = [
+          ...(ctx.byMeal.get(meal) ?? []).flat(),
+          ...ctx.ownRecipes.filter((c) => fitsBudget(c, budget)),
+        ];
+        for (const candidate of pool) {
+          if (chosen.some((c, j) => j !== i && c.key === candidate.key)) continue;
+          if (candidate.food.id === chosen[i]?.food.id || capped(meal)(candidate)) continue;
+          const trial = chosen.map((c, j) => (j === i ? candidate : c));
+          const start = current.servings.map((s, j) =>
+            j === i ? clampServings(budget / Math.max(candidate.perServing.kcal, 1)) : s,
+          );
+          const scaled = quickScale(trial, start, dayCtx);
+          const trialMiss = hardMiss(totalsOf(trial, scaled.servings, kept), ctx);
+          if (trialMiss >= miss - 1e-9) continue;
+          const better =
+            !best ||
+            trialMiss < best.miss - 1e-9 ||
+            (trialMiss < best.miss + 1e-9 && scaled.evaluation.score < best.score);
+          if (better)
+            best = { i, pick: candidate, miss: trialMiss, score: scaled.evaluation.score };
+        }
+      }
+      if (!best) break;
+      const { i, pick } = best;
+      chosen = chosen.map((c, j) => (j === i ? pick : c));
+      changed.add(meals[i] as MealType);
+      current = scalePortions(chosen, dayCtx);
+      miss = hardMiss(totalsOf(chosen, current.servings, kept), ctx);
+    }
+
+    let day = finishDay(
+      ctx,
+      date,
+      chosen.map((pick, i) => slotOf(pick, meals[i] as MealType, current.servings[i] ?? 1)),
+      kept,
+      keptMeals,
     );
-    days.push(finishDay(ctx, date, slots, kept, keptMeals));
+    if (miss > 0 && freeDay && hardMiss(freeDay.totals, ctx) < miss - 1e-9) {
+      for (const slot of freeDay.slots) {
+        const index = meals.indexOf(slot.mealType);
+        if (index < 0 || chosen[index]?.food.id !== slot.foodId) changed.add(slot.mealType);
+      }
+      day = freeDay;
+    }
+    for (const slot of day.slots) {
+      const key = slot.dishId ?? slot.foodId;
+      uses.set(key, (uses.get(key) ?? 0) + 1);
+    }
+    replaced += changed.size;
+    if (changed.size > 0) changedDays.push(date);
+    days.push(day);
   }
-  return { plan: { days, notes: free.notes }, replaced };
+  return { plan: { days, notes: free.notes }, replaced, refused, changedDays };
 }
 
 /** "Otra propuesta" (AC7): the day again with another seed, the other days as they are. */

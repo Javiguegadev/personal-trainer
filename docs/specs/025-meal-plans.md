@@ -276,6 +276,41 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   day, how many picks core replaced), `MealPlanAiSafetyResponseSchema` (a preference with a safety
   term: no job, the assistant's fixed reply, as spec 021 D8); error code `menus_unavailable`;
   `CONSENT_VERSION` `2026-12-v18` with the AI menu in `consent.points.use` (kept 30 days with the job).
+- 2026-12-18: core (9baf25b: `mealPlanAiSlice`, `planFromPicks`, `mealPlanFromAi`, reasons screened),
+  ai (1b793e8: `meal_plan` on Opus 5.5, effort medium, no tools, the job's signal and a per-call
+  timeout), api (9204a18: `POST /me/meal-plans/ai`, 202 with the job, 200 safety, 400, 403
+  `not_entitled` / `menus_unavailable`, 409 `job_running` with the job, 429). The server builds the
+  plan's input as the device does, and the job's result carries the request so the device can do
+  "Cambiar" and "Otra propuesta"; the request carries the device's `localDate`.
+- 2026-12-18: domain review of core and the prompt applied. The human's answers on 2026-12-18:
+  - D33: an allergy, an intolerance or a diet the preference names after a cue ("sin gluten", "alergia
+    al marisco", "soy vegana", "sin carne") is a hard rule of that plan (`mealPlanPreferenceRules`,
+    only ever stricter, only words that name an allergen: "sin pan" stays a taste); the result carries
+    them for the device's changes and the preview asks to add them to the profile.
+  - D34: a user's recipe with alcohol (its name, an ingredient's name, or an ingredient marked
+    "Contiene alcohol") is never in a proposed menu, free or AI, for anyone.
+  - D35: the AI picks keep the free plan's repeats per plan (a dish twice, a breakfast or snack four
+    times); a pick past them is replaced. Days in a row are left to the model (the eval measures it).
+  - D36: a preference that asks for less (an amount of kcal, fasting, skipping a meal, eating less, a
+    deficit) keeps the targets; the preview shows "El menú sigue tus objetivos de cada día". No
+    safety signal is recorded; for the professional review.
+    Applied without a question, as the review's rules:
+  - D37 (AC16, D6, D13): a day of the AI plan under its kcal floor or fat minimum, or over 110 % of
+    the protein target with a medical condition, changes one dish at a time for the one that helps
+    most; if it still breaks them and the free plan's day does not, it is the free plan's day.
+  - D38: the reasons are screened with spec 008's and spec 015's reviewed lists plus weight, body,
+    burning, purity, morality, appetite, health claims and number words; a day with a slot not taken
+    from the model loses its reason; more than half the open meals without a usable pick is an
+    invalid answer (the app shows the free plan, AC12).
+  - D39: the frequent foods are only foods of the curated catalog, by their catalog names, never a
+    name that tells an allergy, a condition ("sin gluten", a medical nutrition drink) or alcohol; a
+    dislike that names an allergen is not sent (it is already a rule); user text cannot close the
+    `<preference>` tag.
+  - D14: `mealPlanAiSlice` is null with `ed_soft_stop` or `pregnancy`, so no data leaves even if a
+    caller forgets the availability check; the app checks availability again before showing a job's
+    result (UI step).
+  - Consent v18 also names the user's recipes when the form asks to use them. The AI preview gets an
+    "Orientativo" line (UI step).
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three

@@ -8,7 +8,7 @@ import {
   MealPlanRequestSchema,
   MealPlanSchema,
 } from './meal-plan';
-import { IsoDateSchema, LocaleSchema } from './profile';
+import { DietTypeSchema, IsoDateSchema, LocaleSchema } from './profile';
 import { VoiceSafetyKindSchema } from './voice';
 
 /**
@@ -125,13 +125,31 @@ export const MealPlanAiReasonSchema = z.object({
 export type MealPlanAiReason = z.infer<typeof MealPlanAiReasonSchema>;
 
 /** The result of a `meal_plan` job (AC10, AC11): the plan as the preview shows it. */
+/**
+ * What the preference rules out (review D33): allergies and intolerances it names with a cue ("sin
+ * gluten", "alergia al marisco"), as their words, and a stricter diet ("soy vegana", "sin carne").
+ * They are hard rules of this plan only; the preview asks to add them to the profile.
+ */
+export const MealPlanAiPreferenceRulesSchema = z.object({
+  allergies: z.array(z.string().min(1).max(40)).max(14),
+  dietType: DietTypeSchema.nullable(),
+});
+export type MealPlanAiPreferenceRules = z.infer<typeof MealPlanAiPreferenceRulesSchema>;
+
 export const MealPlanAiResultSchema = z.object({
   /** The form's request, so the device can change the plan ("Cambiar", "Otra propuesta"). */
   request: MealPlanRequestSchema,
   plan: MealPlanSchema,
   reasons: z.array(MealPlanAiReasonSchema),
-  /** The model's picks `@pt/core` replaced with the free plan's (a broken rule, an unknown ref). */
+  /**
+   * The slots `@pt/core` did not take from the model: a broken rule, an unknown ref, a dish past the
+   * plan's repeats, or a change to keep the day's floors (AC16).
+   */
   replaced: z.number().int().min(0),
+  /** Applied to the plan and to its changes on the device ("Cambiar", "Otra propuesta"). */
+  preferenceRules: MealPlanAiPreferenceRulesSchema,
+  /** The preference asked for less ("solo 1000 kcal", "ayuno"): "El menú sigue tus objetivos" (D36). */
+  restrictionAsked: z.boolean(),
 });
 export type MealPlanAiResult = z.infer<typeof MealPlanAiResultSchema>;
 

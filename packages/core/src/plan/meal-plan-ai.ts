@@ -7,15 +7,21 @@ import {
   type MacroTotals,
   type MealPlanAiDish,
   type MealPlanAiOutput,
+  type MealPlanAiPreferenceRules,
   type MealPlanAiReason,
   type MealPlanAiResult,
   type MealPlanAiSlice,
 } from '@pt/contracts';
+import { hasAssistantBlockedTerm } from '../assistant/safety';
+import { namesAlcohol } from '../food/alcohol';
+import { allergyTags } from '../food/allergens';
+import { hasCompensationTerm } from '../food/feedback';
 import { itemNutrition } from '../food/nutrition';
 import { normalizeSearchText } from '../food/search';
 import {
   eligibleDishes,
   eligibleOwnRecipes,
+  mealPlanOffered,
   mealPlanOpenMeals,
   planFromPicks,
   preferredVariant,
@@ -67,12 +73,15 @@ function perServing(food: Food): MacroTotals {
  * What the model sees (AC10), and the refs of its picks. The dishes are those the hard rules allow
  * (diet, allergies, dislikes, time, the variants of the profile: `eligibleDishes`) for the plan's meals;
  * the own recipes only when the form asks for them. Never the name, email, age, weight, allergies or
- * safety flags: the allergies and the flags have already shaped the list.
+ * safety flags: the allergies and the flags have already shaped the list, and a dislike that names an
+ * allergen is left out (D39). Null when menus are not offered (`ed_soft_stop`, `pregnancy`, D14): no
+ * data leaves for the model.
  */
 export function mealPlanAiSlice(
   input: MealPlanInput,
   tastes: MealPlanAiTastes,
-): { slice: MealPlanAiSlice; refs: MealPlanAiRefs } {
+): { slice: MealPlanAiSlice; refs: MealPlanAiRefs } | null {
+  if (!mealPlanOffered(input)) return null;
   const L = MEAL_PLAN_AI_LIMITS;
   const meals: readonly string[] = MEAL_PLAN_MEALS[input.request.mealsPerDay];
   const refs = new Map<string, string>();
@@ -131,7 +140,7 @@ export function mealPlanAiSlice(
     preferredVariant: preferredVariant(input.profile),
     maxPrepMinutes: input.request.maxPrepMinutes,
     preference: tastes.preference.trim(),
-    dislikes: [...input.prefs.dislikes],
+    dislikes: input.prefs.dislikes.filter((dislike) => allergyTags([dislike]).tags.length === 0),
     frequentFoods: tastes.frequentFoods.slice(0, L.frequentFoods),
     ratedDishes,
     dishes,
@@ -141,37 +150,40 @@ export function mealPlanAiSlice(
 }
 
 /**
- * Words of a weight-loss promise (AC16) the reasons never carry, without accents. A reason with a
- * number is dropped too: the model never states a number, `@pt/core` computes them.
+ * What a day's reason never says (AC16, D38), on top of the reviewed lists of spec 008 (compensation)
+ * and spec 015 (the assistant's blocked terms): weight and body, energy and burning, purity, morality,
+ * appetite, health claims (Reg. 1924/2006) and number words. Broad on purpose: a dropped reason only
+ * costs its line. Read on the text without accents, in lower case.
  */
-const PROMISE_WORDS = [
-  'adelgaz',
-  'perder peso',
-  'pierdas peso',
-  'bajar de peso',
-  'bajes de peso',
-  'kilo',
-  'quemar',
-  'quema grasa',
-  'deficit',
-  'lose weight',
-  'losing weight',
-  'weight loss',
-  'slim',
-  'burn',
-  'detox',
-  'depura',
-].map(normalizeSearchText);
+const REASON_BLOCKED: readonly RegExp[] = [
+  // Weight ("a pesar de" is "despite").
+  /\bpeso\b|(?<!\ba )\bpesar|\bweigh|\bkilo|\bpound|\blbs?\b|\badelgaz|\bperder\b/,
+  // Body.
+  /\bengord|\bgord[oa]s?\b|\bobes|\bsobrepeso|\bfigura\b|\blinea\b|\bsilueta|\btalla\b|\btripa|\bbarriga|\bvientre|\babdom|\bcintura|\bmichelin|\bceluli|\btonific|\bbikini|\bbody\b|\bbelly|\bwaist|\bskinny|\bthin\b|\btoned?\b|\bshred|\blean\b|\bfat\b|\bslim/,
+  // Energy and burning.
+  /\bcalori|\bkcal\b|\bgrasa|\bquem|\bburn|\bdeficit|\bayun|\bfasting\b/,
+  // Purity.
+  /\bdetox|\bdepura|\bdesintox|\bcleanse|\btoxin|\bpurif/,
+  // Morality.
+  /\bculpa|\bguilt|\bremordim|\bpecad|\bpermitid|\bprohibid|\btrampa|\bcheat|\bcapricho|\bpremio|\brecompens|\bmerec|\bearn|\bdeserv|\breward|\btreat|\bindulg|\blimpi|\bclean\b|\bbasura|\bjunk|\bcomida real|\brealfood/,
+  // Appetite.
+  /\bhambre|\bapetit|\bsaci|\bantojo|\bansiedad|\bhunger|\bappetite|\bcraving/,
+  // Health claims.
+  /\bcura\b|\bcurar|\bpreven|\bprevent|\binmun|\bimmun|\bdefensas|inflam|\bantioxid|\bcolesterol|\bcholesterol|\bdiabet|\bgluc|\binsulin|\bhipertens|\bblood (pressure|sugar)|\bmetabol|\bhormon|\bintestin|\bgut\b|\bheal|\bcures?\b|\bboost|\bsaludabl|\bdigest/,
+  // Number words: the model never states an amount.
+  /\bmil\b|\bcien\b|\bdoble\b|\bmitad\b|\bdouble\b|\bhalf\b|\btriple\b/,
+];
 
 /**
  * A day's reason as the preview shows it (AC10, AC16): tidied and cut at a word to `reasonMax`; null
- * when it is empty, has a number or reads as a weight-loss promise.
+ * when it is empty, has a number or says anything of `REASON_BLOCKED` or the reviewed lists (D38).
  */
 export function screenMealPlanReason(text: string): string | null {
   const tidy = text.replace(/\s+/g, ' ').trim();
   if (tidy.length === 0 || /\d/.test(tidy)) return null;
-  const plain = ` ${normalizeSearchText(tidy)} `;
-  if (PROMISE_WORDS.some((word) => plain.includes(word))) return null;
+  if (hasCompensationTerm(tidy) || hasAssistantBlockedTerm(tidy)) return null;
+  const plain = normalizeSearchText(tidy);
+  if (REASON_BLOCKED.some((term) => term.test(plain))) return null;
   if (tidy.length <= MEAL_PLAN_AI_LIMITS.reasonMax) return tidy;
   const cut = tidy.slice(0, MEAL_PLAN_AI_LIMITS.reasonMax + 1);
   const space = cut.lastIndexOf(' ');
@@ -179,16 +191,25 @@ export function screenMealPlanReason(text: string): string | null {
   return out.length > 0 ? out : null;
 }
 
+/** What the preference says besides the taste (D33, D36), carried by the result. */
+export interface MealPlanAiPreferenceRead {
+  rules: MealPlanAiPreferenceRules;
+  restrictionAsked: boolean;
+}
+
 /**
  * The result of a `meal_plan` job from the model's answer (AC10, AC11): a pick per open meal of a
  * requested day (the first one when the model gives two; refs it did not get are no pick), the plan
- * from `planFromPicks`, and one screened reason per day.
+ * from `planFromPicks`, and one screened reason per day whose slots are all the model's (D38). Null
+ * when the model gave no usable pick for more than half the open meals: an invalid answer (AC12), so
+ * the app shows the free plan.
  */
 export function mealPlanFromAi(
   input: MealPlanInput,
   output: MealPlanAiOutput,
   refs: MealPlanAiRefs,
-): MealPlanAiResult {
+  preference: MealPlanAiPreferenceRead,
+): MealPlanAiResult | null {
   const open = mealPlanOpenMeals(input);
   const picks: MealPlanPick[] = [];
   const reasons: MealPlanAiReason[] = [];
@@ -207,22 +228,40 @@ export function mealPlanFromAi(
       reasons.push({ localDate, text });
     }
   }
-  const { plan, replaced } = planFromPicks(input, picks);
-  const planned = new Set(plan.days.map((d) => d.localDate));
+  const { plan, replaced, refused, changedDays } = planFromPicks(input, picks);
+  const openMeals = open.reduce((n, day) => n + day.meals.length, 0);
+  if (openMeals > 0 && refused * 2 > openMeals) return null;
+  const kept = new Set(plan.days.map((d) => d.localDate).filter((d) => !changedDays.includes(d)));
   return {
     request: input.request,
     plan,
     reasons: reasons
-      .filter((r) => planned.has(r.localDate))
+      .filter((r) => kept.has(r.localDate))
       .sort((a, b) => a.localDate.localeCompare(b.localDate)),
     replaced,
+    preferenceRules: preference.rules,
+    restrictionAsked: preference.restrictionAsked,
   };
 }
 
 /**
- * The names of the foods the user logs most (AC10's tastes): logged items of catalog or own foods
- * (quick adds have no food), counted by food, most logged first, ties by the most recent; each with
- * its latest name.
+ * Names the AI menu never reads among the frequent foods (D39): they would tell an allergy or a
+ * condition the slice withholds ("Pan sin gluten", "Leche sin lactosa", a medical nutrition drink) or
+ * name a drink with alcohol.
+ */
+const FREQUENT_FOOD_WITHHELD: readonly RegExp[] = [
+  /\bsin (gluten|lactosa|huevo|frutos secos|leche)\b/,
+  /\b0 ?(lactosa|gluten)\b/,
+  /\b(gluten|lactose|dairy|nut|egg) free\b/,
+  /\bceliac|\bdiabet|\brenal\b|\bkidney/,
+  /\bfortimel|\bensure\b|\bmeritene|\bresource\b|\bfresubin|\bnutridrink|\bglucerna|\bcubitan|\brenilon|\bnepro\b|\bdiasip|\bpeptamen|\bthickenup|\bespesante/,
+];
+
+/**
+ * The names of the foods the user logs most (AC10's tastes): logged items of foods (quick adds have
+ * none), counted by food, most logged first, ties by the most recent; each with its latest name. The
+ * caller passes only the curated catalog's foods (D39); names that tell an allergy, a condition or
+ * alcohol are left out here.
  */
 export function frequentFoodNames(
   items: readonly { foodId: string | null; label: string; localDate: string }[],
@@ -245,6 +284,10 @@ export function frequentFoodNames(
   const names = [...byFood.values()]
     .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
     .map((food) => food.label.trim())
-    .filter((label) => label.length > 0);
+    .filter((label) => label.length > 0 && !namesAlcohol(label))
+    .filter((label) => {
+      const plain = normalizeSearchText(label);
+      return !FREQUENT_FOOD_WITHHELD.some((term) => term.test(plain));
+    });
   return [...new Set(names)].slice(0, limit);
 }
