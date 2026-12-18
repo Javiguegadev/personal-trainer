@@ -213,6 +213,7 @@ import {
   unseenAiJobsQueryOptions,
   withoutSeenJob,
 } from './ai-jobs';
+import { mealPlanAiStartMutationOptions } from './meal-plan-ai';
 import type { DeviceContext } from '@pt/core';
 
 export const queryKeys = {
@@ -1166,6 +1167,15 @@ export function createApiHooks(api: ApiClient) {
       useQuery({ ...unseenAiJobsQueryOptions(api), enabled: options.enabled ?? true }),
 
     /** "Cancelar" while a job runs (AC5): needs a connection; 409 `job_finished` once it ended. */
+    /**
+     * "Proponer menú con IA" (spec 025 part c): starts the job, needs a connection; the job is then
+     * followed with `useAiJob`. Rejects with `not_entitled`, `menus_unavailable` or `ai_cap_reached`.
+     */
+    useStartMealPlanAi: () => {
+      const queryClient = useQueryClient();
+      return useMutation(mealPlanAiStartMutationOptions(api, queryClient));
+    },
+
     useCancelAiJob: () => {
       const queryClient = useQueryClient();
       return useMutation({

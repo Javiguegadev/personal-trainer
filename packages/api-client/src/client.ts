@@ -58,7 +58,9 @@ import {
   ExerciseStatsResponseSchema,
   ExportResponseSchema,
   AiJobListResponseSchema,
+  AiJobRunningResponseSchema,
   AiJobStartResponseSchema,
+  MealPlanAiSafetyResponseSchema,
   EntitlementsResponseSchema,
   FavouriteFoodsResponseSchema,
   FoodLogResponseSchema,
@@ -125,7 +127,10 @@ import {
   type ExerciseStatsResponse,
   type ExportResponse,
   type AiJobListResponse,
+  type AiJob,
   type AiJobStartResponse,
+  type MealPlanAiRequest,
+  type MealPlanAiSafetyResponse,
   type EntitlementsResponse,
   type FavouriteFoodsResponse,
   type Food,
@@ -318,7 +323,22 @@ export interface ApiClientOptions {
   timeoutMs?: number;
 }
 
-type SendInit = RequestInit & { json?: unknown; timeoutMs?: number; accept?: string };
+type SendInit = RequestInit & {
+  json?: unknown;
+  timeoutMs?: number;
+  accept?: string;
+  /** Error statuses whose body the caller reads (a 409 with the running job). */
+  okStatuses?: readonly number[];
+};
+
+/**
+ * What `POST /me/meal-plans/ai` answers (spec 025 part c): the job it started or found by the request
+ * id (202), the running job of the kind (409, spec 028 AC2), or the safety reply (200).
+ */
+export type MealPlanAiStartResult =
+  | { status: 'started'; job: AiJob }
+  | { status: 'job_running'; job: AiJob }
+  | MealPlanAiSafetyResponse;
 
 /** The time-out of the AI calls (drafts, label photo, daily feedback, the assistant). */
 const AI = { timeoutMs: API_TIMEOUTS.aiMs } as const;
@@ -348,6 +368,7 @@ export function createApiClient({
       timeoutMs = defaultTimeoutMs,
       signal,
       accept = 'application/json',
+      okStatuses,
       ...rest
     } = init;
     const headers = new Headers(rest.headers);
@@ -372,7 +393,7 @@ export function createApiClient({
         signal: controller.signal,
         ...(json === undefined ? {} : { body: JSON.stringify(json) }),
       });
-      if (!res.ok) {
+      if (!res.ok && !okStatuses?.includes(res.status)) {
         if (res.status === 401) onUnauthorized?.();
         const error = await toApiError(
           res,
@@ -1109,6 +1130,24 @@ export function createApiClient({
     /** `POST /me/ai-jobs/{id}/cancel`: 409 `job_finished` once it ended (AC5). */
     cancelAiJob: (id: string): Promise<AiJobStartResponse> =>
       request(`/me/ai-jobs/${id}/cancel`, AiJobStartResponseSchema, { method: 'POST' }),
+
+    /**
+     * `POST /me/meal-plans/ai` (spec 025 part c): starts the AI menu's job. Rejects with 403
+     * `not_entitled` or `menus_unavailable` and 429 `ai_cap_reached` (AC12).
+     */
+    startMealPlanAi: async (body: MealPlanAiRequest): Promise<MealPlanAiStartResult> => {
+      const res = await send('/me/meal-plans/ai', {
+        method: 'POST',
+        json: body,
+        okStatuses: [409],
+      });
+      const json: unknown = await res.json();
+      if (res.status === 200) return MealPlanAiSafetyResponseSchema.parse(json);
+      if (res.status === 409) {
+        return { status: 'job_running', job: AiJobRunningResponseSchema.parse(json).job };
+      }
+      return { status: 'started', job: AiJobStartResponseSchema.parse(json).job };
+    },
 
     /** `DELETE /me/target-override`: "Volver a mis objetivos calculados" (spec 022 AC17). */
     removeTargetOverride: (): Promise<MeResponse> =>

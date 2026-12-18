@@ -7,6 +7,7 @@ import {
   CappedFeatureSchema,
   PlanIdSchema,
   type AiJob,
+  type AiJobFailure,
   type CappedFeature,
   type EntitlementsResponse,
   type ExportedAiJob,
@@ -23,6 +24,7 @@ import {
   jobView,
   unseenJobsCutoff,
 } from '@pt/core';
+import { advanceMockMealPlanJob } from './meal-plan-ai';
 
 /**
  * Storage key of the mock's plan, `{ "plan": "beta_lab" }` (spec 028 AC8): what the lab mark and
@@ -30,8 +32,18 @@ import {
  */
 export const MOCK_PLAN_KEY = 'pt.mock-plan.v1';
 
-/** A stored job: what the API keeps besides what the app reads. */
-export type MockAiJob = ExportedAiJob & { clientRequestId: string };
+/** What a mock job ends with, kept with it until its steps have passed (spec 025 part c). */
+export type MockAiJobOutcome = { result: unknown } | { failure: AiJobFailure };
+
+/**
+ * A stored job: what the API keeps besides what the app reads; a job the mock runs by the clock also
+ * keeps its outcome and the length of its steps.
+ */
+export type MockAiJob = ExportedAiJob & {
+  clientRequestId: string;
+  outcome?: MockAiJobOutcome;
+  stepMs?: number;
+};
 
 /** What the mock counts of a user: the day's AI calls and jobs. */
 export interface MockAiRecord {
@@ -78,11 +90,15 @@ const toJob = ({
   input: _i,
   snapshot: _s,
   createdAt: _c,
+  outcome: _o,
+  stepMs: _m,
   ...job
 }: MockAiJob): AiJob => job;
 
 /** A job as its owner reads it: one past 300 s is stored as failed with `timeout` (AC3). */
 export function readMockJob(stored: MockAiJob, now: Date): AiJob {
+  // A job the mock runs by the clock moves on as it is read (spec 025 part c).
+  advanceMockMealPlanJob(stored, now);
   const { job, timedOut } = jobView(toJob(stored), now);
   if (timedOut) Object.assign(stored, job);
   return job;
@@ -110,5 +126,5 @@ export function cancelMockJob(stored: MockAiJob, now: Date): { job: AiJob } | 'j
 export function exportMockJobs(record: MockAiRecord): ExportedAiJob[] {
   return [...record.aiJobs]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map(({ clientRequestId: _, ...job }) => job);
+    .map(({ clientRequestId: _r, outcome: _o, stepMs: _m, ...job }) => job);
 }

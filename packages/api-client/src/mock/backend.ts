@@ -67,6 +67,7 @@ import {
   TrainingProfileUpdateSchema,
   WeekRequestSchema,
   VoiceCommandRequestSchema,
+  MealPlanAiRequestSchema,
   VOICE_COMMAND_LIMITS,
   PLAN_LIMITS,
   PlanMealChangesRequestSchema,
@@ -205,6 +206,15 @@ import {
   workoutDraft,
   validateVoiceOperations,
   voiceSafetyKind,
+  canPlan,
+  frequentFoodNames,
+  mealPlanAiSlice,
+  mealPlanAvailability,
+  mealPlanFromAi,
+  mealPlanInputFrom,
+  planCacheRange,
+  readMealPlanPreference,
+  withPreferenceRules,
   voiceSafetyRaisesSoftStop,
   checkWorkoutWrite,
   customExercise,
@@ -270,7 +280,11 @@ import {
   readMockPlan,
   unseenMockJobs,
   type MockAiJob,
+  type MockAiJobOutcome,
 } from './ai-jobs';
+import { MOCK_MEAL_PLAN_KEY, mockMealPlanAnswer, readMockMealPlanSettings } from './meal-plan-ai';
+import { FOOD_LOG_DAYS } from '../foods';
+import { ownRecipeOf, recipeIdsOf } from '../meal-plan';
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -1844,6 +1858,128 @@ export function createMockApiClient({
       persist();
       if (result === 'job_finished') throw fail('job_finished');
       return result;
+    },
+
+    // The AI menu (spec 025 part c), in the API's order, with the rule-based chooser.
+    startMealPlanAi: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(MealPlanAiRequestSchema, body);
+      if (checkClientDates({ today: request.localDate }, now())) {
+        throw fail('validation_error', { localDate: 'implausible' });
+      }
+      const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+      const allowance = mockEntitlements(plan, record, now()).features.meal_plan;
+      if (allowance.cap === 0) throw fail('not_entitled');
+      const today = request.localDate;
+      if (!request.days.every((day) => canPlan(day, today))) {
+        throw fail('validation_error', { days: 'out_of_range' });
+      }
+      const me = await client.me();
+      const flags = me.profile?.safetyFlags ?? [];
+      if (mealPlanAvailability(flags, me.profile !== null && me.targets !== null) !== 'ok') {
+        throw fail('menus_unavailable');
+      }
+      const termKind = voiceSafetyKind(request.preference);
+      if (termKind) {
+        const flagsChanged = voiceSafetyRaisesSoftStop(termKind);
+        if (flagsChanged && record.profile) raiseEdSoftStop(record, record.profile, today);
+        persist();
+        return { status: 'safety', kind: termKind, flagsChanged };
+      }
+      const same = record.aiJobs.find((j) => j.clientRequestId === request.clientRequestId);
+      if (same) {
+        const job = readMockJob(same, now());
+        persist();
+        return { status: 'started', job };
+      }
+      const running = record.aiJobs
+        .filter((j) => j.kind === 'meal_plan')
+        .map((j) => readMockJob(j, now()))
+        .find((j) => j.status === 'running');
+      if (running) {
+        persist();
+        return { status: 'job_running', job: running };
+      }
+      if (allowance.remaining === 0) throw fail('ai_cap_reached');
+
+      // The sources as the device reads them (`useMealPlanSources`).
+      const [dishes, log, planned, weights, ownRecipes] = await Promise.all([
+        client.listDishes(request.locale),
+        client.listFoodLog({ from: addDays(today, -(FOOD_LOG_DAYS - 1)), to: today }),
+        client.getPlan(planCacheRange(today)),
+        client.listWeights({ from: addDays(today, -(WEIGHT_LIMITS.listDaysMax - 1)), to: today }),
+        request.useOwnRecipes
+          ? client
+              .customFoods(request.locale)
+              .then(({ foods }) =>
+                Promise.all(recipeIdsOf(foods).map((id) => client.recipe(id, request.locale))),
+              )
+              .then((recipes) => recipes.map(ownRecipeOf))
+          : Promise.resolve([]),
+      ]);
+      const start = mealPlanInputFrom(
+        {
+          days: request.days,
+          mealsPerDay: request.mealsPerDay,
+          maxPrepMinutes: request.maxPrepMinutes,
+          useOwnRecipes: request.useOwnRecipes,
+          seed: request.seed,
+        },
+        {
+          today,
+          profile: me.profile,
+          dietaryPrefs: me.dietaryPrefs,
+          targets: me.targets,
+          weights: weights.entries,
+          dishes: dishes.dishes,
+          ownRecipes,
+          logged: log.items,
+          planned: planned.mealItems,
+        },
+      );
+      if (!start.ok) throw fail('menus_unavailable');
+      const preference = readMealPlanPreference(request.preference, start.input.prefs);
+      const input = withPreferenceRules(start.input, preference.rules);
+      const sliced = mealPlanAiSlice(input, {
+        locale: request.locale,
+        preference: request.preference,
+        frequentFoods: frequentFoodNames(log.items),
+        ratings: [],
+      });
+      if (!sliced) throw fail('menus_unavailable');
+
+      const settings = readMockMealPlanSettings(storage?.getItem(MOCK_MEAL_PLAN_KEY));
+      let outcome: MockAiJobOutcome;
+      if (settings.fail) {
+        outcome = { failure: settings.fail };
+      } else {
+        const answer = mockMealPlanAnswer(sliced.slice);
+        const result = mealPlanFromAi(input, answer, sliced.refs, preference);
+        outcome = result ? { result } : { failure: 'invalid_output' };
+      }
+      const at = now().toISOString();
+      const { clientRequestId, ...asked } = request;
+      const stored: MockAiJob = {
+        id: globalThis.crypto.randomUUID(),
+        kind: 'meal_plan',
+        status: 'running',
+        step: 'reading',
+        failure: null,
+        result: null,
+        startedAt: at,
+        finishedAt: null,
+        seenAt: null,
+        input: asked,
+        snapshot: sliced.slice,
+        createdAt: at,
+        clientRequestId,
+        outcome,
+        stepMs: settings.stepMs,
+      };
+      record.aiJobs.push(stored);
+      const job = readMockJob(stored, now());
+      persist();
+      return { status: 'started', job };
     },
 
     removeTargetOverride: async () => {

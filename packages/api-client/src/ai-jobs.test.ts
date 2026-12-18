@@ -62,7 +62,7 @@ async function setup(options: { plan?: string; jobs?: MockAiJob[]; now?: () => D
   const first = make();
   await first.grantConsent({ kind: 'health_data', version: CONSENT_VERSION });
   if (!options.jobs) return { api: first, storage, onCapRefusal };
-  // No route starts a job yet (specs 025c, 030): they are put in the stored mock database.
+  // Jobs of every state are put in the stored mock database.
   const db = JSON.parse(storage.getItem(MOCK_DB_KEY)!) as Record<string, { aiJobs: MockAiJob[] }>;
   db[ana.userId]!.aiJobs = options.jobs;
   storage.setItem(MOCK_DB_KEY, JSON.stringify(db));

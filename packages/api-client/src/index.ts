@@ -14,6 +14,7 @@ export * from './foods';
 export * from './health';
 export * from './hooks';
 export * from './meal-plan';
+export * from './meal-plan-ai';
 export * from './plan';
 export * from './professional';
 export * from './proposals';
