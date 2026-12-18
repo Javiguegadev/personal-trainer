@@ -1,6 +1,6 @@
 # 029 — Knowledge base v2: training guidelines, study summaries and `get_guideline`
 
-- Status: approved on 2026-12-17 (the human accepted the assumptions as written)
+- Status: done on 2026-12-18 (approved on 2026-12-17; the human accepted the assumptions as written)
 - Phase: E7 (second spec; `docs/plans/e7-e8-health.md`, decision D4)
 - Tier: free (infrastructure; its first users are premium: 030 AI workout programs, 033 coach chat)
 
@@ -232,16 +232,33 @@ es/en names.
 
 ## Progress
 
-- [x] contracts · [x] core (corpus, search, eval fixture) · [x] ai (`get_guideline`) · [ ] review
-      (Fable run, review document) · [ ] close
+- [x] contracts (1602795) · [x] core (corpus e911023, search 22901fe, search eval a5bb9f2) · [x] ai
+      (`get_guideline` 77990bc) · [x] review (tooling 0d9fc0c, Fable run and fixes on 2026-12-18) ·
+      [x] close
 - 2026-12-17: contracts (1602795), corpus (e911023: v1 plus 67 passages from 16 new sources, 4 of them
   app rules), search (22901fe), `get_guideline` (77990bc), search eval (a5bb9f2: 172 cases, first
   80.9 %, top 3 93.8 %, no withheld passage for the 24 flagged cases).
 - 2026-12-18: the review tooling (AC12, AC13): `GuidelineReviewSchema`, the Fable 5.2 reviewer in
   `@pt/ai`, `eval:guidelines-review` (`:check` free, `:doc` writes the table of
   `docs/knowledge/guidelines-review.md`). `:check` passes: 63 passages to review from 18 sources
-  (9 full texts from PubMed Central, 9 abstracts), estimate about 7.56 USD. **The paid run waits for
-  the human's OK.**
+  (9 full texts from PubMed Central, 9 abstracts), estimate about 7.56 USD.
+- 2026-12-18: the Fable 5.2 review passed (AC12) after the human's OK: 63 passages, 3.05 USD, 61
+  `faithful`, 2 `overstated` (`g-deload-02`, `g-timing-03`), no `number_mismatch` or `not_in_source`.
+  Both were rewritten and their two sources checked again (0.58 USD): all 12 passages `faithful`.
+  `docs/knowledge/guidelines-review.md` lists every new passage with its verdict and an empty column
+  for the professional (AC13). A first attempt failed with 401 (a revoked key) and cost nothing.
+- Every AC is covered: AC1–AC6 and AC14 by `packages/core/src/knowledge/corpus.test.ts` (with the v1
+  snapshot); AC2 and AC9's input also by `packages/contracts/src/knowledge.test.ts`; AC7 and AC10 by
+  `knowledge/search.test.ts`; AC8 by `knowledge/search-eval.test.ts`; AC9 and AC14 by
+  `packages/ai/src/tools/get-guideline.test.ts`; AC11 by the prompt snapshot in
+  `packages/ai/src/prompts/assistant/assistant.test.ts`; AC12 by the review run and
+  `prompts/guidelines-review/guidelines-review.test.ts`; AC13 by the review document.
+- Left for the human:
+  - The professional review of every new passage (`docs/knowledge/guidelines-review.md`), first the
+    training and supplement ones and the passages read against an abstract only: 030 does not ship
+    before it.
+  - Nothing on production: no migration, no env var, no consent change. The new sources reach
+    "Fuentes de datos" with 030 or 033.
 - Decisions taken during implementation:
   - Sources different from the candidate table: youth from the CSEP position paper (Behm et al. 2008)
     instead of Lloyd et al. 2014; pregnancy from WHO 2020 only (no Mottola 2018); caffeine from the

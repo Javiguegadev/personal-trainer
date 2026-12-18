@@ -226,4 +226,10 @@ pnpm format
   este menú"): done with E2E on 2026-12-17 on `feat/spec-028-ai-jobs` (from the spec 027 branch);
   migration `0027` applied on dev; no consent change. Left: `0027` on production, `CRON_SECRET` and
   `PREMIUM_AI_ACCESS` on Vercel, `beta:invite lab` on production, the phone check, a read of the copy.
-- Next (ADR 003, ADR 006, ADR 007, plan above): spec 028 → the rest of E7 (029, 025c, 030, 032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 029 (knowledge base v2: `guidelines-v2` in `@pt/core`, v1 plus 67 passages on training,
+  timing, supplements for adults, hydration and body composition, with safety flags; `searchGuidelines`
+  and the search eval; the `get_guideline` tool in `@pt/ai`; the assistant stays on `guidelines-v1`):
+  done on 2026-12-18 on `feat/spec-029-knowledge-base` (from the spec 028 branch); no migration, no
+  consent change. The Claude Fable 5.2 fidelity review passed on 2026-12-18 (63 passages, 2 overstated
+  rewritten). Left: the professional review of `docs/knowledge/guidelines-review.md` before 030 ships.
+- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (025c, 030, 032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
