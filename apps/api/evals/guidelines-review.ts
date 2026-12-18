@@ -161,19 +161,35 @@ const START = '<!-- passages:start (written by eval:guidelines-review:doc) -->';
 const END = '<!-- passages:end -->';
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
-function latestReport(): Report | null {
+/**
+ * The last full run, with the verdicts of the `--only` runs of that day or later on top: a passage
+ * rewritten after the full run keeps the verdict of its re-check.
+ */
+function latestReport(): { report: Report; rechecks: Report[] } | null {
   const dir = resolve(here, 'reports');
   if (!existsSync(dir)) return null;
+  const read = (f: string) => ReportSchema.parse(JSON.parse(readFileSync(resolve(dir, f), 'utf8')));
   const files = readdirSync(dir)
-    .filter((f) => f.endsWith('.json') && !f.includes('-only'))
+    .filter((f) => f.endsWith('.json'))
     .sort();
-  const last = files.at(-1);
-  return last ? ReportSchema.parse(JSON.parse(readFileSync(resolve(dir, last), 'utf8'))) : null;
+  const last = files.filter((f) => !f.includes('-only')).at(-1);
+  if (!last) return null;
+  const report = read(last);
+  const rechecks = files
+    .filter((f) => f.includes('-only') && f.slice(0, 10) >= report.day)
+    .map(read);
+  return { report, rechecks };
 }
 
 function writeDoc(): string {
-  const report = latestReport();
-  const verdicts = new Map((report?.verdicts ?? []).map((v) => [v.id, v]));
+  const latest = latestReport();
+  const report = latest?.report ?? null;
+  const verdicts = new Map(
+    [report, ...(latest?.rechecks ?? [])].flatMap((r) => r?.verdicts ?? []).map((v) => [v.id, v]),
+  );
+  const rechecks = latest?.rechecks.length
+    ? `, with the re-checks of the rewritten passages (${latest.rechecks.map((r) => `${r.day}, ${r.costUsd.toFixed(2)} USD`).join('; ')})`
+    : '';
   const rows = NEW_PASSAGES.map((p) => {
     const v = verdicts.get(p.id);
     const fable =
@@ -184,7 +200,7 @@ function writeDoc(): string {
     START,
     '',
     report
-      ? `Fable verdicts from the run of ${report.day} (${report.model}, ${report.costUsd.toFixed(2)} USD).`
+      ? `Fable verdicts from the run of ${report.day} (${report.model}, ${report.costUsd.toFixed(2)} USD)${rechecks}.`
       : 'No Fable run yet: every verdict is pending.',
     '',
     '| Passage | Source | Summary | Fable 5.2 | Professional |',

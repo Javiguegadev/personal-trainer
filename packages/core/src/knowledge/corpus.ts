@@ -513,7 +513,7 @@ const NEW_PASSAGES: readonly KnowledgePassage[] = [
     'g-deload-02',
     'deload',
     'bell_deload_2023',
-    'The coaches agreed that a deload can cut volume (fewer sets, repetitions, exercises or days), intensity and closeness to failure. Sessions get shorter; familiar main multi-joint exercises are kept with less volume or effort, and accessory work can be dropped.',
+    'The coaches agreed that a deload can cut volume (fewer sets, repetitions, exercises or days), intensity and closeness to failure. Sessions can get shorter or stay as long; the main exercises can be kept with less volume or effort, or new ones can come in, and accessory work can be dropped.',
     [],
     ['how to deload', 'reduce sets', 'reduce volume', 'lighter weights', 'deload session'],
   ),
@@ -859,7 +859,7 @@ const NEW_PASSAGES: readonly KnowledgePassage[] = [
     'g-timing-03',
     'timing',
     'issn_timing_2017',
-    'High-quality protein eaten right after exercise, up to 2 hours later, strongly raises muscle protein synthesis; how much the meal after training matters depends on the size and timing of the meal before it.',
+    'High-quality protein eaten right after exercise, up to 2 hours later, strongly raises muscle protein synthesis. The size and timing of the meal before training may change how much the protein after it is needed.',
     [2],
     [
       'post-workout protein',
