@@ -311,6 +311,24 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
     result (UI step).
   - Consent v18 also names the user's recipes when the form asks to use them. The AI preview gets an
     "Orientativo" line (UI step).
+    (cb69a82)
+- 2026-12-18: client (cf5d505). `startMealPlanAi` (202 started, 409 `job_running` with the job, 200
+  safety), `useStartMealPlanAi` (caches the job for `useAiJob`, reads the entitlements again, `/me`
+  after a safety reply that raised a flag), `mealPlanAiStartFailure`, `mealPlanAiResultOf`. The mock
+  runs `meal_plan` jobs in the API's order with a rule-based chooser, steps by the clock, and
+  `pt.mock-meal-plan.v1` (`{ stepMs, fail }`) for the E2E.
+- Next, UI part 1 (`apps/app/src/app/plan/menu.tsx` and the preview): with `mealPlanMode` `ai`, the
+  form's preference field (≤ 200) and "Te quedan N menús con IA hoy"; the wait in steps from the
+  job's `step` with "Cancelar"; the preview with a reason per day, the "Orientativo" line, the note of
+  the preference's rules (D33: "Has pedido sin gluten: lo hemos tenido en cuenta. Añádelo a tu
+  perfil…") and the restriction line (D36: "El menú sigue tus objetivos de cada día"); "Cambiar" and
+  "Otra propuesta" on the device apply `withPreferenceRules(input, result.preferenceRules)`; the
+  fallback lines with the free plan for a failure, the cap, the budget or no connection (AC12); the
+  safety reply; check `mealPlanAvailability` again before showing a job's result (D14); accept with
+  the job id (an `ai` container, "Del plan con IA"). UI part 2: the "Tu menú está listo" card on
+  Today from the unseen `meal_plan` jobs (a failed one: "No hemos podido…" with "Volver a
+  intentarlo"); i18n es and en. Then the E2E (`meal-plan-ai.spec.ts`), the eval (only with the
+  human's OK, about 5 USD; report the reasons dropped and the replacements) and the close.
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three
