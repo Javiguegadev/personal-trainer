@@ -223,6 +223,26 @@ describe('PUT /me/training-profile (spec 010 AC14)', () => {
     });
   });
 
+  it('stores the injury areas of the AI program form, and keeps them without the field (spec 030 AC5)', async () => {
+    await withProfile();
+    const put = (body: object) => t.call('PUT', '/me/training-profile', body);
+    await put({ experience: 'beginner', equipment: 'full_gym', injuryAreas: ['knee', 'shoulder'] });
+    const kept = MeResponseSchema.parse(
+      await (await put({ experience: 'intermediate', equipment: 'full_gym' })).json(),
+    );
+    expect(kept.profile?.injuryAreas).toEqual(['knee', 'shoulder']);
+    const cleared = MeResponseSchema.parse(
+      await (
+        await put({ experience: 'intermediate', equipment: 'full_gym', injuryAreas: [] })
+      ).json(),
+    );
+    expect(cleared.profile?.injuryAreas).toEqual([]);
+    expect(
+      (await put({ experience: 'beginner', equipment: 'full_gym', injuryAreas: ['spleen'] }))
+        .status,
+    ).toBe(400);
+  });
+
   it('rejects an unknown answer with 400', async () => {
     await withProfile();
     const res = await t.call('PUT', '/me/training-profile', {
@@ -247,12 +267,17 @@ describe('GET /me/export (spec 010 AC24)', () => {
   it('includes the week, the activity days and the wizard answers', async () => {
     await withProfile();
     await putWeek(week({ dayStartMinute: 60 }));
-    await t.call('PUT', '/me/training-profile', { experience: 'beginner', equipment: 'full_gym' });
+    await t.call('PUT', '/me/training-profile', {
+      experience: 'beginner',
+      equipment: 'full_gym',
+      injuryAreas: ['knee'],
+    });
     const data = ExportResponseSchema.parse(await (await t.call('GET', '/me/export')).json());
     expect(data.profile).toMatchObject({
       week: { workPattern: 'fixed', dayStartMinute: 60 },
       trainingExperience: 'beginner',
       equipmentAccess: 'full_gym',
+      injuryAreas: ['knee'],
     });
     expect(data.profile?.week.workBlocks).toHaveLength(5);
     expect(data.profile?.plannedActivities[0]?.days).toEqual(gymDays);

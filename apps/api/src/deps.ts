@@ -4,6 +4,7 @@ import type {
   AiUsage,
   AskAssistant,
   ChooseMealPlan,
+  ChooseWorkoutProgram,
   ReadLabel,
   ReadMeal,
   ReadVoiceCommand,
@@ -1222,6 +1223,8 @@ export interface Deps {
   readVoiceCommand: ReadVoiceCommand;
   /** Claude choosing the dish versions of an AI menu (spec 025 part c), run inside an AI job. */
   chooseMealPlan: ChooseMealPlan;
+  /** Claude designing an AI workout program (spec 030), run inside an AI job. */
+  chooseWorkoutProgram: ChooseWorkoutProgram;
   /** The same call streamed, read as the model writes it (spec 019). */
   streamAssistant: StreamAssistant;
   /** Error reports and warnings (spec 018: Sentry in production). */

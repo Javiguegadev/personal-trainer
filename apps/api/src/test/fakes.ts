@@ -14,7 +14,9 @@ import {
   type ReadWorkout,
   type ReadVoiceCommand,
   type ChooseMealPlan,
+  type ChooseWorkoutProgram,
   type MealPlanChooseInput,
+  type WorkoutProgramChooseInput,
   type VoiceCommandInput,
   type WorkoutReadInput,
   handleVoiceTool,
@@ -32,6 +34,8 @@ import type {
   VoiceReading,
   MealPlanAiOutput,
   MealPlanAiSlice,
+  WorkoutProgramAiOutput,
+  WorkoutProgramAiSlice,
   WorkoutReading,
   MealItem,
   ProfileInput,
@@ -1083,6 +1087,7 @@ export class FakeStore implements Store {
       ...rows.profile,
       trainingExperience: update.experience,
       equipmentAccess: update.equipment,
+      injuryAreas: update.injuryAreas ?? rows.profile.injuryAreas,
     };
     return true;
   }
@@ -1740,6 +1745,23 @@ export interface FakeMealPlanModel {
   calls: MealPlanChooseInput[];
 }
 
+export interface FakeWorkoutProgramModel {
+  answer: ((slice: WorkoutProgramAiSlice) => WorkoutProgramAiOutput) | AiUnavailableError | null;
+  calls: WorkoutProgramChooseInput[];
+}
+
+export function workoutProgramUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'workout_program',
+    model: 'claude-opus-5-5',
+    inputTokens: status === 'error' ? 0 : 12000,
+    outputTokens: status === 'error' ? 0 : 4000,
+    costUsd: status === 'error' ? 0 : 0.128,
+    latencyMs: 60000,
+    status,
+  };
+}
+
 export function mealPlanUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   return {
     feature: 'meal_plan',
@@ -1913,6 +1935,13 @@ export async function createTestApp(options: TestAppOptions = {}) {
     if (mealPlan.answer instanceof AiUnavailableError) throw mealPlan.answer;
     return { output: mealPlan.answer(input.slice), usage: mealPlanUsage() };
   };
+  const workoutProgram: FakeWorkoutProgramModel = { answer: null, calls: [] };
+  const chooseWorkoutProgram: ChooseWorkoutProgram = async (input) => {
+    workoutProgram.calls.push(input);
+    if (workoutProgram.answer === null) throw new Error('no fake workout program answer set');
+    if (workoutProgram.answer instanceof AiUnavailableError) throw workoutProgram.answer;
+    return { output: workoutProgram.answer(input.slice), usage: workoutProgramUsage() };
+  };
   /**
    * The same model, streamed (spec 019): its reading as JSON in the schema's order (the facts first),
    * reported in chunks of 8 characters.
@@ -1973,6 +2002,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     askAssistant,
     readVoiceCommand,
     chooseMealPlan,
+    chooseWorkoutProgram,
     streamAssistant,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
@@ -2028,6 +2058,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     assistant,
     voice,
     mealPlan,
+    workoutProgram,
     clock,
     monitor,
     apple,

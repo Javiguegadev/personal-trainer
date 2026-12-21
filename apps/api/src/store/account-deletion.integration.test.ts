@@ -733,7 +733,19 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       dayStartMinute: 240,
     });
     expect(withWeek?.plannedActivities).toEqual([football]);
-    expect(withWeek).toMatchObject({ trainingExperience: 'beginner', equipmentAccess: 'full_gym' });
+    expect(withWeek).toMatchObject({
+      trainingExperience: 'beginner',
+      equipmentAccess: 'full_gym',
+      injuryAreas: [],
+    });
+    // Spec 030 AC5: the injury areas, kept when a later write leaves them out.
+    await store.saveTrainingProfile(
+      id,
+      { experience: 'beginner', equipment: 'full_gym', injuryAreas: ['knee', 'lower_back'] },
+      now,
+    );
+    await store.saveTrainingProfile(id, { experience: 'beginner', equipment: 'full_gym' }, now);
+    expect((await store.getMe(id)).profile?.injuryAreas).toEqual(['knee', 'lower_back']);
     // Without an evaluation (same training load) the targets row is untouched.
     expect((await store.getMe(id)).targets).toEqual(targetsBefore);
 
@@ -787,9 +799,13 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     await store.deleteProgram(id, programId, iso(7300));
     expect(await store.getProgram(id)).toBeNull();
     expect(await store.upsertProgram(id, { ...onlyA, recordedAt: iso(7250) })).toBeNull();
+    // Spec 030 AC11: a routine from an AI program keeps its job.
     const second = {
       ...onlyA,
       id: crypto.randomUUID(),
+      origin: 'ai' as const,
+      templateKey: null,
+      aiJobId: jobId,
       sessions: [{ ...onlyA.sessions[0]!, id: crypto.randomUUID() }],
       recordedAt: iso(7400),
     };

@@ -15,6 +15,7 @@ import { entitlementsRoutes } from './entitlements';
 import { assistantRoutes } from './assistant';
 import { voiceRoutes } from './voice';
 import { mealPlanRoutes } from './meal-plans';
+import { workoutProgramRoutes } from './workout-programs';
 import { professionalRoutes } from './professional';
 import { proposalRoutes } from './proposals';
 import { checkinRoutes } from './checkins';
@@ -175,6 +176,7 @@ export function meRoutes(deps: Deps) {
     .route('/', assistantRoutes(deps))
     .route('/', voiceRoutes(deps))
     .route('/', mealPlanRoutes(deps))
+    .route('/', workoutProgramRoutes(deps))
     .route('/', safetyRoutes(deps))
     .route('/', appleRoutes(deps))
     .route('/', professionalRoutes(deps))

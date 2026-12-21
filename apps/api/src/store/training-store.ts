@@ -80,8 +80,7 @@ async function loadPrograms(db: Reader, where: SQL | undefined): Promise<StoredP
     name: row.name,
     origin: row.origin,
     templateKey: row.templateKey,
-    // Spec 030: read from `workout_programs.ai_job_id` from the API step on.
-    aiJobId: null,
+    aiJobId: row.aiJobId,
     sessions: sessions
       .filter((s) => s.programId === row.id)
       .map((s) => ({
@@ -138,6 +137,7 @@ export async function writeProgramIn(
     name: program.name,
     origin: program.origin,
     templateKey: program.templateKey,
+    aiJobId: program.aiJobId,
     recordedAt,
     deletedAt: null,
   };

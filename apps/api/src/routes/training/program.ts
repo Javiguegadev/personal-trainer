@@ -107,7 +107,19 @@ export function programRoutes(deps: Deps) {
             'target_mismatch',
         });
       }
-      const saved = await deps.store.upsertProgram(userId, program);
+      // Spec 030 AC11: the job and the origin `ai` only for the user's own succeeded program job.
+      const job =
+        program.aiJobId === null ? null : await deps.store.getAiJob(userId, program.aiJobId);
+      const fromJob =
+        program.origin === 'ai' && job?.kind === 'workout_program' && job.status === 'succeeded';
+      const toStore = fromJob
+        ? program
+        : {
+            ...program,
+            aiJobId: null,
+            origin: program.origin === 'ai' ? ('user' as const) : program.origin,
+          };
+      const saved = await deps.store.upsertProgram(userId, toStore);
       if (saved === 'id_taken') return apiError(c, 409, 'id_taken', { id: 'taken' });
       if (saved === 'program_exists') return apiError(c, 409, 'program_exists');
       return c.json({ program: saved }, 200);

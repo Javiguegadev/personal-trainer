@@ -195,8 +195,7 @@ function toProfile(
     },
     trainingExperience: training?.experience ?? null,
     equipmentAccess: training?.equipment ?? null,
-    // Spec 030: read from `training_profiles.injury_areas` from the API step on.
-    injuryAreas: [],
+    injuryAreas: training?.injuryAreas ?? [],
     energyCalibrationKcal: row.energyCalibrationKcal,
   };
 }
@@ -666,7 +665,13 @@ export function createDrizzleStore(db: Db): Store {
     async saveTrainingProfile(userId, update, at) {
       const updated = await db
         .update(trainingProfiles)
-        .set({ experience: update.experience, equipment: update.equipment, updatedAt: at })
+        .set({
+          experience: update.experience,
+          equipment: update.equipment,
+          // Spec 030 AC5: the areas of the injury screen; without them the stored ones stay.
+          ...(update.injuryAreas === undefined ? {} : { injuryAreas: update.injuryAreas }),
+          updatedAt: at,
+        })
         .where(eq(trainingProfiles.userId, userId))
         .returning({ userId: trainingProfiles.userId });
       return updated.length > 0;
