@@ -26,6 +26,7 @@ export * from './prompts/feedback';
 export * from './prompts/guidelines-review';
 export * from './prompts/label';
 export * from './prompts/meal-plan';
+export * from './prompts/meal-plan/judge';
 export * from './prompts/meal';
 export * from './prompts/voice';
 export * from './prompts/workout';

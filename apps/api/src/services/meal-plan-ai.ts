@@ -3,9 +3,14 @@ import {
   MealPlanAiResultSchema,
   WEIGHT_LIMITS,
   type Locale,
+  type MealItem,
+  type MealPlanAiOutput,
   type MealPlanAiRequest,
+  type MealPlanAiResult,
   type MealPlanAiSafetyResponse,
-  type MealPlanRequest,
+  type MealPlanAiSlice,
+  type PlannedMealItem,
+  type WeightEntry,
 } from '@pt/contracts';
 import {
   addDays,
@@ -19,6 +24,9 @@ import {
   withPreferenceRules,
   voiceSafetyKind,
   voiceSafetyRaisesSoftStop,
+  type MealPlanAiPreferenceRead,
+  type MealPlanAiRefs,
+  type MealPlanInput,
   type OwnRecipe,
 } from '@pt/core';
 import type { AuthUser, Deps } from '../deps';
@@ -28,7 +36,7 @@ import { listDishes } from './dishes';
 import { planOf, premiumCap } from './entitlements';
 import { toFood, type Catalog } from './foods';
 import { raiseEdSoftStop } from './safety';
-import { effectiveMe } from './targets';
+import { effectiveMe, type EffectiveMe } from './targets';
 
 /**
  * The AI meal plan (spec 025 part c): `POST /me/meal-plans/ai` checks the plan, the profile and the
@@ -107,6 +115,90 @@ function curatedItems(
   });
 }
 
+/** What the plan reads besides the request (the service reads it; the eval builds it from fixtures). */
+export interface MealPlanAiData {
+  me: Pick<EffectiveMe, 'profile' | 'dietaryPrefs' | 'targets'>;
+  weights: readonly WeightEntry[];
+  dishCatalog: DishCatalog;
+  catalog: Catalog;
+  /** The food log from the frequent foods' window (or the plan's first day) to its last day. */
+  logged: readonly MealItem[];
+  planned: readonly PlannedMealItem[];
+  ratings: readonly { dishId: string | null; stars: number }[];
+  ownRecipes: readonly OwnRecipe[];
+}
+
+/** The plan's input with the preference's rules, and what the model sees with its refs. */
+export interface MealPlanAiPrepared {
+  input: MealPlanInput;
+  preference: MealPlanAiPreferenceRead;
+  slice: MealPlanAiSlice;
+  refs: MealPlanAiRefs;
+}
+
+/**
+ * The plan's input as the device builds it (`mealPlanInputFrom`), with the rules the preference names
+ * (D33), and the slice for the model with the user's tastes (AC10). Null when menus are not offered.
+ */
+export function prepareMealPlanAi(
+  request: MealPlanAiRequest,
+  data: MealPlanAiData,
+): MealPlanAiPrepared | null {
+  const today = request.localDate;
+  const start = mealPlanInputFrom(
+    {
+      days: request.days,
+      mealsPerDay: request.mealsPerDay,
+      maxPrepMinutes: request.maxPrepMinutes,
+      useOwnRecipes: request.useOwnRecipes,
+      seed: request.seed,
+    },
+    {
+      today,
+      profile: data.me.profile,
+      dietaryPrefs: data.me.dietaryPrefs,
+      targets: data.me.targets,
+      weights: data.weights,
+      dishes: listDishes(data.dishCatalog, data.catalog, request.locale).dishes,
+      ownRecipes: data.ownRecipes,
+      logged: data.logged,
+      planned: data.planned,
+    },
+  );
+  if (!start.ok) return null;
+  // An allergy or a diet the preference names is a hard rule of this plan (D33).
+  const preference = readMealPlanPreference(request.preference, start.input.prefs);
+  const input = withPreferenceRules(start.input, preference.rules);
+
+  const sliced = mealPlanAiSlice(input, {
+    locale: request.locale,
+    preference: request.preference,
+    frequentFoods: frequentFoodNames(
+      curatedItems(
+        data.logged.filter((item) => item.localDate <= today),
+        data.catalog,
+        request.locale,
+      ),
+    ),
+    ratings: data.ratings.flatMap((r) => (r.dishId ? [{ dishId: r.dishId, stars: r.stars }] : [])),
+  });
+  return sliced ? { input, preference, ...sliced } : null;
+}
+
+/**
+ * The job's result from the model's answer (AC11): core checks and scales the picks. Throws
+ * `AiJobInvalidOutput` when the model gave no usable pick for more than half the meals (D38).
+ */
+export function mealPlanAiResult(
+  prepared: MealPlanAiPrepared,
+  output: MealPlanAiOutput,
+): MealPlanAiResult {
+  const result = mealPlanFromAi(prepared.input, output, prepared.refs, prepared.preference);
+  const parsed = MealPlanAiResultSchema.safeParse(result);
+  if (!result || !parsed.success) throw new AiJobInvalidOutput();
+  return parsed.data;
+}
+
 export function createMealPlanAi(
   deps: MealPlanAiDeps,
   sources: { getFoodCatalog: () => Promise<Catalog>; getDishes: () => Promise<DishCatalog> },
@@ -161,43 +253,18 @@ export function createMealPlanAi(
         : Promise.resolve<OwnRecipe[]>([]),
     ]);
 
-    const planRequest: MealPlanRequest = {
-      days: request.days,
-      mealsPerDay: request.mealsPerDay,
-      maxPrepMinutes: request.maxPrepMinutes,
-      useOwnRecipes: request.useOwnRecipes,
-      seed: request.seed,
-    };
-    const start = mealPlanInputFrom(planRequest, {
-      today,
-      profile: me.profile,
-      dietaryPrefs: me.dietaryPrefs,
-      targets: me.targets,
+    const prepared = prepareMealPlanAi(request, {
+      me,
       weights,
-      dishes: listDishes(dishCatalog, catalog, request.locale).dishes,
-      ownRecipes,
+      dishCatalog,
+      catalog,
       logged,
       planned: planned.mealItems,
+      ratings,
+      ownRecipes,
     });
-    if (!start.ok) return { status: 'menus_unavailable' };
-    // An allergy or a diet the preference names is a hard rule of this plan (D33).
-    const preference = readMealPlanPreference(request.preference, start.input.prefs);
-    const input = withPreferenceRules(start.input, preference.rules);
-
-    const sliced = mealPlanAiSlice(input, {
-      locale: request.locale,
-      preference: request.preference,
-      frequentFoods: frequentFoodNames(
-        curatedItems(
-          logged.filter((item) => item.localDate <= today),
-          catalog,
-          request.locale,
-        ),
-      ),
-      ratings: ratings.flatMap((r) => (r.dishId ? [{ dishId: r.dishId, stars: r.stars }] : [])),
-    });
-    if (!sliced) return { status: 'menus_unavailable' };
-    const { slice, refs } = sliced;
+    if (!prepared) return { status: 'menus_unavailable' };
+    const { slice } = prepared;
 
     const { clientRequestId, ...asked } = request;
     return startAiJob(
@@ -210,11 +277,7 @@ export function createMealPlanAi(
         const { output, usage } = await deps.chooseMealPlan({ slice, signal: context.signal });
         await context.recordCall(usage);
         await context.setStep('checking');
-        // Null: the model gave no usable pick for more than half the meals (D38).
-        const result = mealPlanFromAi(input, output, refs, preference);
-        const parsed = MealPlanAiResultSchema.safeParse(result);
-        if (!result || !parsed.success) throw new AiJobInvalidOutput();
-        return parsed.data;
+        return mealPlanAiResult(prepared, output);
       },
     );
   };

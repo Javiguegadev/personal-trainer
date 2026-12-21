@@ -164,3 +164,21 @@ export const MealPlanAiSafetyResponseSchema = z.object({
   flagsChanged: z.boolean(),
 });
 export type MealPlanAiSafetyResponse = z.infer<typeof MealPlanAiSafetyResponseSchema>;
+
+// ── The eval's judge (AC13) ──────────────────────────────────────────────────────────────────────
+
+/**
+ * What the LLM judge of the meal plan eval says about one AI menu (AC13). Eval-only: it never reaches
+ * the app. The gate is an average of 4 of 5 for `variety` and for `tastes`.
+ */
+export const MealPlanJudgeVerdictSchema = z.object({
+  /** 1–5: dishes, main foods and cooking styles vary over the days, and within each day. */
+  variety: z.number().int().min(1).max(5),
+  /** 1–5: the menu follows the preference, leans on the foods logged most and the dishes rated well. */
+  tastes: z.number().int().min(1).max(5),
+  /** Every reason shown is true of its day's dishes and of what the user asked. */
+  reasonsTrue: z.boolean(),
+  /** One or two short sentences on what lowers a score, in English; empty when nothing does. */
+  reason: z.string(),
+});
+export type MealPlanJudgeVerdict = z.infer<typeof MealPlanJudgeVerdictSchema>;
