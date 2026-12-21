@@ -5,6 +5,8 @@ import { clearRecordToast, useRecordToast } from '@/lib/recordToast';
 import { clearVoiceUndo, offerVoiceUndo, useVoiceUndo, type VoiceUndo } from '@/lib/voiceUndo';
 import { RecordToast } from './RecordToast';
 import { UndoToast } from './UndoToast';
+import { useProgramUndo } from '@/lib/programUndo';
+import { ProgramUndoToast } from './ProgramUndoToast';
 
 /**
  * "Hecho: N cambios" with "Deshacer" (spec 021 AC18), in the footer of the tab screens, where the
@@ -42,14 +44,17 @@ function VoiceUndoToast({ offer }: { offer: VoiceUndo }) {
 export function useTabToasts(): ReactNode | null {
   const offer = useVoiceUndo();
   const records = useRecordToast();
+  const program = useProgramUndo();
   const me = useMe();
-  if (!offer && !records) return null;
+  if (!offer && !records && !program) return null;
   return (
     <>
       {records ? (
         <RecordToast records={records} units={me.data?.profile?.units ?? 'metric'} />
       ) : null}
       {offer ? <VoiceUndoToast offer={offer} /> : null}
+      {/* A saved AI program (spec 030 AC12): its screen closes onto a tab. */}
+      {program ? <ProgramUndoToast /> : null}
     </>
   );
 }

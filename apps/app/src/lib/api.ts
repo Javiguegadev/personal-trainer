@@ -168,6 +168,8 @@ export const {
   useEntitlements,
   useAiJob,
   useStartMealPlanAi,
+  useStartWorkoutProgramAi,
+  useSaveWorkoutProgram,
   useUnseenAiJobs,
   useCancelAiJob,
   useMarkAiJobSeen,

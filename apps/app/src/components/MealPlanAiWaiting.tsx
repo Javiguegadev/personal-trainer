@@ -1,4 +1,5 @@
 import type { AiJobStep } from '@pt/contracts';
+import type { Messages } from '@pt/i18n';
 import { tokens } from '@pt/ui';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
@@ -23,6 +24,10 @@ interface MealPlanAiWaitingProps {
   onWithoutAi: (() => void) | null;
   /** Closes the screen; the job keeps running and Today tells when it is ready. */
   onLeave: () => void;
+  /** The AI program's copy (spec 030); the AI menu's by default. */
+  copy?: Messages['mealPlan']['ai']['waiting'];
+  /** The test ids' prefix: `meal-plan-ai` by default. */
+  idPrefix?: string;
 }
 
 /**
@@ -39,38 +44,40 @@ export function MealPlanAiWaiting({
   cancelError,
   onWithoutAi,
   onLeave,
+  copy,
+  idPrefix = 'meal-plan-ai',
 }: MealPlanAiWaitingProps) {
   const { t } = useI18n();
   const { colors } = useTheme();
-  const w = t.mealPlan.ai.waiting;
+  const w = copy ?? t.mealPlan.ai.waiting;
   return (
     <Screen
-      testID="meal-plan-ai-waiting"
+      testID={`${idPrefix}-waiting`}
       footer={
         <>
           {cancelError ? (
-            <Notice tone="warning" message={w.cancelError} testID="meal-plan-ai-cancel-error" />
+            <Notice tone="warning" message={w.cancelError} testID={`${idPrefix}-cancel-error`} />
           ) : null}
           {offline && onWithoutAi ? (
             <Button
               variant="secondary"
               label={w.withoutAi}
               onPress={onWithoutAi}
-              testID="meal-plan-ai-without"
+              testID={`${idPrefix}-without`}
             />
           ) : null}
           <Button
             variant="secondary"
             label={w.leave}
             onPress={onLeave}
-            testID="meal-plan-ai-leave"
+            testID={`${idPrefix}-leave`}
           />
           <Button
             variant="ghost"
             label={w.cancel}
             onPress={() => onCancel?.()}
             disabled={onCancel === null || cancelling}
-            testID="meal-plan-ai-cancel"
+            testID={`${idPrefix}-cancel`}
           />
         </>
       }
@@ -81,18 +88,18 @@ export function MealPlanAiWaiting({
       <View style={styles.row} accessible accessibilityLabel={w.label}>
         <ActivityIndicator color={colors.primary} />
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <AppText tone="muted" testID={`meal-plan-ai-step-${step}`}>
+          <AppText tone="muted" testID={`${idPrefix}-step-${step}`}>
             {w.steps[step]}
           </AppText>
         </View>
       </View>
       {joined ? (
-        <AppText tone="muted" testID="meal-plan-ai-joined">
+        <AppText tone="muted" testID={`${idPrefix}-joined`}>
           {w.joined}
         </AppText>
       ) : null}
       {offline ? (
-        <Notice tone="info" message={w.offline} testID="meal-plan-ai-offline" />
+        <Notice tone="info" message={w.offline} testID={`${idPrefix}-offline`} />
       ) : (
         <AppText tone="muted">{w.hint}</AppText>
       )}

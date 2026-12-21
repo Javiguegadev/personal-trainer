@@ -25,6 +25,7 @@ export function ProgramExerciseRow({
   onChange,
   onMove,
   onRemove,
+  note,
   testID,
 }: {
   exercise: ProgramExercise;
@@ -35,6 +36,8 @@ export function ProgramExerciseRow({
   onChange: (patch: ProgramTargetPatch) => void;
   onMove: (offset: -1 | 1) => void;
   onRemove: () => void;
+  /** A line under the target: "Carga tu rodilla" for an exercise of a painful area (spec 030 AC7). */
+  note?: string | null;
   testID: string;
 }) {
   const { t, format } = useI18n();
@@ -109,6 +112,11 @@ export function ProgramExerciseRow({
           {exercise.exerciseId === null ? (
             <AppText variant="caption" tone="warning">
               {e.noExercise}
+            </AppText>
+          ) : null}
+          {note ? (
+            <AppText variant="caption" tone="warning" testID={`${testID}-note`}>
+              {note}
             </AppText>
           ) : null}
         </Pressable>

@@ -275,3 +275,23 @@ export function knowledgeCitation(id: KnowledgeSourceId): string {
   const source = KNOWLEDGE_SOURCES[id];
   return `${source.authors}, ${source.year}`;
 }
+
+/** The organisations among the authors, by the acronym they are known by. */
+const ORGANISATIONS: readonly [prefix: string, short: string][] = [
+  ['American College of Sports Medicine', 'ACSM'],
+  ['EFSA', 'EFSA'],
+  ['FAO/WHO/UNU', 'FAO/WHO/UNU'],
+  ['World Health Organization', 'WHO'],
+];
+
+/**
+ * "Schoenfeld 2017", "ACSM 2009": the first author's surname, or the organisation's acronym, and the
+ * year (spec 030 AC10). Null for the app's own rules, which have no author to name.
+ */
+export function knowledgeShortName(id: KnowledgeSourceId): string | null {
+  if (id === 'app_rules') return null;
+  const source = KNOWLEDGE_SOURCES[id];
+  const organisation = ORGANISATIONS.find(([prefix]) => source.authors.startsWith(prefix));
+  const name = organisation ? organisation[1] : (source.authors.split(' ')[0] ?? source.authors);
+  return `${name} ${source.year}`;
+}

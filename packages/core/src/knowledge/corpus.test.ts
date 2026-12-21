@@ -18,7 +18,7 @@ import {
   isPassageWithheld,
   knowledgePassage,
 } from './corpus';
-import { KNOWLEDGE_SOURCES, knowledgeCitation } from './sources';
+import { KNOWLEDGE_SOURCES, knowledgeCitation, knowledgeShortName } from './sources';
 
 const keys = (values: readonly number[]) => [...new Set(values.map(numberKey))].sort();
 const v1Ids = new Set(GUIDELINES.map((p) => p.id));
@@ -165,6 +165,19 @@ describe('guidelines-v2: the sources (AC2)', () => {
     expect(knowledgeCitation('schoenfeld_volume_2017')).toBe(
       'Schoenfeld B.J., Ogborn D., Krieger J.W., 2017',
     );
+  });
+
+  it('names a source shortly, as the AI program cites it (spec 030 AC10)', () => {
+    expect(knowledgeShortName('schoenfeld_volume_2017')).toBe('Schoenfeld 2017');
+    expect(knowledgeShortName('acsm_progression_2009')).toBe('ACSM 2009');
+    expect(knowledgeShortName('who_activity_2020')).toBe('WHO 2020');
+    expect(knowledgeShortName('efsa_protein_2012')).toBe('EFSA 2012');
+    expect(knowledgeShortName('app_rules')).toBeNull();
+    for (const id of Object.keys(KNOWLEDGE_SOURCES) as (keyof typeof KNOWLEDGE_SOURCES)[]) {
+      if (id === 'app_rules') continue;
+      // A surname or an acronym, then the year: never a long organisation name.
+      expect(knowledgeShortName(id), id).toMatch(/^[\p{Lu}][\p{L}/'-]+ \d{4}$/u);
+    }
   });
 });
 

@@ -72,7 +72,7 @@ export function programAgeBand(birthDate: string, today: string): ProgramAgeBand
   return '65+';
 }
 
-type Gym = WorkoutProgramAiSlice['gym'];
+export type Gym = WorkoutProgramAiSlice['gym'];
 
 /**
  * The gym days of the profile (Assumptions): the strength activities' days, first activity first on a
