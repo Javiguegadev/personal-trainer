@@ -266,6 +266,20 @@ describe('mealPlanAiSlice (spec 025 AC10: the minimal slice)', () => {
     expect(on.refs.get('r1')).toBe(recipes[0]?.food.id);
   });
 
+  it('leaves out the own recipes of a disliked group (D50)', () => {
+    const recipes = [
+      ownRecipe('Merluza en salsa verde', [30, 10, 12], ['Merluza', 'Perejil']),
+      ownRecipe('Lentejas de mi abuela', [30, 80, 15], ['Lentejas', 'Zanahoria']),
+      ownRecipe('Arroz con verduras', [8, 70, 10], ['Arroz', 'Calabacín']),
+    ];
+    const ownNames = (dislikes: string[]) =>
+      sliceOf(
+        planInput({ ownRecipes: recipes, request: { useOwnRecipes: true }, prefs: { dislikes } }),
+      ).slice.ownRecipes.map((r) => r.name);
+    expect(ownNames(['pescado'])).toEqual(['Lentejas de mi abuela', 'Arroz con verduras']);
+    expect(ownNames(['legumbres'])).toEqual(['Merluza en salsa verde', 'Arroz con verduras']);
+  });
+
   it('never offers an own recipe with alcohol, for anyone (D34)', () => {
     const marked = ownRecipe('Ponche de la casa', [2, 30, 0], ['Zumo', 'Canela']);
     const recipes = [

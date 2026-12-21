@@ -138,6 +138,25 @@ describe('eligibleDishes (AC6)', () => {
     expect(kiwi).not.toContain('Kiwi con requesón');
     const disliked = names(planInput({ prefs: { dislikes: ['pimiento rojo'] } }));
     expect(disliked).not.toContain('Merluza con verduras y patata');
+    // A dislike that names a whole group leaves out the group (D50), a single food only its dishes.
+    const noFish = names(planInput({ prefs: { dislikes: ['pescado'] } }));
+    expect(noFish).not.toContain('Salmón al horno con patata');
+    expect(noFish).not.toContain('Pasta con atún y tomate');
+    expect(noFish).not.toContain('Merluza con verduras y patata');
+    expect(noFish).toContain('Pollo al curry con arroz');
+    const noHake = names(planInput({ prefs: { dislikes: ['merluza'] } }));
+    expect(noHake).not.toContain('Merluza con verduras y patata');
+    expect(noHake).toContain('Salmón al horno con patata');
+    const noMeat = names(planInput({ prefs: { dislikes: ['carne'] } }));
+    expect(noMeat).not.toContain('Pollo al curry con arroz');
+    expect(noMeat).not.toContain('Ternera salteada con arroz');
+    expect(noMeat).toContain('Salmón al horno con patata');
+    expect(noMeat).toContain('Lentejas estofadas');
+    const noPulses = names(planInput({ prefs: { dislikes: ['legumbres'] } }));
+    expect(noPulses).not.toContain('Lentejas estofadas');
+    expect(noPulses).not.toContain('Garbanzos con espinacas');
+    expect(noPulses).not.toContain('Hummus con zanahoria');
+    expect(noPulses).toContain('Tofu salteado con fideos de arroz');
     const quick = names(planInput({ request: { maxPrepMinutes: 15 } }));
     expect(quick).not.toContain('Lentejas estofadas');
     expect(quick).toContain('Ensalada de quinoa con feta');

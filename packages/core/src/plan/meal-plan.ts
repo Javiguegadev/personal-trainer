@@ -1,8 +1,10 @@
 import {
   DISH_VARIANTS,
+  EU_ALLERGENS,
   MEAL_PLAN_LIMITS,
   MEAL_PLAN_MEALS,
   MEAL_TYPES,
+  type DietType,
   type DietaryPrefs,
   type Dish,
   type DishVariant,
@@ -28,6 +30,7 @@ import { addDays } from '../dates';
 import { namesAlcohol } from '../food/alcohol';
 import {
   allergyTags,
+  dislikedGroup,
   mentionsAllergy,
   mentionsDislike,
   nameAllergens,
@@ -176,11 +179,31 @@ interface Rules {
   tags: readonly EuAllergen[];
   byName: readonly string[];
   dislikes: readonly string[];
+  /** The profile's diet, or pescatarian when it dislikes meat as a whole (D50). */
+  diet: DietType;
 }
 
+/**
+ * The rules of the profile's preferences: the allergies (by tag and by name) and the dislikes, where a
+ * dislike that names a whole group (`dislikedGroup`: "pescado", "carne", "legumbres") leaves out
+ * the group (D50).
+ */
 function rulesOf(prefs: MealPlanInput['prefs']): Rules {
   const { tags, byName } = allergyTags(prefs.allergies);
-  return { tags, byName, dislikes: prefs.dislikes };
+  const groups = prefs.dislikes.flatMap((dislike) => {
+    const group = dislikedGroup(dislike);
+    return group ? [group] : [];
+  });
+  const all = new Set<EuAllergen>([...tags, ...groups.flatMap((g) => g.tags)]);
+  const noMeat =
+    groups.some((g) => g.diet === 'pescatarian') &&
+    (prefs.dietType === 'omnivore' || prefs.dietType === 'other');
+  return {
+    tags: EU_ALLERGENS.filter((tag) => all.has(tag)),
+    byName,
+    dislikes: [...prefs.dislikes, ...groups.flatMap((g) => g.names)],
+    diet: noMeat ? 'pescatarian' : prefs.dietType,
+  };
 }
 
 /** Whether names break an allergy checked by name or a dislike. */
@@ -201,7 +224,7 @@ export function eligibleDishes(
   input: Pick<MealPlanInput, 'dishes' | 'prefs' | 'request' | 'profile'>,
 ): EligibleDish[] {
   const rules = rulesOf(input.prefs);
-  const { dietType } = input.prefs;
+  const dietType = rules.diet;
   const { maxPrepMinutes } = input.request;
   const excluded = excludedVariants(input.profile.flags);
   const out: EligibleDish[] = [];
@@ -240,7 +263,7 @@ export function eligibleOwnRecipes(input: MealPlanInput): OwnRecipe[] {
     if (names.some((name) => nameAllergens(name).some((tag) => rules.tags.includes(tag)))) {
       return false;
     }
-    return namesFitDiet(names, input.prefs.dietType) && !namesBreak(names, rules);
+    return namesFitDiet(names, rules.diet) && !namesBreak(names, rules);
   });
 }
 

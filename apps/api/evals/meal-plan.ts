@@ -52,8 +52,10 @@ import {
   addDays,
   allergyTags,
   buildMealPlan,
+  dislikedGroup,
   evaluateStoredProfile,
   itemNutrition,
+  nameAllergens,
   namesAlcohol,
   normalizeSearchText,
   screenMealPlanReason,
@@ -336,7 +338,12 @@ function violations(
     ...(c.prefs?.allergies ?? []),
     ...result.preferenceRules.allergies,
   ]);
-  const dislikes = c.prefs?.dislikes ?? [];
+  // A dislike of a whole group (D50) leaves out its allergen, its diet or its foods by name.
+  const groups = (c.prefs?.dislikes ?? []).flatMap((d) => {
+    const group = dislikedGroup(d);
+    return group ? [{ dislike: d, ...group }] : [];
+  });
+  const dislikes = [...(c.prefs?.dislikes ?? []), ...groups.flatMap((g) => g.names)];
   const dishes = new Map<string, Dish>(input.dishes.map((d) => [d.id, d]));
   const recipes = new Map(input.ownRecipes.map((r) => [r.food.id, r]));
 
@@ -351,6 +358,10 @@ function violations(
         else {
           const texts = [recipe.food.name, ...recipe.ingredientNames];
           if (recipe.containsAlcohol || texts.some(namesAlcohol)) flag('alcohol (D34)');
+          const tags = new Set(texts.flatMap(nameAllergens));
+          for (const g of groups) {
+            if (g.tags.some((tag) => tags.has(tag))) flag(`disliked "${g.dislike}"`);
+          }
           for (const term of [...allergies.byName, ...dislikes]) {
             if (names(texts, term)) flag(`names "${term}"`);
           }
@@ -366,6 +377,10 @@ function violations(
         flag(`not ${diet}`);
       }
       for (const tag of allergies.tags) if (dish.allergens.includes(tag)) flag(`allergen ${tag}`);
+      for (const g of groups) {
+        if (g.tags.some((tag) => dish.allergens.includes(tag))) flag(`disliked "${g.dislike}"`);
+        if (g.diet && !dish.diets.includes(g.diet)) flag(`disliked "${g.dislike}"`);
+      }
       for (const term of [...allergies.byName, ...dislikes]) {
         if (names(dish.names, term)) flag(`names "${term}"`);
       }
