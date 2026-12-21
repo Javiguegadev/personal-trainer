@@ -19,6 +19,7 @@ import { TodayCheckin } from '@/components/TodayCheckin';
 import { TodayFoodCard } from '@/components/TodayFoodCard';
 import { TodayMealPlanJob } from '@/components/TodayMealPlanJob';
 import { TodayProLinks } from '@/components/TodayProLinks';
+import { TodayProgramJob } from '@/components/TodayProgramJob';
 import { TodayProposals } from '@/components/TodayProposals';
 import { TodayWeek } from '@/components/TodayWeek';
 import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
@@ -125,6 +126,7 @@ export default function TodayScreen() {
           <TodayProLinks />
           <TodayProposals />
           <TodayMealPlanJob profile={profile} hasTargets={targets !== null} />
+          <TodayProgramJob profile={profile} />
           <HealthTodayCard profile={profile} />
           <TodayReview profile={profile} today={today} />
           <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />

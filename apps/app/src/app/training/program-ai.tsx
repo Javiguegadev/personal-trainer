@@ -564,7 +564,12 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
       gym={gym}
       injury={
         declaresInjury ? (
-          <InjuryScreenFields draft={injury} onChange={setInjury} result={screen} />
+          <InjuryScreenFields
+            draft={injury}
+            onChange={setInjury}
+            result={screen}
+            onRemoveInjury={() => router.push('/settings/profile')}
+          />
         ) : null
       }
       remaining={allowance?.remaining ?? 0}

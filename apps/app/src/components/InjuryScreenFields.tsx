@@ -10,6 +10,7 @@ import { tokens } from '@pt/ui';
 import { StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { AppText } from './AppText';
+import { Button } from './Button';
 import { Card } from './Card';
 import { Checkbox } from './Checkbox';
 import { ChoiceGroup } from './ChoiceGroup';
@@ -50,9 +51,12 @@ export function InjuryScreenFields({
   draft,
   onChange,
   result,
+  onRemoveInjury,
 }: {
   draft: InjuryScreenDraft;
   onChange: (draft: InjuryScreenDraft) => void;
+  /** "Quitar la lesión de mi perfil" (AC6): opens the profile, where the injury is changed. */
+  onRemoveInjury: () => void;
   /** `injuryScreen` of the current answers; null while they are incomplete. */
   result: InjuryScreenResult | null;
 }) {
@@ -74,9 +78,17 @@ export function InjuryScreenFields({
         testID="program-ai-bothering"
       />
       {draft.bothering === false ? (
-        <AppText tone="muted" testID="program-ai-healed">
-          {j.healedLine}
-        </AppText>
+        <>
+          <AppText tone="muted" testID="program-ai-healed">
+            {j.healedLine}
+          </AppText>
+          <Button
+            variant="ghost"
+            label={j.removeInjury}
+            onPress={onRemoveInjury}
+            testID="program-ai-remove-injury"
+          />
+        </>
       ) : null}
       {draft.bothering ? (
         <>

@@ -13,8 +13,10 @@ import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { usePlanText } from '@/hooks/usePlanText';
 import { useToday } from '@/hooks/useToday';
+import { useTrainingPlanRemoval } from '@/hooks/useTrainingPlanRemoval';
 import { useMe, usePlan, useProgram, useWorkouts } from '@/lib/api';
 import { newId } from '@/lib/id';
+import { MENU_UNDO_MS } from '@/lib/planUndo';
 import { readVoiceLine, replaceVoiceRow } from '@/lib/voiceDraft';
 import { profileActivities, profileWeek } from '@/lib/week';
 
@@ -118,7 +120,50 @@ export default function PlanWorkoutRoute() {
       }
       onCancel={close}
     >
-      {voice ? <EditFailure failure={voiceFailure} /> : null}
+      {voice ? (
+        <EditFailure failure={voiceFailure} />
+      ) : (
+        <RemovePlan session={editing} close={close} />
+      )}
     </PlannedSessionSheet>
+  );
+}
+
+/**
+ * "Quitar este plan" (spec 030 AC12): asks first, naming how many pending sessions go and the plan's
+ * days; then removes them and the plan, with 10 s to undo. The routine stays. Hidden when the session
+ * is not in a training plan or nothing of it is pending.
+ */
+function RemovePlan({ session, close }: { session: PlannedWorkout | null; close: () => void }) {
+  const { t } = useI18n();
+  const actions = usePlanActions();
+  const removal = useTrainingPlanRemoval(session);
+  const [confirming, setConfirming] = useState(false);
+  if (!removal) return null;
+  const r = t.plan.removePlan;
+  if (!confirming) {
+    return (
+      <Button
+        variant="ghost"
+        label={r.action}
+        onPress={() => setConfirming(true)}
+        testID="plan-workout-remove-plan"
+      />
+    );
+  }
+  return (
+    <Notice tone="warning" message={removal.body} testID="plan-workout-remove-plan-confirm">
+      <Button
+        variant="danger"
+        label={r.confirm}
+        onPress={() => {
+          const { changes, undo } = removal.build(new Date().toISOString());
+          actions.saveWithUndo(changes, undo, r.done, MENU_UNDO_MS);
+          close();
+        }}
+        testID="plan-workout-remove-plan-yes"
+      />
+      <Button variant="ghost" label={r.cancel} onPress={() => setConfirming(false)} />
+    </Notice>
   );
 }

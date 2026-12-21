@@ -304,7 +304,7 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] ai · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts · [x] db · [x] core · [x] ai · [x] api · [x] client · [x] ui · [ ] e2e · [ ] eval
 - Migration `0028` applied and `import:exercises` run on dev (2026-12-21).
 - Decisions taken during implementation:
   - D1: the slice carries the other activities' labels ("fútbol"), screened with the safety lists: a
@@ -333,3 +333,16 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
     the container's sessions from today on that no workout does (`removeTrainingContainerChanges`).
   - The mock's 40 exercises carry the load areas of `exercises.csv`; the mock database key is
     `pt.mock-db.v21`.
+  - D10: "Quitar la lesión de mi perfil" opens Ajustes > Perfil, where the injury field is cleared and
+    the targets are worked out again, rather than changing the profile from the form.
+  - D11: a planned session of a starter routine saved in place of an AI program (origin `menu`) says
+    "De tu rutina de inicio", not "Del menú propuesto"; its "Quitar este plan" names the "plan de tu
+    rutina de inicio".
+  - D12: when the week has no fixed gym days, the form says "3 días que elegirá la IA" (without "Y …
+    más"), and the fallback's chosen days say "Hemos elegido algunos días".
+  - D13: a container whose sessions were all replaced by a newer program stays stored but is never
+    shown (the planner reaches a container through its sessions), as with menus.
+  - UI on web (mock, 390 px light and dark, 1280 px): the form, the injury screen (clear, conservative
+    with "¿Vas a ir?", nerve stop), the wait and "Seguir en Hoy", Today's card (running, ready),
+    `?job=`, the preview with sources and "Carga tu rodilla", the fallback, the replace confirmation,
+    "Deshacer", "Quitar este plan" and no programs left today.

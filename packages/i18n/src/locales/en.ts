@@ -2205,6 +2205,19 @@ export const en: DeepStringRecord<typeof es> = {
     origin: {
       menu: 'From the suggested menu',
       ai: 'From the AI plan',
+      starter: 'From your starter routine',
+    },
+    removePlan: {
+      action: 'Remove this plan',
+      bodyOne:
+        '1 pending session of the {plan} {days} will be removed. Your routine and what you trained stay.',
+      bodyOther:
+        '{count} pending sessions of the {plan} {days} will be removed. Your routine and what you trained stay.',
+      planAi: 'AI plan',
+      planStarter: 'starter routine plan',
+      confirm: 'Remove the plan',
+      cancel: 'Cancel',
+      done: 'Plan removed',
     },
     removeMenu: {
       action: 'Remove this menu',
@@ -2799,6 +2812,18 @@ export const en: DeepStringRecord<typeof es> = {
     notEntitled: 'Your plan does not include AI programs.',
     back: 'Back',
     jobFailed: 'We could not prepare that AI program. You can ask for another one.',
+    today: {
+      runningTitle: 'Preparing your AI program',
+      view: 'View',
+      viewLabel: 'See how your AI program is going',
+      readyTitle: 'Your AI program is ready',
+      ready: 'Review it and change it if you like before saving it.',
+      open: 'See the program',
+      failedTitle: 'We could not create your AI program',
+      failed: 'You can try again or build your routine by hand.',
+      retry: 'Try again',
+      dismiss: 'Dismiss',
+    },
     injury: {
       title: 'Your injury or discomfort',
       intro:

@@ -2220,6 +2220,21 @@ export const es = {
     origin: {
       menu: 'Del menú propuesto',
       ai: 'Del plan con IA',
+      /** A planned session of the starter routine saved in place of an AI program (spec 030 AC13). */
+      starter: 'De tu rutina de inicio',
+    },
+    /** "Quitar este plan" of a training plan (spec 030 AC12): its pending sessions from today on. */
+    removePlan: {
+      action: 'Quitar este plan',
+      bodyOne:
+        'Se quitará 1 sesión pendiente del {plan} {days}. Tu rutina y lo que ya entrenaste se quedan.',
+      bodyOther:
+        'Se quitarán {count} sesiones pendientes del {plan} {days}. Tu rutina y lo que ya entrenaste se quedan.',
+      planAi: 'plan con IA',
+      planStarter: 'plan de tu rutina de inicio',
+      confirm: 'Quitar el plan',
+      cancel: 'Cancelar',
+      done: 'Plan quitado',
     },
     /** "Quitar este menú" (spec 028 AC16): its pending meals from today on. */
     removeMenu: {
@@ -2817,6 +2832,19 @@ export const es = {
     notEntitled: 'Tu plan no incluye programas con IA.',
     back: 'Volver',
     jobFailed: 'No hemos podido preparar ese programa con IA. Puedes pedir otro.',
+    /** Today's card of the AI program (spec 030 AC8). */
+    today: {
+      runningTitle: 'Preparando tu programa con IA',
+      view: 'Ver',
+      viewLabel: 'Ver cómo va tu programa con IA',
+      readyTitle: 'Tu programa con IA está listo',
+      ready: 'Revísalo y cámbialo si quieres antes de guardarlo.',
+      open: 'Ver el programa',
+      failedTitle: 'No hemos podido crear tu programa con IA',
+      failed: 'Puedes volver a intentarlo o crear tu rutina a mano.',
+      retry: 'Volver a intentarlo',
+      dismiss: 'Descartar',
+    },
     injury: {
       title: 'Tu lesión o molestia',
       intro:

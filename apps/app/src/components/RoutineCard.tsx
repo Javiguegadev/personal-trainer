@@ -30,6 +30,7 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
 import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
+import { useProgramAiEntry } from '@/hooks/useProgramAiEntry';
 import { PlannedSessionRow } from './PlannedSessionRow';
 import { SyncBadge } from './SyncBadge';
 
@@ -55,6 +56,7 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
   const [showAll, setShowAll] = useState(false);
   const r = t.routine;
   const plannedOrigin = usePlannedOrigin();
+  const programAi = useProgramAiEntry(profile);
   const activities = profileActivities(profile);
   const todays = todayPlannedSessions(plan.data?.workouts ?? [], log.data ?? [], today);
 
@@ -136,6 +138,16 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
           onPress={() => router.push('/training/routine/new')}
           testID="routine-create"
         />
+        {/* Spec 030 AC1: none on the `beta` plan, so nothing changes from spec 010 there. */}
+        {programAi ? (
+          <Button
+            variant="secondary"
+            label={t.programAi.open}
+            accessibilityLabel={t.programAi.openLabel}
+            onPress={() => router.push('/training/program-ai')}
+            testID="routine-create-ai"
+          />
+        ) : null}
       </Card>
     );
     return (
