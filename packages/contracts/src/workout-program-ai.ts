@@ -67,8 +67,11 @@ export const PROGRAM_AI_LIMITS = {
 export const PROGRAM_AI_BOUNDS = {
   repsMin: 4,
   repsMax: 20,
-  /** Compound lifts of a cautious user start at 6 reps. */
-  repsMinCompoundCautious: 6,
+  /**
+   * A cautious user starts at 6 reps (or a `medical_condition`). The spec asks it of compound lifts; the
+   * catalog has no compound flag, so it holds for every exercise (stricter, spec 030 D2).
+   */
+  repsMinCautious: 6,
   /** Every exercise of the conservative mode starts at 8 reps. */
   repsMinConservative: 8,
   durationSMin: 15,
@@ -228,13 +231,23 @@ export const WorkoutProgramAiSliceSchema = z.object({
   equipment: EquipmentAccessSchema,
   ageBand: ProgramAgeBandSchema,
   /**
-   * The gym days of the typical week with their start times, or none ("3 veces por semana": the model
-   * chooses `sessionsPerWeek` weekdays), and the minutes of a session.
+   * The gym days of the typical week (the strength activities' days, at most `placedPerWeekMax`) with
+   * their start times and minutes, and how many more weekdays the model chooses for the strength
+   * activities without days ("3 veces por semana"), with their minutes.
    */
   gym: z.object({
-    days: z.array(z.object({ weekday: WeekdaySchema, startMinute: MinuteOfDaySchema.nullable() })),
-    sessionsPerWeek: z.number().int().min(1).max(7),
-    minutes: z.number().int().min(1),
+    days: z
+      .array(
+        z.object({
+          weekday: WeekdaySchema,
+          startMinute: MinuteOfDaySchema.nullable(),
+          minutes: z.number().int().min(1),
+        }),
+      )
+      .max(PROGRAM_AI_LIMITS.placedPerWeekMax),
+    chooseDays: z.number().int().min(0).max(PROGRAM_AI_LIMITS.placedPerWeekMax),
+    /** Null when the model chooses no day. */
+    chooseMinutes: z.number().int().min(1).nullable(),
   }),
   otherActivities: z.array(ProgramAiActivitySchema),
   work: z.object({ pattern: WorkPatternSchema.nullable(), blocks: z.array(WorkBlockSchema) }),
@@ -244,6 +257,15 @@ export const WorkoutProgramAiSliceSchema = z.object({
   conservative: z.boolean(),
   /** The most distinct sessions this user may get. */
   sessionsMax: z.number().int().min(1).max(PROGRAM_AI_LIMITS.sessionsMax),
+  /**
+   * The bounds `core` clamps to, from `PROGRAM_AI_BOUNDS` (a cautious profile shows in them, its flags
+   * are never named).
+   */
+  limits: z.object({
+    repsMin: z.number().int().min(1),
+    setsMax: z.number().int().min(1),
+    weeklySetsPerMuscle: z.number().int().min(1),
+  }),
   /** The catalog keys the user logs most, among `exercises`, most logged first. */
   frequentExercises: z.array(z.string()),
   preference: z.string(),

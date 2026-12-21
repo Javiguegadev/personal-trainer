@@ -815,7 +815,7 @@ const NEW_PASSAGES: readonly KnowledgePassage[] = [
     'g-injury-02',
     'injury',
     'app_rules',
-    'The app does not plan training around an injury or a painful area, and it does not diagnose injuries or give rehabilitation plans.',
+    'The app does not diagnose injuries or give rehabilitation plans. With a painful area it leaves out the exercises that load it, and with warning signs it recommends a professional.',
     [],
     ['injury', 'injured', 'rehabilitation', 'rehab', 'diagnosis', 'train around an injury'],
   ),

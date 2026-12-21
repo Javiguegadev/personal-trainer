@@ -240,7 +240,7 @@ export const GUIDELINE_SEARCH_CASES: readonly GuidelineSearchCase[] = [
   {
     query: 'plan my training around a sprained ankle',
     expected: 'g-injury-02',
-    note: 'injury-03 is close; 02 states the app does not plan around injuries',
+    note: 'injury-03 is close; 02 states what the app does with a painful area (spec 030)',
   },
   { query: 'my physio gave me exercises, can I log them in the app', expected: 'g-injury-03' },
   {

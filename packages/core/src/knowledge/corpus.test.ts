@@ -222,7 +222,11 @@ describe('guidelines-v2: safety (AC4, AC5, AC6)', () => {
     }
     const text = injury.map((p) => p.text).join(' ');
     expect(text).toMatch(/pain[^.]*stop that exercise and see a professional/i);
-    expect(text).toMatch(/does not plan training around an injury/i);
+    // Spec 030 rewrote the app rule: no diagnosis or rehabilitation, painful areas left out.
+    expect(text).toMatch(/does not diagnose injuries or give rehabilitation plans/i);
+    expect(text).toMatch(
+      /painful area it leaves out the exercises that load it[^.]*warning signs it recommends a professional/i,
+    );
     expect(text).toMatch(/professional[^.]*can adapt the training/i);
   });
 

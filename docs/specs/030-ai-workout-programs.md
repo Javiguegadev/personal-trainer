@@ -304,5 +304,23 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts · [x] db · [x] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
+- Migration `0028` applied and `import:exercises` run on dev (2026-12-21).
 - Decisions taken during implementation:
+  - D1: the slice carries the other activities' labels ("fútbol"), screened with the safety lists: a
+    sport's name changes the program. They are the only free text besides the preference.
+  - D2: the catalog has no compound flag, so the cautious minimum of 6 reps
+    (`PROGRAM_AI_BOUNDS.repsMinCautious`) holds for every exercise, a stricter reading.
+  - D3: every 65+ profile takes the beginner weekly cap, advanced too (the Assumptions' rule; the
+    Safety line "unless advanced" left for the professional review).
+  - D4: the slice gives each declared gym day its minutes, the count of days the model chooses
+    (`chooseDays`, `chooseMinutes`) and the bounds `core` clamps to (`limits`), so the model can
+    keep to them without seeing a flag. Each session is trimmed to the shortest of its days.
+  - D5: reasons, the summary and names use a training list of D38's categories ("peso muerto", "peso
+    corporal", "abdominales" and "full body" pass; injuries, pain, prevention and promises do not).
+    Numbers go as digits only: a number word drops the text, so `core` can check every number.
+  - D6: a weekly muscle over the cap loses one set at a time from the last exercise that works it,
+    down to one set; still over, the answer is invalid. The fallback keeps the starter routine's
+    numbers when the cap cannot be met.
+  - D7: saving the fallback places its sessions in a `training` container of origin `menu` (a plan of
+    the app), not `ai`; a day whose session was removed in the editor gets none.

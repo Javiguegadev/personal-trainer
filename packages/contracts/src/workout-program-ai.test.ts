@@ -224,10 +224,8 @@ describe('the rest of spec 030 in the contracts', () => {
   });
 
   it('keeps the bounds ordered', () => {
-    expect(PROGRAM_AI_BOUNDS.repsMin).toBeLessThan(PROGRAM_AI_BOUNDS.repsMinCompoundCautious);
-    expect(PROGRAM_AI_BOUNDS.repsMinCompoundCautious).toBeLessThan(
-      PROGRAM_AI_BOUNDS.repsMinConservative,
-    );
+    expect(PROGRAM_AI_BOUNDS.repsMin).toBeLessThan(PROGRAM_AI_BOUNDS.repsMinCautious);
+    expect(PROGRAM_AI_BOUNDS.repsMinCautious).toBeLessThan(PROGRAM_AI_BOUNDS.repsMinConservative);
     expect(PROGRAM_AI_BOUNDS.setsMaxCautious).toBeLessThan(PROGRAM_AI_BOUNDS.setsMax);
     const caps = PROGRAM_AI_BOUNDS.weeklySetsPerMuscle;
     expect(caps.beginner).toBeLessThan(caps.intermediate);
