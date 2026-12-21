@@ -252,8 +252,8 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [x] contracts · [x] core · [x] db · [x] api · [x] client · [x] ui · [x] e2e · [ ] ai (part c, E7) ·
-      [ ] eval (part c)
+- [x] contracts · [x] core · [x] db · [x] api · [x] client · [x] ui · [x] e2e · [x] ai (part c, E7) ·
+      [x] eval (part c)
 - Parts (a) and (b) complete on 2026-12-14: AC1–AC9 and AC14–AC16 covered by tests (AC1 and AC6 in
   `packages/db/src/knowledge/dishes/*.test.ts` on the real catalog, the rules in
   `packages/core/src/plan/*.test.ts`, the journeys in `apps/e2e/tests/meal-plan.spec.ts`). AC10–AC13
@@ -371,8 +371,32 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   (D44); no AI part on the `beta` plan. The related suites pass (meal plans, plan containers,
   planner: 19 of 20; the planner's ed_soft_stop test timed out under the parallel run and passes
   alone, the known flaky reload).
-- Next, the eval (`apps/api/evals/meal-plan/`, only with the human's OK, about 5 USD; report the
-  reasons dropped and the replacements), then the close.
+- 2026-12-21: eval (1c798d0). `apps/api/evals/meal-plan.ts` runs the API's own code
+  (`prepareMealPlanAi`, the `meal_plan` chooser, `mealPlanAiResult`) on the 50 profiles of
+  `meal-plan/fixtures.ts` (40 es, 10 en) over the dev catalogs, checks every plan again apart from
+  core, and asks an Opus 5.5 judge (effort low) for variety and tastes; `--check` runs without the model
+  and runs the checker on core's free plans. The first run (with the human's OK) failed only on the
+  judge's variety, 3.86: the most logged food on most days, the same base at lunch and dinner, the
+  same pair twice; 14 plans had reasons the judge found untrue ("como te gusta" never said, "cinco
+  minutos"). After the fix (066053f) the second run **passed** on 2026-12-21, `meal_plan` on Opus 5.5
+  effort medium: 50 of 50 valid outputs, 0 hard-rule violations after core, 276 of 285 days within
+  tolerance (96.8 %; the free plan 98.6 %), judge variety 4.62 and tastes 4.78, reasons untrue in 2
+  plans, 25 of 1,129 picks replaced by core (2.2 %, in 10 plans), 265 of 285 days with a reason (1
+  screened out, 19 dropped with a day core changed), 14 lunch or dinner dishes on two days in a row
+  (most in the short lists of a vegan with a soy allergy and gluten and lactose free at 15 minutes),
+  0.065 USD a plan (max 0.092), median 15.5 s, p90 22.5 s. Both runs cost about 9.6 USD. Decisions:
+  - D48. The eval's checker counts the repeats per plan as broken only when the AI plan repeats more
+    than the free plan of the same profile: with a short list no dish keeps them and core takes the
+    cheapest break (D7); the free plan broke them on 3 profiles.
+  - D49. The prompt caps a main protein food at lunch or dinner to about half the days, varies the
+    base (rice, pasta, pulses, potatoes) within a day, forbids the same lunch and dinner pair twice,
+    reads "mucha proteína" as the highest-protein dishes, and asks for a check before answering; a
+    reason's claim must hold in the lists ("como pediste" for the preference, "que sueles comer" for a
+    frequent food, "como te gusta" for a dish rated 4 or 5). Core also drops number words from two
+    ("cinco minutos", "ten-minute") and "light" / "ligero" from the reasons (D38).
+  - The eval found a gap of parts (a) and (b): a dislike that names a food group ("pescado") is
+    checked only by name, so no fish dish is left out (profile es-21: hake, cod, salmon, tuna and
+    prawns), and D39 withholds it from the model as "already a rule". Asked the human.
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three
