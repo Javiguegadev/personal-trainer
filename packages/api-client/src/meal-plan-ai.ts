@@ -11,7 +11,7 @@ import {
   type MealPlanAiResult,
 } from '@pt/contracts';
 import type { QueryClient } from '@tanstack/react-query';
-import { setAiJob, entitlementsKeys } from './ai-jobs';
+import { aiJobCard, setAiJob, entitlementsKeys, type AiJobCard } from './ai-jobs';
 import { isApiError, type ApiClient, type MealPlanAiStartResult } from './client';
 import { meKey, reviewKey } from './keys';
 
@@ -90,40 +90,14 @@ export function mealPlanAiStartMutationOptions(api: ApiClient, queryClient: Quer
   };
 }
 
-/**
- * The AI menu Today tells about (spec 025 part c): the one this device asked for while it is still
- * being prepared, or the newest finished one not seen yet, ready (with a valid result) or failed. A
- * cancelled job is never told about.
- */
-export type MealPlanJobCard =
-  | { kind: 'running'; job: AiJob }
-  | { kind: 'ready'; job: AiJob; result: MealPlanAiResult }
-  | { kind: 'failed'; job: AiJob };
+/** The AI menu Today tells about (spec 025 part c): see `aiJobCard`. */
+export type MealPlanJobCard = AiJobCard<MealPlanAiResult>;
 
 export function mealPlanJobCard(
-  /** `GET /me/ai-jobs?unseen=true`. */
   unseen: readonly AiJob[] | undefined,
-  /** The job this device asked for and has not shown yet, as last read. */
   followed: AiJob | undefined,
 ): MealPlanJobCard | null {
-  if (followed?.kind === 'meal_plan' && followed.status === 'running') {
-    return { kind: 'running', job: followed };
-  }
-  const jobs = new Map<string, AiJob>();
-  for (const job of unseen ?? []) jobs.set(job.id, job);
-  // The followed job as last read is fresher than the list.
-  if (followed) jobs.set(followed.id, followed);
-  const newest = [...jobs.values()]
-    .filter(
-      (job) =>
-        job.kind === 'meal_plan' &&
-        job.seenAt === null &&
-        (job.status === 'succeeded' || job.status === 'failed'),
-    )
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-  if (!newest) return null;
-  const result = mealPlanAiResultOf(newest);
-  return result ? { kind: 'ready', job: newest, result } : { kind: 'failed', job: newest };
+  return aiJobCard('meal_plan', mealPlanAiResultOf, unseen, followed);
 }
 
 /** A finished `meal_plan` job's result, or null (running, failed, or not a result of this kind). */

@@ -7,10 +7,19 @@ import {
   pendingContainerItems,
   plannedOriginOf,
   removeContainerChanges,
+  removeTrainingContainerChanges,
   resolvePlannedOrigin,
 } from './containers';
 import { plannedItemToUpsert } from './items';
-import { LATER, RECORDED, loggedItem, plannedItem, uuid } from './test-fixtures';
+import {
+  LATER,
+  RECORDED,
+  loggedItem,
+  plannedItem,
+  plannedSession,
+  uuid,
+  workout,
+} from './test-fixtures';
 
 const MENU_ID = uuid(50);
 const menu: PlanContainer = {
@@ -156,5 +165,56 @@ describe('"Quitar este menú" (spec 028 AC16)', () => {
     const all = [ofMenu(1, '2026-11-26')];
     const done = [loggedItem({ plannedItemId: uuid(1) })];
     expect(removeContainerChanges(menu, all, done, LATER).count).toBe(0);
+  });
+});
+
+describe('"Quitar este plan" of a training container (spec 030 AC12)', () => {
+  const PLAN_ID = uuid(60);
+  const training: PlanContainer = {
+    id: PLAN_ID,
+    kind: 'training',
+    origin: 'ai',
+    aiJobId: uuid(61),
+    fromDate: '2026-11-23',
+    toDate: '2026-12-20',
+    recordedAt: RECORDED,
+  };
+  const ofPlan = (n: number, localDate: string) =>
+    plannedSession({ id: uuid(n), localDate, containerId: PLAN_ID, origin: 'ai' });
+  const sessions = [
+    // Before today, not done: it stays (a missed session is not "pending from today on").
+    ofPlan(1, '2026-11-24'),
+    // Today, done: it stays.
+    ofPlan(2, '2026-11-25'),
+    ofPlan(3, '2026-11-27'),
+    ofPlan(4, '2026-12-18'),
+    // Added by hand, and of another plan.
+    plannedSession({ id: uuid(5), localDate: '2026-11-27' }),
+    plannedSession({ id: uuid(6), localDate: '2026-11-29', containerId: uuid(62), origin: 'ai' }),
+  ];
+  const done = [workout({ plannedWorkoutId: uuid(2) })];
+
+  it('deletes the pending sessions from today on and marks the plan removed; the undo brings them back', () => {
+    const { changes, undo, count } = removeTrainingContainerChanges(
+      training,
+      sessions,
+      done,
+      '2026-11-25',
+      LATER,
+    );
+    expect(count).toBe(2);
+    expect(changes.workouts.deletes).toEqual([
+      { id: uuid(3), recordedAt: LATER },
+      { id: uuid(4), recordedAt: LATER },
+    ]);
+    expect(changes.workouts.containerDeletes).toEqual([{ id: PLAN_ID, recordedAt: LATER }]);
+    expect(changes.mealItems).toEqual({ upserts: [], deletes: [] });
+    expect(undo.workouts.upserts.map((s) => s.id)).toEqual([uuid(3), uuid(4)]);
+    expect(undo.workouts.containers).toEqual([training]);
+  });
+
+  it('counts nothing once every session from today on is done', () => {
+    const all = [ofPlan(2, '2026-11-25')];
+    expect(removeTrainingContainerChanges(training, all, done, '2026-11-25', LATER).count).toBe(0);
   });
 });

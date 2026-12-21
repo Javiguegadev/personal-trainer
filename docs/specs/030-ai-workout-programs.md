@@ -304,7 +304,7 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts · [x] db · [x] core · [x] ai · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] eval
 - Migration `0028` applied and `import:exercises` run on dev (2026-12-21).
 - Decisions taken during implementation:
   - D1: the slice carries the other activities' labels ("fútbol"), screened with the safety lists: a
@@ -324,3 +324,12 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
     numbers when the cap cannot be met.
   - D7: saving the fallback places its sessions in a `training` container of origin `menu` (a plan of
     the app), not `ai`; a day whose session was removed in the editor gets none.
+  - D8: the preview gives the routine and its sessions new ids (the schedule and reasons follow), so a
+    result saved, undone and saved again never reuses a session id. The fallback is saved as origin
+    `template` without a template key.
+  - D9: "Guardar programa" sends, in the `training` queue, the delete of the current routine, the new
+    routine and the planned sessions; "Deshacer" sends the delete of the new routine, the previous one
+    again (a newer write brings its tombstone back) and the planner's undo. "Quitar este plan" removes
+    the container's sessions from today on that no workout does (`removeTrainingContainerChanges`).
+  - The mock's 40 exercises carry the load areas of `exercises.csv`; the mock database key is
+    `pt.mock-db.v21`.

@@ -68,6 +68,8 @@ import {
   WeekRequestSchema,
   VoiceCommandRequestSchema,
   MealPlanAiRequestSchema,
+  PROGRAM_AI_LIMITS,
+  WorkoutProgramAiRequestSchema,
   VOICE_COMMAND_LIMITS,
   PLAN_LIMITS,
   PlanMealChangesRequestSchema,
@@ -209,6 +211,10 @@ import {
   canPlan,
   frequentFoodNames,
   mealPlanAiSlice,
+  frequentExerciseKeys,
+  workoutProgramAiOffered,
+  workoutProgramAiSlice,
+  workoutProgramFromAi,
   mealPlanAvailability,
   mealPlanFromAi,
   mealPlanInputFrom,
@@ -283,6 +289,11 @@ import {
   type MockAiJobOutcome,
 } from './ai-jobs';
 import { MOCK_MEAL_PLAN_KEY, mockMealPlanAnswer, readMockMealPlanSettings } from './meal-plan-ai';
+import {
+  MOCK_WORKOUT_PROGRAM_KEY,
+  mockWorkoutProgramAnswer,
+  readMockWorkoutProgramSettings,
+} from './workout-program-ai';
 import { FOOD_LOG_DAYS } from '../foods';
 import { ownRecipeOf, recipeIdsOf } from '../meal-plan';
 
@@ -400,8 +411,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v20: spec 028). */
-export const MOCK_DB_KEY = 'pt.mock-db.v20';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v21: spec 030). */
+export const MOCK_DB_KEY = 'pt.mock-db.v21';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -1986,6 +1997,113 @@ export function createMockApiClient({
       return { status: 'started', job };
     },
 
+    // The AI program (spec 030), in the API's order, with the rule-based chooser.
+    startWorkoutProgramAi: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(WorkoutProgramAiRequestSchema, body);
+      if (checkClientDates({ today: request.localDate }, now())) {
+        throw fail('validation_error', { localDate: 'implausible' });
+      }
+      const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+      const allowance = mockEntitlements(plan, record, now()).features.workout_program;
+      if (allowance.cap === 0) throw fail('not_entitled');
+      const me = await client.me();
+      const profile = me.profile;
+      if (!profile || !workoutProgramAiOffered(profile.safetyFlags)) {
+        throw fail('programs_unavailable');
+      }
+      const today = request.localDate;
+      const termKind = voiceSafetyKind(request.preference);
+      if (termKind) {
+        const flagsChanged = voiceSafetyRaisesSoftStop(termKind);
+        if (flagsChanged && record.profile) raiseEdSoftStop(record, record.profile, today);
+        persist();
+        return { status: 'safety', kind: termKind, flagsChanged };
+      }
+      const { clientRequestId, ...asked } = request;
+      const { workouts } = await client.listWorkouts({
+        from: addDays(today, -(PROGRAM_AI_LIMITS.frequentExercisesDays - 1)),
+        to: today,
+      });
+      const entries = workouts.flatMap((w) =>
+        w.exercises.map((e) => ({ exerciseId: e.exerciseId, localDate: w.localDate })),
+      );
+      const start = workoutProgramAiSlice({
+        profile,
+        request: asked,
+        catalog: MOCK_EXERCISES,
+        frequentExercises: frequentExerciseKeys(entries, MOCK_EXERCISES),
+      });
+      switch (start.type) {
+        case 'unavailable':
+        case 'stop':
+          throw fail('programs_unavailable');
+        case 'screen_required':
+          throw fail('injury_screen_required');
+        case 'no_gym_days':
+          throw fail('validation_error', { plannedActivities: 'no_strength' });
+      }
+      const same = record.aiJobs.find((j) => j.clientRequestId === clientRequestId);
+      if (same) {
+        const job = readMockJob(same, now());
+        persist();
+        return { status: 'started', job };
+      }
+      const running = record.aiJobs
+        .filter((j) => j.kind === 'workout_program')
+        .map((j) => readMockJob(j, now()))
+        .find((j) => j.status === 'running');
+      if (running) {
+        persist();
+        return { status: 'job_running', job: running };
+      }
+      if (allowance.remaining === 0) throw fail('ai_cap_reached');
+
+      const settings = readMockWorkoutProgramSettings(storage?.getItem(MOCK_WORKOUT_PROGRAM_KEY));
+      let outcome: MockAiJobOutcome;
+      if (settings.fail) {
+        outcome = { failure: settings.fail };
+      } else {
+        const es = start.slice.locale === 'es';
+        const result = workoutProgramFromAi({
+          slice: start.slice,
+          request: asked,
+          injury: start.injury,
+          output: mockWorkoutProgramAnswer(start.slice),
+          catalog: MOCK_EXERCISES,
+          flags: profile.safetyFlags,
+          names: {
+            program: es ? 'Programa con IA' : 'AI program',
+            session: (i) => `${es ? 'Sesión' : 'Session'} ${'ABCDEF'[i] ?? i + 1}`,
+          },
+          newId: () => globalThis.crypto.randomUUID(),
+        });
+        outcome = result ? { result } : { failure: 'invalid_output' };
+      }
+      const at = now().toISOString();
+      const stored: MockAiJob = {
+        id: globalThis.crypto.randomUUID(),
+        kind: 'workout_program',
+        status: 'running',
+        step: 'reading',
+        failure: null,
+        result: null,
+        startedAt: at,
+        finishedAt: null,
+        seenAt: null,
+        input: asked,
+        snapshot: start.slice,
+        createdAt: at,
+        clientRequestId,
+        outcome,
+        stepMs: settings.stepMs,
+      };
+      record.aiJobs.push(stored);
+      const job = readMockJob(stored, now());
+      persist();
+      return { status: 'started', job };
+    },
+
     removeTargetOverride: async () => {
       const { user, record } = await authenticateWithConsent();
       const override = record.targetOverride;
@@ -2111,6 +2229,8 @@ export function createMockApiClient({
         ...record.profile,
         trainingExperience: update.experience,
         equipmentAccess: update.equipment,
+        // Spec 030 AC5: without the field the stored areas stay.
+        injuryAreas: update.injuryAreas ?? record.profile.injuryAreas,
       };
       persist();
       return toMe(user.userId, record);
@@ -2126,7 +2246,23 @@ export function createMockApiClient({
       const { id } = parse(ProgramIdParamSchema, { id: programId });
       const request = parse(ProgramUpsertRequestSchema, body);
       if (inFuture(request.recordedAt)) throw fail('validation_error', { recordedAt: 'in_future' });
-      const program = programFromRequest(id, request, loggable(record));
+      // Spec 030 AC11: the job and the origin `ai` only for the user's own succeeded program job.
+      const job = request.aiJobId ? record.aiJobs.find((j) => j.id === request.aiJobId) : undefined;
+      const fromJob =
+        request.origin === 'ai' &&
+        job?.kind === 'workout_program' &&
+        readMockJob(job, now()).status === 'succeeded';
+      const program = programFromRequest(
+        id,
+        fromJob
+          ? request
+          : {
+              ...request,
+              aiJobId: null,
+              origin: request.origin === 'ai' ? 'user' : request.origin,
+            },
+        loggable(record),
+      );
       if ('error' in program) {
         if (program.error === 'exercise_not_found') {
           throw fail('not_found', { exerciseId: 'not_found' });

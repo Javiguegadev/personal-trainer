@@ -5,6 +5,7 @@
  * and the pinned source record; the ids are fixed so a reload keeps the mock workout log valid.
  */
 import type {
+  BodyArea,
   Equipment,
   Exercise,
   ExerciseCategory,
@@ -25,6 +26,50 @@ type Row = [
   equipment: Equipment[],
   popularity: number,
 ];
+
+/** The areas each exercise loads (spec 030), as `exercises.csv` has them. */
+const LOAD_AREAS: Record<string, BodyArea[]> = {
+  'press-banca': ['shoulder', 'elbow', 'wrist_hand'],
+  'press-banca-inclinado': ['shoulder', 'elbow', 'wrist_hand'],
+  'press-banca-mancuernas': ['shoulder', 'elbow', 'wrist_hand'],
+  'press-inclinado-mancuernas': ['shoulder', 'elbow', 'wrist_hand'],
+  'aperturas-mancuernas': ['shoulder', 'elbow'],
+  'cruces-polea': ['shoulder', 'elbow'],
+  'contractor-pecho': ['shoulder', 'elbow'],
+  flexiones: ['shoulder', 'elbow', 'wrist_hand'],
+  dominadas: ['shoulder', 'elbow', 'wrist_hand'],
+  'dominadas-supinas': ['shoulder', 'elbow', 'wrist_hand'],
+  'jalon-pecho': ['shoulder', 'elbow', 'wrist_hand'],
+  'remo-barra': ['shoulder', 'elbow', 'wrist_hand', 'lower_back'],
+  'remo-mancuerna': ['shoulder', 'elbow', 'wrist_hand'],
+  'remo-polea-baja': ['shoulder', 'elbow', 'wrist_hand'],
+  'peso-muerto': ['wrist_hand', 'lower_back', 'hip', 'knee'],
+  'peso-muerto-rumano': ['wrist_hand', 'lower_back', 'hip'],
+  'press-militar': ['shoulder', 'elbow', 'wrist_hand', 'lower_back'],
+  'press-hombros-mancuernas': ['shoulder', 'elbow', 'wrist_hand'],
+  'elevaciones-laterales': ['shoulder'],
+  'elevaciones-frontales': ['shoulder'],
+  'curl-barra': ['elbow', 'wrist_hand'],
+  'curl-barra-z': ['elbow', 'wrist_hand'],
+  'curl-mancuernas': ['elbow', 'wrist_hand'],
+  'curl-alterno': ['elbow', 'wrist_hand'],
+  'curl-martillo': ['elbow', 'wrist_hand'],
+  'curl-predicador': ['elbow', 'wrist_hand'],
+  'triceps-polea': ['elbow', 'wrist_hand'],
+  'triceps-cuerda': ['elbow', 'wrist_hand'],
+  'press-frances': ['elbow', 'wrist_hand'],
+  'fondos-triceps': ['shoulder', 'elbow', 'wrist_hand'],
+  sentadilla: ['neck', 'shoulder', 'lower_back', 'hip', 'knee'],
+  'sentadilla-goblet': ['lower_back', 'hip', 'knee'],
+  prensa: ['lower_back', 'hip', 'knee'],
+  'extension-cuadriceps': ['knee'],
+  zancadas: ['hip', 'knee', 'ankle_foot'],
+  'curl-femoral-tumbado': ['knee'],
+  'hip-thrust': ['hip'],
+  plancha: ['shoulder', 'elbow', 'lower_back'],
+  crunch: ['neck'],
+  'cinta-correr': ['hip', 'knee', 'ankle_foot'],
+};
 
 const ROWS: Row[] = [
   [
@@ -591,7 +636,7 @@ export const MOCK_EXERCISES: Exercise[] = ROWS.map(
     primaryMuscles,
     secondaryMuscles,
     equipment,
-    loadAreas: [],
+    loadAreas: LOAD_AREAS[key] ?? [],
     popularity,
     source: MOCK_EXERCISE_SOURCE,
   }),

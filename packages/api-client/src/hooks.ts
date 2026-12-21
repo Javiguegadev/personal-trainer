@@ -214,6 +214,11 @@ import {
   withoutSeenJob,
 } from './ai-jobs';
 import { mealPlanAiStartMutationOptions } from './meal-plan-ai';
+import {
+  workoutProgramAiStartMutationOptions,
+  type WorkoutProgramSave,
+  type WorkoutProgramUndo,
+} from './workout-program-ai';
 import type { DeviceContext } from '@pt/core';
 
 export const queryKeys = {
@@ -1174,6 +1179,51 @@ export function createApiHooks(api: ApiClient) {
     useStartMealPlanAi: () => {
       const queryClient = useQueryClient();
       return useMutation(mealPlanAiStartMutationOptions(api, queryClient));
+    },
+
+    /**
+     * "Crear con IA" (spec 030 AC8): starts the AI program's job, needs a connection; the job is then
+     * followed with `useAiJob`. Rejects with `not_entitled`, `programs_unavailable`,
+     * `injury_screen_required` or `ai_cap_reached`.
+     */
+    useStartWorkoutProgramAi: () => {
+      const queryClient = useQueryClient();
+      return useMutation(workoutProgramAiStartMutationOptions(api, queryClient));
+    },
+
+    /**
+     * "Guardar programa" and "Deshacer" (spec 030 AC11, AC12): offline-safe writes of the `training`
+     * queue, in order. Build them with `workoutProgramSave` and `workoutProgramUndo`.
+     */
+    useSaveWorkoutProgram: () => {
+      const saveProgram = useMutation<ProgramResponse, unknown, SaveProgramVariables>({
+        mutationKey: trainingKeys.saveProgram,
+      });
+      const deleteProgram = useMutation<ProgramResponse, unknown, DeleteProgramVariables>({
+        mutationKey: trainingKeys.deleteProgram,
+      });
+      const planWorkouts = useMutation<
+        PlanWorkoutChangesResponse,
+        unknown,
+        SavePlanWorkoutsVariables
+      >({ mutationKey: planKeys.saveWorkouts });
+      const plan = (changes: PlanChanges, locale: Locale) => {
+        for (const variables of planWriteVariables(changes, locale).workouts) {
+          planWorkouts.mutate(variables);
+        }
+      };
+      return {
+        save: (saved: WorkoutProgramSave, locale: Locale): void => {
+          if (saved.deletePrevious) deleteProgram.mutate(saved.deletePrevious);
+          saveProgram.mutate(saved.save);
+          plan(saved.placements.changes, locale);
+        },
+        undo: (undo: WorkoutProgramUndo, locale: Locale): void => {
+          deleteProgram.mutate(undo.deleteNew);
+          if (undo.restorePrevious) saveProgram.mutate(undo.restorePrevious);
+          plan(undo.plan, locale);
+        },
+      };
     },
 
     useCancelAiJob: () => {

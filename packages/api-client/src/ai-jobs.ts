@@ -4,7 +4,7 @@
  * polled every `AI_JOB_LIMITS.pollMs` while it runs (AC3); the unseen list tells the app which jobs
  * finished while it was closed or on another screen (AC4).
  */
-import { AI_JOB_LIMITS, type AiJob } from '@pt/contracts';
+import { AI_JOB_LIMITS, type AiJob, type AiJobKind } from '@pt/contracts';
 import { queryOptions, skipToken, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
 
@@ -69,4 +69,43 @@ export function setAiJob(queryClient: QueryClient, job: AiJob): void {
 /** A job marked seen leaves the unseen list at once. */
 export function withoutSeenJob(queryClient: QueryClient, id: string): void {
   queryClient.setQueryData<AiJob[]>(aiJobKeys.unseen, (jobs) => jobs?.filter((j) => j.id !== id));
+}
+
+/**
+ * The AI job of a kind Today tells about (spec 025 part c, spec 030 AC8): the one this device asked for
+ * while it is still being prepared, or the newest finished one not seen yet, ready (with a valid
+ * result) or failed. A cancelled job is never told about.
+ */
+export type AiJobCard<R> =
+  | { kind: 'running'; job: AiJob }
+  | { kind: 'ready'; job: AiJob; result: R }
+  | { kind: 'failed'; job: AiJob };
+
+export function aiJobCard<R>(
+  kind: AiJobKind,
+  /** The finished job's result, or null when it has no valid one. */
+  resultOf: (job: AiJob) => R | null,
+  /** `GET /me/ai-jobs?unseen=true`. */
+  unseen: readonly AiJob[] | undefined,
+  /** The job this device asked for and has not shown yet, as last read. */
+  followed: AiJob | undefined,
+): AiJobCard<R> | null {
+  if (followed?.kind === kind && followed.status === 'running') {
+    return { kind: 'running', job: followed };
+  }
+  const jobs = new Map<string, AiJob>();
+  for (const job of unseen ?? []) jobs.set(job.id, job);
+  // The followed job as last read is fresher than the list.
+  if (followed) jobs.set(followed.id, followed);
+  const newest = [...jobs.values()]
+    .filter(
+      (job) =>
+        job.kind === kind &&
+        job.seenAt === null &&
+        (job.status === 'succeeded' || job.status === 'failed'),
+    )
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  if (!newest) return null;
+  const result = resultOf(newest);
+  return result ? { kind: 'ready', job: newest, result } : { kind: 'failed', job: newest };
 }

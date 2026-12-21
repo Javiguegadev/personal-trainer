@@ -61,6 +61,7 @@ import {
   AiJobRunningResponseSchema,
   AiJobStartResponseSchema,
   MealPlanAiSafetyResponseSchema,
+  WorkoutProgramAiSafetyResponseSchema,
   EntitlementsResponseSchema,
   FavouriteFoodsResponseSchema,
   FoodLogResponseSchema,
@@ -131,6 +132,8 @@ import {
   type AiJobStartResponse,
   type MealPlanAiRequest,
   type MealPlanAiSafetyResponse,
+  type WorkoutProgramAiRequest,
+  type WorkoutProgramAiSafetyResponse,
   type EntitlementsResponse,
   type FavouriteFoodsResponse,
   type Food,
@@ -339,6 +342,12 @@ export type MealPlanAiStartResult =
   | { status: 'started'; job: AiJob }
   | { status: 'job_running'; job: AiJob }
   | MealPlanAiSafetyResponse;
+
+/** What `POST /me/workout-programs/ai` answers (spec 030), as the AI menu's start. */
+export type WorkoutProgramAiStartResult =
+  | { status: 'started'; job: AiJob }
+  | { status: 'job_running'; job: AiJob }
+  | WorkoutProgramAiSafetyResponse;
 
 /** The time-out of the AI calls (drafts, label photo, daily feedback, the assistant). */
 const AI = { timeoutMs: API_TIMEOUTS.aiMs } as const;
@@ -1143,6 +1152,26 @@ export function createApiClient({
       });
       const json: unknown = await res.json();
       if (res.status === 200) return MealPlanAiSafetyResponseSchema.parse(json);
+      if (res.status === 409) {
+        return { status: 'job_running', job: AiJobRunningResponseSchema.parse(json).job };
+      }
+      return { status: 'started', job: AiJobStartResponseSchema.parse(json).job };
+    },
+
+    /**
+     * `POST /me/workout-programs/ai` (spec 030): starts the AI program's job. Rejects with 400
+     * `injury_screen_required`, 403 `not_entitled` or `programs_unavailable` and 429 `ai_cap_reached`.
+     */
+    startWorkoutProgramAi: async (
+      body: WorkoutProgramAiRequest,
+    ): Promise<WorkoutProgramAiStartResult> => {
+      const res = await send('/me/workout-programs/ai', {
+        method: 'POST',
+        json: body,
+        okStatuses: [409],
+      });
+      const json: unknown = await res.json();
+      if (res.status === 200) return WorkoutProgramAiSafetyResponseSchema.parse(json);
       if (res.status === 409) {
         return { status: 'job_running', job: AiJobRunningResponseSchema.parse(json).job };
       }
