@@ -77,6 +77,13 @@ export const FEATURES = {
    * Medium effort and 16000 tokens (thinking included) are provisional until the meal plan eval runs.
    */
   meal_plan: { model: MODELS.opus, effort: 'medium', maxTokens: 16_000, maxToolRounds: 0 },
+  /**
+   * The AI workout program (spec 030, premium): the model picks sessions and exercises by key from the
+   * allowed catalog list of the user turn, reads `guidelines-v2` with `get_guideline` (three rounds at
+   * most) and answers through a non-strict `answer` tool; core checks every pick and number (AC9). Opus
+   * 5.5 (planning). Medium effort and 16000 tokens are provisional until the program eval runs (AC14).
+   */
+  workout_program: { model: MODELS.opus, effort: 'medium', maxTokens: 16_000, maxToolRounds: 3 },
 } as const satisfies Record<string, FeatureConfig>;
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;
