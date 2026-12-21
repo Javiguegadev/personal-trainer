@@ -304,7 +304,7 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] ai · [x] api · [x] client · [x] ui · [ ] e2e · [ ] eval
+- [x] contracts · [x] db · [x] core · [x] ai · [x] api · [x] client · [x] ui · [x] e2e · [ ] eval
 - Migration `0028` applied and `import:exercises` run on dev (2026-12-21).
 - Decisions taken during implementation:
   - D1: the slice carries the other activities' labels ("fútbol"), screened with the safety lists: a
@@ -346,3 +346,7 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
     with "¿Vas a ir?", nerve stop), the wait and "Seguir en Hoy", Today's card (running, ready),
     `?job=`, the preview with sources and "Carga tu rodilla", the fallback, the replace confirmation,
     "Deshacer", "Quitar este plan" and no programs left today.
+  - E2E `workout-program-ai.spec.ts` (7 tests on the mock): the knee left out with the preview, the
+    save with its 12 sessions and "Deshacer"; replacing a routine; the nerve stop and the conservative
+    program; the starter routine in place of the AI one; Today's card and "Quitar este plan"; none on
+    `beta`; a safety term ending AI programs.

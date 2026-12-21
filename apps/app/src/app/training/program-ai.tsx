@@ -291,6 +291,7 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
             variant="ghost"
             label={a.back}
             onPress={() => setPhase({ kind: 'form', notice: null })}
+            testID="program-ai-safety-back"
           />
         }
       >
