@@ -15,6 +15,7 @@ import {
 import { authenticatedRole, authUid } from 'drizzle-orm/supabase';
 import {
   activityKindEnum,
+  bodyAreaEnum,
   equipmentAccessEnum,
   intensityEnum,
   jobActivityEnum,
@@ -110,6 +111,11 @@ export const trainingProfiles = pgTable(
     /** The routine wizard's answers (spec 010 AC14); null until then. */
     experience: trainingExperienceEnum('experience'),
     equipment: equipmentAccessEnum('equipment'),
+    /** The areas of the last injury screen of the AI program (spec 030 AC5), to prefill it. */
+    injuryAreas: bodyAreaEnum('injury_areas')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()

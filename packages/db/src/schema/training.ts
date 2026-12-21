@@ -17,8 +17,10 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { authenticatedRole, authUid } from 'drizzle-orm/supabase';
+import { aiJobs } from './ai';
 import {
   activityTypeEnum,
+  bodyAreaEnum,
   equipmentEnum,
   exerciseCategoryEnum,
   exerciseOriginEnum,
@@ -73,6 +75,11 @@ export const exercises = pgTable(
       .notNull()
       .default(sql`'{}'`),
     equipment: equipmentEnum('equipment')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    /** The body areas it loads (spec 030, curated in the catalog); empty for custom exercises. */
+    loadAreas: bodyAreaEnum('load_areas')
       .array()
       .notNull()
       .default(sql`'{}'`),
@@ -257,6 +264,8 @@ export const workoutPrograms = pgTable(
     origin: programOriginEnum('origin').notNull(),
     /** The template it came from (`full-body-ab`); null when built by hand. */
     templateKey: text('template_key'),
+    /** The AI job that wrote it (spec 030, origin `ai`); null for any other routine. */
+    aiJobId: uuid('ai_job_id').references(() => aiJobs.id, { onDelete: 'set null' }),
     /** Device time of the write: the later one wins, also against a delete (AC22). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),

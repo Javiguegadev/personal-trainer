@@ -1,5 +1,6 @@
 import {
   ActivityKindSchema,
+  BodyAreaSchema,
   CheckinSourceSchema,
   CommunityStatusSchema,
   ConsentKindSchema,
@@ -83,6 +84,8 @@ export const trainingExperienceEnum = pgEnum(
 );
 export const equipmentAccessEnum = pgEnum('equipment_access', values(EquipmentAccessSchema));
 export const programOriginEnum = pgEnum('program_origin', values(ProgramOriginSchema));
+/** The body areas an exercise loads and an injury screen names (spec 030). */
+export const bodyAreaEnum = pgEnum('body_area', values(BodyAreaSchema));
 export const stressLevelEnum = pgEnum('stress_level', values(StressLevelSchema));
 export const workShiftEnum = pgEnum('work_shift', values(WorkShiftSchema));
 export const checkinSourceEnum = pgEnum('checkin_source', values(CheckinSourceSchema));

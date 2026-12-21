@@ -11,12 +11,13 @@ import {
 } from './build';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const HEADER = 'key,source_id,popularity,tracking,name_es,synonyms_es,name_en,synonyms_en';
+const HEADER =
+  'key,source_id,popularity,tracking,name_es,synonyms_es,name_en,synonyms_en,load_areas';
 
 describe('parseExerciseCatalog (spec 009 AC1)', () => {
   it('parses names, synonyms and tracking', () => {
     const { entries, errors } = parseExerciseCatalog(
-      `${HEADER}\npress-banca,Barbell_Bench_Press_-_Medium_Grip,10,weight_reps,Press de banca,press banca | banca plana,Bench press,flat bench\n`,
+      `${HEADER}\npress-banca,Barbell_Bench_Press_-_Medium_Grip,10,weight_reps,Press de banca,press banca | banca plana,Bench press,flat bench,shoulder|elbow | wrist_hand\n`,
     );
     expect(errors).toEqual([]);
     expect(entries).toEqual([
@@ -29,6 +30,7 @@ describe('parseExerciseCatalog (spec 009 AC1)', () => {
         nameEn: 'Bench press',
         synonymsEs: ['press banca', 'banca plana'],
         synonymsEn: ['flat bench'],
+        loadAreas: ['shoulder', 'elbow', 'wrist_hand'],
       },
     ]);
   });
@@ -37,14 +39,17 @@ describe('parseExerciseCatalog (spec 009 AC1)', () => {
     const { entries, errors } = parseExerciseCatalog(
       [
         HEADER,
-        'a,A,5,reps,Uno,,One,',
-        'Bad Key,B,5,reps,Dos,,Two,',
-        'a,C,5,reps,Tres,,Three,',
-        'd,A,5,reps,Cuatro,,Four,',
-        'e,E,11,reps,Cinco,,Five,',
-        'f,F,5,laps,Seis,,Six,',
-        'g,G,5,reps,uno,,Seven,',
+        'a,A,5,reps,Uno,,One,,-',
+        'Bad Key,B,5,reps,Dos,,Two,,-',
+        'a,C,5,reps,Tres,,Three,,-',
+        'd,A,5,reps,Cuatro,,Four,,-',
+        'e,E,11,reps,Cinco,,Five,,-',
+        'f,F,5,laps,Seis,,Six,,-',
+        'g,G,5,reps,uno,,Seven,,-',
         'h,H,5,reps',
+        'i,I,5,reps,Nueve,,Nine,,',
+        'j,J,5,reps,Diez,,Ten,,knee|spleen',
+        'k,K,5,reps,Once,,Eleven,,knee|knee',
       ].join('\n'),
     );
     expect(entries.map((e) => e.key)).toEqual(['a']);
@@ -55,8 +60,12 @@ describe('parseExerciseCatalog (spec 009 AC1)', () => {
       [6, 'e: popularity must be 1–10'],
       [7, 'f: unknown tracking "laps"'],
       [8, 'g: duplicate name_es "uno"'],
-      [9, 'expected 8 fields, got 4'],
+      [9, 'expected 9 fields, got 4'],
+      [10, 'i: load_areas is required (write - for none)'],
+      [11, 'j: unknown load area "spleen"'],
+      [12, 'k: duplicate load area'],
     ]);
+    expect(entries[0]?.loadAreas).toEqual([]);
   });
 
   it('rejects a wrong header', () => {
@@ -69,6 +78,22 @@ describe('parseExerciseCatalog (spec 009 AC1)', () => {
     expect(errors).toEqual([]);
     expect(entries.length).toBeGreaterThanOrEqual(150);
     expect(entries.length).toBeLessThanOrEqual(220);
+  });
+
+  it('says which areas every catalog exercise loads (spec 030): only two load none', () => {
+    const text = readFileSync(resolve(here, '../catalog/exercises.csv'), 'utf8');
+    const { entries } = parseExerciseCatalog(text);
+    const byKey = new Map(entries.map((e) => [e.key, e.loadAreas]));
+    expect(entries.filter((e) => e.loadAreas.length === 0).map((e) => e.key)).toEqual([
+      'bicho-muerto',
+      'press-pallof',
+    ]);
+    // A few anchors of the curation (provisional until the professional review).
+    expect(byKey.get('sentadilla')).toEqual(expect.arrayContaining(['knee', 'hip', 'lower_back']));
+    expect(byKey.get('peso-muerto')).toEqual(expect.arrayContaining(['lower_back', 'hip']));
+    expect(byKey.get('press-banca')).toEqual(['shoulder', 'elbow', 'wrist_hand']);
+    expect(byKey.get('extension-cuadriceps')).toEqual(['knee']);
+    expect(byKey.get('elevaciones-laterales')).toEqual(['shoulder']);
   });
 });
 
@@ -120,13 +145,14 @@ describe('mapSourceExercise (spec 009 AC1)', () => {
 
 describe('buildExerciseRows (spec 009 AC1)', () => {
   const { entries } = parseExerciseCatalog(
-    `${HEADER}\npress-banca,Barbell_Bench_Press_-_Medium_Grip,10,weight_reps,Press de banca,,Bench press,\nfantasma,Ghost,3,reps,Fantasma,,Ghost,\n`,
+    `${HEADER}\npress-banca,Barbell_Bench_Press_-_Medium_Grip,10,weight_reps,Press de banca,,Bench press,,shoulder\nfantasma,Ghost,3,reps,Fantasma,,Ghost,,-\n`,
   );
   const report = buildExerciseRows(entries, new Map([[record().id, record()]]));
 
   it('imports the entries with a source record and skips the others', () => {
     expect(report.rows.map((r) => r.key)).toEqual(['press-banca']);
     expect(report.rows[0]?.equipment).toEqual(['barbell']);
+    expect(report.rows[0]?.loadAreas).toEqual(['shoulder']);
     expect(report.skipped).toEqual([{ key: 'fantasma', reason: 'unknown record Ghost' }]);
   });
 

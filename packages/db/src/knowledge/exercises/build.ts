@@ -1,10 +1,13 @@
 /**
  * The curated exercise catalog (`catalog/exercises.csv`, spec 009 AC1): which free-exercise-db records
- * we use, how each one is tracked, and the names and synonyms we wrote. Category, muscles and equipment
+ * we use, how each one is tracked, the names and synonyms we wrote, and the body areas each one loads
+ * (spec 030; `-` when none, provisional until the professional review). Category, muscles and equipment
  * always come from the source record, mapped to our enums.
  */
 import {
+  BodyAreaSchema,
   ExerciseTrackingSchema,
+  type BodyArea,
   type Equipment,
   type ExerciseCategory,
   type ExerciseTracking,
@@ -21,6 +24,7 @@ export const EXERCISE_CATALOG_COLUMNS = [
   'synonyms_es',
   'name_en',
   'synonyms_en',
+  'load_areas',
 ] as const;
 
 export interface ExerciseCatalogEntry {
@@ -32,6 +36,8 @@ export interface ExerciseCatalogEntry {
   nameEn: string;
   synonymsEs: string[];
   synonymsEn: string[];
+  /** The body areas it loads (spec 030): the AI program leaves it out when one of them is painful. */
+  loadAreas: BodyArea[];
 }
 
 export interface ExerciseCatalogParseResult {
@@ -70,9 +76,18 @@ export function parseExerciseCatalog(text: string): ExerciseCatalogParseResult {
       });
       return;
     }
-    const [key, sourceId, popularity, tracking, nameEs, synonymsEs, nameEn, synonymsEn] = cells.map(
-      (cell) => cell.trim(),
-    ) as [string, string, string, string, string, string, string, string];
+    const [key, sourceId, popularity, tracking, nameEs, synonymsEs, nameEn, synonymsEn, areas] =
+      cells.map((cell) => cell.trim()) as [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+      ];
     const fail = (reason: string) => errors.push({ line, reason: `${key || '?'}: ${reason}` });
     if (!KEY.test(key)) return fail('key must be kebab-case ASCII');
     if (keys.has(key)) return fail('duplicate key');
@@ -85,6 +100,12 @@ export function parseExerciseCatalog(text: string): ExerciseCatalogParseResult {
     if (!nameEs || !nameEn) return fail('name_es and name_en are required');
     if (nameEs.length > NAME_MAX || nameEn.length > NAME_MAX) return fail('name too long');
     if (names.has(nameEs.toLowerCase())) return fail(`duplicate name_es "${nameEs}"`);
+    // Spec 030: every row says which areas it loads; `-` is written for none, so a blank is a miss.
+    if (!areas) return fail('load_areas is required (write - for none)');
+    const loadAreas = areas === '-' ? [] : areas.split('|').map((a) => a.trim());
+    const badArea = loadAreas.find((a) => !BodyAreaSchema.safeParse(a).success);
+    if (badArea !== undefined) return fail(`unknown load area "${badArea}"`);
+    if (new Set(loadAreas).size !== loadAreas.length) return fail('duplicate load area');
     keys.add(key);
     records.add(sourceId);
     names.add(nameEs.toLowerCase());
@@ -97,6 +118,7 @@ export function parseExerciseCatalog(text: string): ExerciseCatalogParseResult {
       nameEn,
       synonymsEs: list(synonymsEs),
       synonymsEn: list(synonymsEn),
+      loadAreas: loadAreas as BodyArea[],
     });
   });
   return { entries, errors };

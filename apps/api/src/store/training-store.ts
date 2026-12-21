@@ -197,8 +197,7 @@ function toExercise(row: ExerciseRow): Exercise {
     primaryMuscles: row.primaryMuscles,
     secondaryMuscles: row.secondaryMuscles,
     equipment: row.equipment,
-    // Spec 030: read from `exercises.load_areas` from the db step on.
-    loadAreas: [],
+    loadAreas: row.loadAreas,
     popularity: row.popularity,
     source: row.source,
   };
