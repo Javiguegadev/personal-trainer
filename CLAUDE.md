@@ -232,4 +232,12 @@ pnpm format
   done on 2026-12-18 on `feat/spec-029-knowledge-base` (from the spec 028 branch); no migration, no
   consent change. The Claude Fable 5.2 fidelity review passed on 2026-12-18 (63 passages, 2 overstated
   rewritten). Left: the professional review of `docs/knowledge/guidelines-review.md` before 030 ships.
-- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (025c, 030, 032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 025 part (c) (the AI menu: the form's preference, a `meal_plan` job on Claude Opus 5.5 effort
+  medium that picks dish versions by refs, core checks and scales them, a reason per day, the free
+  menu on any failure, Today's card): done with E2E on 2026-12-21 on `feat/spec-025c-ai-meal-plan`
+  (from the spec 029 branch); no migration; consent `2026-12-v18`. The eval passed on 2026-12-21
+  after a prompt fix (judge variety 4.62, tastes 4.78, 0 rules broken, 0.065 USD a plan). It found
+  that a disliked group ("pescado") was checked only by name: now it leaves out the group (D50, free
+  menu too). Left: the phone check, a read of the copy and of the eval report, the professional
+  review of the 50 eval profiles, D33, D36 and D50.
+- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (030, 032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).

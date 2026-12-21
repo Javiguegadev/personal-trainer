@@ -394,9 +394,27 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
     reason's claim must hold in the lists ("como pediste" for the preference, "que sueles comer" for a
     frequent food, "como te gusta" for a dish rated 4 or 5). Core also drops number words from two
     ("cinco minutos", "ten-minute") and "light" / "ligero" from the reasons (D38).
-  - The eval found a gap of parts (a) and (b): a dislike that names a food group ("pescado") is
-    checked only by name, so no fish dish is left out (profile es-21: hake, cod, salmon, tuna and
-    prawns), and D39 withholds it from the model as "already a rule". Asked the human.
+  - D50 (the human's answer, 2026-12-21; 02d2a72). The eval found a gap of parts (a) and (b): a
+    dislike that names a food group was checked only by name, so "pescado" left every fish dish in
+    the menu (profile es-21: hake, cod, salmon, tuna), and D39 withheld it from the model as "already
+    a rule". Now a dislike that names a whole group (`dislikedGroup` in `@pt/core`: pescado, marisco,
+    frutos secos, lácteos, carne, legumbres, and their English words, with or without an article)
+    leaves out the group in the free and the AI menus and their changes: its allergen tags (fish;
+    crustaceans and molluscs; nuts and peanuts; milk), its diet (carne: the pescatarian dishes) or its
+    foods by name (pulses: lentejas, garbanzos, alubias…); own recipes by the names' allergens. A
+    single food ("merluza", "leche") or a part of a group ("pescado azul", "carne picada") stays a
+    dislike by name; "pescado" does not leave out the shellfish. The eval's checker checks the
+    groups; with the fix es-21's list goes from 46 to 39 dishes, none of them fish. For the
+    professional review: the group words and what each leaves out.
+- 2026-12-21: close. Part (c) complete: AC10–AC13 covered (AC10–AC12 by the core, ai, api and client
+  tests and `apps/e2e/tests/meal-plan-ai.spec.ts`, AC13 by the eval above). Left for the human: the
+  phone check in Expo Go (the form's "Con IA" part and its count, the wait in steps and "Seguir en
+  Hoy", the preview's reasons and lines, Today's card); a read of the `mealPlan.ai.*` copy in es and en
+  and of the eval report (`apps/api/evals/meal-plan/reports/2026-12-21.md`, not in git: the reasons
+  and a sample of menus); the professional review of the 50 eval profiles (AC13), D33, D36, D50 and
+  the Open questions; on production, nothing new for part (c) beyond spec 028's steps (no migration;
+  consent `2026-12-v18` ships with the code), plus parts (a) and (b)'s `0022`, `import:foods` and
+  `import:dishes`.
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three
