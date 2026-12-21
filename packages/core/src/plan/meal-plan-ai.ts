@@ -172,6 +172,11 @@ const REASON_BLOCKED: readonly RegExp[] = [
   /\bcura\b|\bcurar|\bpreven|\bprevent|\binmun|\bimmun|\bdefensas|inflam|\bantioxid|\bcolesterol|\bcholesterol|\bdiabet|\bgluc|\binsulin|\bhipertens|\bblood (pressure|sugar)|\bmetabol|\bhormon|\bintestin|\bgut\b|\bheal|\bcures?\b|\bboost|\bsaludabl|\bdigest/,
   // Number words: the model never states an amount.
   /\bmil\b|\bcien\b|\bdoble\b|\bmitad\b|\bdouble\b|\bhalf\b|\btriple\b/,
+  // Number words from two (eval 2026-12-21: "cinco minutos", "ten-minute"); "un" and "one" stay.
+  /\b(dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta)\b/,
+  /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty)\b/,
+  // "Light" reads as fewer calories (eval 2026-12-21; the light version is the app's word, not the reason's).
+  /\blight\b|\bliger[oa]s?\b/,
 ];
 
 /**

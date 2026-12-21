@@ -657,6 +657,13 @@ describe('screenMealPlanReason (AC10, AC16, D38)', () => {
       'Acelera el metabolismo',
       'Boost your immunity',
       'El doble de proteína',
+      // Number words and "light" (eval 2026-12-21).
+      'Batido en cinco minutos para empezar el día',
+      'Cena lista en diez minutos',
+      'Dos cenas de pescado esta semana',
+      'A ten-minute dinner for Friday',
+      'Three quick dinners on weeknights',
+      'A light lunch with the fish you like',
       '   ',
     ]) {
       expect(screenMealPlanReason(text), text).toBeNull();
