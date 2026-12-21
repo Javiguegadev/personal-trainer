@@ -125,6 +125,7 @@ export interface ProfileWrite {
     | 'week'
     | 'trainingExperience'
     | 'equipmentAccess'
+    | 'injuryAreas'
     | 'energyCalibrationKcal'
   > & {
     jobActivity: JobActivity;

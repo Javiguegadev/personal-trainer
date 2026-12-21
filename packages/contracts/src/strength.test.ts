@@ -125,6 +125,6 @@ describe('strength contracts (spec 024)', () => {
   });
 
   it('raises the consent version: the text names the anonymous aggregate use (AC14)', () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v18');
+    expect(CONSENT_VERSION).toBe('2026-12-v19');
   });
 });

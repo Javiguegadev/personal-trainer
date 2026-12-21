@@ -195,6 +195,8 @@ function toProfile(
     },
     trainingExperience: training?.experience ?? null,
     equipmentAccess: training?.equipment ?? null,
+    // Spec 030: read from `training_profiles.injury_areas` from the API step on.
+    injuryAreas: [],
     energyCalibrationKcal: row.energyCalibrationKcal,
   };
 }

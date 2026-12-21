@@ -208,6 +208,7 @@ const draft: ProgramDraft = {
   name: 'Rutina',
   origin: 'template',
   templateKey: 'full-body-ab',
+  aiJobId: null,
   sessions: [A, B],
 };
 
@@ -364,6 +365,7 @@ describe('programFromRequest (spec 010 AC16, AC22)', () => {
       name: 'Rutina',
       origin: 'template',
       templateKey: 'full-body-ab',
+      aiJobId: null,
       recordedAt: '2026-11-20T10:00:00.000Z',
       sessions: [
         {

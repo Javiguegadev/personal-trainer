@@ -755,6 +755,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       name: 'Rutina AC24',
       origin: 'template' as const,
       templateKey: 'full-body-ab',
+      aiJobId: null,
       sessions: [
         { id: sessionA, name: 'Rutina A', exercises: [target(3)] },
         { id: sessionB, name: 'Rutina B', exercises: [target(2)] },

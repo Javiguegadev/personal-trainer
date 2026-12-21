@@ -87,6 +87,7 @@ const routine = (
     name: 'Rutina de Ana',
     origin: 'user',
     templateKey: null,
+    aiJobId: null,
     sessions: [
       {
         id: SESSION_A,

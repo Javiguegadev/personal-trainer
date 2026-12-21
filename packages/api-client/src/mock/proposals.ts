@@ -246,7 +246,7 @@ export function createMockProposals<R extends MockProRecord>(ctx: MockProposalCo
     const { name, origin, templateKey, sessions } = program;
     return {
       kind: 'routine',
-      program: { name, origin, templateKey, sessions },
+      program: { name, origin, templateKey, aiJobId: null, sessions },
       base: payload.base,
     };
   }
@@ -323,6 +323,7 @@ export function createMockProposals<R extends MockProRecord>(ctx: MockProposalCo
         name: program.name,
         origin: program.origin,
         templateKey: program.templateKey,
+        aiJobId: null,
         sessions: program.sessions.map((s) => ({
           id: s.id,
           name: s.name,

@@ -174,7 +174,11 @@ async function routineContent(
     });
   }
   const { name, origin, templateKey, sessions } = program;
-  return { kind: 'routine', program: { name, origin, templateKey, sessions }, base: payload.base };
+  return {
+    kind: 'routine',
+    program: { name, origin, templateKey, aiJobId: null, sessions },
+    base: payload.base,
+  };
 }
 
 /** `POST /pro/clients/{clientId}/proposals` (AC11–AC13, AC18 limit, AC21). */
@@ -379,6 +383,7 @@ async function routineApplication(
     name: program.name,
     origin: program.origin,
     templateKey: program.templateKey,
+    aiJobId: null,
     sessions: program.sessions.map((s) => ({
       id: s.id,
       name: s.name,

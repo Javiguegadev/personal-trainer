@@ -591,6 +591,7 @@ export const MOCK_EXERCISES: Exercise[] = ROWS.map(
     primaryMuscles,
     secondaryMuscles,
     equipment,
+    loadAreas: [],
     popularity,
     source: MOCK_EXERCISE_SOURCE,
   }),

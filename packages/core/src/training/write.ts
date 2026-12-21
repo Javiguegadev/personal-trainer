@@ -133,6 +133,7 @@ export function customExercise(
     primaryMuscles: request.primaryMuscle ? [request.primaryMuscle] : [],
     secondaryMuscles: [],
     equipment: [],
+    loadAreas: [],
     popularity: 0,
     source: null,
   };

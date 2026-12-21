@@ -266,6 +266,7 @@ describe('customExercise', () => {
       primaryMuscles: ['chest'],
       secondaryMuscles: [],
       equipment: [],
+      loadAreas: [],
       popularity: 0,
       source: null,
     });

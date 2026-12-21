@@ -51,6 +51,7 @@ function profile(over: Partial<StoredProfile> = {}): StoredProfile {
     week: EMPTY_WEEK,
     trainingExperience: null,
     equipmentAccess: null,
+    injuryAreas: [],
     energyCalibrationKcal: 0,
     ...over,
   };

@@ -50,6 +50,7 @@ const request = (over: Partial<ProgramUpsertRequest> = {}): ProgramUpsertRequest
   name: 'Rutina de inicio',
   origin: 'template',
   templateKey: 'full-body-ab',
+  aiJobId: null,
   sessions: [
     {
       id: sessionId(1),

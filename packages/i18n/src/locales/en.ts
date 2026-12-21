@@ -3618,6 +3618,8 @@ export const en: DeepStringRecord<typeof es> = {
     job_running: 'One is already running. Wait for it to finish.',
     job_finished: 'It had already finished.',
     menus_unavailable: 'Proposed menus are not available right now.',
+    programs_unavailable: 'AI programs are not available right now.',
+    injury_screen_required: 'Before we build the program, tell us how your injury is.',
     internal_error: 'Something went wrong on the server. Please try again.',
     server_busy: 'The server is very busy right now. Try again in a few seconds.',
     network: 'No connection to the server. Check your network.',

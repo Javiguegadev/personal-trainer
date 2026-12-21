@@ -65,6 +65,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   job_running: 'A job of this kind is already running',
   job_finished: 'The job already finished',
   menus_unavailable: 'Proposed menus are not available for this profile',
+  programs_unavailable: 'AI workout programs are not available for this profile',
+  injury_screen_required: 'The injury screen must be answered first',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

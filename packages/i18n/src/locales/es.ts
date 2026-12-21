@@ -3650,6 +3650,8 @@ export const es = {
     job_running: 'Ya hay una en marcha. Espera a que termine.',
     job_finished: 'Ya había terminado.',
     menus_unavailable: 'Los menús propuestos no están disponibles ahora.',
+    programs_unavailable: 'Los programas con IA no están disponibles ahora.',
+    injury_screen_required: 'Antes de crear el programa, cuéntanos cómo está tu lesión.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
     server_busy: 'El servidor está muy ocupado ahora mismo. Vuelve a intentarlo en unos segundos.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',

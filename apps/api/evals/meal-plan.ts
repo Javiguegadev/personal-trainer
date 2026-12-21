@@ -135,6 +135,7 @@ function buildCase(
     week: EMPTY_WEEK,
     trainingExperience: null,
     equipmentAccess: null,
+    injuryAreas: [],
     energyCalibrationKcal: 0,
   };
   const weights: WeightEntry[] = [21, 14, 7, 0].map((daysAgo) => ({

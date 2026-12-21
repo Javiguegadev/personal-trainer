@@ -33,6 +33,7 @@ const catalogExercise = (n: number, name: string, over: Partial<Exercise> = {}):
   primaryMuscles: ['chest'],
   secondaryMuscles: [],
   equipment: [],
+  loadAreas: [],
   popularity: 50,
   source: 'wger',
   ...over,
@@ -155,6 +156,7 @@ describe('routineProposalPayload: the proposal from the editor (AC12)', () => {
     name: '  Rutina de Ana  ',
     origin: 'template',
     templateKey: 'full-body-ab',
+    aiJobId: null,
     sessions: [
       {
         id: uuid(11),
@@ -176,6 +178,7 @@ describe('routineProposalPayload: the proposal from the editor (AC12)', () => {
         name: 'Rutina de Ana',
         origin: 'template',
         templateKey: 'full-body-ab',
+        aiJobId: null,
         sessions: [
           {
             id: uuid(11),

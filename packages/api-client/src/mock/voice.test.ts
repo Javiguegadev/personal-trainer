@@ -247,6 +247,7 @@ describe('mock backend: voice commands (spec 021)', () => {
       name: 'Rutina',
       origin: 'user',
       templateKey: null,
+      aiJobId: null,
       sessions: [{ id: '91000000-0000-4000-8000-00000000000a', name: 'Rutina A', exercises: [] }],
       recordedAt: NOW.toISOString(),
       locale: 'es',

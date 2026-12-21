@@ -80,6 +80,8 @@ async function loadPrograms(db: Reader, where: SQL | undefined): Promise<StoredP
     name: row.name,
     origin: row.origin,
     templateKey: row.templateKey,
+    // Spec 030: read from `workout_programs.ai_job_id` from the API step on.
+    aiJobId: null,
     sessions: sessions
       .filter((s) => s.programId === row.id)
       .map((s) => ({
@@ -195,6 +197,8 @@ function toExercise(row: ExerciseRow): Exercise {
     primaryMuscles: row.primaryMuscles,
     secondaryMuscles: row.secondaryMuscles,
     equipment: row.equipment,
+    // Spec 030: read from `exercises.load_areas` from the db step on.
+    loadAreas: [],
     popularity: row.popularity,
     source: row.source,
   };

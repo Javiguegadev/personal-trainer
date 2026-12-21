@@ -9,6 +9,7 @@
 import {
   EMPTY_WEEK,
   type AssistantContext,
+  type BodyArea,
   type DietaryPrefs,
   type Locale,
   type MealItem,
@@ -75,6 +76,7 @@ const PROGRAM: Program = {
   name: 'Full body',
   origin: 'template',
   templateKey: 'full-body-ab',
+  aiJobId: null,
   sessions: [SESSION_A, SESSION_B],
   recordedAt: '2026-10-01T09:00:00.000Z',
 };
@@ -216,6 +218,7 @@ const base = {
   onboardingCompletedAt: '2026-09-20T10:00:00.000Z',
   trainingExperience: null,
   equipmentAccess: null,
+  injuryAreas: [] as BodyArea[],
   energyCalibrationKcal: 0,
   injuries: null,
 } as const;

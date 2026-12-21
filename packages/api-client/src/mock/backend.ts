@@ -566,6 +566,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   job_running: 'A job of this kind is already running',
   job_finished: 'The job already finished',
   menus_unavailable: 'Proposed menus are not available for this profile',
+  programs_unavailable: 'AI workout programs are not available for this profile',
+  injury_screen_required: 'The injury screen must be answered first',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -622,6 +624,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   job_running: 409,
   job_finished: 409,
   menus_unavailable: 403,
+  programs_unavailable: 403,
+  injury_screen_required: 400,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -2047,6 +2051,7 @@ export function createMockApiClient({
         week: record.profile?.week ?? EMPTY_WEEK,
         trainingExperience: record.profile?.trainingExperience ?? null,
         equipmentAccess: record.profile?.equipmentAccess ?? null,
+        injuryAreas: record.profile?.injuryAreas ?? [],
         energyCalibrationKcal: record.profile?.energyCalibrationKcal ?? 0,
       };
       record.dietaryPrefs = input.dietaryPrefs;

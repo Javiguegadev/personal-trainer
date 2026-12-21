@@ -51,6 +51,7 @@ const routine = (
     name: 'Rutina de Ana',
     origin: 'user',
     templateKey: null,
+    aiJobId: null,
     sessions: [
       {
         id: SESSION,
@@ -190,6 +191,7 @@ describe('mock proposals: deciding (spec 022 AC15–AC18)', () => {
       name: 'Mi rutina',
       origin: 'user',
       templateKey: null,
+      aiJobId: null,
       sessions: [{ id: SESSION, name: 'Fuerza', exercises: [] }],
       recordedAt: new Date(w.now().getTime() + 60_000).toISOString(),
       locale: 'es',

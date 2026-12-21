@@ -180,6 +180,29 @@ export type TrainingExperience = z.infer<typeof TrainingExperienceSchema>;
 export const EquipmentAccessSchema = z.enum(['full_gym', 'home_dumbbells', 'bodyweight']);
 export type EquipmentAccess = z.infer<typeof EquipmentAccessSchema>;
 
+/**
+ * A body area that an exercise loads and that an injury may make painful (spec 030): the injury screen
+ * asks for them, and the AI program leaves out the exercises that load them.
+ */
+export const BODY_AREAS = [
+  'neck',
+  'shoulder',
+  'elbow',
+  'wrist_hand',
+  'lower_back',
+  'hip',
+  'knee',
+  'ankle_foot',
+] as const;
+export const BodyAreaSchema = z.enum(BODY_AREAS);
+export type BodyArea = z.infer<typeof BodyAreaSchema>;
+
+/** A list of distinct body areas (the injury screen, an exercise's `loadAreas`). */
+export const BodyAreasSchema = z
+  .array(BodyAreaSchema)
+  .max(BODY_AREAS.length)
+  .refine((areas) => new Set(areas).size === areas.length, { message: 'Repeated area' });
+
 export const DietTypeSchema = z.enum(['omnivore', 'vegetarian', 'vegan', 'pescatarian', 'other']);
 export type DietType = z.infer<typeof DietTypeSchema>;
 
@@ -379,6 +402,8 @@ export const ProfileSchema = z.object({
   /** Set by the routine wizard (spec 010 AC14); null until then. */
   trainingExperience: TrainingExperienceSchema.nullable(),
   equipmentAccess: EquipmentAccessSchema.nullable(),
+  /** The areas of the last injury screen (spec 030 AC5), to prefill it; empty for a profile read before. */
+  injuryAreas: BodyAreasSchema.default([]),
   /**
    * The sum of the weekly reviews' accepted corrections of the energy estimate (spec 014), within
    * ±`REVIEW_RULES.calibrationMaxKcal`. 0 for a profile read before spec 014.
@@ -406,10 +431,14 @@ export const WeekRequestSchema = z
   });
 export type WeekRequest = z.infer<typeof WeekRequestSchema>;
 
-/** `PUT /me/training-profile` (spec 010 AC14): the wizard's answers. */
+/**
+ * `PUT /me/training-profile` (spec 010 AC14): the wizard's answers; the AI program's form also sends the
+ * areas of its injury screen (spec 030 AC5). Without `injuryAreas` the stored areas stay.
+ */
 export const TrainingProfileUpdateSchema = z.object({
   experience: TrainingExperienceSchema,
   equipment: EquipmentAccessSchema,
+  injuryAreas: BodyAreasSchema.optional(),
 });
 export type TrainingProfileUpdate = z.infer<typeof TrainingProfileUpdateSchema>;
 

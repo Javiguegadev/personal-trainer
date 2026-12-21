@@ -218,6 +218,7 @@ export async function seedVoiceUser(t: TestApp): Promise<void> {
     name: 'Mi rutina',
     origin: 'user',
     templateKey: null,
+    aiJobId: null,
     sessions: [
       {
         id: SESSIONS.torso,

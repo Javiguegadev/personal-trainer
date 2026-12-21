@@ -354,6 +354,7 @@ export class FakeStore implements Store {
       week: rows.profile?.week ?? EMPTY_WEEK,
       trainingExperience: rows.profile?.trainingExperience ?? null,
       equipmentAccess: rows.profile?.equipmentAccess ?? null,
+      injuryAreas: rows.profile?.injuryAreas ?? [],
       // A profile save never changes the calibration (spec 014): only the weekly review does.
       energyCalibrationKcal: rows.profile?.energyCalibrationKcal ?? 0,
     };
@@ -2322,6 +2323,7 @@ export function exerciseCatalogFixture(): Exercise[] {
     primaryMuscles,
     secondaryMuscles: [],
     equipment,
+    loadAreas: [],
     popularity,
     source: 'free-exercise-db',
   });

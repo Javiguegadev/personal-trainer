@@ -31,6 +31,7 @@ export function profile(over: Partial<Profile> = {}): Profile {
     week: EMPTY_WEEK,
     trainingExperience: null,
     equipmentAccess: null,
+    injuryAreas: [],
     energyCalibrationKcal: 0,
     ...over,
   };

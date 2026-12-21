@@ -86,6 +86,7 @@ const programBody: ProgramUpsertRequest = {
   name: 'Rutina',
   origin: 'user',
   templateKey: null,
+  aiJobId: null,
   sessions: [{ id: '91000000-0000-4000-8000-00000000000a', name: 'Rutina A', exercises: [] }],
   recordedAt: '2026-11-11T10:00:00.000Z',
   locale: 'es',

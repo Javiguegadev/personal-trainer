@@ -75,6 +75,7 @@ export function programFromRequest(
     name: request.name,
     origin: request.origin,
     templateKey: request.templateKey,
+    aiJobId: request.aiJobId,
     sessions,
     recordedAt: request.recordedAt,
   };
@@ -96,6 +97,7 @@ export function programRequestBody(
     name: draft.name.trim(),
     origin: draft.origin,
     templateKey: draft.templateKey,
+    aiJobId: draft.aiJobId,
     sessions: draft.sessions.map((session) => ({
       id: session.id,
       name: session.name.trim(),
@@ -124,6 +126,7 @@ export function programToDraft(program: Program): ProgramDraft {
     name: program.name,
     origin: program.origin,
     templateKey: program.templateKey,
+    aiJobId: program.aiJobId,
     sessions: program.sessions.map((s) => ({
       ...s,
       exercises: s.exercises.map((e) => ({ ...e })),

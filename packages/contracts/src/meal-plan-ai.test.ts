@@ -106,6 +106,6 @@ describe('the reasons and the safety answer', () => {
 
   it('has a code for menus that are not offered, and the consent names the AI menu', () => {
     expect(ApiErrorCodeSchema.options).toContain('menus_unavailable');
-    expect(CONSENT_VERSION).toBe('2026-12-v18');
+    expect(CONSENT_VERSION).toBe('2026-12-v19');
   });
 });

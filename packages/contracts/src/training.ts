@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IsoDateSchema, LocaleSchema } from './profile';
+import { BodyAreasSchema, IsoDateSchema, LocaleSchema } from './profile';
 import { HealthPlatformSchema } from './record-source';
 
 /**
@@ -148,6 +148,11 @@ export const ExerciseSchema = z.object({
   primaryMuscles: z.array(MuscleGroupSchema),
   secondaryMuscles: z.array(MuscleGroupSchema),
   equipment: z.array(EquipmentSchema),
+  /**
+   * The body areas it loads (spec 030, curated in the catalog): the AI program leaves it out when one of
+   * them is painful. Empty for custom exercises and for a catalog read before spec 030.
+   */
+  loadAreas: BodyAreasSchema.default([]),
   /** Tie-break in search; 0 for custom exercises. */
   popularity: z.number().int(),
   /** `knowledge_sources.id`; null for custom exercises. */
@@ -448,8 +453,8 @@ export const PROGRAM_LIMITS = {
   setsMax: 10,
 } as const;
 
-/** Where a routine comes from: a template of core, or built by hand. E7 adds `ai`. */
-export const ProgramOriginSchema = z.enum(['template', 'user']);
+/** Where a routine comes from: a template of core, built by hand, or an AI program (spec 030). */
+export const ProgramOriginSchema = z.enum(['template', 'user', 'ai']);
 export type ProgramOrigin = z.infer<typeof ProgramOriginSchema>;
 
 const programSets = z.number().int().min(PROGRAM_LIMITS.setsMin).max(PROGRAM_LIMITS.setsMax);
@@ -487,6 +492,11 @@ export const ProgramUpsertRequestSchema = z.object({
   origin: ProgramOriginSchema,
   /** The template it came from (`full-body-ab`); null when built by hand. */
   templateKey: z.string().max(40).nullable(),
+  /**
+   * The `workout_program` job it came from (spec 030 AC11). The API keeps it, and the origin `ai`, only
+   * for the user's own succeeded job; otherwise it stores null and the origin `user`.
+   */
+  aiJobId: z.uuid().nullable().default(null),
   sessions: z
     .array(ProgramSessionInputSchema)
     .min(PROGRAM_LIMITS.sessionsMin)
@@ -523,6 +533,8 @@ export const ProgramSchema = z.object({
   name: z.string(),
   origin: ProgramOriginSchema,
   templateKey: z.string().nullable(),
+  /** The AI job it came from (spec 030); null for any other routine, and for one read before. */
+  aiJobId: z.uuid().nullable().default(null),
   /** In rotation order (A, B, C…). */
   sessions: z.array(ProgramSessionSchema),
   recordedAt: datetime,

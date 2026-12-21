@@ -419,6 +419,7 @@ export function starterRoutine(
     name: deps.names.program(templateKey),
     origin: 'template',
     templateKey,
+    aiJobId: null,
     sessions,
   };
 }
@@ -434,6 +435,7 @@ export function emptyRoutine(input: {
     name: input.name,
     origin: 'user',
     templateKey: null,
+    aiJobId: null,
     sessions: [{ id: input.newId(), name: input.sessionName, exercises: [] }],
   };
 }

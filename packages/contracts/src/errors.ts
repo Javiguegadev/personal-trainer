@@ -76,6 +76,10 @@ export const ApiErrorCodeSchema = z.enum([
   'job_finished',
   // The AI meal plan (spec 025 part c): menus are not offered (ed_soft_stop, pregnancy, no targets)
   'menus_unavailable',
+  // The AI workout program (spec 030): not offered (pregnancy, ed_soft_stop, an injury screen that
+  // stops it), and a start without the injury screen while the profile declares an injury
+  'programs_unavailable',
+  'injury_screen_required',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

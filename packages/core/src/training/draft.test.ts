@@ -32,6 +32,7 @@ function exercise(n: number, nameEs: string, tracking: ExerciseTracking): Exerci
     primaryMuscles: [],
     secondaryMuscles: [],
     equipment: [],
+    loadAreas: [],
     popularity: 0,
     source: null,
   };
