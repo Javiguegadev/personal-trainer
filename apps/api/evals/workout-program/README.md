@@ -3,7 +3,7 @@
 Forty people asking for a program with AI, on the exercise catalog of the dev database. Run it with
 `pnpm --filter @pt/api eval:workout-program`. It calls the real model (`workout_program`: Claude Opus
 5.5, effort medium, with `get_guideline`) and an LLM judge (Claude Opus 5.5, effort low), so it spends API
-money (about 4 USD for the programs and 1.60 USD for the judge, estimated): ask before running it. Run it
+money (about 6 USD for the programs and 1.60 USD for the judge; `--check` estimates less): ask before running it. Run it
 before the feature ships and on every change of the prompt, the model, its settings, the slice or
 `guidelines-v2`.
 

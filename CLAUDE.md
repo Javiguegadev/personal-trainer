@@ -240,4 +240,13 @@ pnpm format
   that a disliked group ("pescado") was checked only by name: now it leaves out the group (D50, free
   menu too). Left: the phone check, a read of the copy and of the eval report, the professional
   review of the 50 eval profiles, D33, D36 and D50.
-- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (030, 032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 030 (AI workout programs: the form with an injury screen decided by `core`, a `workout_program`
+  job on Claude Opus 5.5 effort medium with `get_guideline`, core checks, trims, caps and places it, the
+  preview in the editor, the routine and up to four weeks of planned sessions with "Deshacer" and "Quitar
+  este plan", the starter routine on any failure): done with E2E on 2026-12-22 on
+  `feat/spec-030-ai-workout-programs` (from the spec 025c branch); migration `0028` applied and
+  `import:exercises` run on dev; consent `2026-12-v19`. The eval passed on 2026-12-22 (40 of 40 valid, 0
+  rules broken, judge fit 4.83, balance 4.25, 0.148 USD a program). Left: the phone check, a read of the
+  copy and of the eval report (11 of 40 summaries not shown, texts not all true in 12), the professional
+  review and the legal check (Open questions), `0028` and `import:exercises` on production.
+- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).

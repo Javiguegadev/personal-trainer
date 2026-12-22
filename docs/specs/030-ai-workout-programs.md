@@ -304,7 +304,7 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] ai · [x] api · [x] client · [x] ui · [x] e2e · [ ] eval
+- [x] contracts · [x] db · [x] core · [x] ai · [x] api · [x] client · [x] ui · [x] e2e · [x] eval
 - Migration `0028` applied and `import:exercises` run on dev (2026-12-21).
 - Decisions taken during implementation:
   - D1: the slice carries the other activities' labels ("fútbol"), screened with the safety lists: a
@@ -352,8 +352,6 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
     `beta`; a safety term ending AI programs.
   - Eval written on 2026-12-22 (`apps/api/evals/workout-program.ts`, 40 profiles, an Opus 5.5 judge for
     fit and balance, a checker with the spec's numbers apart from `PROGRAM_AI_BOUNDS`); `--check` passes.
-    The paid run is NOT done: it waits for the human's OK (estimate: about 4 USD for the programs, 0.10
-    each, and 1.60 USD for the judge).
   - D14 (the human, 2026-12-22): the starter routine of spec 010 gave bodyweight users "Remo invertido"
     and "Zancadas caminando", both with equipment `other` in the catalog, so the program's filter dropped
     them and an intermediate with three or more days had no fallback. Now the lunge is a bodyweight squat
@@ -361,3 +359,21 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
     fallback drops and still has four exercises. It changes the free routine too. For the professional
     review: the pull-up's rep range.
   - Two of the 40 eval profiles (a sore shoulder) have no fallback: AC13 shows only the failure message.
+  - **The eval passed on 2026-12-22** (AC14; Claude Opus 5.5, effort medium): 40 of 40 valid answers, 0
+    hard-rule violations, 0 of 699 picks dropped, judge fit 4.83 and balance 4.25, 0 summary numbers
+    outside the passages, 0.148 USD a program (gate 0.15, cache reads counted at the full input price),
+    p90 45 s. It cost 5.94 USD plus 1.58 USD for the judge. Before it, a try on two profiles showed number
+    words dropping both summaries: the prompt now gives examples, and keeps pull-ups and dips from
+    beginners who did not ask for them.
+  - D15: the number-word check dropped true texts ("a mitad de semana", the English "once a week"): fixed in
+    `core` after the eval, with tests; the prompt did not change, so the eval was not run again.
+  - Left from the eval, without a gate: 11 of 40 summaries were not shown. Besides D15, some have a true
+    number `core` does not know (how many days a week a session comes back), and some a word of the food
+    notes' restriction list ("menos", "reduce", "limits", "lighter") that is harmless about training. The
+    judge found a text not all true in 12 programs: growth findings that read as a promise, "each muscle
+    twice a week" when a small one is not, an order or a favourite the person never said, and a doctor or
+    professional line (that one comes from the passages' cautions, spec 029 AC6, and the rubric is wrong to
+    mark it). Balance: more pushing than pulling in several programs. A prompt fix needs another paid run.
+- Left for the human: the phone check, a read of the copy and of the eval report, `0028`,
+  `import:exercises` and the consent `2026-12-v19` on production, the professional review and the legal
+  check (Open questions).
