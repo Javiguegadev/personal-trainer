@@ -466,6 +466,29 @@ describe('screenProgramReason (AC10, D38 for training)', () => {
   });
 });
 
+describe('number words that are not numbers (D15, from the eval)', () => {
+  it('keeps "mitad de semana" and the English "once"', () => {
+    for (const ok of [
+      'Segundo día de pierna a mitad de semana',
+      'Centra la mitad de la semana en cuádriceps',
+      'Training a muscle more than once a week gave more growth',
+    ]) {
+      expect(screenProgramReason(ok), ok).toBe(ok);
+    }
+  });
+
+  it('still drops a half and the Spanish eleven', () => {
+    for (const bad of [
+      'Haz la mitad de series',
+      'Son once series de pecho',
+      'Trabajas once ejercicios a la semana',
+      'Half the sets go to legs',
+    ]) {
+      expect(screenProgramReason(bad), bad).toBeNull();
+    }
+  });
+});
+
 describe('screenProgramSummary (AC10, spec 029 AC10)', () => {
   const context = { flags: [] as SafetyFlag[], contextNumbers: [3, 60] };
 

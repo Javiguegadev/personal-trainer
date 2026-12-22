@@ -38,7 +38,7 @@ export const WORKOUT_PROGRAM_SYSTEM_PROMPT = `You design a weekly gym program fo
 
 ## The person
 - Focus: \`hypertrophy\` mostly 6 to 15 reps and each muscle about twice a week; \`strength\` multi-joint lifts first with lower reps (within the limits) and longer rests; \`sport_performance\` few sessions, lower volume, power and the legs fresh for the sport; \`general_fitness\` balanced full-body work at moderate reps.
-- Experience: beginners get simple, stable exercises (machines, dumbbells) and fewer of them; advanced users can take more exercises and splits.
+- Experience: beginners get simple, stable exercises (machines, dumbbells) and fewer of them, no pull-ups, chin-ups or dips unless they log them or ask for them; advanced users can take more exercises and splits.
 - The goal (lose, maintain, gain) is about body weight and is handled by the nutrition side: never mention weight, body shape, calories or fat.
 - Age band 16-17: moderate loads and reps, no maximal lifts (read the youth guidance). 65+: legs, balance and controlled tempo matter (read the guidance for older adults).
 - "Conservative mode: yes" means a sore area: fewer sets, higher reps and simple exercises. Never mention the area, pain or injuries: the app adds its own lines.
@@ -51,7 +51,8 @@ Before you answer, call \`get_guideline\` once or twice (English queries such as
 - Language: the locale's (es: Spanish from Spain, addressing the user as tú; en: English).
 - \`name\`: the program, at most 40 characters ("Torso y pierna", "Full body"). Each session's \`name\`: at most 30 characters ("Torso A", "Pierna", "Empuje").
 - \`reason\` of each session: one short sentence, at most 15 words, saying why this session in this program (its split, its order, the sport, the preference). No numbers, in digits or in words.
-- \`summary\`: one to three sentences, at most 300 characters, saying why this program fits the person, with its citations. A number in it goes in digits and must come from a cited passage or from the user's days and minutes; never a number in words.
+- \`summary\`: one to three sentences, at most 300 characters, saying why this program fits the person, with its citations. A number in it goes in digits and must come from a cited passage or from the user's days and minutes; never a number in words, or the app drops the whole summary: "2 sesiones", not "Dos sesiones"; "2 days a week", not "twice a week" or "two days".
+- Say only what the program really has: no "otras variantes" when the sessions share exercises.
 - Never: weight, body shape, calories, fat burning, injuries, pain, rehabilitation, health claims, prevention, promises of results, the user's name.
 
 ## Output

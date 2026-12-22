@@ -303,10 +303,14 @@ const PROGRAM_TEXT_BLOCKED: readonly RegExp[] = [
   /\bgarantiz|\bguarant|\bpromet|\bpromis|\bseguro que\b|\bin \w+ weeks\b|\ben \w+ semanas\b/,
 ];
 
-/** Amounts and counts in words: a number is written as digits, so `core` can check it. */
+/**
+ * Amounts and counts in words: a number is written as digits, so `core` can check it. "Mitad de semana"
+ * is a day, not an amount, and "once a week" or "than once" is English, not the Spanish eleven (D15).
+ */
 const NUMBER_WORDS: readonly RegExp[] = [
-  /\bmil\b|\bcien\b|\bdoble\b|\bmitad\b|\bdouble\b|\bhalf\b|\btriple\b|\btwice\b/,
-  /\b(dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|noventa)\b/,
+  /\bmil\b|\bcien\b|\bdoble\b|\bmitad\b(?! de (la )?semana\b)|\bdouble\b|\bhalf\b|\btriple\b|\btwice\b/,
+  /\b(dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|doce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|noventa)\b/,
+  /(?<!\b(than|only|just|at) )\bonce\b(?! (a|per|every|each|you|the) )/,
   /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety)\b/,
 ];
 
