@@ -24,6 +24,7 @@ export * from './review';
 export * from './safety';
 export * from './strength';
 export * from './training';
+export * from './training-adaptation';
 export * from './voice';
 export * from './water';
 export * from './week';

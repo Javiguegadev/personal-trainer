@@ -75,6 +75,8 @@ import {
   AiJobStartResponseSchema,
   MealPlanAiSafetyResponseSchema,
   WorkoutProgramAiSafetyResponseSchema,
+  AdaptationDecisionResponseSchema,
+  TrainingAdaptationResponseSchema,
   EntitlementsResponseSchema,
   FavouriteFoodsResponseSchema,
   FoodLogResponseSchema,
@@ -146,6 +148,11 @@ import {
   type MealPlanAiRequest,
   type MealPlanAiSafetyResponse,
   type WorkoutProgramAiRequest,
+  type AdaptationDecisionRequest,
+  type AdaptationDecisionResponse,
+  type AdaptationExplainRequest,
+  type TrainingAdaptationQuery,
+  type TrainingAdaptationResponse,
   type WorkoutProgramAiSafetyResponse,
   type EntitlementsResponse,
   type FavouriteFoodsResponse,
@@ -355,6 +362,12 @@ export type MealPlanAiStartResult =
   | { status: 'started'; job: AiJob }
   | { status: 'job_running'; job: AiJob }
   | MealPlanAiSafetyResponse;
+
+/** The week's explanation job (spec 031 AC7): started or found (202), or another one running (409). */
+export interface AdaptationExplainResult {
+  status: 'started' | 'job_running';
+  job: AiJob;
+}
 
 /** What `POST /me/workout-programs/ai` answers (spec 030), as the AI menu's start. */
 export type WorkoutProgramAiStartResult =
@@ -1233,6 +1246,47 @@ export function createApiClient({
       }
       return { status: 'started', job: AiJobStartResponseSchema.parse(json).job };
     },
+
+    /**
+     * `GET /me/training-adaptation?today=` (spec 031): the week's proposal, computed on its first read,
+     * and the lighter week. Rejects with 403 `not_entitled` or `programs_unavailable`.
+     */
+    getTrainingAdaptation: ({
+      today,
+    }: TrainingAdaptationQuery): Promise<TrainingAdaptationResponse> =>
+      request(`/me/training-adaptation?today=${today}`, TrainingAdaptationResponseSchema),
+
+    /** `POST …/{weekStart}/explain` (AC7): one job a week; a repeat answers the same one. */
+    explainTrainingAdaptation: async (
+      weekStart: string,
+      body: AdaptationExplainRequest,
+    ): Promise<AdaptationExplainResult> => {
+      const res = await send(`/me/training-adaptation/${weekStart}/explain`, {
+        method: 'POST',
+        json: body,
+        okStatuses: [409],
+      });
+      const json: unknown = await res.json();
+      return res.status === 409
+        ? { status: 'job_running', job: AiJobRunningResponseSchema.parse(json).job }
+        : { status: 'started', job: AiJobStartResponseSchema.parse(json).job };
+    },
+
+    /** `POST …/{weekStart}/decision` (AC10): 409 `adaptation_decided` or `adaptation_stale`. */
+    decideTrainingAdaptation: (
+      weekStart: string,
+      body: AdaptationDecisionRequest,
+    ): Promise<AdaptationDecisionResponse> =>
+      request(`/me/training-adaptation/${weekStart}/decision`, AdaptationDecisionResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `DELETE …/{weekStart}/decision`: "Deshacer" (AC13). */
+    undoTrainingAdaptation: (weekStart: string): Promise<AdaptationDecisionResponse> =>
+      request(`/me/training-adaptation/${weekStart}/decision`, AdaptationDecisionResponseSchema, {
+        method: 'DELETE',
+      }),
 
     /** `DELETE /me/target-override`: "Volver a mis objetivos calculados" (spec 022 AC17). */
     removeTargetOverride: (): Promise<MeResponse> =>

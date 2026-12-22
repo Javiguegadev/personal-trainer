@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 /**
  * TanStack Query bindings. Query options are plain factories (testable without React);
  * `createApiHooks(api)` binds them to one client so every screen and platform reuses them.
@@ -125,6 +126,14 @@ import {
   type SaveTrainingProfileVariables,
   type SaveWorkoutVariables,
 } from './training';
+import {
+  adaptationKeys,
+  decideAdaptationMutationOptions,
+  dismissAdaptation,
+  explainAdaptationMutationOptions,
+  trainingAdaptationQueryOptions,
+  undoAdaptationMutationOptions,
+} from './training-adaptation';
 import { meKey, strengthKey } from './keys';
 import { mealPlanSourcesState, recipeIdsOf, type MealPlanSourcesState } from './meal-plan';
 import {
@@ -1260,6 +1269,58 @@ export function createApiHooks(api: ApiClient) {
           plan(undo.plan, locale);
         },
       };
+    },
+
+    /**
+     * The weekly training proposal and the lighter week (spec 031). Kept offline: the live session reads
+     * the lighter week without a connection (AC16).
+     */
+    useTrainingAdaptation: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({
+        ...trainingAdaptationQueryOptions(api, today),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** The week whose card was closed on this device, and how to close one (AC1, AC3). */
+    useAdaptationDismissal: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<string | null>({
+        queryKey: adaptationKeys.dismissed,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return {
+        dismissedWeek: data,
+        dismiss: (weekStart: string) => dismissAdaptation(queryClient, weekStart),
+      };
+    },
+
+    /** Starts the week's explanation (AC7); the job is then followed with `useAiJob`. */
+    useExplainAdaptation: () => {
+      const queryClient = useQueryClient();
+      return useMutation(explainAdaptationMutationOptions(api, queryClient));
+    },
+
+    /** Reads the proposal again once its job ended: its texts are saved on it. */
+    useRefreshAdaptation: () => {
+      const queryClient = useQueryClient();
+      return useCallback(
+        () => queryClient.invalidateQueries({ queryKey: adaptationKeys.current, exact: true }),
+        [queryClient],
+      );
+    },
+
+    /** "Aplicar N cambios" or "Ahora no" (AC10). Needs a connection. */
+    useDecideAdaptation: () => {
+      const queryClient = useQueryClient();
+      return useMutation(decideAdaptationMutationOptions(api, queryClient));
+    },
+
+    /** "Deshacer" (AC13). Needs a connection. */
+    useUndoAdaptation: () => {
+      const queryClient = useQueryClient();
+      return useMutation(undoAdaptationMutationOptions(api, queryClient));
     },
 
     useCancelAiJob: () => {

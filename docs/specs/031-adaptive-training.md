@@ -280,7 +280,7 @@ session of that exercise with the routine's sets done.
 
 ## Progress
 
-- [x] contracts · [x] db (`0030` on dev) · [x] core · [x] ai · [x] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts · [x] db (`0030` on dev) · [x] core · [x] ai · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] eval
 - Decisions taken during implementation:
   - **D1** One change per exercise; its id is the exercise's id (`deload` for the lighter week). An
     exercise with different ranges in two sessions gets no change.

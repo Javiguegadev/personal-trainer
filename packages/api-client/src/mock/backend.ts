@@ -70,6 +70,12 @@ import {
   MealPlanAiRequestSchema,
   PROGRAM_AI_LIMITS,
   WorkoutProgramAiRequestSchema,
+  AdaptationDecisionRequestSchema,
+  AdaptationExplainRequestSchema,
+  AdaptationWeekParamSchema,
+  TrainingAdaptationAiResultSchema,
+  TrainingAdaptationQuerySchema,
+  ADAPTATION_RULES,
   VOICE_COMMAND_LIMITS,
   PLAN_LIMITS,
   PlanMealChangesRequestSchema,
@@ -223,6 +229,14 @@ import {
   memoryPatterns,
   memoryScreen,
   frequentExerciseKeys,
+  adaptationOffered,
+  adaptationSlice,
+  adaptationTextsFromAi,
+  adaptationWeek,
+  applyAdaptation,
+  trainingAdaptation,
+  undoAdaptation,
+  withAiResult,
   workoutProgramAiOffered,
   workoutProgramAiSlice,
   workoutProgramFromAi,
@@ -306,6 +320,12 @@ import {
   readMockWorkoutProgramSettings,
 } from './workout-program-ai';
 import {
+  MOCK_ADAPTATION_KEY,
+  mockAdaptationAnswer,
+  readMockAdaptationSettings,
+  type MockTrainingAdaptation,
+} from './training-adaptation';
+import {
   addMockProposals,
   emptyMemoryRecord,
   exportMockMemories,
@@ -379,6 +399,8 @@ interface UserRecord extends MockProRecord, MockCommunityRecord, MockMemoryRecor
   aiJobs: MockAiJob[];
   /** The weekly reviews, oldest week first (spec 014). */
   weeklyReviews: WeeklyReview[];
+  /** The weekly training proposals, oldest week first (spec 031). */
+  trainingAdaptations: MockTrainingAdaptation[];
   /** When the energy calibration last changed (spec 014 AC5b). */
   calibratedAt: string | null;
   /** Each raise and lift of `ed_soft_stop`, oldest first, never with any text (spec 017 AC1, AC10). */
@@ -434,8 +456,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v22: spec 032). */
-export const MOCK_DB_KEY = 'pt.mock-db.v22';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v23: spec 031). */
+export const MOCK_DB_KEY = 'pt.mock-db.v23';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -710,6 +732,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   planContainers: [],
   aiJobs: [],
   weeklyReviews: [],
+  trainingAdaptations: [],
   calibratedAt: null,
   safetyEvents: [],
   waterEntries: [],
@@ -1072,6 +1095,68 @@ export function createMockApiClient({
    * The exercises a workout may use: the catalog and the user's own, deleted ones included (an old
    * session that used one can still be edited, as in the API).
    */
+  // ── The weekly training proposal (spec 031) ─────────────────────────────────────────────────────
+
+  /** As the API: the plan first, then the profile (AC1, AC15). */
+  const adaptationProfile = async (record: UserRecord): Promise<Profile> => {
+    const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+    if (mockEntitlements(plan, record, now()).features.training_adaptation.cap === 0) {
+      throw fail('not_entitled');
+    }
+    const { profile } = await client.me();
+    if (!profile || !adaptationOffered(profile.safetyFlags)) throw fail('programs_unavailable');
+    return profile;
+  };
+
+  const adaptationMonday = (week: string): string => {
+    const { weekStart } = parse(AdaptationWeekParamSchema, { weekStart: week });
+    if (weekStartOf(weekStart) !== weekStart) {
+      throw fail('validation_error', { weekStart: 'not_monday' });
+    }
+    return weekStart;
+  };
+
+  const trainingManaged = (record: UserRecord) =>
+    record.proLinks.some((l) => l.status === 'active' && l.scopes.includes('training'));
+
+  const adaptationView = ({ deload: _d, before: _b, ...a }: MockTrainingAdaptation) => ({ ...a });
+
+  const currentDeload = (record: UserRecord, today: string) =>
+    record.trainingAdaptations.findLast((a) => a.deload && a.deload.to >= today)?.deload ?? null;
+
+  const liveProgram = (record: UserRecord): Program | null => {
+    const stored = record.programs.find((p) => p.deletedAt === null);
+    return stored ? (({ deletedAt: _, ...p }) => p)(stored) : null;
+  };
+
+  const replaceProgram = (record: UserRecord, program: Program) => {
+    record.programs = record.programs.map((p) =>
+      p.id === program.id ? { ...program, deletedAt: null } : p,
+    );
+  };
+
+  const laterThan = (recordedAt: string) =>
+    new Date(Math.max(now().getTime(), Date.parse(recordedAt) + 1)).toISOString();
+
+  /** The texts of a job that ended, on a proposal still open. */
+  const settleAdaptation = (record: UserRecord, adaptation: MockTrainingAdaptation) => {
+    const stored = record.aiJobs.find((j) => j.id === adaptation.aiJobId);
+    if (!stored || adaptation.texts !== null) return;
+    const result = TrainingAdaptationAiResultSchema.safeParse(readMockJob(stored, now()).result);
+    if (result.success) Object.assign(adaptation, withAiResult(adaptation, result.data));
+    persist();
+  };
+
+  const adaptationDecision = (
+    record: UserRecord,
+    adaptation: MockTrainingAdaptation,
+    today: string,
+  ) => ({
+    adaptation: adaptationView(adaptation),
+    program: liveProgram(record),
+    deload: currentDeload(record, today),
+  });
+
   const loggable = (record: UserRecord): Map<string, LoggableExercise> =>
     new Map<string, LoggableExercise>([
       ...exerciseById,
@@ -2168,6 +2253,198 @@ export function createMockApiClient({
       const job = readMockJob(stored, now());
       persist();
       return { status: 'started', job };
+    },
+
+    getTrainingAdaptation: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(TrainingAdaptationQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = await adaptationProfile(record);
+      const deload = currentDeload(record, today);
+      if (trainingManaged(record)) return { adaptation: null, deload, managedByProfessional: true };
+      const base = { deload, managedByProfessional: false };
+      const weekStart = adaptationWeek(today);
+      const stored = record.trainingAdaptations.find((a) => a.weekStart === weekStart);
+      if (stored) {
+        settleAdaptation(record, stored);
+        return { ...base, adaptation: adaptationView(stored) };
+      }
+      const program = liveProgram(record);
+      if (!program) return { ...base, adaptation: null };
+      const sunday = addDays(weekStart, 6);
+      const plannedFrom = addDays(weekStart, -7 * (ADAPTATION_RULES.fewSessionsWeeks - 1));
+      const draft = trainingAdaptation({
+        weekStart,
+        today,
+        profile,
+        program,
+        workouts: liveWorkouts(record),
+        checkins: checkinsOf(record, weekStart, sunday),
+        catalog: [...MOCK_EXERCISES, ...ownExercises(record)],
+        plannedSessions: record.plannedWorkouts.filter(
+          (w) =>
+            w.deletedAt === null &&
+            w.kind === 'gym' &&
+            w.localDate >= plannedFrom &&
+            w.localDate <= sunday,
+        ).length,
+        deloads: record.trainingAdaptations.flatMap((a) => a.deload ?? []),
+        previous: record.trainingAdaptations.findLast((a) => a.weekStart < weekStart) ?? null,
+        locale: profile.locale,
+      });
+      if (!draft) return { ...base, adaptation: null };
+      const adaptation: MockTrainingAdaptation = {
+        ...draft,
+        aiJobId: null,
+        texts: null,
+        appliedIds: [],
+        createdAt: now().toISOString(),
+        decidedAt: null,
+        deload: null,
+        before: null,
+      };
+      record.trainingAdaptations.push(adaptation);
+      persist();
+      return { ...base, adaptation: adaptationView(adaptation) };
+    },
+
+    // One job a week (spec 031 AC7), with fixed texts in place of Claude.
+    explainTrainingAdaptation: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const weekStart = adaptationMonday(week);
+      const request = parse(AdaptationExplainRequestSchema, body);
+      const profile = await adaptationProfile(record);
+      const adaptation = record.trainingAdaptations.find((a) => a.weekStart === weekStart);
+      if (!adaptation || trainingManaged(record)) throw fail('not_found');
+      const earlier = record.aiJobs.find((j) => j.id === adaptation.aiJobId);
+      if (earlier) {
+        const job = readMockJob(earlier, now());
+        persist();
+        return { status: 'started', job };
+      }
+      if (adaptation.status !== 'proposed') throw fail('not_found');
+      const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+      if (mockEntitlements(plan, record, now()).features.training_adaptation.remaining === 0) {
+        throw fail('ai_cap_reached');
+      }
+      const slice = adaptationSlice({
+        profile,
+        adaptation,
+        catalog: MOCK_EXERCISES,
+        memories: mockMemoryNotes(record),
+        locale: request.locale,
+        today: now().toISOString().slice(0, 10),
+      });
+      const settings = readMockAdaptationSettings(storage?.getItem(MOCK_ADAPTATION_KEY));
+      const at = now().toISOString();
+      const stored: MockAiJob = {
+        id: globalThis.crypto.randomUUID(),
+        kind: 'training_adaptation',
+        status: 'running',
+        step: 'reading',
+        failure: null,
+        result: null,
+        startedAt: at,
+        finishedAt: null,
+        seenAt: null,
+        input: { weekStart, locale: request.locale },
+        snapshot: slice,
+        createdAt: at,
+        clientRequestId: request.clientRequestId,
+        outcome: settings.fail
+          ? { failure: settings.fail }
+          : {
+              result: adaptationTextsFromAi(mockAdaptationAnswer(slice), {
+                adaptation,
+                slice,
+                catalog: MOCK_EXERCISES,
+                flags: profile.safetyFlags,
+              }),
+            },
+        stepMs: settings.stepMs,
+      };
+      record.aiJobs.push(stored);
+      adaptation.aiJobId = stored.id;
+      const job = readMockJob(stored, now());
+      persist();
+      return { status: 'started', job };
+    },
+
+    decideTrainingAdaptation: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const weekStart = adaptationMonday(week);
+      const request = parse(AdaptationDecisionRequestSchema, body);
+      const invalid = checkClientDates({ today: request.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = await adaptationProfile(record);
+      const adaptation = record.trainingAdaptations.find((a) => a.weekStart === weekStart);
+      if (!adaptation) throw fail('not_found');
+      settleAdaptation(record, adaptation);
+      if (adaptation.status !== 'proposed') throw fail('adaptation_decided');
+      if (record.trainingAdaptations.at(-1) !== adaptation) throw fail('adaptation_stale');
+      if (request.decision === 'accept') {
+        const program = liveProgram(record);
+        if (!program || trainingManaged(record)) throw fail('adaptation_stale');
+        const applied = applyAdaptation({
+          program,
+          changes: adaptation.changes,
+          changeIds: request.changeIds,
+          exercises: loggable(record),
+          facts: {
+            createdAt: adaptation.createdAt,
+            profile,
+            catalog: MOCK_EXERCISES,
+            stats: new Map(
+              buildExerciseStats(exerciseSetRows(record)).map((s) => [s.exerciseId, s]),
+            ),
+          },
+          now: now().toISOString(),
+          today: request.today,
+          locale: request.locale,
+        });
+        if (!applied.ok) throw fail('adaptation_stale');
+        const appliedAt = laterThan(program.recordedAt);
+        replaceProgram(record, { ...applied.program, recordedAt: appliedAt });
+        Object.assign(adaptation, {
+          status: 'accepted',
+          appliedIds: request.changeIds,
+          before: { sessions: program.sessions, appliedAt },
+          deload: applied.deload,
+        });
+      } else {
+        adaptation.status = 'rejected';
+      }
+      adaptation.decidedAt = now().toISOString();
+      persist();
+      return adaptationDecision(record, adaptation, request.today);
+    },
+
+    undoTrainingAdaptation: async (week) => {
+      const { record } = await authenticateWithConsent();
+      const weekStart = adaptationMonday(week);
+      await adaptationProfile(record);
+      const adaptation = record.trainingAdaptations.find((a) => a.weekStart === weekStart);
+      if (!adaptation) throw fail('not_found');
+      if (adaptation.decidedAt === null || record.trainingAdaptations.at(-1) !== adaptation) {
+        throw fail('adaptation_stale');
+      }
+      if (adaptation.before) {
+        const program = liveProgram(record);
+        const back =
+          program && undoAdaptation(program, adaptation.before, laterThan(program.recordedAt));
+        if (!back) throw fail('adaptation_stale');
+        replaceProgram(record, back);
+      }
+      Object.assign(adaptation, {
+        status: 'proposed',
+        appliedIds: [],
+        before: null,
+        deload: null,
+        decidedAt: null,
+      });
+      persist();
+      return adaptationDecision(record, adaptation, now().toISOString().slice(0, 10));
     },
 
     removeTargetOverride: async () => {
@@ -3865,7 +4142,7 @@ export function createMockApiClient({
         },
         // With their numbers and decisions (spec 014 AC16).
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
-        trainingAdaptations: [],
+        trainingAdaptations: record.trainingAdaptations.map(({ before: _, ...a }) => a),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
         // The water counter (spec 023 AC13).
