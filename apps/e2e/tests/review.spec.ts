@@ -423,7 +423,7 @@ test.describe('weekly review, streak and "Lo que sé de ti" (spec 014)', () => {
 
     // AC13, AC11, AC12.
     await expect(about.getByTestId('about-me-intro')).toContainText(
-      'La app solo sabe lo que has introducido y lo que calcula a partir de tus registros.',
+      'Lo que has introducido, lo que la app calcula a partir de tus registros y lo que me has pedido recordar.',
     );
     await expect(about.getByTestId('about-me-download')).toBeVisible();
     await expect(about.getByTestId('about-sex')).toContainText(

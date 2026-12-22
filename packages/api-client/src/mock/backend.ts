@@ -769,7 +769,14 @@ export function createMockApiClient({
       return {};
     }
   })();
-  const persist = () => storage?.setItem(MOCK_DB_KEY, JSON.stringify(db));
+  // Only a change is written: a read that finishes late must not undo what a test put in the storage.
+  let written = JSON.stringify(db);
+  const persist = () => {
+    const next = JSON.stringify(db);
+    if (next === written) return;
+    storage?.setItem(MOCK_DB_KEY, next);
+    written = next;
+  };
   const wait = () =>
     latencyMs > 0
       ? new Promise<void>((resolve) => setTimeout(resolve, latencyMs))

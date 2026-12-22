@@ -228,5 +228,40 @@ memories, flags)`.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] ai · [ ] evals run · [x] api · [x] client · [x] ui · [x] e2e
 - Decisions taken during implementation:
+  - D1: the hash is computed in the API (sha256 of the user id and the normalized text or the pattern key),
+    so `@pt/core` stays without crypto and two accounts never share one.
+  - D2: a diet in a text is refused with the reason `field` and points to "Tus datos". A wish to lose weight
+    gets no pointer: the app does not push that goal.
+  - D3: food memories and `usual_food` patterns also wait in pregnancy, and a memory about food filed under
+    another category waits too (by its words), not only with `ed_soft_stop`.
+  - D4: a safety term in any candidate drops them all; guilt about a food never becomes a pointer to
+    "Alimentos que evitas".
+  - D5: drinks are left out of `usual_food` ("sueles desayunar café solo" would make a habit of a skipped
+    breakfast).
+  - D6: the gym days pattern is only a pointer to "Mi semana": "Ahora no" dismisses it, it is never a memory.
+  - D7: deleting a memory that came from a pattern leaves its key without text, so it is not offered again
+    from the same logs; "Borrar todo lo que recuerdo" erases the keys too.
+  - D8: in an answer, `memory` alone is not a source (`no_citation`): it goes next to one.
+  - D9: `ai_usage.status` is `screened:n` when `n` candidates were refused.
+  - D10: after an answer, only a question the user typed is looked at, never a suggested one; the preference is
+    looked at once the job starts, not when another job was already running.
+  - The edit happens in place, not in a sheet. "Lo que recuerdo" is the first section of "Lo que sé de ti",
+    since it may hold a question for the user; "Privacidad y datos" links to that screen.
+- Migration `0029` is generated and not applied on dev yet; the integration test of the account deletion
+  needs it.
+- The consent text also names what the AI program of spec 030 sends: `2026-12-v19` raised the version but its
+  text had not been changed. `2026-12-v20` carries both.
+- The domain review (2026-12-22) gave 15 findings on the screen and the prompts, all applied.
+- UI on web (mock, 360 px, light and dark): the card under an answer, the chip, the section with a proposal
+  and an edit. No console errors.
+- E2E `memory.spec.ts`: remember, the chip, the section, a refused edit, offline, delete with undo; "No
+  recordar", an unanswered proposal, the switch, delete all; a pointer and the sentences that show nothing;
+  the preference of an AI menu, which the next one reads; a habit from the logs.
+- Evals written on 2026-12-22, not run: `eval:memory` (182 sentences, 136 in Spanish, by an agent that saw
+  neither the prompt nor the screen) and `--with-memories` in the assistant, menu and program evals. The
+  turn of a user without memories is the one already evaluated, so only the profiles with memories change
+  (AC21).
+- Left for the human: the phone check, a read of the copy and of the consent text, the evals' OK, the
+  professional review and the legal check (Open questions), `0029` on dev and production.

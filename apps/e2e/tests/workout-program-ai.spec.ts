@@ -52,6 +52,7 @@ const SLICE_KEYS = [
   'gym',
   'limits',
   'locale',
+  'memories',
   'otherActivities',
   'preference',
   'sessionsMax',

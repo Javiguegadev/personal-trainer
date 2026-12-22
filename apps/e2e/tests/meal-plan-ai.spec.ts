@@ -32,6 +32,7 @@ const SLICE_KEYS = [
   'frequentFoods',
   'locale',
   'maxPrepMinutes',
+  'memories',
   'ownRecipes',
   'preference',
   'preferredVariant',
