@@ -39,15 +39,50 @@ import { displayWeight } from './sets';
 
 /** Body weight, never the weight on the bar, which these texts are about. */
 const BODY_WEIGHT_BLOCKED: readonly RegExp[] = [
-  /\badelgaz|\b(perder|bajar de|ganar|subir de|coger|controlar) peso\b|\btu peso\b(?! de trabajo)|\bpesas (mucho|poco|mas|menos)\b/,
-  /\b(lose|losing|lost|gain|gaining) weight\b|\bweight (loss|gain)\b|\bbody ?weight (goal|loss)\b/,
+  /\badelgaz|\b(perder|ganar|coger|controlar) peso\b|\b(bajar|subir) de peso\b(?! en (el|la|este|esta)\b)|\btu peso\b(?! (de trabajo|muerto|corporal))|\bpesas (mucho|poco|mas|menos)\b/,
+  /\b(lose|losing|lost|gain|gaining|drop|dropping|cut|cutting) weight\b|\bweight (loss|gain)\b|\bbody ?weight (goal|loss)\b/,
+  /\b(perd|baj|gan|lose|losing|drop|shed|gain)\w*\b[^.]{0,20}\b(kilos?|pounds?)\b/,
+];
+
+/** What the proposal never says, because it never does it or cannot know it. */
+const ADAPTATION_BLOCKED: readonly RegExp[] = [
+  // More volume: the app only takes sets away.
+  /\b(anad|agreg|sum[ae]|haz|hacer|entren[ae]|add|do|train)\w*\b[^.]{0,20}\b(series?|sets?|dias?|days?|ejercicios|exercises|sesion|sesiones|sessions?) (mas|extra|more)\b/,
+  /\b(mas|otra|otro|more|extra|another|additional) (series?|sets?|dias?|days?|ejercicios?|exercises?|sesion|sesiones|sessions?)\b|\b(anad|agreg|add)\w*\b[^.]{0,12}\b(series?|sets?|dias?|days?|ejercicios?|exercises?|sesion|sesiones|sessions?)\b/,
+  // Training to failure.
+  /\b(al|hasta el) fallo\b|(?<!\b(close|near) )\bto failure\b/,
+  // Health and diagnoses.
+  /\barticulaci|\bjoints?\b|\bhueso|\bbones?\b|\bcorazon|\bheart\b|\bsobreentren|\bovertrain/,
+  // Results to come.
+  /\b(ganaras|tendras|veras|notaras|lograras|conseguiras|seras|progresaras|mejoraras)\b|\byou( will|.?ll) (gain|get|see|build|be|feel|grow|become)\b|\bget(ting)? (stronger|bigger)\b/,
+  // Food.
+  /\bcomid|\bcomer\b|\bdieta|\bfood|\beat(ing)?\b|\bmeals?\b|\bdiet/,
 ];
 
 function blockedTerm(text: string): boolean {
-  if (hasAssistantBlockedTerm(text)) return true;
+  if (hasAssistantBlockedTerm(text, { aboutLoads: true })) return true;
   // "lb" is the unit of the user's own weights here
   const plain = normalizeSearchText(text);
-  return [...BODY_WEIGHT_BLOCKED, ...TRAINING_TEXT_BLOCKED].some((term) => term.test(plain));
+  return [...BODY_WEIGHT_BLOCKED, ...ADAPTATION_BLOCKED, ...TRAINING_TEXT_BLOCKED].some((term) =>
+    term.test(plain),
+  );
+}
+
+/** The text without the exercises' names: "Remo con dos mancuernas" is a name, not an amount. */
+function withoutNames(text: string, changes: readonly AdaptationAiChange[]): string {
+  const names = changes
+    .flatMap((c) => [c.exercise ?? [], c.candidates.map((x) => x.name)].flat())
+    .sort((a, b) => b.length - a.length);
+  return names.reduce((rest, name) => {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return rest.replace(new RegExp(escaped, 'gi'), ' ');
+  }, text);
+}
+
+/** An amount in words or a blocked term, outside the names. */
+function refused(text: string, changes: readonly AdaptationAiChange[]): boolean {
+  const rest = withoutNames(text, changes);
+  return hasNumberWord(rest) || blockedTerm(rest);
 }
 
 /** A weight as the screen writes it: "62,5 kg", "135 lb". */
@@ -128,6 +163,7 @@ export function adaptationSlice(input: {
     }),
     meanRpe: adaptation.inputs.meanRpe,
     tiredDays: adaptation.inputs.tiredDays,
+    tiredSigns: [...adaptation.inputs.tiredSigns],
     memories: memoriesFor('training_adaptation', input.memories ?? [], profile.safetyFlags),
   };
 }
@@ -156,6 +192,12 @@ const DELOAD_NUMBERS = [7, 10];
 /** Session RPE is on a scale to 10. */
 const RPE_SCALE = 10;
 
+/** The effort and the tired days of the week, which explain a lighter week. */
+const weekNumbers = (slice: TrainingAdaptationAiSlice) => [
+  ...(slice.meanRpe === null ? [] : [slice.meanRpe, RPE_SCALE]),
+  slice.tiredDays,
+];
+
 /** The numbers the summary may say besides its passages. */
 export function summaryNumbers(slice: TrainingAdaptationAiSlice): number[] {
   const byKind = new Map<string, number>();
@@ -164,16 +206,20 @@ export function summaryNumbers(slice: TrainingAdaptationAiSlice): number[] {
     ...slice.changes.flatMap(changeNumbers),
     slice.changes.length,
     ...byKind.values(),
-    ...(slice.meanRpe === null ? [] : [slice.meanRpe, RPE_SCALE]),
-    slice.tiredDays,
+    ...weekNumbers(slice),
     ...(byKind.has('deload') ? DELOAD_NUMBERS : []),
   ];
 }
 
-function screenReason(text: string, change: AdaptationAiChange): string | null {
+function screenReason(
+  text: string,
+  change: AdaptationAiChange,
+  slice: TrainingAdaptationAiSlice,
+): string | null {
   const clean = tidy(text.replace(PASSAGE_MARKER, ' ')).replace(/\s+([.,;:!?])/g, '$1');
-  if (clean.length === 0 || hasNumberWord(clean) || blockedTerm(clean)) return null;
-  const numbers = change.kind === 'deload' ? DELOAD_NUMBERS : changeNumbers(change);
+  if (clean.length === 0 || refused(clean, [change])) return null;
+  const numbers =
+    change.kind === 'deload' ? [...DELOAD_NUMBERS, ...weekNumbers(slice)] : changeNumbers(change);
   if (!checkKnowledgeNumbers(clean, { passageIds: [], extraNumbers: numbers }).ok) return null;
   return cutAtWord(clean, ADAPTATION_AI_LIMITS.reasonMax) || null;
 }
@@ -188,7 +234,7 @@ function screenSummary(
   if (cited.length > ADAPTATION_AI_LIMITS.citedMax) return null;
   if (cited.some((id) => !PASSAGE_ID.test(id) || !knowledgePassage(id))) return null;
   const clean = tidy(output.summary.replace(PASSAGE_MARKER, ' ')).replace(/\s+([.,;:!?])/g, '$1');
-  if (clean.length === 0 || hasNumberWord(clean) || blockedTerm(clean)) return null;
+  if (clean.length === 0 || refused(clean, slice.changes)) return null;
   const extraNumbers = summaryNumbers(slice);
   if (!checkKnowledgeNumbers(clean, { passageIds: cited, flags, extraNumbers }).ok) return null;
   const text = cutAtSentence(clean, ADAPTATION_AI_LIMITS.summaryMax);
@@ -238,7 +284,7 @@ export function adaptationTextsFromAi(
       picks.push({ changeId: change.id, to });
     }
     const said = output.reasons.find((r) => r.ref === ref);
-    const text = said ? screenReason(said.text, facts) : null;
+    const text = said ? screenReason(said.text, facts, slice) : null;
     if (text) reasons.push({ changeId: change.id, text });
     else dropped++;
   });

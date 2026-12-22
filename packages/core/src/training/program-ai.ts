@@ -290,6 +290,8 @@ export function frequentExerciseKeys(
 const PROGRAM_WEIGHT_BLOCKED: readonly RegExp[] = [
   /\bpes(o|ar)\b(?! (muerto|corporal|libre))|\badelgaz|\bkilos?\b|\bpounds?\b|\blbs?\b/,
   /\b(lose|losing|lost|gain|gaining|drop|dropping|cut|cutting) weight\b|\bweight (loss|gain)\b/,
+  // A promise with a date; the weekly review speaks of the weeks behind (spec 031)
+  /\bin \w+ weeks\b|\ben \w+ semanas\b/,
 ];
 
 /** The same for every training text of the AI (spec 031 reads it too). */
@@ -308,7 +310,7 @@ export const TRAINING_TEXT_BLOCKED: readonly RegExp[] = [
   /\bcura\b|\bcurar|\binmun|\bimmun|\bdefensas|inflam|\bcolesterol|\bcholesterol|\bdiabet|\bgluc|\binsulin|\bhipertens|\bblood (pressure|sugar)|\bmetabol|\bhormon|\btestost|\bheal|\bcures?\b|\bpreven|\bprevent/,
   /\blesion|\blesiona|\binjur|\bdolor|\bpain|\brehab|\bfisio|\bphysio|\bterapi|\btherap|\bdiagnos|\bsintoma|\bsymptom/,
   // Promises.
-  /\bgarantiz|\bguarant|\bpromet|\bpromis|\bseguro que\b|\bin \w+ weeks\b|\ben \w+ semanas\b/,
+  /\bgarantiz|\bguarant|\bpromet|\bpromis|\bseguro que\b/,
 ];
 
 /**

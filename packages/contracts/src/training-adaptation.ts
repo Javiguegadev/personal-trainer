@@ -54,6 +54,8 @@ export const ADAPTATION_RULES = {
     signsNeeded: 2,
     /** No second one until this many weeks after the last one. */
     pauseWeeks: 4,
+    /** Tired again within this many weeks of the last one: a professional, not another one. */
+    againWeeks: 6,
     /** Sign 1: the mean session RPE of at least `rpeSessions` sessions in the last two weeks. */
     rpeMin: 9,
     rpeSessions: 3,
@@ -162,8 +164,12 @@ export const AdaptationReasonSchema = z.enum([
   /** Nothing to change yet: the user is still working through the rep ranges. */
   'on_track',
   'raises_blocked_sleep_stress',
+  /** Two tiredness signs, and the last lighter week is too recent for another one. */
+  'raises_blocked_tired',
   'raises_blocked_training_load',
   'raises_blocked_injury',
+  /** The lighter week in course: nothing new until it ends. */
+  'deload_active',
   /** Under half of the expected sessions for three weeks: a pointer to "Mi semana". */
   'few_sessions',
   /** Tired again after a lighter week: the line about a health professional. */
@@ -172,6 +178,10 @@ export const AdaptationReasonSchema = z.enum([
   'ask_doctor',
 ]);
 export type AdaptationReason = z.infer<typeof AdaptationReasonSchema>;
+
+/** The tiredness signs of the Assumptions: the effort, the loads, and the sleep and stress. */
+export const TiredSignSchema = z.enum(['effort', 'performance', 'sleep_stress']);
+export type TiredSign = z.infer<typeof TiredSignSchema>;
 
 /** The numbers the proposal used, stored with it (AC2). */
 export const AdaptationInputsSchema = z.object({
@@ -182,8 +192,8 @@ export const AdaptationInputsSchema = z.object({
   meanRpe: z.number().min(WORKOUT_LIMITS.rpeMin).max(WORKOUT_LIMITS.rpeMax).nullable(),
   /** Days of the reviewed week with little sleep or high stress. */
   tiredDays: z.number().int().min(0).max(7),
-  /** The tiredness signs that fired (1 to 3 of the Assumptions). */
-  tiredSigns: z.array(z.enum(['effort', 'performance', 'sleep_stress'])),
+  /** The tiredness signs that fired. */
+  tiredSigns: z.array(TiredSignSchema),
 });
 export type AdaptationInputs = z.infer<typeof AdaptationInputsSchema>;
 
@@ -326,6 +336,8 @@ export const TrainingAdaptationAiSliceSchema = z.object({
   changes: z.array(AdaptationAiChangeSchema).min(1),
   meanRpe: z.number().nullable(),
   tiredDays: z.number().int().min(0).max(7),
+  /** Which signs fired, so a lighter week is explained by them. */
+  tiredSigns: z.array(TiredSignSchema),
   /** The confirmed `training` memories (spec 032). */
   memories: z.array(MemoryNoteSchema),
 });

@@ -102,6 +102,7 @@ describe('the rest of spec 031 in the contracts', () => {
       'meanRpe',
       'memories',
       'tiredDays',
+      'tiredSigns',
     ]);
   });
 

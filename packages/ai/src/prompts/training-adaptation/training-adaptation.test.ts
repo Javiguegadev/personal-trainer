@@ -47,6 +47,7 @@ const SLICE: TrainingAdaptationAiSlice = {
   ],
   meanRpe: 7.5,
   tiredDays: 1,
+  tiredSigns: [],
   memories: [{ category: 'training', text: 'Prefieres mancuernas' }],
 };
 const OUTPUT: TrainingAdaptationAiOutput = {
@@ -93,6 +94,9 @@ describe('the adaptive training prompt (spec 031)', () => {
     expect(text).toContain('press-mancuernas | Press con mancuernas');
     expect(text).toContain('Prefieres mancuernas');
     expect(text).toContain('7.5 of 10');
+    expect(text).toContain('Tiredness signs: none');
+    const tired = trainingAdaptationUserText({ ...SLICE, tiredSigns: ['effort', 'sleep_stress'] });
+    expect(tired).toContain('Tiredness signs: high effort in the sessions, days with');
   });
 
   it('reads the answer tool in one call and records its cost', async () => {

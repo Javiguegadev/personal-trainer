@@ -38,6 +38,8 @@ export interface SessionDeload {
   removedSets: { exerciseUid: string; sets: LiveSet[] }[];
   /** The values of the sets that start with less weight, as they were. */
   placeholders: { setId: string; placeholder: SetValues }[];
+  /** The "Objetivo" of each exercise, hidden while its weights are lighter. */
+  targets: { exerciseUid: string; target: NonNullable<LiveExercise['target']> }[];
 }
 
 /** 10 % less, down to a step of the user's unit; a weight that would reach zero stays. */
@@ -77,6 +79,7 @@ export function lightenSession(
   if (session.exercises.some((e) => e.sets.some((s) => s.completedAt !== null))) return session;
   const removedSets: SessionDeload['removedSets'] = [];
   const placeholders: SessionDeload['placeholders'] = [];
+  const targets: SessionDeload['targets'] = [];
   const exercises = session.exercises.map((exercise) => {
     let sets = exercise.sets;
     if (sets.length > ADAPTATION_RULES.deload.minSets) {
@@ -91,9 +94,11 @@ export function lightenSession(
       placeholders.push({ setId: set.id, placeholder: set.placeholder });
       return { ...set, placeholder: { ...set.placeholder, weightKg: light } };
     });
-    return { ...exercise, sets };
+    if (!exercise.target) return { ...exercise, sets };
+    targets.push({ exerciseUid: exercise.uid, target: exercise.target });
+    return { ...exercise, sets, target: null };
   });
-  return { ...session, exercises, deload: { to: deload.to, removedSets, placeholders } };
+  return { ...session, exercises, deload: { to: deload.to, removedSets, placeholders, targets } };
 }
 
 /**
@@ -170,7 +175,8 @@ export function restoreSessionVolume(session: LiveSession): LiveSession {
         const placeholder = original.get(set.id);
         return placeholder && set.completedAt === null ? { ...set, placeholder } : set;
       });
-    return { ...exercise, sets };
+    const target = deload?.targets.find((t) => t.exerciseUid === exercise.uid)?.target;
+    return { ...exercise, sets, ...(target ? { target } : {}) };
   };
   const exercises = session.exercises.map(restore);
   const back = readiness?.removedExercise;

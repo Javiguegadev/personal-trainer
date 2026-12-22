@@ -20,6 +20,7 @@ import {
   swapCandidates,
   trainingAdaptation,
   undoAdaptation,
+  type AdaptationFacts,
   type AdaptationWorkout,
   type TrainingAdaptationInput,
 } from './adaptation';
@@ -232,6 +233,22 @@ describe('trainingAdaptation: raises (AC2, AC4)', () => {
     expect(propose({ workouts: typo })!.changes[0]).toMatchObject({ fromKg: 60, toKg: 62.5 });
   });
 
+  it('finds the working sets behind many warm-up sets', () => {
+    const warm = history(() => ({
+      1: {
+        sets: [
+          [40, 12],
+          [40, 12],
+          [40, 12],
+          [100, 12],
+          [100, 12],
+        ],
+      },
+    }));
+    const result = propose({ program: program(item(1, { sets: 2 })), workouts: warm });
+    expect(result!.changes[0]).toMatchObject({ fromKg: 100, toKg: 102.5 });
+  });
+
   it('raises the reps when one step is over 10 % (light dumbbells), up to 20', () => {
     const light = history(() => ({ 1: three(8, 12) }));
     expect(propose({ workouts: light })!.changes).toEqual([
@@ -283,13 +300,26 @@ describe('trainingAdaptation: raises (AC2, AC4)', () => {
   it('never goes up over 10 %, whatever the weight', () => {
     for (let kg = 2.5; kg <= 200; kg += 2.5) {
       const change = propose({ workouts: history(() => ({ 1: three(kg, 12) })) })!.changes[0]!;
-      if (change.kind === 'raise_weight')
-        expect(change.toKg / change.fromKg).toBeLessThanOrEqual(1.1);
-      else expect(change.kind).toBe('raise_reps');
+      // 25 kg and one step more is exactly 10 %
+      expect(change.kind).toBe(kg >= 25 ? 'raise_weight' : 'raise_reps');
+      if (change.kind === 'raise_weight') {
+        expect(change.toKg / change.fromKg).toBeLessThanOrEqual(1.1 + 1e-9);
+      }
     }
+    const pounds = propose({
+      profile: { ...PROFILE, units: 'imperial' },
+      workouts: history(() => ({ 1: three(22.68, 12) })),
+    });
+    expect(pounds!.changes[0]).toMatchObject({ kind: 'raise_weight', toKg: 24.95 });
   });
 
-  it('starts a cautious profile at 6 reps or more', () => {
+  it('takes a full step from a weight off the grid', () => {
+    const from = (kg: number) => propose({ workouts: history(() => ({ 1: three(kg, 12) })) })!;
+    expect(from(12).changes[0]!.kind).toBe('raise_reps');
+    expect(from(42).changes[0]).toMatchObject({ kind: 'raise_weight', toKg: 45 });
+  });
+
+  it('raises the reps of a cautious profile first while its range starts under 6', () => {
     const low = item(1, { repsMin: 3, repsMax: 8 });
     const reps = (over: Partial<typeof PROFILE>) =>
       propose({
@@ -298,8 +328,9 @@ describe('trainingAdaptation: raises (AC2, AC4)', () => {
         workouts: history(() => ({ 1: three(100, 8) })),
       })!.changes[0];
     expect(reps({})).toMatchObject({ reps: 4 });
-    expect(reps({ trainingExperience: 'beginner' })).toMatchObject({ reps: 6 });
-    expect(reps({ birthDate: '1955-01-01' })).toMatchObject({ reps: 6 });
+    const first = { kind: 'raise_reps', to: { min: 5, max: 10 } };
+    expect(reps({ trainingExperience: 'beginner' })).toMatchObject(first);
+    expect(reps({ birthDate: '1955-01-01' })).toMatchObject(first);
   });
 
   it('waits for a change accepted and not done yet', () => {
@@ -394,6 +425,53 @@ describe('trainingAdaptation: lower, stall and few sessions (AC2, AC3, AC8)', ()
     expect(lower(2.5)?.kind).not.toBe('lower_weight');
   });
 
+  it('asks for the bottom of the range after lowering, also with a cautious profile', () => {
+    const older = propose({
+      program: program(item(1, { repsMin: 4, repsMax: 6 })),
+      profile: { ...PROFILE, birthDate: '1955-01-01' },
+      workouts: history(() => ({ 1: three(60, 3) })),
+    })!;
+    expect(older.changes[0]).toMatchObject({ kind: 'lower_weight', toKg: 57.5, reps: 4 });
+  });
+
+  it('gives a lowered load two sessions, and does not call the climb a stall', () => {
+    const once = history((i) => ({ 1: i < 7 ? three(60, 6) : three(57.5, 7) }));
+    expect(propose({ workouts: once })!.changes).toEqual([]);
+    const climb = history((i) => ({ 1: i < 2 ? three(60, 6) : three(57.5, 6 + i / 2) }));
+    expect(propose({ workouts: climb })!.changes).toEqual([]);
+  });
+
+  it('leaves ramped sets alone at the top or under the range', () => {
+    const ramp = (reps: number): Log => ({
+      sets: [
+        [50, reps],
+        [55, reps],
+        [60, reps],
+      ],
+    });
+    for (const reps of [12, 5]) {
+      expect(propose({ workouts: history(() => ({ 1: ramp(reps) })) })!.changes).toEqual([]);
+    }
+  });
+
+  it('says nothing of cardio', () => {
+    const treadmill = entry(8, { tracking: 'distance_duration', category: 'cardio' });
+    const elliptical = entry(9, { tracking: 'duration', category: 'cardio' });
+    const timed = { repsMin: null, repsMax: null, durationS: 600 };
+    const result = propose({
+      catalog: [...CATALOG, treadmill, elliptical],
+      program: program(
+        item(8, { ...timed, tracking: 'distance_duration' }),
+        item(9, { ...timed, tracking: 'duration' }),
+      ),
+      workouts: history(() => ({
+        8: { ...three(null, 600), tracking: 'distance_duration' },
+        9: { ...three(null, 600), tracking: 'duration' },
+      })),
+    })!;
+    expect(result.changes).toEqual([]);
+  });
+
   it('offers another exercise after 3 weeks without progress', () => {
     const stall = propose({ workouts: history(() => ({ 1: three(60, 10) })) })!;
     expect(stall.changes).toEqual([
@@ -486,6 +564,7 @@ describe('trainingAdaptation: the lighter week (AC2, AC12)', () => {
     const at = (from: string) => ({ deloads: [{ from, to: addDays(from, 6) }] });
     const soon = propose({ workouts: tired, checkins: tiredDays(4), ...at('2026-11-23') })!;
     expect(soon.changes.map((c) => c.kind)).not.toContain('deload');
+    expect(soon.reasons).toEqual(['raises_blocked_tired']);
     expect(propose({ workouts: tired, ...at('2026-11-09') })!.changes[0]!.kind).toBe('deload');
   });
 
@@ -505,6 +584,24 @@ describe('trainingAdaptation: the lighter week (AC2, AC12)', () => {
       previous: { weekStart: '2026-11-02', inputs },
     })!;
     expect(first.changes[0]!.kind).toBe('deload');
+    // Long after the last one, another lighter week
+    const long = propose({
+      workouts: tired,
+      deloads: [{ from: '2026-07-06', to: '2026-07-12' }],
+      previous: { weekStart: '2026-12-07', inputs },
+    })!;
+    expect(long.changes[0]!.kind).toBe('deload');
+  });
+
+  it('does not read the hard week before a lighter week as tiredness again', () => {
+    const result = propose({
+      weekStart: '2026-12-14',
+      workouts: history((i) => ({ 1: three(60, 10 + (i % 2)) }), { sessionRpe: 9 }).map((w, i) =>
+        i < 6 ? w : { ...w, sessionRpe: 7 },
+      ),
+      deloads: [{ from: '2026-12-07', to: '2026-12-13' }],
+    })!;
+    expect(result.inputs).toMatchObject({ meanRpe: 7, tiredSigns: [] });
   });
 
   it('leaves its sessions out of the rules, and changes nothing while it lasts', () => {
@@ -514,7 +611,7 @@ describe('trainingAdaptation: the lighter week (AC2, AC12)', () => {
     const lasting = [{ from: '2026-12-16', to: '2026-12-22' }];
     expect(propose({ workouts: light, deloads: lasting })).toMatchObject({
       changes: [],
-      reasons: ['on_track'],
+      reasons: ['deload_active'],
     });
   });
 });
@@ -531,14 +628,35 @@ describe('applyAdaptation and undoAdaptation (AC10, AC13, AC14)', () => {
     { kind: 'raise_time', id: uuid(3), ...base, fromS: 30, toS: 40 },
   ] satisfies TrainingAdaptation['changes'];
   const exercises = new Map(CATALOG.map((e) => [e.id, e]));
-  const stats = new Map<string, ExerciseStats>();
+  const facts: AdaptationFacts = {
+    createdAt: '2026-12-21T07:00:00.000Z',
+    profile: { safetyFlags: [], injuryAreas: [] },
+    catalog: CATALOG,
+    stats: new Map(),
+  };
+  const statsOf = (sets: Log['sets'], lastDoneAt: string) =>
+    new Map<string, ExerciseStats>([
+      [
+        uuid(1),
+        {
+          exerciseId: uuid(1),
+          last: {
+            workoutId: uuid(50),
+            localDate: lastDoneAt.slice(0, 10),
+            sets: done(TODAY, { 1: { sets } }).exercises[0]!.sets,
+          },
+          bests: NO_BESTS,
+          lastDoneAt,
+        },
+      ],
+    ]);
   const apply = (changeIds: string[], over: Partial<Parameters<typeof applyAdaptation>[0]> = {}) =>
     applyAdaptation({
       program: routine,
       changes,
       changeIds,
       exercises,
-      stats,
+      facts,
       now: NOW,
       today: TODAY,
       locale: 'es',
@@ -571,25 +689,59 @@ describe('applyAdaptation and undoAdaptation (AC10, AC13, AC14)', () => {
     expect(apply([uuid(2)], { changes: [noPick] })).toMatchObject({ ok: false });
   });
 
+  it('refuses a swap for an exercise already in the routine', () => {
+    expect(changeFits(program(item(1), item(2), item(5)), changes[1]!)).toBe(false);
+  });
+
+  it('refuses what the profile stopped since', () => {
+    const now = (profile: Partial<AdaptationFacts['profile']>) =>
+      changes
+        .filter((c) =>
+          canApplyChange(routine, c, { ...facts, profile: { ...facts.profile, ...profile } }),
+        )
+        .map((c) => c.kind);
+    expect(now({})).toHaveLength(4);
+    expect(now({ safetyFlags: ['high_training_load'] })).toEqual(['swap']);
+    expect(now({ safetyFlags: ['injury'] })).toEqual([]);
+    expect(now({ safetyFlags: ['injury'], injuryAreas: ['shoulder'] })).toEqual([
+      'swap',
+      'raise_time',
+    ]);
+  });
+
+  it('refuses a load that newer logs contradict', () => {
+    const after = (sets: Log['sets'], at = '2026-12-21T08:00:00.000Z') =>
+      canApplyChange(routine, changes[0]!, { ...facts, stats: statsOf(sets, at) });
+    expect(after(three(60, 10).sets)).toBe(true);
+    expect(after(three(60, 6).sets)).toBe(false);
+    expect(after(three(65, 8).sets)).toBe(false);
+    expect(after(three(57.5, 8).sets)).toBe(false);
+    expect(after(three(65, 8).sets, '2026-12-18T17:00:00.000Z')).toBe(true);
+    const lower = {
+      ...changes[0]!,
+      kind: 'lower_weight',
+      toKg: 57.5,
+    } as TrainingAdaptation['changes'][number];
+    const holds = (reps: number) =>
+      canApplyChange(routine, lower, {
+        ...facts,
+        stats: statsOf(three(60, reps).sets, '2026-12-21T08:00:00.000Z'),
+      });
+    expect([holds(6), holds(9)]).toEqual([true, false]);
+  });
+
   it('opens with everything ticked but the swaps', () => {
     expect(defaultChangeIds(routine, changes)).toEqual([uuid(1), uuid(4), uuid(3)]);
   });
 
   it('a lighter week keeps the targets and the weight to go back to', () => {
-    const last = done('2026-12-18', { 1: three(60, 9) }).exercises[0]!.sets;
     const result = apply(['deload'], {
       changes: [{ kind: 'deload', id: 'deload' }],
-      stats: new Map([
-        [
-          uuid(1),
-          {
-            exerciseId: uuid(1),
-            last: { workoutId: uuid(50), localDate: '2026-12-18', sets: last },
-            bests: NO_BESTS,
-            lastDoneAt: '2026-12-18T17:00:00.000Z',
-          },
-        ],
-      ]),
+      // The warm-up sets do not count
+      facts: {
+        ...facts,
+        stats: statsOf([[20, 10], [40, 10], ...three(60, 9).sets], '2026-12-18T17:00:00.000Z'),
+      },
     });
     if (!result.ok) throw new Error('stale');
     expect(result.deload).toEqual({ from: '2026-12-21', to: '2026-12-27' });
@@ -597,7 +749,7 @@ describe('applyAdaptation and undoAdaptation (AC10, AC13, AC14)', () => {
     expect(press).toMatchObject({
       sets: 3,
       repsMin: 8,
-      next: { weightKg: 60, reps: null, setAt: '2026-12-28T00:00:00.000Z' },
+      next: { weightKg: 60, reps: null, setAt: '2026-12-28T04:00:00.000Z' },
     });
     expect(squat!.next).toBeUndefined();
   });

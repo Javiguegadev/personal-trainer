@@ -268,17 +268,22 @@ export function createTrainingAdaptation(
         const swaps = adaptation.changes.flatMap((c) =>
           c.kind === 'swap' && c.to ? [c.to.exerciseId] : [],
         );
-        const lighter = adaptation.changes.some((c) => c.kind === 'deload');
-        const [exercises, rows] = await Promise.all([
+        const [exercises, rows, catalog] = await Promise.all([
           loggableExercises(store, userId, swaps),
-          lighter ? store.listExerciseSetRows(userId) : [],
+          store.listExerciseSetRows(userId),
+          sources.getExerciseCatalog(),
         ]);
         const applied = applyAdaptation({
           program,
           changes: adaptation.changes,
           changeIds: request.changeIds,
           exercises,
-          stats: new Map(buildExerciseStats(rows).map((s) => [s.exerciseId, s])),
+          facts: {
+            createdAt: adaptation.createdAt,
+            profile,
+            catalog: catalog.exercises,
+            stats: new Map(buildExerciseStats(rows).map((s) => [s.exerciseId, s])),
+          },
           now: deps.now().toISOString(),
           today: request.today,
           locale: request.locale,

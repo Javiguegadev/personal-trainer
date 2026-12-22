@@ -154,8 +154,12 @@ function performancesOf(target: Target, workouts: readonly AdaptationWorkout[]):
       .filter((s) => setMatchesTracking(s, exercise.tracking));
     return sets.length === 0 ? [] : [{ workout: w, sets }];
   });
-  const weights = logged.flatMap(({ sets }) => sets.flatMap((s) => s.weightKg ?? []));
-  const heaviest = weights.length > 0 ? median(weights) * (1 + R.outlierShare) : Infinity;
+  // The top weight of each session: many warm-up sets must not hide the working ones.
+  const tops = logged.flatMap(({ sets }) => {
+    const kg = sets.flatMap((s) => s.weightKg ?? []);
+    return kg.length > 0 ? [Math.max(...kg)] : [];
+  });
+  const heaviest = tops.length > 0 ? median(tops) * (1 + R.outlierShare) : Infinity;
   const fewest = Math.max(...target.setsBySession.values());
   return logged
     .map(({ workout, sets }) => {
@@ -207,10 +211,22 @@ function worsens(later: Performance, earlier: Performance): boolean {
 
 // ── The rules of an exercise ─────────────────────────────────────────────────────────────────────
 
-/** The reps a new weight starts with: the bottom of the range, within the profile's bounds (AC4). */
-function startReps(range: { min: number; max: number }, cautious: boolean): number {
-  const floor = cautious ? PROGRAM_AI_BOUNDS.repsMinCautious : PROGRAM_AI_BOUNDS.repsMin;
-  return Math.min(range.max, Math.max(range.min, floor));
+/** The reps a heavier load starts with: the bottom of the range, within the bounds (AC4). */
+const startReps = (range: { min: number; max: number }): number =>
+  Math.min(range.max, Math.max(range.min, PROGRAM_AI_BOUNDS.repsMin));
+
+/**
+ * The next weight up, or null when it is over 10 % (AC4). Compared in the user's unit, where 50 to 55 lb
+ * is exactly 10 %. From a weight off the grid (12 kg) the step is a full one, not the 0.5 kg to the next
+ * mark.
+ */
+function heavier(kg: number, units: Units): number | null {
+  const shown = (value: number) => (units === 'imperial' ? roundTo(kgToLb(value), 1) : value);
+  const step = units === 'imperial' ? R.weightStepLb : R.weightStepKg;
+  let toKg = stepWeight(kg, 1, units);
+  if (shown(toKg) - shown(kg) < step / 2) toKg = stepWeight(toKg, 1, units);
+  if (kg <= 0 || toKg <= kg) return null;
+  return shown(toKg) / shown(kg) - 1 <= R.raiseShareMax + 1e-9 ? toKg : null;
 }
 
 const rangeOf = (e: Pick<ProgramExercise, 'repsMin' | 'repsMax'>) =>
@@ -241,9 +257,11 @@ function raiseOf(
   if (exercise.tracking === 'weight_reps') {
     const [before, now] = [sameWeight(last[0]!), sameWeight(last.at(-1)!)];
     if (before === null || now === null || now < before) return null;
-    const toKg = stepWeight(now, 1, context.units);
-    if (now > 0 && toKg > now && toKg / now - 1 <= R.raiseShareMax) {
-      const reps = startReps(range, context.cautious);
+    // A cautious profile never works under 6 reps with more weight: its range goes up first.
+    const lowReps = context.cautious && range.min < PROGRAM_AI_BOUNDS.repsMinCautious;
+    const toKg = lowReps ? null : heavier(now, context.units);
+    if (toKg !== null) {
+      const reps = startReps(range);
       return { kind: 'raise_weight', ...facts, range, fromKg: now, toKg, reps };
     }
   } else if (level(last.at(-1)!).kg < level(last[0]!).kg) {
@@ -255,18 +273,36 @@ function raiseOf(
   return { kind: 'raise_reps', ...facts, from: range, to };
 }
 
+/** At least half of the sets under the bottom of the range. */
+const missed = (p: Performance, range: { min: number }) =>
+  p.sets.filter((s) => (s.reps ?? 0) < range.min).length >= p.sets.length * R.missedSetsShare;
+
+/**
+ * The reps ask for another load, but the sets had different weights, so there is no weight to move: it is
+ * left alone, and it is no stall either.
+ */
+function unclearLoad(target: Target, last: readonly Performance[]): boolean {
+  const range = rangeOf(target.exercise);
+  if (target.exercise.tracking !== 'weight_reps' || range === null) return false;
+  if (last.every((p) => sameWeight(p) !== null)) return false;
+  return (
+    last.every((p) => p.sets.every((s) => (s.reps ?? 0) >= range.max)) ||
+    last.every((p) => missed(p, range))
+  );
+}
+
 function lowerOf(
   target: Target,
   last: readonly Performance[],
-  context: { units: Units; cautious: boolean },
+  context: { units: Units },
 ): AdaptationChange | null {
   const { exercise } = target;
   const range = rangeOf(exercise);
   if (exercise.tracking !== 'weight_reps' || range === null) return null;
-  const missed = (p: Performance) =>
-    p.sets.filter((s) => (s.reps ?? 0) < range.min).length >= p.sets.length * R.missedSetsShare;
   const fromKg = sameWeight(last.at(-1)!);
-  if (fromKg === null || !last.every(missed)) return null;
+  if (fromKg === null || !last.every((p) => missed(p, range))) return null;
+  // Lowered since the session before: the new load gets its two sessions too.
+  if (level(last.at(-1)!).kg < level(last[0]!).kg) return null;
   const imperial = context.units === 'imperial';
   const share = (imperial ? kgToLb(fromKg) : fromKg) * R.lowerShare;
   const steps = Math.max(1, Math.round(share / (imperial ? R.weightStepLb : R.weightStepKg)));
@@ -281,12 +317,15 @@ function lowerOf(
     range,
     fromKg,
     toKg,
-    reps: startReps(range, context.cautious),
+    reps: range.min,
   };
 }
 
 /** How many sessions without more weight, reps or time, when they are enough for a stall. */
-function stalledSessions(complete: readonly Performance[]): number | null {
+function stalledSessions(all: readonly Performance[]): number | null {
+  // Less weight than the session before starts the count again: the user climbs from there.
+  const restart = all.findLastIndex((p, i) => i > 0 && level(p).kg < level(all[i - 1]!).kg);
+  const complete = all.slice(Math.max(restart, 0));
   const last = complete.at(-1);
   if (!last || complete.length < R.stallSessions) return null;
   // The newest session at least `stallDays` before the last one is what the later ones had to beat.
@@ -352,6 +391,25 @@ export function swapCandidates(input: {
 
 // ── The proposal ─────────────────────────────────────────────────────────────────────────────────
 
+type InjuryProfile = Pick<Profile, 'safetyFlags' | 'injuryAreas'>;
+
+const hasUnknownInjury = (profile: InjuryProfile) =>
+  profile.safetyFlags.includes('injury') && profile.injuryAreas.length === 0;
+
+/** Why the profile keeps an exercise from going up, or null (AC5). */
+function blockedByProfile(
+  profile: InjuryProfile,
+  entry: ProgramCatalogEntry | undefined,
+): AdaptationReason | null {
+  if (profile.safetyFlags.includes('high_training_load')) return 'raises_blocked_training_load';
+  if (hasUnknownInjury(profile)) return 'raises_blocked_injury';
+  if (profile.injuryAreas.length === 0) return null;
+  // The user's own exercise says no areas: with a sore one, it does not go up either
+  return !entry || entry.origin !== 'catalog' || loadsAreas(entry, profile.injuryAreas).length > 0
+    ? 'raises_blocked_injury'
+    : null;
+}
+
 /** Days of the reviewed week with little sleep or high stress. */
 function tiredDaysOf(checkins: readonly CheckinPoint[], weekStart: string): number {
   return latestPerDay(checkins).filter(
@@ -386,7 +444,13 @@ export function trainingAdaptation(
   const normal = gym.filter(
     (w) => w.localDate >= adaptationWindowStart(weekStart) && !light(w.localDate),
   );
-  const targets = targetsOf(program.sessions);
+  const byId = new Map(input.catalog.map((e) => [e.id, e]));
+  // Cardio has no load to move (Out of scope).
+  const targets = targetsOf(program.sessions).filter(
+    ({ exercise }) =>
+      exercise.tracking !== 'distance_duration' &&
+      byId.get(exercise.exerciseId)?.category !== 'cardio',
+  );
   const performances = new Map(
     targets.map((t) => [t.exercise.exerciseId, performancesOf(t, normal)]),
   );
@@ -394,8 +458,11 @@ export function trainingAdaptation(
   // ── The numbers of the week
   const weekEnd = addDays(weekStart, 6);
   const lastWeek = addDays(weekStart, -7);
+  const lastDeload = [...input.deloads].sort((a, b) => a.from.localeCompare(b.from)).at(-1) ?? null;
+  // The hard weeks before a lighter week led to it: they are not tiredness again.
+  const signsFrom = lastDeload && lastDeload.to >= lastWeek ? addDays(lastDeload.to, 1) : lastWeek;
   const rpes = normal
-    .filter((w) => w.localDate >= lastWeek)
+    .filter((w) => w.localDate >= signsFrom)
     .flatMap((w) => (w.sessionRpe === null ? [] : [w.sessionRpe]));
   const tiredDays = tiredDaysOf(input.checkins, weekStart);
   const tiredSigns: AdaptationInputs['tiredSigns'] = [];
@@ -403,7 +470,7 @@ export function trainingAdaptation(
     tiredSigns.push('effort');
   }
   const pairs = [...performances.values()].flatMap((all) => {
-    const before = all.findLast((p) => within(p.localDate, lastWeek, addDays(lastWeek, 6)));
+    const before = all.findLast((p) => within(p.localDate, signsFrom, addDays(lastWeek, 6)));
     const now = all.findLast((p) => within(p.localDate, weekStart, weekEnd));
     return before && now ? [{ before, now }] : [];
   });
@@ -426,10 +493,13 @@ export function trainingAdaptation(
     tiredSigns,
   };
 
+  const tired = tiredSigns.length >= R.deload.signsNeeded;
   const reasons = new Set<AdaptationReason>();
   const finish = (changes: AdaptationChange[]): AdaptationDraft => {
     if (changes.length > 0 && flags.includes('medical_condition')) reasons.add('ask_doctor');
-    if (changes.length === 0 && reasons.size === 0) reasons.add('on_track');
+    if (changes.length === 0 && reasons.size === 0) {
+      reasons.add(tired ? 'raises_blocked_tired' : 'on_track');
+    }
     return {
       weekStart,
       programId: program.id,
@@ -442,15 +512,18 @@ export function trainingAdaptation(
   };
 
   // ── The lighter week
-  const tired = tiredSigns.length >= R.deload.signsNeeded;
-  const lastDeload = [...input.deloads].sort((a, b) => a.from.localeCompare(b.from)).at(-1) ?? null;
   // The week of a lighter week in course stays as it is
-  if (lastDeload && today <= lastDeload.to) return finish([]);
+  if (lastDeload && today <= lastDeload.to) {
+    reasons.add('deload_active');
+    return finish([]);
+  }
   if (tired) {
+    // Both proposals read weeks after a recent lighter week
     const again =
       lastDeload !== null &&
+      daysBetween(lastDeload.to, today) <= 7 * R.deload.againWeeks &&
       input.previous !== null &&
-      input.previous.weekStart >= weekStartOf(lastDeload.from) &&
+      input.previous.weekStart > lastDeload.to &&
       input.previous.inputs.tiredSigns.length >= R.deload.signsNeeded;
     if (again) reasons.add('see_professional');
     else if (!lastDeload || daysBetween(lastDeload.to, today) > 7 * R.deload.pauseWeeks) {
@@ -474,21 +547,13 @@ export function trainingAdaptation(
     ageBand === '65+';
   const careful = cautious || profile.trainingExperience === 'beginner';
   const context = { units: profile.units, cautious: careful };
-  const areas = profile.injuryAreas;
-  const byId = new Map(input.catalog.map((e) => [e.id, e]));
-  const unknownInjury = flags.includes('injury') && areas.length === 0;
+  const unknownInjury = hasUnknownInjury(profile);
 
   /** Why this exercise cannot go up, or null (AC5). */
   const blocked = (exerciseId: string): AdaptationReason | null => {
-    if (tired || tiredDays >= R.blockedTiredDays) return 'raises_blocked_sleep_stress';
-    if (flags.includes('high_training_load')) return 'raises_blocked_training_load';
-    if (unknownInjury) return 'raises_blocked_injury';
-    if (areas.length === 0) return null;
-    const entry = byId.get(exerciseId);
-    // The user's own exercise says no areas: with a sore one, it does not go up either
-    return !entry || entry.origin !== 'catalog' || loadsAreas(entry, areas).length > 0
-      ? 'raises_blocked_injury'
-      : null;
+    if (tiredDays >= R.blockedTiredDays) return 'raises_blocked_sleep_stress';
+    if (tired) return 'raises_blocked_tired';
+    return blockedByProfile(profile, byId.get(exerciseId));
   };
 
   const changes: AdaptationChange[] = [];
@@ -513,6 +578,7 @@ export function trainingAdaptation(
       }
       continue;
     }
+    if (unclearLoad(target, last)) continue;
     const lower = lowerOf(target, last, context);
     if (lower) {
       changes.push(lower);
@@ -547,11 +613,62 @@ export function trainingAdaptation(
 const usesOf = (program: Pick<Program, 'sessions'>, exerciseId: string) =>
   program.sessions.flatMap((s) => s.exercises.filter((e) => e.exerciseId === exerciseId));
 
-/** Whether the routine is still the one the change was computed for (AC14). */
-export function changeFits(program: Pick<Program, 'sessions'>, change: AdaptationChange): boolean {
+/** What may have changed since the proposal was computed. */
+export interface AdaptationFacts {
+  /** When the proposal was computed. */
+  createdAt: string;
+  profile: InjuryProfile;
+  catalog: readonly ProgramCatalogEntry[];
+  stats: ReadonlyMap<string, ExerciseStats>;
+}
+
+/** The heaviest sets of the last session, as many as the routine asks. */
+const workingSets = (exercise: Pick<ProgramExercise, 'sets'>, stats: ExerciseStats | null) =>
+  [...(stats?.last.sets ?? [])]
+    .sort((a, b) => (b.weightKg ?? 0) - (a.weightKg ?? 0))
+    .slice(0, exercise.sets);
+
+/** The change still follows from the profile and from what was logged after it was computed. */
+function changeHolds(
+  exercise: ProgramExercise,
+  change: Exclude<AdaptationChange, { kind: 'deload' }>,
+  facts: AdaptationFacts,
+): boolean {
+  const entryOf = (id: string) => facts.catalog.find((e) => e.id === id);
+  if (change.kind === 'swap') {
+    if (change.to === null) return true;
+    if (hasUnknownInjury(facts.profile)) return false;
+    const to = entryOf(change.to.exerciseId);
+    return !to || loadsAreas(to, facts.profile.injuryAreas).length === 0;
+  }
+  const raises = change.kind !== 'lower_weight';
+  if (raises && blockedByProfile(facts.profile, entryOf(change.id)) !== null) return false;
+  if (change.kind !== 'raise_weight' && change.kind !== 'lower_weight') return true;
+  const stats = facts.stats.get(change.id);
+  if (!stats || Date.parse(stats.lastDoneAt) <= Date.parse(facts.createdAt)) return true;
+  // Done again meanwhile: the same weight, and reps that still ask for the change
+  const sets = workingSets(exercise, stats);
+  if (sets.length === 0 || sets[0]!.weightKg !== change.fromKg) return false;
+  const inRange = sets.every((s) => (s.reps ?? 0) >= change.range.min);
+  return raises ? inRange : !inRange;
+}
+
+/**
+ * Whether the routine is still the one the change was computed for (AC14) and, with `facts`, whether the
+ * profile and the newer logs still allow it.
+ */
+export function changeFits(
+  program: Pick<Program, 'sessions'>,
+  change: AdaptationChange,
+  facts?: AdaptationFacts,
+): boolean {
   if (change.kind === 'deload') return program.sessions.some((s) => s.exercises.length > 0);
   const uses = usesOf(program, change.id);
   if (uses.length === 0) return false;
+  if (change.kind === 'swap' && change.to && usesOf(program, change.to.exerciseId).length > 0) {
+    return false;
+  }
+  if (facts && !uses.every((e) => changeHolds(e, change, facts))) return false;
   const range =
     change.kind === 'raise_reps' ? change.from : 'range' in change ? change.range : null;
   if (range) return uses.every((e) => e.repsMin === range.min && e.repsMax === range.max);
@@ -563,14 +680,16 @@ export function changeFits(program: Pick<Program, 'sessions'>, change: Adaptatio
 export const canApplyChange = (
   program: Pick<Program, 'sessions'>,
   change: AdaptationChange,
-): boolean => changeFits(program, change) && (change.kind !== 'swap' || change.to !== null);
+  facts?: AdaptationFacts,
+): boolean => changeFits(program, change, facts) && (change.kind !== 'swap' || change.to !== null);
 
 /** The ticks the screen opens with: everything but the swaps (AC8). */
 export const defaultChangeIds = (
   program: Pick<Program, 'sessions'>,
   changes: readonly AdaptationChange[],
+  facts?: AdaptationFacts,
 ): string[] =>
-  changes.filter((c) => c.kind !== 'swap' && canApplyChange(program, c)).map((c) => c.id);
+  changes.filter((c) => c.kind !== 'swap' && canApplyChange(program, c, facts)).map((c) => c.id);
 
 /** The 7 days of a lighter week accepted today. */
 export const deloadWeekFrom = (today: string): DeloadWeek => ({
@@ -590,11 +709,15 @@ function afterDeload(
   const pending = pendingNext(exercise, stats);
   if (pending) return { ...exercise, next: { ...pending, setAt } };
   if (exercise.tracking !== 'weight_reps' && exercise.tracking !== 'reps') return exercise;
-  const weights = (stats?.last.sets ?? [])
+  const weights = workingSets(exercise, stats)
     .flatMap((s) => (s.weightKg ? [s.weightKg] : []))
     .sort((a, b) => a - b);
   if (weights.length === 0) return exercise;
-  const weightKg = weights[Math.floor((weights.length - 1) / 2)]!;
+  // The weight of most working sets; the middle one when they all differ
+  const times = (kg: number) => weights.filter((w) => w === kg).length;
+  const most = Math.max(...weights.map(times));
+  const usual = most > 1 ? weights.filter((w) => times(w) === most) : weights;
+  const weightKg = usual[Math.floor((usual.length - 1) / 2)]!;
   return { ...exercise, next: { weightKg, reps: null, durationS: null, setAt } };
 }
 
@@ -613,8 +736,8 @@ export function applyAdaptation(input: {
   changeIds: readonly string[];
   /** For the name and tracking of a swap. */
   exercises: ReadonlyMap<string, LoggableExercise>;
-  /** For the weights a lighter week goes back to. */
-  stats: ReadonlyMap<string, ExerciseStats>;
+  /** The profile and the logs now; the stats also give the weights a lighter week goes back to. */
+  facts: AdaptationFacts;
   now: string;
   today: string;
   locale: Locale;
@@ -623,18 +746,19 @@ export function applyAdaptation(input: {
   const byId = new Map(input.changes.map((c) => [c.id, c]));
   const staleIds = input.changeIds.filter((id) => {
     const change = byId.get(id);
-    if (!change || !canApplyChange(program, change)) return true;
+    if (!change || !canApplyChange(program, change, input.facts)) return true;
     return change.kind === 'swap' && !input.exercises.has(change.to!.exerciseId);
   });
   if (staleIds.length > 0) return { ok: false, staleIds };
   const chosen = new Map(input.changeIds.map((id) => [id, byId.get(id)!]));
   const deload = chosen.has(DELOAD_CHANGE_ID) ? deloadWeekFrom(input.today) : null;
-  const deloadEnd = deload && `${addDays(deload.to, 1)}T00:00:00.000Z`;
+  // Past a late Sunday session in the Americas; in Spain it is still before a Monday one
+  const deloadEnd = deload && `${addDays(deload.to, 1)}T04:00:00.000Z`;
 
   const apply = (exercise: ProgramExercise): ProgramExercise => {
     if (exercise.exerciseId === null) return exercise;
     if (deloadEnd) {
-      return afterDeload(exercise, input.stats.get(exercise.exerciseId) ?? null, deloadEnd);
+      return afterDeload(exercise, input.facts.stats.get(exercise.exerciseId) ?? null, deloadEnd);
     }
     const change = chosen.get(exercise.exerciseId);
     if (!change) return exercise;

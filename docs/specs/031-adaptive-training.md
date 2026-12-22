@@ -266,9 +266,45 @@ session of that exercise with the routine's sets done.
 - For the professional reviewer: every number of `ADAPTATION_RULES` (two sessions at the top, RPE ≤ 8, the
   10 % cap, −5 %, the 4-session stall, the lighter week and its signs), never raising volume, the limits
   for minors, 65+ and `medical_condition`.
+- For the professional reviewer, from the domain review of 2026-12-22:
+  - Light loads: under 25 kg the weight never goes up (a step is over 10 %) but it can go down a lot
+    (10 → 7.5 kg). Fewer reps instead? Does the lighter week round light loads too low as well?
+  - `raise_weight` accepts a second session with more weight than the first. Must both be equal?
+  - Must the last session be recent (14 days) for a raise? Must a weight that failed wait longer?
+  - At the top of the range with RPE 9 for weeks, or at 20 reps or 120 s: a swap, or hold?
+  - The performance sign counts with a single exercise done in both weeks. A minimum of 2 or 3?
+  - Changes follow the routine's order. Should the loads to lower go first?
+  - Swap candidates have no skill filter (Olympic lifts, muscle-ups). Leave them out for beginners?
+  - Holds up to 120 s with `medical_condition`; raises on other areas after a warning sign (030).
 - After E6: should `core`'s raises (no AI cost) be free, with the texts and swaps premium?
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts · [x] db (`0030` on dev) · [x] core · [x] ai · [x] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
 - Decisions taken during implementation:
+  - **D1** One change per exercise; its id is the exercise's id (`deload` for the lighter week). An
+    exercise with different ranges in two sessions gets no change.
+  - **D2** The exercise rules read the logs up to today, not only to the reviewed Sunday: a newer log is
+    the safer one. Working sets are the heaviest ones, as many as the routine asks; a shorter session
+    does not count. Raising and lowering need one weight in every set; with ramped sets the exercise is
+    left alone. Cardio is left out.
+  - **D3** `lower_weight` takes off 5 % rounded to the nearest step (at least one) and needs both sessions
+    at the same or a higher weight. From a weight off the grid (12 kg) a raise takes a full step. After a
+    lower load, the count of a stall starts again.
+  - **D4** A cautious profile or a beginner whose range starts under 6 reps gets more reps, not more weight.
+  - **D5** The tiredness signs start again after a lighter week. Two signs in two proposals within 6 weeks
+    of it show `see_professional`; later, another lighter week. Without a lighter week to propose, two
+    signs hold the raises (`raises_blocked_tired`).
+  - **D6** The lighter week starts the day it is accepted and lasts 7 days. Accepting it stores each usual
+    weight as the next target from the day after (04:00 UTC), so the sessions go back by themselves. The
+    "Objetivo" line is hidden meanwhile.
+  - **D7** Swaps come unticked and need the AI's pick; the candidates are never in the routine already.
+    Unknown equipment: only what the routine uses. An injury without areas: no candidates.
+  - **D8** The decision checks again: the routine, the injuries and flags, and the logs since the proposal
+    (another weight, or reps that no longer ask for the change). Any of them: 409 `adaptation_stale`.
+  - **D9** The slice also has which tiredness signs fired. The reasons have their own screen: advice to
+    lower the load passes; more volume, failure, health, results to come and food never do.
+  - **D10** No job for `no_change`. The result is also saved on the proposal, unless it was decided.
+  - **D11** `few_sessions` needs a session in the first of the 3 weeks: a new user has missed nothing.
+  - The domain review of 2026-12-22 (core and prompt) found 15 bugs and 5 deviations. Fixed, except the
+    questions above.

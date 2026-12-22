@@ -360,6 +360,18 @@ describe('lightenSession (spec 031 AC12)', () => {
     expect(lightenSession(normal, week, TODAY, 'metric')).toBe(normal);
   });
 
+  it('hides the target of each exercise until "Entrenar normal"', () => {
+    const routine = routineSession([3, 3]);
+    const target = { weightKg: 60, reps: 8, durationS: null };
+    const start = {
+      ...routine,
+      exercises: routine.exercises.map((e, i) => (i === 0 ? { ...e, target } : e)),
+    };
+    const light = lightenSession(start, week, TODAY, 'metric');
+    expect(light.exercises[0]!.target).toBeNull();
+    expect(restoreSessionVolume(light).exercises).toEqual(start.exercises);
+  });
+
   it('leaves every other session as it is', () => {
     const start = routineSession([3]);
     for (const [session, deload] of [
