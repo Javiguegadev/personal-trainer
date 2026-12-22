@@ -342,6 +342,14 @@ export const programExercises = pgTable(
     repsMax: smallint('reps_max'),
     durationS: integer('duration_s'),
     restS: smallint('rest_s'),
+    /**
+     * An accepted weekly change (spec 031): what the next session starts with, until the exercise is
+     * logged after `next_set_at`.
+     */
+    nextWeightKg: numeric('next_weight_kg', { precision: 5, scale: 2, mode: 'number' }),
+    nextReps: smallint('next_reps'),
+    nextDurationS: integer('next_duration_s'),
+    nextSetAt: timestamp('next_set_at', { withTimezone: true }),
   },
   (t) => [
     index('program_exercises_session_id_idx').on(t.sessionId),
@@ -356,6 +364,14 @@ export const programExercises = pgTable(
       sql`${t.durationS} is null or ${t.durationS} between 1 and 10800`,
     ),
     check('program_exercises_rest_range', sql`${t.restS} is null or ${t.restS} between 0 and 900`),
+    check(
+      'program_exercises_next_range',
+      sql`(${t.nextWeightKg} is null or ${t.nextWeightKg} between 0 and 500) and (${t.nextReps} is null or ${t.nextReps} between 1 and 100) and (${t.nextDurationS} is null or ${t.nextDurationS} between 1 and 10800)`,
+    ),
+    check(
+      'program_exercises_next_set_at',
+      sql`(${t.nextSetAt} is null) = (${t.nextWeightKg} is null and ${t.nextReps} is null and ${t.nextDurationS} is null)`,
+    ),
     pgPolicy('program_exercises_select_own', {
       for: 'select',
       to: authenticatedRole,

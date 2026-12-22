@@ -15,6 +15,7 @@ export * from './food';
 export * from './dishes';
 export * from './community';
 export * from './training';
+export * from './training-adaptation';
 export * from './strength';
 export * from './privacy';
 export * from './ai';
