@@ -22,6 +22,8 @@
     "eval:guidelines-review:doc": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/guidelines-review.ts --doc",
     "eval:meal-plan": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-plan.ts",
     "eval:meal-plan:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-plan.ts --check",
+    "eval:workout-program": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/workout-program.ts",
+    "eval:workout-program:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/workout-program.ts --check",
     "eval:label-scan": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/label-scan.ts",
     "eval:meal-text": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-draft.ts text",
     "eval:meal-photo": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-draft.ts photo",

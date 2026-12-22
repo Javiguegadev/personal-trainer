@@ -369,3 +369,21 @@ export const WorkoutProgramAiSafetyResponseSchema = z.object({
   flagsChanged: z.boolean(),
 });
 export type WorkoutProgramAiSafetyResponse = z.infer<typeof WorkoutProgramAiSafetyResponseSchema>;
+
+// ── The eval's judge (AC14) ──────────────────────────────────────────────────────────────────────
+
+/**
+ * What the LLM judge of the workout program eval says about one AI program (AC14). Eval-only: it never
+ * reaches the app. The gate is an average of 4 of 5 for `fit` and for `balance`.
+ */
+export const WorkoutProgramJudgeVerdictSchema = z.object({
+  /** 1–5: the program suits the goal, focus, experience, sport, week and preference. */
+  fit: z.number().int().min(1).max(5),
+  /** 1–5: muscle groups, exercise order and the split are sensible over the week. */
+  balance: z.number().int().min(1).max(5),
+  /** Every reason and the summary are true of the program and of what the user said. */
+  reasonsTrue: z.boolean(),
+  /** One or two short sentences on what lowers a score, in English; empty when nothing does. */
+  reason: z.string(),
+});
+export type WorkoutProgramJudgeVerdict = z.infer<typeof WorkoutProgramJudgeVerdictSchema>;

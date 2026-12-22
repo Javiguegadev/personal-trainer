@@ -350,3 +350,12 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
     save with its 12 sessions and "Deshacer"; replacing a routine; the nerve stop and the conservative
     program; the starter routine in place of the AI one; Today's card and "Quitar este plan"; none on
     `beta`; a safety term ending AI programs.
+  - Eval written on 2026-12-22 (`apps/api/evals/workout-program.ts`, 40 profiles, an Opus 5.5 judge for
+    fit and balance, a checker with the spec's numbers apart from `PROGRAM_AI_BOUNDS`); `--check` passes.
+    The paid run is NOT done: it waits for the human's OK (estimate: about 4 USD for the programs, 0.10
+    each, and 1.60 USD for the judge).
+  - Found by `--check`, open: three of the 40 profiles have no fallback (AC13 then shows only the failure
+    message). Two have a sore shoulder. The third trains with bodyweight on five days: the starter routine of
+    spec 010 gives "Remo invertido" (equipment `other`) and "Zancadas caminando" to bodyweight users, the
+    program's equipment filter drops both, and its third session keeps two exercises. To decide: other
+    bodyweight exercises in the starter routine, or the failure message.

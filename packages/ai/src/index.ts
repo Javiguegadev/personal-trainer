@@ -31,4 +31,5 @@ export * from './prompts/meal';
 export * from './prompts/voice';
 export * from './prompts/workout';
 export * from './prompts/workout-program';
+export * from './prompts/workout-program/judge';
 export * from './tools/get-guideline';
