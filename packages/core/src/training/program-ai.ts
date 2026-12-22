@@ -287,10 +287,13 @@ export function frequentExerciseKeys(
  * that "peso muerto", "peso corporal", "abdominales" or "full body" pass. Read on the text without
  * accents, in lower case.
  */
-const PROGRAM_TEXT_BLOCKED: readonly RegExp[] = [
-  // Weight.
+const PROGRAM_WEIGHT_BLOCKED: readonly RegExp[] = [
   /\bpes(o|ar)\b(?! (muerto|corporal|libre))|\badelgaz|\bkilos?\b|\bpounds?\b|\blbs?\b/,
   /\b(lose|losing|lost|gain|gaining|drop|dropping|cut|cutting) weight\b|\bweight (loss|gain)\b/,
+];
+
+/** The same for every training text of the AI (spec 031 reads it too). */
+export const TRAINING_TEXT_BLOCKED: readonly RegExp[] = [
   // Body.
   /\bengord|\bgord[oa]s?\b|\bobes|\bsobrepeso|\bfigura\b|\bsilueta|\btalla\b|\btripa|\bbarriga|\bmichelin|\bceluli|\btonific|\bbikini|\bbelly|\bwaist|\bskinny|\btoned?\b|\bshred|\bslim|\bsculpt|\besculp|\bdefin(e|ir|ido|idos|ida|idas|icion)\b|\bbeach body\b/,
   // Energy and burning.
@@ -319,21 +322,21 @@ const NUMBER_WORDS: readonly RegExp[] = [
   /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety)\b/,
 ];
 
-const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
+export const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 function hasProgramBlockedTerm(text: string): boolean {
   if (hasCompensationTerm(text) || hasAssistantBlockedTerm(text)) return true;
   const plain = normalizeSearchText(text);
-  return PROGRAM_TEXT_BLOCKED.some((term) => term.test(plain));
+  return [...PROGRAM_WEIGHT_BLOCKED, ...TRAINING_TEXT_BLOCKED].some((term) => term.test(plain));
 }
 
-const hasNumberWord = (text: string) => {
+export const hasNumberWord = (text: string) => {
   const plain = normalizeSearchText(text);
   return NUMBER_WORDS.some((term) => term.test(plain));
 };
 
 /** Cut at a word to `max` characters, without a trailing comma or space. */
-function cutAtWord(text: string, max: number): string {
+export function cutAtWord(text: string, max: number): string {
   if (text.length <= max) return text;
   const cut = text.slice(0, max + 1);
   const space = cut.lastIndexOf(' ');
@@ -352,8 +355,8 @@ export function screenProgramReason(text: string): string | null {
   return out.length > 0 ? out : null;
 }
 
-const PASSAGE_MARKER = /\[\s*(g-[a-z]+-\d{2})\s*\]/g;
-const PASSAGE_ID = /^g-[a-z]+-\d{2}$/;
+export const PASSAGE_MARKER = /\[\s*(g-[a-z]+-\d{2})\s*\]/g;
+export const PASSAGE_ID = /^g-[a-z]+-\d{2}$/;
 
 /**
  * The program's summary (AC10): its passage markers ("[g-frequency-01]") become citations with the
@@ -382,7 +385,7 @@ export function screenProgramSummary(
   return out ? { text: out, cited: ids } : null;
 }
 
-function cutAtSentence(text: string, max: number): string | null {
+export function cutAtSentence(text: string, max: number): string | null {
   if (text.length <= max) return text;
   const cut = text.slice(0, max);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));

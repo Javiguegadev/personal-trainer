@@ -67,7 +67,14 @@ export function routineProposalPayload(
 ): Extract<ProposalPayload, { kind: 'routine' }> {
   return {
     kind: 'routine',
-    program: programRequestBody(draft),
+    program: programRequestBody({
+      ...draft,
+      // The client's pending weekly changes (spec 031) are not part of the professional's routine
+      sessions: draft.sessions.map((s) => ({
+        ...s,
+        exercises: s.exercises.map((e) => ({ ...e, next: null })),
+      })),
+    }),
     base: base ? { programId: base.id, recordedAt: base.recordedAt } : null,
   };
 }

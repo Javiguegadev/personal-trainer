@@ -17,8 +17,22 @@ describe('AdaptationChangeSchema (spec 031 AC2)', () => {
   it('takes each kind with its own fields', () => {
     const common = { id, label: 'Press de banca', sessions: 2 };
     const valid = [
-      { kind: 'raise_weight', ...common, fromKg: 60, toKg: 62.5, reps: 8 },
-      { kind: 'lower_weight', ...common, fromKg: 60, toKg: 57.5, reps: 8 },
+      {
+        kind: 'raise_weight',
+        ...common,
+        range: { min: 8, max: 12 },
+        fromKg: 60,
+        toKg: 62.5,
+        reps: 8,
+      },
+      {
+        kind: 'lower_weight',
+        ...common,
+        range: { min: 8, max: 12 },
+        fromKg: 60,
+        toKg: 57.5,
+        reps: 8,
+      },
       { kind: 'raise_reps', ...common, from: { min: 8, max: 12 }, to: { min: 10, max: 14 } },
       { kind: 'raise_time', ...common, fromS: 30, toS: 40 },
       { kind: 'swap', ...common, candidates: [], to: null },
@@ -30,6 +44,7 @@ describe('AdaptationChangeSchema (spec 031 AC2)', () => {
       AdaptationChangeSchema.safeParse({
         kind: 'raise_weight',
         ...common,
+        range: { min: 8, max: 12 },
         fromKg: 60,
         toKg: 501,
         reps: 8,

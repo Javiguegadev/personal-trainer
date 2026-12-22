@@ -237,12 +237,13 @@ function hasProfileField(text: string): boolean {
 }
 
 /** The features whose prompts read memories (AC14). */
-export type MemoryFeature = 'assistant' | 'meal_plan' | 'workout_program';
+export type MemoryFeature = 'assistant' | 'meal_plan' | 'workout_program' | 'training_adaptation';
 
 const FEATURE_CATEGORIES: Record<MemoryFeature, readonly MemoryCategory[]> = {
   assistant: ['food', 'training', 'schedule', 'other'],
   meal_plan: ['food', 'schedule'],
   workout_program: ['training', 'schedule'],
+  training_adaptation: ['training'],
 };
 
 /**

@@ -47,6 +47,8 @@ export * from './food/recipe';
 export * from './food/repeat';
 export * from './food/search';
 export * from './food/write';
+export * from './training/adaptation';
+export * from './training/adaptation-ai';
 export * from './training/bests';
 export * from './training/celebration';
 export * from './training/draft';

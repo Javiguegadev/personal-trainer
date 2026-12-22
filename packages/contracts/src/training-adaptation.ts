@@ -129,6 +129,8 @@ export const AdaptationChangeSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('raise_weight'),
     ...exerciseChange,
+    /** The rep range it was computed for: a routine edited since shows as changed (AC14). */
+    range: repRange,
     fromKg: weightKg,
     toKg: weightKg,
     /** The reps the next session starts with: the bottom of the range. */
@@ -137,6 +139,7 @@ export const AdaptationChangeSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('lower_weight'),
     ...exerciseChange,
+    range: repRange,
     fromKg: weightKg,
     toKg: weightKg,
     reps,
