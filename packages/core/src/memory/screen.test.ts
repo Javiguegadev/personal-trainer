@@ -24,6 +24,7 @@ describe('memoryScreen (spec 032 AC4, AC10)', () => {
     'You prefer dumbbells to machines',
     'Te gustan los ejercicios de tirón',
     'Tomas el café sin leche',
+    'Tomas siempre el café solo, sin leche ni azúcar',
     'Te gustan las judías verdes',
     'Te gusta el balón medicinal',
     'You like smoked salmon',

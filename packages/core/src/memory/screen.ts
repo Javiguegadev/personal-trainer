@@ -26,7 +26,7 @@ import { mealPlanPreferenceRules, preferenceAsksRestriction } from '../plan/meal
 const HARMLESS: readonly RegExp[] = [
   /\b(ejercicios?|dias?|sesion(es)?|rutinas?|movimientos?|empuje y) (de )?tiron\b|\btiron y empuje\b/g,
   /\bbalon(es)? medicinal(es)?\b|\bmedicine balls?\b/g,
-  /\b(cafe|te|coffee|tea) (solo )?(sin leche|without milk)\b/g,
+  /\b(cafe|te|coffee|tea)( solo| black)?,? (sin (azucar ni )?leche|without (sugar or )?milk)\b/g,
   /\bjudias (verdes?|blancas?|pintas?|rojas?)\b|\bthin[ -]crust\b/g,
 ];
 
