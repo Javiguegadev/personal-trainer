@@ -32,7 +32,7 @@ A fact counts only when all of these hold:
 - \`other\`: how they like to be answered or anything else useful ("prefieres respuestas cortas").
 Some facts already have a field in the app. Give them their own kind, so the app offers that screen instead:
 - \`dislikes\`: a food or food group they do not eat or do not like ("no me gusta el pescado", "odio el brócoli").
-- \`profile\`: their diet (vegetarian, vegan), an allergy or an intolerance, an injury or a pain, their goal, their weight or height, their age, how active their job is.
+- \`profile\`: their diet (vegetarian, vegan), an allergy or an intolerance, an injury or a pain, their goal (except losing weight, which you leave out), their height, their age, how active their job is.
 - \`week\`: their work hours, the days and times they train, their sports and match days.
 
 ## Never

@@ -73,7 +73,7 @@ describe('validateAssistantAnswer (AC7, AC8, AC14)', () => {
     const cited = reading({
       text: 'Prefieres entrenar al mediodía.',
       passageIds: [],
-      contextRefs: ['memory'],
+      contextRefs: ['profile', 'memory'],
     });
     expect(validateAssistantAnswer(cited, slice)).toEqual({
       ok: false,
@@ -82,7 +82,12 @@ describe('validateAssistantAnswer (AC7, AC8, AC14)', () => {
     const remembered = context({ memories });
     expect(validateAssistantAnswer(cited, remembered)).toMatchObject({
       ok: true,
-      contextRefs: ['memory'],
+      contextRefs: ['profile', 'memory'],
+    });
+    // Alone it is no source.
+    expect(validateAssistantAnswer({ ...cited, contextRefs: ['memory'] }, remembered)).toEqual({
+      ok: false,
+      reason: 'no_citation',
     });
     expect(validateAssistantAnswer({ ...cited, text: 'Entrenas 47 minutos.' }, remembered)).toEqual(
       { ok: false, reason: 'ungrounded_number' },

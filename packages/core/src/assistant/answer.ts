@@ -162,7 +162,8 @@ export function checkAssistantCitations(
     }
     contextRefs.push(ref.data);
   }
-  if (passages.length === 0 && contextRefs.length === 0)
+  // A memory is the user's own word, never what an answer rests on (spec 032 AC15).
+  if (passages.length === 0 && contextRefs.every((ref) => ref === 'memory'))
     return { ok: false, reason: 'no_citation' };
 
   const topic = topicRefusal(passages, contextRefs, context);
