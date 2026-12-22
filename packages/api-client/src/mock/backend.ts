@@ -114,6 +114,14 @@ import {
   type VoiceOperation,
   type VoiceWeek,
   type WeightSaveResponse,
+  MEMORY_LIMITS,
+  MemoryDecisionSchema,
+  MemoryListQuerySchema,
+  MemoryPatternDecisionSchema,
+  MemoryProposeRequestSchema,
+  MemorySettingsSchema,
+  MemoryUpdateSchema,
+  type MemoryListQuery,
   WaterDateParamSchema,
   WaterDayQuerySchema,
   WaterEntryDeleteQuerySchema,
@@ -211,6 +219,9 @@ import {
   canPlan,
   frequentFoodNames,
   mealPlanAiSlice,
+  memoryCandidates,
+  memoryPatterns,
+  memoryScreen,
   frequentExerciseKeys,
   workoutProgramAiOffered,
   workoutProgramAiSlice,
@@ -294,6 +305,18 @@ import {
   mockWorkoutProgramAnswer,
   readMockWorkoutProgramSettings,
 } from './workout-program-ai';
+import {
+  addMockProposals,
+  emptyMemoryRecord,
+  exportMockMemories,
+  memoryLimitReached,
+  mockMemoryNotes,
+  mockMemoryReading,
+  newMockMemory,
+  newestMemories,
+  toMockMemory,
+  type MockMemoryRecord,
+} from './memory';
 import { FOOD_LOG_DAYS } from '../foods';
 import { ownRecipeOf, recipeIdsOf } from '../meal-plan';
 
@@ -319,7 +342,7 @@ export interface MockApiClientOptions {
   sentenceMs?: number;
 }
 
-interface UserRecord extends MockProRecord, MockCommunityRecord {
+interface UserRecord extends MockProRecord, MockCommunityRecord, MockMemoryRecord {
   email: string | null;
   consents: ExportResponse['consents'];
   profile: Profile | null;
@@ -411,8 +434,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v21: spec 030). */
-export const MOCK_DB_KEY = 'pt.mock-db.v21';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v22: spec 032). */
+export const MOCK_DB_KEY = 'pt.mock-db.v22';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -695,6 +718,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   proposals: [],
   targetOverride: null,
   ...emptyCommunityRecord(),
+  ...emptyMemoryRecord(),
 });
 
 /** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
@@ -1316,7 +1340,32 @@ export function createMockApiClient({
       usualSleepMinutes: usualSleep(daily, today),
       review: newestReviews(record, 1)[0] ?? null,
       weights,
+      memories: mockMemoryNotes(record),
     });
+  }
+
+  /** The habits of the logs not decided yet (spec 032 AC5), as the API reads them. */
+  function memoryPatternsOf(record: UserRecord, { today, timeZone }: MemoryListQuery) {
+    const { profile } = record;
+    if (!profile || !record.memoryEnabled) return [];
+    return memoryPatterns({
+      today,
+      timeZone,
+      flags: profile.safetyFlags,
+      mealItems: live(record).filter((item) => {
+        const food = item.foodId === null ? undefined : catalogById.get(item.foodId);
+        return food !== undefined && food.unit !== 'ml';
+      }),
+      workouts: liveWorkouts(record),
+      activities: profile.plannedActivities,
+      decided: new Set(record.memories.flatMap((m) => (m.patternKey ? [m.patternKey] : []))),
+    });
+  }
+
+  /** 400 `memory_not_allowed` with the reason (AC10). */
+  function checkMemoryText(text: string) {
+    const reason = memoryScreen(text);
+    if (reason) throw fail('memory_not_allowed', { text: reason });
   }
 
   /** The profile evaluated with another calibration (spec 014 AC6, AC12), as a weight change does. */
@@ -1964,6 +2013,7 @@ export function createMockApiClient({
         preference: request.preference,
         frequentFoods: frequentFoodNames(log.items),
         ratings: [],
+        memories: mockMemoryNotes(record),
       });
       if (!sliced) throw fail('menus_unavailable');
 
@@ -2037,6 +2087,7 @@ export function createMockApiClient({
         request: asked,
         catalog: MOCK_EXERCISES,
         frequentExercises: frequentExerciseKeys(entries, MOCK_EXERCISES),
+        memories: mockMemoryNotes(record),
       });
       switch (start.type) {
         case 'unavailable':
@@ -2591,6 +2642,134 @@ export function createMockApiClient({
         weights > 0 ? afterWeightWrite(record, today, today) : { targetsChange: null };
       persist();
       return { sleepDays, weights, workouts, targetsChange };
+    },
+
+    listMemories: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const parsed = parse(MemoryListQuerySchema, query);
+      const invalid = checkClientDates({ today: parsed.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const memories = newestMemories(record).flatMap((m) => toMockMemory(m) ?? []);
+      return {
+        enabled: record.memoryEnabled,
+        proposals: memories.filter((m) => m.status === 'proposed'),
+        patterns: memoryPatternsOf(record, parsed),
+        active: memories.filter((m) => m.status === 'active'),
+      };
+    },
+
+    proposeMemories: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(MemoryProposeRequestSchema, body);
+      const empty = { proposals: [], pointers: [] };
+      const at = now().toISOString();
+      const used = record.aiUsage.filter(
+        (u) => u.feature === 'memory' && u.createdAt.slice(0, 10) === at.slice(0, 10),
+      ).length;
+      if (
+        skipsModel(assistantSafetySignals(request.text)) ||
+        !record.profile ||
+        !record.memoryEnabled ||
+        used >= MEMORY_LIMITS.perDay
+      ) {
+        return empty;
+      }
+      const reading = mockMemoryReading(request);
+      if (reading === 'unavailable') return empty;
+      record.aiUsage.push({
+        feature: 'memory',
+        model: 'claude-haiku-5-5',
+        inputTokens: 1500,
+        outputTokens: 60,
+        createdAt: at,
+      });
+      const found = memoryCandidates(reading, record.profile.safetyFlags);
+      const proposals = addMockProposals(record, found.proposals, request.source, at);
+      persist();
+      return { proposals, pointers: found.pointers };
+    },
+
+    decideMemory: async (id, body) => {
+      const { record } = await authenticateWithConsent();
+      const decision = parse(MemoryDecisionSchema, body);
+      const text = decision.decision === 'remember' ? decision.text : undefined;
+      if (text !== undefined) checkMemoryText(text);
+      const status = decision.decision === 'remember' ? 'active' : 'dismissed';
+      const row = record.memories.find((m) => m.id === id);
+      if (!row || (row.status !== 'proposed' && row.status !== status)) throw fail('not_found');
+      if (row.status === 'proposed') {
+        if (status === 'active' && memoryLimitReached(record)) throw fail('memory_limit');
+        if (status === 'dismissed') row.text = null;
+        else if (text !== undefined && text !== row.text)
+          Object.assign(row, { text, edited: true });
+        row.status = status;
+        row.decidedAt = now().toISOString();
+        persist();
+      }
+      return { memory: toMockMemory(row) };
+    },
+
+    decideMemoryPattern: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const decision = parse(MemoryPatternDecisionSchema, body);
+      const invalid = checkClientDates({ today: decision.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const pattern = memoryPatternsOf(record, decision).find((p) => p.key === decision.patternKey);
+      const remember = decision.decision === 'remember';
+      if (!pattern || (remember && pattern.kind === 'training_days')) throw fail('not_found');
+      if (remember) checkMemoryText(decision.text);
+      if (remember && memoryLimitReached(record)) throw fail('memory_limit');
+      const row = newMockMemory({
+        category: pattern.kind === 'usual_food' ? 'food' : 'schedule',
+        text: remember ? decision.text : null,
+        source: 'pattern',
+        status: remember ? 'active' : 'dismissed',
+        key: pattern.key,
+        patternKey: pattern.key,
+        at: now().toISOString(),
+      });
+      record.memories.push(row);
+      persist();
+      return { memory: toMockMemory(row) };
+    },
+
+    updateMemory: async (id, body) => {
+      const { record } = await authenticateWithConsent();
+      const { text } = parse(MemoryUpdateSchema, body);
+      checkMemoryText(text);
+      const row = record.memories.find((m) => m.id === id && m.status === 'active');
+      if (!row) throw fail('not_found');
+      row.edited ||= row.text !== text;
+      row.text = text;
+      persist();
+      return { memory: toMockMemory(row) };
+    },
+
+    deleteMemory: async (id) => {
+      const { record } = await authenticateWithConsent();
+      const row = record.memories.find((m) => m.id === id);
+      // One from the logs stays as dismissed, so the same logs do not propose it again.
+      if (row?.source === 'pattern') {
+        Object.assign(row, { status: 'dismissed', text: null, edited: false });
+      } else {
+        record.memories = record.memories.filter((m) => m !== row);
+      }
+      persist();
+    },
+
+    deleteAllMemories: async () => {
+      const { record } = await authenticateWithConsent();
+      record.memories = [];
+      persist();
+    },
+
+    setMemorySettings: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const { enabled } = parse(MemorySettingsSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      record.memoryEnabled = enabled;
+      persist();
+      return { enabled };
     },
 
     getWaterDay: async (query) => {
@@ -3690,8 +3869,7 @@ export function createMockApiClient({
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
-        memories: [],
-        memoryEnabled: true,
+        ...exportMockMemories(record),
         aiJobs: exportMockJobs(record),
         aiUsage: record.aiUsage,
       };

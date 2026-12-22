@@ -511,6 +511,43 @@ describe('createApiClient', () => {
           }),
       },
       {
+        run: (a: Api) => a.listMemories({ today: '2026-12-22', timeZone: 'Europe/Madrid' }),
+        method: 'GET',
+        path: '/me/memories?today=2026-12-22&timeZone=Europe%2FMadrid',
+        res: () => Response.json({ enabled: true, proposals: [], patterns: [], active: [] }),
+      },
+      {
+        run: (a: Api) =>
+          a.proposeMemories({ text: 'No me gusta la prensa', source: 'assistant', locale: 'es' }),
+        method: 'POST',
+        path: '/me/memories/propose',
+        body: { text: 'No me gusta la prensa', source: 'assistant', locale: 'es' },
+        res: () => Response.json({ proposals: [], pointers: [{ target: 'dislikes' }] }),
+      },
+      {
+        run: (a: Api) =>
+          a.decideMemory('a2300000-0000-4000-8000-000000000001', { decision: 'dismiss' }),
+        method: 'POST',
+        path: '/me/memories/a2300000-0000-4000-8000-000000000001/decision',
+        body: { decision: 'dismiss' },
+        res: () => Response.json({ memory: null }),
+      },
+      {
+        run: (a: Api) =>
+          a.updateMemory('a2300000-0000-4000-8000-000000000001', { text: 'Prefieres sentadilla' }),
+        method: 'PATCH',
+        path: '/me/memories/a2300000-0000-4000-8000-000000000001',
+        body: { text: 'Prefieres sentadilla' },
+        res: () => Response.json({ memory: null }),
+      },
+      {
+        run: (a: Api) => a.setMemorySettings({ enabled: false }),
+        method: 'PUT',
+        path: '/me/memories/settings',
+        body: { enabled: false },
+        res: () => Response.json({ enabled: false }),
+      },
+      {
         run: (a: Api) => a.resetCalibration({ today: '2026-11-25' }),
         method: 'DELETE',
         path: '/me/energy-calibration?today=2026-11-25',

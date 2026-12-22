@@ -137,6 +137,16 @@ import {
   type SavePlanWorkoutsVariables,
 } from './plan';
 import {
+  decideMemoryMutationOptions,
+  decideMemoryPatternMutationOptions,
+  deleteAllMemoriesMutationOptions,
+  deleteMemoryMutationOptions,
+  memoriesQueryOptions,
+  memorySettingsMutationOptions,
+  proposeMemoriesMutationOptions,
+  updateMemoryMutationOptions,
+} from './memory';
+import {
   decideReviewMutationOptions,
   deleteAllCheckinsMutationOptions,
   dismissCalibrationNotice,
@@ -1060,6 +1070,32 @@ export function createApiHooks(api: ApiClient) {
         },
         undo: (writes: readonly VoiceWrite[], recordedAt: string, locale: Locale) =>
           run(restampVoiceWrites(writes, recordedAt), locale),
+      };
+    },
+
+    /** What the AI remembers and proposes to remember (spec 032). Cached offline. */
+    useMemories: (today: string, timeZone: string, options: { enabled?: boolean } = {}) =>
+      useQuery({
+        ...memoriesQueryOptions(api, today, timeZone),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** Looks for something to remember in the user's sentence; never fails (AC1, AC2). */
+    useProposeMemories: () => {
+      const queryClient = useQueryClient();
+      return useMutation(proposeMemoriesMutationOptions(api, queryClient));
+    },
+
+    /** The writes of the memory (AC8, AC9, AC12). They need a connection. */
+    useMemoryActions: () => {
+      const queryClient = useQueryClient();
+      return {
+        decide: useMutation(decideMemoryMutationOptions(api, queryClient)),
+        decidePattern: useMutation(decideMemoryPatternMutationOptions(api, queryClient)),
+        update: useMutation(updateMemoryMutationOptions(api, queryClient)),
+        remove: useMutation(deleteMemoryMutationOptions(api, queryClient)),
+        removeAll: useMutation(deleteAllMemoriesMutationOptions(api, queryClient)),
+        settings: useMutation(memorySettingsMutationOptions(api, queryClient)),
       };
     },
 

@@ -26,6 +26,19 @@ import {
   type StrengthComparisonRequest,
   type StrengthStandingQuery,
   type StrengthStandingResponse,
+  MemoryListResponseSchema,
+  MemoryProposeResponseSchema,
+  MemorySaveResponseSchema,
+  MemorySettingsSchema,
+  type MemoryDecision,
+  type MemoryListQuery,
+  type MemoryListResponse,
+  type MemoryPatternDecision,
+  type MemoryProposeRequest,
+  type MemoryProposeResponse,
+  type MemorySaveResponse,
+  type MemorySettings,
+  type MemoryUpdate,
   WaterDayResponseSchema,
   WaterEntrySaveResponseSchema,
   WaterHotDayResponseSchema,
@@ -509,6 +522,49 @@ export function createApiClient({
       request(`/me/health/imported?today=${today}`, HealthImportedDeleteResponseSchema, {
         method: 'DELETE',
       }),
+
+    /** `GET /me/memories`: the switch, the proposals, the patterns and the active ones (spec 032). */
+    listMemories: ({ today, timeZone }: MemoryListQuery): Promise<MemoryListResponse> =>
+      request(
+        `/me/memories?today=${today}&timeZone=${encodeURIComponent(timeZone)}`,
+        MemoryListResponseSchema,
+      ),
+
+    /** `POST /me/memories/propose`: the user's own sentence; empty when there is nothing to keep. */
+    proposeMemories: (body: MemoryProposeRequest): Promise<MemoryProposeResponse> =>
+      request('/me/memories/propose', MemoryProposeResponseSchema, { method: 'POST', json: body }),
+
+    /** `POST /me/memories/:id/decision`: "Recordar" or "No recordar" (AC8). */
+    decideMemory: (id: string, body: MemoryDecision): Promise<MemorySaveResponse> =>
+      request(`/me/memories/${id}/decision`, MemorySaveResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `POST /me/memories/patterns/decision`: the same for a habit of the logs (AC5). */
+    decideMemoryPattern: (body: MemoryPatternDecision): Promise<MemorySaveResponse> =>
+      request('/me/memories/patterns/decision', MemorySaveResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `PATCH /me/memories/:id` (AC9). */
+    updateMemory: (id: string, body: MemoryUpdate): Promise<MemorySaveResponse> =>
+      request(`/me/memories/${id}`, MemorySaveResponseSchema, { method: 'PATCH', json: body }),
+
+    /** `DELETE /me/memories/:id` (AC9). */
+    deleteMemory: async (id: string): Promise<void> => {
+      await send(`/me/memories/${id}`, { method: 'DELETE' });
+    },
+
+    /** `DELETE /me/memories`: everything, with what was dismissed (AC9). */
+    deleteAllMemories: async (): Promise<void> => {
+      await send('/me/memories', { method: 'DELETE' });
+    },
+
+    /** `PUT /me/memories/settings`: "Usar lo que recuerdo" (AC12). */
+    setMemorySettings: (body: MemorySettings): Promise<MemorySettings> =>
+      request('/me/memories/settings', MemorySettingsSchema, { method: 'PUT', json: body }),
 
     /** `GET /me/water`: the day's target, entries, food-log drinks and the 7 days (spec 023). */
     getWaterDay: ({ date, today }: WaterDayQuery): Promise<WaterDayResponse> =>

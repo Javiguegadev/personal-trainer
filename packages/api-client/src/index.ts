@@ -13,6 +13,7 @@ export * from './feedback';
 export * from './foods';
 export * from './health';
 export * from './hooks';
+export * from './memory';
 export * from './meal-plan';
 export * from './meal-plan-ai';
 export * from './workout-program-ai';
