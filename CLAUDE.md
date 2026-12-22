@@ -249,4 +249,12 @@ pnpm format
   rules broken, judge fit 4.83, balance 4.25, 0.148 USD a program). Left: the phone check, a read of the
   copy and of the eval report (11 of 40 summaries not shown, texts not all true in 12), the professional
   review and the legal check (Open questions), `0028` and `import:exercises` on production.
-- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (032, 031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 032 (AI memory: tastes and habits found by Claude Haiku 5.5 in the user's questions and AI
+  preferences, or by `core` in the logs, kept only after "Recordar"; "Lo que recuerdo" in "Lo que sé de ti"
+  with a switch; read by the assistant, the AI menu and the AI program; health never kept): done with E2E
+  on 2026-12-22 on `feat/spec-032-ai-memory` (from the spec 030 branch); migration `0029` applied on dev;
+  consent `2026-12-v20` (its text also adds spec 030's AI program, missing in v19). The memory eval passed
+  on 2026-12-22 (precision 96.0 %, recall 94.7 %) and so did the three features with memories. Left: the
+  phone check, a read of the copy and the consent text, the professional review and the legal check (Open
+  questions), `0029` on production.
+- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).

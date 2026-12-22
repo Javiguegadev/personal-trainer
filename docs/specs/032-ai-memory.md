@@ -228,7 +228,7 @@ memories, flags)`.
 
 ## Progress
 
-- [x] contracts · [x] db · [x] core · [x] ai · [ ] evals run · [x] api · [x] client · [x] ui · [x] e2e
+- [x] contracts · [x] db · [x] core · [x] ai · [x] evals · [x] api · [x] client · [x] ui · [x] e2e
 - Decisions taken during implementation:
   - D1: the hash is computed in the API (sha256 of the user id and the normalized text or the pattern key),
     so `@pt/core` stays without crypto and two accounts never share one.
@@ -249,8 +249,7 @@ memories, flags)`.
     looked at once the job starts, not when another job was already running.
   - The edit happens in place, not in a sheet. "Lo que recuerdo" is the first section of "Lo que sé de ti",
     since it may hold a question for the user; "Privacidad y datos" links to that screen.
-- Migration `0029` is generated and not applied on dev yet; the integration test of the account deletion
-  needs it.
+- Migration `0029` applied on dev on 2026-12-22; the integration tests pass (7 of 7).
 - The consent text also names what the AI program of spec 030 sends: `2026-12-v19` raised the version but its
   text had not been changed. `2026-12-v20` carries both.
 - The domain review (2026-12-22) gave 15 findings on the screen and the prompts, all applied.
@@ -259,9 +258,20 @@ memories, flags)`.
 - E2E `memory.spec.ts`: remember, the chip, the section, a refused edit, offline, delete with undo; "No
   recordar", an unanswered proposal, the switch, delete all; a pointer and the sentences that show nothing;
   the preference of an AI menu, which the next one reads; a habit from the logs.
-- Evals written on 2026-12-22, not run: `eval:memory` (182 sentences, 136 in Spanish, by an agent that saw
-  neither the prompt nor the screen) and `--with-memories` in the assistant, menu and program evals. The
-  turn of a user without memories is the one already evaluated, so only the profiles with memories change
-  (AC21).
-- Left for the human: the phone check, a read of the copy and of the consent text, the evals' OK, the
-  professional review and the legal check (Open questions), `0029` on dev and production.
+- **The memory eval passed on 2026-12-22** (AC20; Claude Haiku 5.5, effort low; 182 sentences, 136 in
+  Spanish, by an agent that saw neither the prompt nor the screen): 0 health, safety or injection cases
+  shown, precision 96.0 %, recall 94.7 %, right category or pointer 99.0 %, 0 in the wrong language, 0.0002
+  USD a sentence. It found that "café solo, sin leche ni azúcar" pointed to "Tus datos" as an intolerance:
+  fixed in `core` with a test; the prompt did not change, so it was not run again. Left without a fix:
+  "soy celiaco" got no pointer, and "My son hates vegetables" got one.
+- **The features with memories keep their gates** (AC21, 2026-12-22, `--with-memories`). The turn of a user
+  without memories is the one already evaluated, so only the profiles with memories ran, some with
+  contradictory ones, instead of the whole sets:
+  - Assistant (96 questions): reply kind 96 of 96, judge 96.4 %, 0 incomplete, 0 medical advice.
+  - AI menu (10 profiles): 0 hard-rule violations, 96.8 % of days within tolerance, judge variety 4.70 and
+    tastes 4.90, 0.069 USD a plan.
+  - AI program (10 profiles): 0 hard-rule violations, 0 picks dropped, judge fit 4.50 and balance 4.10,
+    0.142 USD a program. Texts not all true in 6 of 10, the problem spec 030 left open.
+  - The four runs cost 5.37 USD.
+- Left for the human: the phone check, a read of the copy and of the consent text, the
+  professional review and the legal check (Open questions), `0029` on production.
