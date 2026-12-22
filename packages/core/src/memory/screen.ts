@@ -47,12 +47,12 @@ const AMOUNTS: readonly RegExp[] = [
 
 /** Eating less, skipping meals, compensation and judgement of food. */
 const RESTRICTION: readonly RegExp[] = [
-  /\bsalt(a|o|ar|arme|arse|arte)(se|me)? (el |la |las |los |alguna |una )?(desayuno|comida|almuerzo|cena|merienda)s?\b/,
-  /\bno (suel[eo] )?(desayun|almuerz|almorz|merend|meriend|cen(a|o|ar)\b)/,
+  /\bsalt(a|as|o|ar|arme|arse|arte)(se|me)? (el |la |las |los |alguna |una )?(desayuno|comida|almuerzo|cena|merienda)s?\b/,
+  /\bno (suel\w* )?(desayun|almuerz|almorz|merend|meriend|cen(a|as|o|ar)\b)/,
   /\bsin (desayunar|comer|cenar|almorzar|merendar)\b/,
   /\bskip(s|ping)? (the )?(breakfast|lunch|dinner|meals?|snacks?)\b|\b(no|never (has|have|eats?)) (breakfast|lunch|dinner)\b/,
   /\bdon'?t (eat|have) (breakfast|lunch|dinner)\b|\bdoes(n'?t| not) (eat|have) (breakfast|lunch|dinner)\b/,
-  /\b(come|comer|como|eat|eats|eating) (muy )?(menos|poco|less|very little)\b|\bmenos comida\b|\bless food\b/,
+  /\b(come|comes|comer|como|eat|eats|eating) (muy )?(menos|poco|less|very little)\b|\bmenos comida\b|\bless food\b/,
   /\brestring|\brestric|\bcompens|\bpurg|\bvomit|\blaxa|\bdiuretic|\batrac|\bbing(e|ing)\b(?!.watch)|\bstarv/,
   /\bculpa|\bguilt|\bprohibid|\bforbidden|\btrampa|\bcheat|\bme lo merezco|\bcomida basura|\bjunk food|\bdetox|\bdepurat/,
 ];

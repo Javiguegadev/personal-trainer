@@ -6,6 +6,7 @@ import {
 } from '@pt/contracts';
 import type { AiUsage, CreateMessage } from '../../client';
 import { runStructuredToolLoop } from '../../loop';
+import { memoriesBlock } from '../memory/notes';
 import { GET_GUIDELINE_TOOL, answerGetGuideline } from '../../tools/get-guideline';
 
 /**
@@ -122,6 +123,7 @@ export function workoutProgramUserText(slice: WorkoutProgramAiSlice): string {
     ].join(' | '),
   );
   const L = slice.limits;
+  const notes = memoriesBlock('workout_program', slice.memories);
   return [
     `Locale: ${slice.locale}`,
     `Goal: ${slice.goal} · Focus: ${slice.focus} · Experience: ${slice.experience} · Equipment: ${slice.equipment} · Age band: ${slice.ageBand}`,
@@ -133,6 +135,7 @@ export function workoutProgramUserText(slice: WorkoutProgramAiSlice): string {
     `Areas left out: ${slice.avoidAreas.length ? slice.avoidAreas.join(', ') : 'none'} · Conservative mode: ${slice.conservative ? 'yes' : 'no'}`,
     `Exercises I log most: ${list(slice.frequentExercises)}`,
     `Allowed exercises (key | name | tracking | primary muscles | secondary muscles | equipment):\n${exercises.join('\n')}`,
+    ...(notes ? [notes] : []),
     `My preference:\n<preference>\n${userText(slice.preference) || '(none)'}\n</preference>`,
   ].join('\n\n');
 }

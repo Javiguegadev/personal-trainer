@@ -7,6 +7,7 @@ import {
 } from '@pt/contracts';
 import type { AiUsage, CreateMessage } from '../../client';
 import { runStructuredToolLoop } from '../../loop';
+import { memoriesBlock } from '../memory/notes';
 
 /**
  * Chooses the dishes of a meal plan (spec 025 part c). The model only picks a dish version per meal by
@@ -69,6 +70,7 @@ const userText = (text: string) => text.replace(/</g, '‹').replace(/>/g, '›'
 /** The user turn: the slice the API built, as compact lines (the job's snapshot is the slice). */
 export function mealPlanUserText(slice: MealPlanAiSlice): string {
   const t = slice.targets;
+  const notes = memoriesBlock('meal_plan', slice.memories);
   const days = slice.days.map((day) => {
     const meals = day.meals.length
       ? day.meals.map((m) => `${m.mealType} ~${m.kcalAim}`).join(', ')
@@ -104,6 +106,7 @@ export function mealPlanUserText(slice: MealPlanAiSlice): string {
     `Foods I log most: ${list(slice.frequentFoods)}`,
     `Dishes I rated: ${rated}`,
     `Foods I dislike: ${list(slice.dislikes)}`,
+    ...(notes ? [notes] : []),
     `My preference:\n<preference>\n${userText(slice.preference) || '(none)'}\n</preference>`,
   ].join('\n\n');
 }

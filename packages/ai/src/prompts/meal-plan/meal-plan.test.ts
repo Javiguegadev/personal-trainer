@@ -106,6 +106,16 @@ describe('the meal plan prompt (spec 025 part c)', () => {
     expect(user).toContain('<preference>\ncenas rápidas entre semana\n</preference>');
   });
 
+  it('adds the memories before the preference, and nothing without them (spec 032)', () => {
+    expect(mealPlanUserText(SLICE)).not.toContain('memories');
+    const user = mealPlanUserText({
+      ...SLICE,
+      memories: [{ category: 'food', text: 'Te gusta el picante' }],
+    });
+    expect(user).toContain('<memories>\n- (food) Te gusta el picante\n</memories>');
+    expect(user.indexOf('</memories>')).toBeLessThan(user.indexOf('<preference>'));
+  });
+
   it('says "none" for empty tastes and "any" for no time limit', () => {
     const user = mealPlanUserText({
       ...SLICE,
