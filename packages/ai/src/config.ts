@@ -85,6 +85,12 @@ export const FEATURES = {
    */
   workout_program: { model: MODELS.opus, effort: 'medium', maxTokens: 16_000, maxToolRounds: 3 },
   /**
+   * Explains the weekly training proposal and picks its swaps (spec 031, premium): one call, no tools; core
+   * computed the changes and checks every text and pick. Opus 5.5 (adaptation). Medium effort and 6000
+   * tokens (thinking included) are provisional until the adaptation eval runs (AC17).
+   */
+  training_adaptation: { model: MODELS.opus, effort: 'medium', maxTokens: 6000, maxToolRounds: 0 },
+  /**
    * Finds lasting facts in the user's own sentence (spec 032): one call, no tools; core screens every
    * candidate and the user confirms it. Provisional until the memory eval runs (AC20).
    */
