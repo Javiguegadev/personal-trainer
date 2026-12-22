@@ -67,6 +67,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   menus_unavailable: 'Proposed menus are not available for this profile',
   programs_unavailable: 'AI workout programs are not available for this profile',
   injury_screen_required: 'The injury screen must be answered first',
+  memory_limit: 'There are already 30 active memories',
+  memory_not_allowed: 'This text cannot be remembered',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

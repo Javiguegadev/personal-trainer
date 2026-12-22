@@ -13,6 +13,7 @@ import {
   TrainingFocusSchema,
   UnitsSchema,
 } from './profile';
+import { MemoryNoteSchema } from './memory';
 import { ReviewReasonSchema, ReviewStatusSchema } from './review';
 
 /**
@@ -70,6 +71,8 @@ export const AssistantContextRefSchema = z.enum([
   'review',
   'weight_trend',
   'profile',
+  /** What the user asked the app to remember (spec 032 AC15). */
+  'memory',
 ]);
 export type AssistantContextRef = z.infer<typeof AssistantContextRefSchema>;
 
@@ -120,7 +123,7 @@ export type AssistantCitation = z.infer<typeof AssistantCitationSchema>;
 
 // ── The context slice (AC5, AC14, AC20), built by `assistantContext` in @pt/core ──────────────────
 
-export const ASSISTANT_CONTEXT_VERSION = 'assistant-v1';
+export const ASSISTANT_CONTEXT_VERSION = 'assistant-v2';
 
 /**
  * What limits the answers (AC14): `numbers_hidden` is the eating-disorder soft stop (no energy, macro
@@ -275,6 +278,8 @@ export const AssistantContextSchema = z.object({
       changePerWeek: DisplayWeightSchema.nullable(),
     })
     .nullable(),
+  /** The confirmed memories (spec 032 AC14); empty when the switch is off. */
+  memories: z.array(MemoryNoteSchema),
 });
 export type AssistantContext = z.infer<typeof AssistantContextSchema>;
 

@@ -35,6 +35,7 @@ const SLICE: WorkoutProgramAiSlice = {
   limits: { repsMin: 4, setsMax: 5, weeklySetsPerMuscle: 16 },
   frequentExercises: [],
   preference: 'más pecho',
+  memories: [],
   exercises: [],
 };
 

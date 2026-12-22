@@ -115,6 +115,8 @@ function refAvailable(ref: AssistantContextRef, context: AssistantContext): bool
       return context.review !== null;
     case 'weight_trend':
       return context.weightTrend !== null;
+    case 'memory':
+      return context.memories.length > 0;
     case 'today_food':
     case 'session':
     case 'readiness':

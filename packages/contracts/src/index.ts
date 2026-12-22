@@ -18,6 +18,7 @@ export * from './knowledge';
 export * from './meal-draft';
 export * from './meal-plan';
 export * from './meal-plan-ai';
+export * from './memory';
 export * from './onboarding';
 export * from './plan';
 export * from './privacy';

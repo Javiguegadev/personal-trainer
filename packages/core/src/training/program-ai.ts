@@ -235,6 +235,7 @@ export function workoutProgramAiSlice(input: WorkoutProgramAiInput): WorkoutProg
       .filter((key) => allowedKeys.has(key))
       .slice(0, PROGRAM_AI_LIMITS.frequentExercises),
     preference: request.preference.trim(),
+    memories: [],
     exercises: allowed.map((e) => ({
       key: e.key!,
       name: e.nameEn,

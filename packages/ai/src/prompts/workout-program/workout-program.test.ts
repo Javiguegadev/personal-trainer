@@ -45,6 +45,7 @@ const SLICE: WorkoutProgramAiSlice = {
   limits: { repsMin: 4, setsMax: 5, weeklySetsPerMuscle: 16 },
   frequentExercises: ['press-banca'],
   preference: 'quiero mejorar en dominadas',
+  memories: [],
   exercises: [
     {
       key: 'press-banca',

@@ -80,6 +80,9 @@ export const ApiErrorCodeSchema = z.enum([
   // stops it), and a start without the injury screen while the profile declares an injury
   'programs_unavailable',
   'injury_screen_required',
+  // The AI's memory (spec 032): 30 active already, and a text it never keeps (health, body, amounts)
+  'memory_limit',
+  'memory_not_allowed',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

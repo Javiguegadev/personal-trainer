@@ -25,6 +25,7 @@ const SLICE: MealPlanAiSlice = {
   preferredVariant: 'high_protein',
   maxPrepMinutes: 30,
   preference: 'cenas rápidas entre semana',
+  memories: [],
   dislikes: ['brócoli'],
   frequentFoods: ['Pechuga de pollo', 'Arroz blanco'],
   ratedDishes: [{ ref: 'd2', stars: 5 }],

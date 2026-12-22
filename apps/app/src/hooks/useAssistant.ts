@@ -55,6 +55,7 @@ function refHref(ref: AssistantContextRef, today: string): Href {
     case 'weight_trend':
       return '/progress';
     case 'profile':
+    case 'memory':
       return '/settings/about-me';
   }
 }

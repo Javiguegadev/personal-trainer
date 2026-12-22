@@ -18,7 +18,7 @@ describe('assistantContext (AC5, AC20)', () => {
   it('builds a slice the contract accepts', () => {
     const slice = context();
     expect(AssistantContextSchema.parse(slice)).toEqual(slice);
-    expect(slice.version).toBe('assistant-v1');
+    expect(slice.version).toBe('assistant-v2');
     expect(slice.today).toBe(TODAY);
   });
 

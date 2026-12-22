@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AiJobStartFieldsSchema } from './ai-jobs';
 import { GuidelinePassageIdSchema } from './assistant';
+import { MemoryNoteSchema } from './memory';
 import {
   ActivityDaySchema,
   ActivityKindSchema,
@@ -269,6 +270,8 @@ export const WorkoutProgramAiSliceSchema = z.object({
   /** The catalog keys the user logs most, among `exercises`, most logged first. */
   frequentExercises: z.array(z.string()),
   preference: z.string(),
+  /** The confirmed memories this feature reads (spec 032 AC14); `preference` wins over them. */
+  memories: z.array(MemoryNoteSchema),
   exercises: z.array(ProgramAiExerciseSchema),
 });
 export type WorkoutProgramAiSlice = z.infer<typeof WorkoutProgramAiSliceSchema>;

@@ -298,6 +298,8 @@ describe('createApiClient', () => {
             },
             consents: [],
             aiJobs: [],
+            memories: [],
+            memoryEnabled: true,
             aiUsage: [],
           }),
       },

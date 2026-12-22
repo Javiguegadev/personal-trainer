@@ -257,6 +257,7 @@ describe('workoutProgramAiSlice (spec 030 AC4–AC6, AC15)', () => {
         'locale',
         'otherActivities',
         'preference',
+        'memories',
         'sessionsMax',
         'work',
       ].sort(),

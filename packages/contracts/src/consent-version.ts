@@ -7,5 +7,6 @@
  * with the alias. Spec 027 names the sleep, weight and workouts read from Apple Health or Health
  * Connect. Spec 025 part (c) names what the AI provider receives for a menu, kept 30 days with the
  * job. Spec 030 names what it receives for a workout program and the injury areas the app keeps.
+ * Spec 032 names the tastes and habits the user asks the app to remember, and that the AI reads them.
  */
-export const CONSENT_VERSION = '2026-12-v19';
+export const CONSENT_VERSION = '2026-12-v20';

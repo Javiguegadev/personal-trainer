@@ -28,6 +28,7 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
       workout_text: WORKOUT_DRAFT_LIMITS.textsPerDay,
       assistant: ASSISTANT_LIMITS.perDay,
       voice_command: 40,
+      memory: 25,
       meal_plan: 0,
       workout_program: 0,
     });

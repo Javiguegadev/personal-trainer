@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { answerAssistantQuestion, streamAssistantQuestion } from './assistant';
 
 const CONTEXT: AssistantContext = AssistantContextSchema.parse({
-  version: 'assistant-v1',
+  version: 'assistant-v2',
   locale: 'es',
   units: 'metric',
   today: '2026-11-25',
@@ -53,6 +53,7 @@ const CONTEXT: AssistantContext = AssistantContextSchema.parse({
   },
   review: null,
   weightTrend: null,
+  memories: [],
 });
 
 const USAGE: AiUsage = {

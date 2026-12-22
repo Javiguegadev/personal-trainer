@@ -84,6 +84,11 @@ export const FEATURES = {
    * 5.5 (planning). Medium effort and 16000 tokens are provisional until the program eval runs (AC14).
    */
   workout_program: { model: MODELS.opus, effort: 'medium', maxTokens: 16_000, maxToolRounds: 3 },
+  /**
+   * Finds lasting facts in the user's own sentence (spec 032): one call, no tools; core screens every
+   * candidate and the user confirms it. Provisional until the memory eval runs (AC20).
+   */
+  memory: { model: MODELS.haiku, effort: 'low', maxTokens: 2048, maxToolRounds: 0 },
 } as const satisfies Record<string, FeatureConfig>;
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;

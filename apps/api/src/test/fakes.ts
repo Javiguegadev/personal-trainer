@@ -1467,6 +1467,8 @@ export class FakeStore implements Store {
       ...this.community.export(userId),
       professionals: await this.pro.export(userId),
       consents: rows.consents,
+      memories: [],
+      memoryEnabled: true,
       aiJobs: this.aiJobs.export(userId),
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,

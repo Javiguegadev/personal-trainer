@@ -1337,6 +1337,7 @@ export const en: DeepStringRecord<typeof es> = {
       review: 'Weekly review',
       weight_trend: 'Progress',
       profile: 'What I know about you',
+      memory: 'What I remember',
     },
     notices: {
       pain: 'If you are in pain, see a professional before training with it.',
@@ -3819,6 +3820,8 @@ export const en: DeepStringRecord<typeof es> = {
     menus_unavailable: 'Proposed menus are not available right now.',
     programs_unavailable: 'AI programs are not available right now.',
     injury_screen_required: 'Before we build the program, tell us how your injury is.',
+    memory_limit: 'I already remember 30 things. Delete one to add another.',
+    memory_not_allowed: "I can't remember this.",
     internal_error: 'Something went wrong on the server. Please try again.',
     server_busy: 'The server is very busy right now. Try again in a few seconds.',
     network: 'No connection to the server. Check your network.',

@@ -1347,6 +1347,7 @@ export const es = {
       review: 'Revisión semanal',
       weight_trend: 'Progreso',
       profile: 'Lo que sé de ti',
+      memory: 'Lo que recuerdo',
     },
     notices: {
       pain: 'Si tienes dolor, consulta a un profesional antes de entrenar con él.',
@@ -3852,6 +3853,8 @@ export const es = {
     menus_unavailable: 'Los menús propuestos no están disponibles ahora.',
     programs_unavailable: 'Los programas con IA no están disponibles ahora.',
     injury_screen_required: 'Antes de crear el programa, cuéntanos cómo está tu lesión.',
+    memory_limit: 'Ya recuerdo 30 cosas. Borra alguna para añadir otra.',
+    memory_not_allowed: 'Esto no lo puedo recordar.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
     server_busy: 'El servidor está muy ocupado ahora mismo. Vuelve a intentarlo en unos segundos.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',

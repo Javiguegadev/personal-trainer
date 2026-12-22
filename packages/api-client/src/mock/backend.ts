@@ -579,6 +579,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   menus_unavailable: 'Proposed menus are not available for this profile',
   programs_unavailable: 'AI workout programs are not available for this profile',
   injury_screen_required: 'The injury screen must be answered first',
+  memory_limit: 'There are already 30 active memories',
+  memory_not_allowed: 'This text cannot be remembered',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -637,6 +639,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   menus_unavailable: 403,
   programs_unavailable: 403,
   injury_screen_required: 400,
+  memory_limit: 409,
+  memory_not_allowed: 400,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -3686,6 +3690,8 @@ export function createMockApiClient({
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
+        memories: [],
+        memoryEnabled: true,
         aiJobs: exportMockJobs(record),
         aiUsage: record.aiUsage,
       };

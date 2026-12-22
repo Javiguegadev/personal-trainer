@@ -8,6 +8,7 @@ import {
   MealPlanRequestSchema,
   MealPlanSchema,
 } from './meal-plan';
+import { MemoryNoteSchema } from './memory';
 import { DietTypeSchema, IsoDateSchema, LocaleSchema } from './profile';
 import { VoiceSafetyKindSchema } from './voice';
 
@@ -91,6 +92,8 @@ export const MealPlanAiSliceSchema = z.object({
   preferredVariant: DishVariantSchema,
   maxPrepMinutes: z.number().int().nullable(),
   preference: z.string(),
+  /** The confirmed memories this feature reads (spec 032 AC14); `preference` wins over them. */
+  memories: z.array(MemoryNoteSchema),
   dislikes: z.array(z.string()),
   /** The foods the user logs most, most logged first. */
   frequentFoods: z.array(z.string()),

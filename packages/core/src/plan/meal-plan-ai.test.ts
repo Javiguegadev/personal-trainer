@@ -160,6 +160,7 @@ describe('mealPlanAiSlice (spec 025 AC10: the minimal slice)', () => {
         'preferredVariant',
         'maxPrepMinutes',
         'preference',
+        'memories',
         'dislikes',
         'frequentFoods',
         'ratedDishes',

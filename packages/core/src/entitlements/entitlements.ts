@@ -3,6 +3,7 @@ import {
   FEEDBACK_LIMITS,
   LABEL_SCAN_LIMITS,
   MEAL_DRAFT_LIMITS,
+  MEMORY_LIMITS,
   PREMIUM_LIMITS,
   PremiumFeatureSchema,
   VOICE_COMMAND_LIMITS,
@@ -23,6 +24,7 @@ const STANDARD_CAPS = {
   workout_text: WORKOUT_DRAFT_LIMITS.textsPerDay,
   assistant: ASSISTANT_LIMITS.perDay,
   voice_command: VOICE_COMMAND_LIMITS.perDay,
+  memory: MEMORY_LIMITS.perDay,
 } as const;
 
 /**

@@ -140,6 +140,7 @@ export function mealPlanAiSlice(
     preferredVariant: preferredVariant(input.profile),
     maxPrepMinutes: input.request.maxPrepMinutes,
     preference: tastes.preference.trim(),
+    memories: [],
     dislikes: input.prefs.dislikes.filter((dislike) => allergyTags([dislike]).tags.length === 0),
     frequentFoods: tastes.frequentFoods.slice(0, L.frequentFoods),
     ratedDishes,

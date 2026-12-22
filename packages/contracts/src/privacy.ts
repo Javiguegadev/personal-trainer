@@ -8,6 +8,7 @@ import { FoodSchema, MealItemSchema, RecipeIngredientSchema } from './food';
 import { ExerciseSchema, ExportedWorkoutSchema, ProgramSchema } from './training';
 import { ExportedPlanSchema } from './plan';
 import { ExportedAiJobSchema } from './ai-jobs';
+import { ExportedMemorySchema } from './memory';
 import { WeeklyReviewSchema } from './review';
 import { SafetyEventSchema } from './safety';
 import { ProfessionalExportSchema } from './professional';
@@ -86,6 +87,10 @@ export const ExportResponseSchema = z.object({
       revokedAt: datetime.nullable(),
     }),
   ),
+  /** What the AI remembers, waiting and dismissed ones included (spec 032 AC18). */
+  memories: z.array(ExportedMemorySchema),
+  /** "Usar lo que recuerdo" (spec 032 AC12). */
+  memoryEnabled: z.boolean(),
   /** The AI jobs of the last 30 days: what was asked, what the model saw and the result (spec 028 AC18). */
   aiJobs: z.array(ExportedAiJobSchema),
   aiUsage: z.array(

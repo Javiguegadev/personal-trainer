@@ -26,7 +26,7 @@ const reading: AssistantReading = {
 };
 
 const CONTEXT: AssistantContext = AssistantContextSchema.parse({
-  version: 'assistant-v1',
+  version: 'assistant-v2',
   locale: 'es',
   units: 'metric',
   today: '2026-11-25',
@@ -64,6 +64,7 @@ const CONTEXT: AssistantContext = AssistantContextSchema.parse({
   },
   review: null,
   weightTrend: null,
+  memories: [],
 });
 
 const INPUT: AssistantAskInput = {
