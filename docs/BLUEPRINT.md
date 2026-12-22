@@ -114,7 +114,7 @@ Dependency rules are unchanged and enforced by ESLint: `core` is pure, `contract
 | **Professionals**       | Nutritionists and trainers propose plans, routines and targets; the client accepts each (spec 022)  | none            | Beta         | Paid plan for professionals (E6) |
 | **Questions assistant** | Chat about your targets, today's session and adjustments, by text or voice message, with citations  | Eval decides    | §10          | §10                              |
 | AI memory               | The AI proposes facts worth remembering; the user confirms, edits or deletes them                   | Calling feature | §10          | §10                              |
-| **Adaptive training**   | Weekly adjustment from adherence, RPE and PRs (accept/reject)                                       | Opus (Batch)    | –            | ✅                               |
+| **Adaptive training**   | Weekly adjustment from adherence, RPE and PRs (accept/reject)                                       | Opus            | –            | ✅                               |
 | **AI coach chat**       | Open coaching on your data, plans and programs, answered with citations                             | Opus + tools    | –            | ✅                               |
 | Personal challenges     | Weekly challenges generated from your history                                                       | Haiku           | ✅           | ✅                               |
 

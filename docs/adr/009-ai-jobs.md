@@ -3,6 +3,8 @@
 - Status: accepted (2026-12-17, with spec 028)
 - Date: 2026-12-17
 - Answers: BLUEPRINT §10 "Where long AI jobs run"; plan `docs/plans/e7-e8-health.md` D3
+- Amended: 2026-12-22 by spec 031: adaptive training runs as an interactive job when the user opens the
+  weekly proposal, so point 4 (the weekly batch) stays only for the weekly insights of 035
 - Amends: the plan's D3 recommendation (Supabase Cron for the weekly work becomes Vercel Cron)
 
 ## Context
