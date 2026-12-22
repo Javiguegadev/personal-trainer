@@ -261,7 +261,7 @@ RLS: unchanged.
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [ ] core (data ✅ 2026-12-22, answer checks next) · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1: the coach's side of a reply is one optional object, `coach` (`answered`, `unavailable`,
     `remainingToday`, `foods`, `exercises`), instead of the flat fields listed above: a reply without it,
@@ -273,3 +273,28 @@ RLS: unchanged.
   - D4: the reply schema allows 1,200 characters for both; the assistant's 700 stay enforced in core.
   - `FEATURES.coach`, the caps in `PLANS` and the count by `ai_usage` came with this step, because the
     capped features are typed across the packages.
+  - Core, data (`coach/`: `coachOffered`, `coachStats`, `coachFoodSearch`, `coachExerciseSearch`), with the
+    domain review of 2026-12-22 applied:
+    - D5: a comparison says its `blockWeeks` and `weeksApart`; `weight` adds `changePerWeek` and the app's
+      own `fastLoss`. The food of today and the workouts of the week in course are not compared, and a
+      request is widened to 3 weeks, since a shorter one could compare nothing.
+    - D6: a day of food counts when it is logged in full by the rule of spec 008 (2 meals and half of the
+      target), an incomplete week has no average, and the fibre is null when over 25 % of the energy has
+      no fibre value.
+    - D7: a minor or a low BMI gets no logged kcal at all (stricter than AC7: the difference could be read
+      from the two averages). With `ed_soft_stop` or pregnancy no topic is given.
+    - D8: a weight week needs 3 readings (spec 003), a sleep week 4 nights (provisional). `training` lists
+      every muscle, zeros too, and the sets that count for none (`uncountedSets`).
+    - D9: with an allergy, a diet, a restriction or any dislike, `search_foods` gives only the 97 curated
+      foods. A typed restriction counts as an allergy; "vegano" and the like set the diet; pork, halal and
+      kosher leave out all meat. `unchecked` says that something could be checked by name only.
+    - D10: nothing is ranked by a nutrient with a medical condition; no energy drink for a minor or a
+      medical condition.
+    - D11: an allergy to a group ("legumbres", "carne", "cerdo") now leaves out the group in the menus of
+      spec 025 too (`dietaryRules` is shared).
+  - To decide with the human before the API step: the stored injury areas can be older than the injury (the
+    text was edited, or the last screen ended in a stop, which stores nothing). Proposal, without a
+    migration: clear them in both cases, so the coach and the weekly proposal offer no exercise until
+    the next screen.
+  - For the professional: 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
+    low BMI, coffee and tea for minors.

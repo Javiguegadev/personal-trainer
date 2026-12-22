@@ -15,6 +15,8 @@ export const COACH_STATS_RULES = {
   weeksMax: 12,
   /** A week with fewer days of food logged is incomplete and stays out of the averages. */
   fullFoodDays: 4,
+  /** A week with fewer nights noted stays out of the sleep comparison. */
+  minNights: 4,
   /** A topic with fewer usable weeks is `not_enough`. */
   minWeeks: 2,
   /** The first and the last blocks compared hold up to this many weeks, and never overlap. */
@@ -82,16 +84,25 @@ const week = {
 };
 
 /** The first and the last block of weeks and their difference: the model never computes one. */
-const comparison = <T extends z.ZodType>(value: T) =>
-  z.object({ weeks: z.number().int().min(1), first: value, last: value, change: value }).nullable();
+const block = <T extends z.ZodType>(value: T) => ({
+  /** Weeks in each block. */
+  blockWeeks: z.number().int().min(1),
+  /** From the middle of the first block to the middle of the last: the time the change took. */
+  weeksApart: z.number(),
+  first: value,
+  last: value,
+  change: value,
+});
+const comparison = <T extends z.ZodType>(value: T) => z.object(block(value)).nullable();
 
 const CoachNutrientsSchema = z.object({
-  /** Null only in a change that is not shown (a minor, a low BMI). */
+  /** Null in the weeks and the comparison of a minor or a low BMI (AC7). */
   kcal: z.number().int().nullable(),
   proteinG: z.number().int(),
   carbsG: z.number().int(),
   fatG: z.number().int(),
-  fiberG: z.number().int(),
+  /** Null when too much of the food has no fibre value. */
+  fiberG: z.number().int().nullable(),
 });
 
 export const UserStatsSchema = z.discriminatedUnion('topic', [
@@ -101,10 +112,11 @@ export const UserStatsSchema = z.discriminatedUnion('topic', [
     weeks: z.array(
       z.object({
         ...week,
+        /** Days logged in full, today apart: one with a single meal is not one of eating little. */
         daysLogged: z.number().int().min(0).max(7),
         /** Enough days logged to count in the comparison. */
         complete: z.boolean(),
-        /** Per logged day; null without one. */
+        /** Per day logged in full; null in a week that is not complete. */
         average: CoachNutrientsSchema.nullable(),
       }),
     ),
@@ -116,7 +128,11 @@ export const UserStatsSchema = z.discriminatedUnion('topic', [
     topic: z.literal('weight'),
     status: CoachStatsStatusSchema,
     weeks: z.array(z.object({ ...week, average: DisplayWeightSchema.nullable() })),
-    comparison: comparison(DisplayWeightSchema),
+    comparison: z
+      .object({ ...block(DisplayWeightSchema), changePerWeek: DisplayWeightSchema })
+      .nullable(),
+    /** The app's own "losing fast" rule, today (spec 003 AC24). */
+    fastLoss: z.boolean(),
   }),
   z.object({
     topic: z.literal('training'),
@@ -131,7 +147,7 @@ export const UserStatsSchema = z.discriminatedUnion('topic', [
       }),
     ),
     comparison: comparison(z.object({ workouts: z.number(), minutes: z.number().int() })),
-    /** Sets per week of each main muscle, in the same two blocks. */
+    /** Sets per week of every muscle group, in the same two blocks; zeros are muscles not trained. */
     muscles: z.array(
       z.object({
         muscle: MuscleGroupSchema,
@@ -140,6 +156,8 @@ export const UserStatsSchema = z.discriminatedUnion('topic', [
         change: z.number(),
       }),
     ),
+    /** Sets of those blocks that count for no muscle (an own exercise without muscles, full body). */
+    uncountedSets: z.number().int().min(0),
   }),
   z.object({
     topic: z.literal('sleep'),

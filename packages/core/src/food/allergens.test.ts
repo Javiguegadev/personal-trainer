@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allergyTags,
+  allergyGroups,
   dislikedGroup,
   euAllergensOf,
   mentionsAllergy,
@@ -80,6 +81,15 @@ describe('allergyTags (spec 025 Assumptions, AC9)', () => {
 
   it('ignores an allergy with no word to check', () => {
     expect(allergyTags(['alergia', 'y'])).toEqual({ tags: [], byName: [] });
+  });
+});
+
+describe('allergyGroups (spec 033 review)', () => {
+  it('reads a group anywhere in an allergy, and pork as all meat', () => {
+    expect(allergyGroups('alergia a las legumbres y al kiwi')[0]?.tags).toContain('en:soybeans');
+    expect(allergyGroups('carne')[0]?.diet).toBe('pescatarian');
+    expect(allergyGroups('cerdo')[0]?.diet).toBe('pescatarian');
+    expect(allergyGroups('kiwi')).toEqual([]);
   });
 });
 

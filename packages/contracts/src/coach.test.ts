@@ -110,7 +110,8 @@ describe('UserStatsSchema (spec 033 AC6, AC7)', () => {
       weeks: [{ ...week, daysLogged: 6, complete: true, average: nutrients }],
       currentTargets: nutrients,
       comparison: {
-        weeks: 4,
+        blockWeeks: 4,
+        weeksApart: 8,
         first: nutrients,
         last: nutrients,
         change: { ...nutrients, kcal: null },

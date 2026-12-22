@@ -29,6 +29,7 @@ import {
 import { addDays } from '../dates';
 import { namesAlcohol } from '../food/alcohol';
 import {
+  allergyGroups,
   allergyTags,
   dislikedGroup,
   mentionsAllergy,
@@ -175,7 +176,8 @@ export interface EligibleDish {
   variants: Dish['variants'];
 }
 
-interface Rules {
+/** The rules of the diet, allergies and dislikes, shared with the coach's food search (spec 033). */
+export interface DietaryRules {
   tags: readonly EuAllergen[];
   byName: readonly string[];
   dislikes: readonly string[];
@@ -186,14 +188,16 @@ interface Rules {
 /**
  * The rules of the profile's preferences: the allergies (by tag and by name) and the dislikes, where a
  * dislike that names a whole group (`dislikedGroup`: "pescado", "carne", "legumbres") leaves out
- * the group (D50).
+ * the group (D50), and so does an allergy to one ("alergia a las legumbres").
  */
-function rulesOf(prefs: MealPlanInput['prefs']): Rules {
+export function dietaryRules(
+  prefs: Pick<DietaryPrefs, 'dietType' | 'allergies' | 'dislikes'>,
+): DietaryRules {
   const { tags, byName } = allergyTags(prefs.allergies);
-  const groups = prefs.dislikes.flatMap((dislike) => {
-    const group = dislikedGroup(dislike);
-    return group ? [group] : [];
-  });
+  const groups = [
+    ...prefs.allergies.flatMap(allergyGroups),
+    ...prefs.dislikes.flatMap((dislike) => dislikedGroup(dislike) ?? []),
+  ];
   const all = new Set<EuAllergen>([...tags, ...groups.flatMap((g) => g.tags)]);
   const noMeat =
     groups.some((g) => g.diet === 'pescatarian') &&
@@ -207,7 +211,7 @@ function rulesOf(prefs: MealPlanInput['prefs']): Rules {
 }
 
 /** Whether names break an allergy checked by name or a dislike. */
-function namesBreak(names: readonly string[], rules: Rules): boolean {
+export function namesBreakRules(names: readonly string[], rules: DietaryRules): boolean {
   return names.some(
     (name) =>
       rules.byName.some((term) => mentionsAllergy(name, term)) ||
@@ -223,7 +227,7 @@ function namesBreak(names: readonly string[], rules: Rules): boolean {
 export function eligibleDishes(
   input: Pick<MealPlanInput, 'dishes' | 'prefs' | 'request' | 'profile'>,
 ): EligibleDish[] {
-  const rules = rulesOf(input.prefs);
+  const rules = dietaryRules(input.prefs);
   const dietType = rules.diet;
   const { maxPrepMinutes } = input.request;
   const excluded = excludedVariants(input.profile.flags);
@@ -237,7 +241,7 @@ export function eligibleDishes(
       dish.name,
       ...dish.variants.flatMap((v) => v.ingredients.map((i) => i.label)),
     ];
-    if (namesBreak(names, rules)) continue;
+    if (namesBreakRules(names, rules)) continue;
     const variants = DISH_VARIANTS.flatMap((variant) => {
       const info = dish.variants.find((v) => v.variant === variant);
       return info && !excluded.includes(variant) && info.food.servings.length > 0 ? [info] : [];
@@ -254,7 +258,7 @@ export function eligibleDishes(
  */
 export function eligibleOwnRecipes(input: MealPlanInput): OwnRecipe[] {
   if (!input.request.useOwnRecipes) return [];
-  const rules = rulesOf(input.prefs);
+  const rules = dietaryRules(input.prefs);
   return input.ownRecipes.filter((recipe) => {
     if (recipe.food.servings.length === 0) return false;
     if (recipe.containsAlcohol === true || recipe.food.containsAlcohol === true) return false;
@@ -263,7 +267,7 @@ export function eligibleOwnRecipes(input: MealPlanInput): OwnRecipe[] {
     if (names.some((name) => nameAllergens(name).some((tag) => rules.tags.includes(tag)))) {
       return false;
     }
-    return namesFitDiet(names, rules.diet) && !namesBreak(names, rules);
+    return namesFitDiet(names, rules.diet) && !namesBreakRules(names, rules);
   });
 }
 

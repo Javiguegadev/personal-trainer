@@ -691,6 +691,32 @@ export function dislikedGroup(dislike: string): DislikedGroup | null {
   return group ? { tags: group.tags, diet: group.diet, names: group.names } : null;
 }
 
+/** Words of an allergy that mean all meat: the catalog does not say which foods have pork or alpha-gal. */
+const MEAT_ALLERGY: readonly string[] = ['cerdo', 'porcino', 'pork', 'alfa gal', 'alpha gal'];
+
+/** A pulse allergy also covers the pulses nobody calls by that word at the table. */
+const PULSE_ALLERGY: Pick<DislikedGroup, 'tags' | 'names'> = {
+  tags: ['en:peanuts', 'en:soybeans', 'en:lupin'],
+  names: ['guisantes', 'peas', 'judias verdes', 'green beans', 'tofu', 'tempeh', 'edamame'],
+};
+
+/**
+ * The food groups an allergy names (spec 033 review): "alergia a las legumbres", "carne", "cerdo". Unlike a
+ * dislike, a group word anywhere in the phrase counts: over-excluding is the safe side.
+ */
+export function allergyGroups(allergy: string): DislikedGroup[] {
+  const tokens = tokensOf(allergy);
+  const says = (words: readonly string[]) =>
+    words.some((term) => phraseStarts(tokens, tokensOf(term)).length > 0);
+  return DISLIKED_GROUPS.filter(
+    (g) => says(g.words) || (g.words.includes('carne') && says(MEAT_ALLERGY)),
+  ).map((g) =>
+    g.words.includes('legumbre')
+      ? { ...PULSE_ALLERGY, diet: g.diet, names: [...g.names, ...PULSE_ALLERGY.names] }
+      : { tags: g.tags, diet: g.diet, names: g.names },
+  );
+}
+
 /** Curated tags of a food (allergens and traces, as Open Food Facts tags) kept to the EU 14. */
 export function euAllergensOf(tags: readonly string[]): EuAllergen[] {
   return EU_ALLERGENS.filter((allergen) => tags.includes(allergen));
