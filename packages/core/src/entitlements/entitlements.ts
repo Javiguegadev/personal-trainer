@@ -32,16 +32,18 @@ const STANDARD_CAPS = {
  * UTC day. A premium feature with cap 0 is not on the plan (403 `not_entitled`). E6 maps the paid tiers.
  */
 export const PLANS: Record<PlanId, Record<CappedFeature, number>> = {
-  beta: { ...STANDARD_CAPS, meal_plan: 0, workout_program: 0 },
+  beta: { ...STANDARD_CAPS, meal_plan: 0, workout_program: 0, training_adaptation: 0 },
   beta_premium: {
     ...STANDARD_CAPS,
     meal_plan: PREMIUM_LIMITS.perDay.beta_premium,
     workout_program: PREMIUM_LIMITS.perDay.beta_premium,
+    training_adaptation: PREMIUM_LIMITS.perDay.beta_premium,
   },
   beta_lab: {
     ...STANDARD_CAPS,
     meal_plan: PREMIUM_LIMITS.perDay.beta_lab,
     workout_program: PREMIUM_LIMITS.perDay.beta_lab,
+    training_adaptation: PREMIUM_LIMITS.perDay.beta_lab,
   },
 };
 

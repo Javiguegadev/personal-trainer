@@ -604,6 +604,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   injury_screen_required: 'The injury screen must be answered first',
   memory_limit: 'There are already 30 active memories',
   memory_not_allowed: 'This text cannot be remembered',
+  adaptation_decided: 'This training proposal is already decided',
+  adaptation_stale: 'The proposal is not the latest, or the routine changed since',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -664,6 +666,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   injury_screen_required: 400,
   memory_limit: 409,
   memory_not_allowed: 400,
+  adaptation_decided: 409,
+  adaptation_stale: 409,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -3861,6 +3865,7 @@ export function createMockApiClient({
         },
         // With their numbers and decisions (spec 014 AC16).
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
+        trainingAdaptations: [],
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
         // The water counter (spec 023 AC13).

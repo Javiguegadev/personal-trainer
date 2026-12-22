@@ -1471,6 +1471,7 @@ export class FakeStore implements Store {
         ),
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
+      trainingAdaptations: [],
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
       ...this.strength.export(userId),

@@ -69,6 +69,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   injury_screen_required: 'The injury screen must be answered first',
   memory_limit: 'There are already 30 active memories',
   memory_not_allowed: 'This text cannot be remembered',
+  adaptation_decided: 'This training proposal is already decided',
+  adaptation_stale: 'The proposal is not the latest, or the routine changed since',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

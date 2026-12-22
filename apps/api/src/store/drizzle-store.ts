@@ -722,6 +722,7 @@ export function createDrizzleStore(db: Db): Store {
         community: await exportCommunity(db, userId),
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
+        trainingAdaptations: [],
         safetyEvents: await loadSafetyEvents(db, userId),
         professionals: await exportProfessionals(db, userId),
         consents: consentRows.map((c) => ({

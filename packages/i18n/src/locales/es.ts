@@ -3940,6 +3940,8 @@ export const es = {
     injury_screen_required: 'Antes de crear el programa, cuéntanos cómo está tu lesión.',
     memory_limit: 'Ya recuerdo 30 cosas. Borra alguna para añadir otra.',
     memory_not_allowed: 'Esto no lo puedo recordar.',
+    adaptation_decided: 'Ya habías decidido sobre esta propuesta.',
+    adaptation_stale: 'Tu rutina ha cambiado desde la propuesta.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
     server_busy: 'El servidor está muy ocupado ahora mismo. Vuelve a intentarlo en unos segundos.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',

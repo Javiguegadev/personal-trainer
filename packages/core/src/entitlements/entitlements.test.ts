@@ -31,6 +31,7 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
       memory: 25,
       meal_plan: 0,
       workout_program: 0,
+      training_adaptation: 0,
     });
   });
 

@@ -83,6 +83,10 @@ export const ApiErrorCodeSchema = z.enum([
   // The AI's memory (spec 032): 30 active already, and a text it never keeps (health, body, amounts)
   'memory_limit',
   'memory_not_allowed',
+  // Adaptive training (spec 031): a proposal already decided, and one that is not the latest or whose
+  // routine changed since
+  'adaptation_decided',
+  'adaptation_stale',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

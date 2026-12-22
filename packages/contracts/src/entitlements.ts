@@ -14,7 +14,7 @@ export type PlanId = z.infer<typeof PlanIdSchema>;
  * The premium AI features (spec 028): each runs as an AI job (ADR 009) on Claude Opus 5.5, and its
  * model calls stop at `PREMIUM_LIMITS.budgetShare` of the day's AI budget (AC13).
  */
-export const PremiumFeatureSchema = z.enum(['meal_plan', 'workout_program']);
+export const PremiumFeatureSchema = z.enum(['meal_plan', 'workout_program', 'training_adaptation']);
 export type PremiumFeature = z.infer<typeof PremiumFeatureSchema>;
 
 /**

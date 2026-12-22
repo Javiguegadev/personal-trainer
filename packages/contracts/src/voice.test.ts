@@ -196,7 +196,7 @@ describe('VoiceCommandResponseSchema (AC4)', () => {
 
 describe('voice commands and the consent (AC17, AC21)', () => {
   it('asks the consent again for voice commands', () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v20');
+    expect(CONSENT_VERSION).toBe('2026-12-v21');
   });
 
   it('lists yes and no words in both languages, never the same word for both', () => {

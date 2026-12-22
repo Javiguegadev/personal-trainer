@@ -97,6 +97,6 @@ describe('water contracts (spec 023)', () => {
   });
 
   it('raises the consent version: the text names the water drunk (AC13)', () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v20');
+    expect(CONSENT_VERSION).toBe('2026-12-v21');
   });
 });

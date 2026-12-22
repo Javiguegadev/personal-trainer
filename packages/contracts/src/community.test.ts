@@ -154,6 +154,6 @@ describe('error codes (spec 026)', () => {
 
 describe('consent (AC16)', () => {
   it('raises the consent version: the text says published recipes are seen with the alias', () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v20');
+    expect(CONSENT_VERSION).toBe('2026-12-v21');
   });
 });

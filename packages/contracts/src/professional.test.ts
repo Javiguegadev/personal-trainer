@@ -26,7 +26,7 @@ const request = {
 
 describe('professional contracts (spec 022)', () => {
   it('raises the consent version: the text names the professionals', () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v20');
+    expect(CONSENT_VERSION).toBe('2026-12-v21');
   });
 
   it('has the error codes of the spec', () => {

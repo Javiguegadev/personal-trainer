@@ -468,12 +468,29 @@ const programTarget = {
   restS: z.number().int().min(0).max(WORKOUT_LIMITS.restSMax).nullable(),
 };
 
+/**
+ * What the next session of an exercise starts with after an accepted weekly change (spec 031 AC11): used
+ * until the exercise is logged after `setAt`, then last time's values rule again. Null fields keep them.
+ */
+export const NextTargetSchema = z.object({
+  weightKg: weightKg.nullable(),
+  reps: reps.nullable(),
+  durationS: durationS.nullable(),
+  setAt: datetime,
+});
+export type NextTarget = z.infer<typeof NextTargetSchema>;
+
 const repRangeIsValid = (target: { repsMin: number | null; repsMax: number | null }) =>
   (target.repsMin === null) === (target.repsMax === null) &&
   (target.repsMin === null || target.repsMax === null || target.repsMin <= target.repsMax);
 
 export const ProgramExerciseInputSchema = z
-  .object({ exerciseId: z.uuid(), ...programTarget })
+  .object({
+    exerciseId: z.uuid(),
+    ...programTarget,
+    /** Kept by an edit that does not change the exercise's target; absent: none. */
+    next: NextTargetSchema.nullable().optional(),
+  })
   .refine(repRangeIsValid, { path: ['repsMax'], message: 'Invalid rep range' });
 export type ProgramExerciseInput = z.infer<typeof ProgramExerciseInputSchema>;
 
@@ -518,6 +535,8 @@ export const ProgramExerciseSchema = z.object({
   label: z.string(),
   tracking: ExerciseTrackingSchema,
   ...programTarget,
+  /** An accepted weekly change waiting for the next session (spec 031); absent or null: none. */
+  next: NextTargetSchema.nullable().optional(),
 });
 export type ProgramExercise = z.infer<typeof ProgramExerciseSchema>;
 

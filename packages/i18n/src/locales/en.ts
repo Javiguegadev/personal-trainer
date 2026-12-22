@@ -3903,6 +3903,8 @@ export const en: DeepStringRecord<typeof es> = {
     injury_screen_required: 'Before we build the program, tell us how your injury is.',
     memory_limit: 'I already remember 30 things. Delete one to add another.',
     memory_not_allowed: "I can't remember this.",
+    adaptation_decided: 'You had already decided on this proposal.',
+    adaptation_stale: 'Your routine has changed since the proposal.',
     internal_error: 'Something went wrong on the server. Please try again.',
     server_busy: 'The server is very busy right now. Try again in a few seconds.',
     network: 'No connection to the server. Check your network.',
