@@ -68,6 +68,27 @@ describe('validateAssistantAnswer (AC7, AC8, AC14)', () => {
     ).toBe(true);
   });
 
+  it('cites a memory only when there is one, and takes no number from it (spec 032 AC15)', () => {
+    const memories = [{ category: 'schedule' as const, text: 'Entrena 47 minutos al mediodía' }];
+    const cited = reading({
+      text: 'Prefieres entrenar al mediodía.',
+      passageIds: [],
+      contextRefs: ['memory'],
+    });
+    expect(validateAssistantAnswer(cited, slice)).toEqual({
+      ok: false,
+      reason: 'unknown_context_ref',
+    });
+    const remembered = context({ memories });
+    expect(validateAssistantAnswer(cited, remembered)).toMatchObject({
+      ok: true,
+      contextRefs: ['memory'],
+    });
+    expect(validateAssistantAnswer({ ...cited, text: 'Entrenas 47 minutos.' }, remembered)).toEqual(
+      { ok: false, reason: 'ungrounded_number' },
+    );
+  });
+
   it('refuses unknown passages, unknown or missing context refs and no citation', () => {
     expect(validateAssistantAnswer(reading({ passageIds: ['g-protein-99'] }), slice)).toEqual({
       ok: false,

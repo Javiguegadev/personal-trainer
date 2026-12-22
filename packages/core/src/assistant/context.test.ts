@@ -44,6 +44,17 @@ describe('assistantContext (AC5, AC20)', () => {
     ]);
   });
 
+  it('carries the confirmed memories, none about food with the numbers hidden (spec 032)', () => {
+    const memories = [
+      { category: 'food' as const, text: 'Le gusta el picante' },
+      { category: 'training' as const, text: 'Prefiere mancuernas' },
+    ];
+    expect(context().memories).toEqual([]);
+    expect(context({ memories }).memories).toEqual(memories);
+    const hidden = context({ memories, profile: profile({ safetyFlags: ['ed_soft_stop'] }) });
+    expect(hidden.memories).toEqual([memories[1]]);
+  });
+
   it('leaves out the name, email, birth date and injury text (AC20)', () => {
     const json = JSON.stringify(context());
     expect(json).not.toContain('Rodilla');

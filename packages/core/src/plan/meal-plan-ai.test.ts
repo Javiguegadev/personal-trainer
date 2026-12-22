@@ -144,6 +144,16 @@ describe('mealPlanAiSlice (spec 025 AC10: the minimal slice)', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
+  it('carries only the food and schedule memories (spec 032 AC14)', () => {
+    const memories = [
+      { category: 'food' as const, text: 'Le gusta el picante' },
+      { category: 'training' as const, text: 'Prefiere mancuernas' },
+      { category: 'schedule' as const, text: 'Cena con sus hijos' },
+    ];
+    const slice = mealPlanAiSlice(planInput(), { ...tastes, memories })?.slice;
+    expect(slice?.memories).toEqual([memories[0], memories[2]]);
+  });
+
   it('never sends the name, email, age, weight, allergies or safety flags', () => {
     const input = planInput({
       profile: mealProfile({ flags: ['medical_condition'] }),

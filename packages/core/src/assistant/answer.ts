@@ -71,7 +71,8 @@ const ADULT_ONLY_PASSAGES: readonly string[] = [
   'g-sleep-02',
   'g-sleep-03',
 ];
-const PREGNANCY_REFS: readonly AssistantContextRef[] = ['session', 'readiness'];
+/** `memory` too: with pregnancy the slice has no food memory (spec 032). */
+const PREGNANCY_REFS: readonly AssistantContextRef[] = ['session', 'readiness', 'memory'];
 
 function topicRefusal(
   passages: readonly GuidelinePassage[],
@@ -201,10 +202,12 @@ export function checkAssistantSentence(
   if (hasSpelledAmount(sentence)) return 'spelled_number';
   if (hasAssistantBlockedTerm(sentence)) return 'blocked_term';
 
+  // A number only a memory has is the user's word, not a source (spec 032 AC15).
+  const sources = { ...context, memories: [] };
   const allowed = new Set(
     [
       ...ALWAYS_ALLOWED,
-      ...numbersInValue(context),
+      ...numbersInValue(sources),
       ...passages.flatMap((p) => [...p.numbers, GUIDELINE_SOURCES[p.sourceId].year]),
     ].map(numberKey),
   );

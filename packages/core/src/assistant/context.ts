@@ -7,6 +7,7 @@ import {
   type DietaryPrefs,
   type Locale,
   type MealItem,
+  type MemoryNote,
   type PlannedActivity,
   type PlannedWorkout,
   type Profile,
@@ -28,6 +29,7 @@ import {
 } from '../checkin/readiness';
 import { computeAge, isoWeekday } from '../dates';
 import { dailyTotals } from '../food/nutrition';
+import { memoriesFor } from '../memory/screen';
 import { pendingPlannedWorkouts, resolvePlannedSession, sortPlannedSessions } from '../plan/status';
 import { nextProgramSession } from '../training/program';
 import { routineDueOn } from '../training/routine';
@@ -163,6 +165,8 @@ export interface AssistantContextInput {
   review: Pick<WeeklyReview, 'weekStart' | 'status' | 'reasons' | 'proposal' | 'summary'> | null;
   /** The weight log of at least the last 14 days. */
   weights: readonly WeightPoint[];
+  /** The active memories (spec 032); none when the switch is off. */
+  memories?: readonly MemoryNote[];
 }
 
 type DisplayWeight = { value: number; unit: 'kg' | 'lb' };
@@ -347,6 +351,6 @@ export function assistantContext(input: AssistantContextInput): AssistantContext
             average: weight(trend.averageKg),
             changePerWeek: trend.changePerWeekKg === null ? null : weight(trend.changePerWeekKg),
           },
-    memories: [],
+    memories: memoriesFor('assistant', input.memories ?? [], flags),
   };
 }

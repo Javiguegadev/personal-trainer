@@ -6,6 +6,7 @@ import {
   WORKOUT_LIMITS,
   type InjuryScreenResult,
   type Locale,
+  type MemoryNote,
   type MuscleGroup,
   type PlannedActivity,
   type Profile,
@@ -29,6 +30,7 @@ import { hasCompensationTerm } from '../food/feedback';
 import { normalizeSearchText } from '../food/search';
 import { checkKnowledgeNumbers } from '../knowledge/numbers';
 import { knowledgePassage } from '../knowledge/corpus';
+import { memoriesFor } from '../memory/screen';
 import {
   allowedExercises,
   injuryScreen,
@@ -58,6 +60,8 @@ export interface WorkoutProgramAiInput {
   catalog: readonly ProgramCatalogEntry[];
   /** `frequentExerciseKeys` of the last `frequentExercisesDays` days. */
   frequentExercises?: readonly string[];
+  /** The active memories (spec 032); none when the switch is off. */
+  memories?: readonly MemoryNote[];
 }
 
 /** AC4: no AI program with pregnancy or `ed_soft_stop`. */
@@ -235,7 +239,7 @@ export function workoutProgramAiSlice(input: WorkoutProgramAiInput): WorkoutProg
       .filter((key) => allowedKeys.has(key))
       .slice(0, PROGRAM_AI_LIMITS.frequentExercises),
     preference: request.preference.trim(),
-    memories: [],
+    memories: memoriesFor('workout_program', input.memories ?? [], flags),
     exercises: allowed.map((e) => ({
       key: e.key!,
       name: e.nameEn,

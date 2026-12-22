@@ -228,6 +228,14 @@ describe('workoutProgramAiSlice (spec 030 AC4–AC6, AC15)', () => {
     expect(start).toMatchObject({ type: 'stop', injury: { stopReason: 'too_few_exercises' } });
   });
 
+  it('carries only the training and schedule memories (spec 032 AC14)', () => {
+    const memories = [
+      { category: 'food' as const, text: 'Le gusta el picante' },
+      { category: 'training' as const, text: 'Prefiere mancuernas' },
+    ];
+    expect(okSlice({ ...input({}), memories }).slice.memories).toEqual([memories[1]]);
+  });
+
   it('holds only the slice of the Assumptions (AC15)', () => {
     const { slice, injury } = okSlice(
       input({

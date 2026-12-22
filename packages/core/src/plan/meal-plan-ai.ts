@@ -11,6 +11,7 @@ import {
   type MealPlanAiReason,
   type MealPlanAiResult,
   type MealPlanAiSlice,
+  type MemoryNote,
 } from '@pt/contracts';
 import { hasAssistantBlockedTerm } from '../assistant/safety';
 import { namesAlcohol } from '../food/alcohol';
@@ -18,6 +19,7 @@ import { allergyTags } from '../food/allergens';
 import { hasCompensationTerm } from '../food/feedback';
 import { itemNutrition } from '../food/nutrition';
 import { normalizeSearchText } from '../food/search';
+import { memoriesFor } from '../memory/screen';
 import {
   eligibleDishes,
   eligibleOwnRecipes,
@@ -45,6 +47,8 @@ export interface MealPlanAiTastes {
   frequentFoods: readonly string[];
   /** The user's ratings of the app's dishes (spec 026). */
   ratings: readonly { dishId: string; stars: number }[];
+  /** The active memories (spec 032); none when the switch is off. */
+  memories?: readonly MemoryNote[];
 }
 
 /** A ref of the slice (`d12p`, `r3`) → the food it stands for. */
@@ -140,7 +144,7 @@ export function mealPlanAiSlice(
     preferredVariant: preferredVariant(input.profile),
     maxPrepMinutes: input.request.maxPrepMinutes,
     preference: tastes.preference.trim(),
-    memories: [],
+    memories: memoriesFor('meal_plan', tastes.memories ?? [], input.profile.flags),
     dislikes: input.prefs.dislikes.filter((dislike) => allergyTags([dislike]).tags.length === 0),
     frequentFoods: tastes.frequentFoods.slice(0, L.frequentFoods),
     ratedDishes,
@@ -263,6 +267,12 @@ const FREQUENT_FOOD_WITHHELD: readonly RegExp[] = [
   /\bfortimel|\bensure\b|\bmeritene|\bresource\b|\bfresubin|\bnutridrink|\bglucerna|\bcubitan|\brenilon|\bnepro\b|\bdiasip|\bpeptamen|\bthickenup|\bespesante/,
 ];
 
+/** Whether a food's name tells an allergy or a condition (D39). */
+export function withheldFoodName(name: string): boolean {
+  const plain = normalizeSearchText(name);
+  return FREQUENT_FOOD_WITHHELD.some((term) => term.test(plain));
+}
+
 /**
  * The names of the foods the user logs most (AC10's tastes): logged items of foods (quick adds have
  * none), counted by food, most logged first, ties by the most recent; each with its latest name. The
@@ -291,9 +301,6 @@ export function frequentFoodNames(
     .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
     .map((food) => food.label.trim())
     .filter((label) => label.length > 0 && !namesAlcohol(label))
-    .filter((label) => {
-      const plain = normalizeSearchText(label);
-      return !FREQUENT_FOOD_WITHHELD.some((term) => term.test(plain));
-    });
+    .filter((label) => !withheldFoodName(label));
   return [...new Set(names)].slice(0, limit);
 }

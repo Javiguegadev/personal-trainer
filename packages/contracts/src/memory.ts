@@ -81,6 +81,8 @@ export const MemoryRefusalSchema = z.enum([
   'safety',
   'personal',
   'instructions',
+  // A diet: "Tus datos" has its field, which every menu obeys
+  'field',
 ]);
 export type MemoryRefusal = z.infer<typeof MemoryRefusalSchema>;
 
