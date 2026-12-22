@@ -11,7 +11,7 @@
  * `@pt/core` functions as the API, on a fixed day (Wednesday 2026-11-25). Run it before the feature
  * ships and on every change of the prompt, the model, its settings, `guidelines-v1` or the slice.
  *
- * Options: `--only=es-001,en-004` (a few cases, no gate, a report of its own), `--no-judge` (skips the
+ * Options: `--with-memories` (the profiles of `memory/memories.ts`, spec 032 AC21), `--only=es-001,en-004` (a few cases, no gate, a report of its own), `--no-judge` (skips the
  * judge, so no gate either), `--model=opus` (runs the assistant on Opus 5.5, for AC18), `--dump=<file>`
  * (writes every fixture's slice, es and en, as JSON, for the case writer), `--thinking=off` (asks
  * without thinking, the switch of spec 019 AC14: a comparison, not the evaluated mode).
@@ -46,6 +46,7 @@ import { z } from 'zod';
 import { streamAssistantQuestion, type AssistantStreamedAnswer } from '../src/services/assistant';
 import { PROFILES, fixtureContext, profileById } from './assistant/fixtures';
 import { wrongLanguage } from './daily-feedback/language';
+import { ASSISTANT_MEMORIES } from './memory/memories';
 
 const CONCURRENCY = 4;
 /** `incomplete`: at most 5 % of the answers stop after some sentences (spec 019 AC12). */
@@ -218,7 +219,10 @@ async function main() {
   }
 
   const allCases = readCases(resolve(here, 'cases.jsonl'));
-  const only = flag('only')?.split(',');
+  // Spec 032 AC21: only the cases whose turn changed, with a report of their own.
+  const only = args.includes('--with-memories')
+    ? allCases.filter((c) => c.profile in ASSISTANT_MEMORIES).map((c) => c.id)
+    : flag('only')?.split(',');
   const cases = only ? allCases.filter((c) => only.includes(c.id)) : allCases;
   if (cases.length === 0) throw new Error(`No case has the ids ${only?.join(', ')}`);
   const problems = checkCases(allCases);

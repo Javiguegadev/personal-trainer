@@ -31,6 +31,7 @@ import {
   evaluateStoredProfile,
   todayTraining,
 } from '@pt/core';
+import { ASSISTANT_MEMORIES } from '../memory/memories';
 
 /** A Wednesday, as in the core tests: the routine is due on Monday, Wednesday and Friday. */
 export const EVAL_TODAY = '2026-11-25';
@@ -638,6 +639,7 @@ export function fixtureContext(p: EvalProfile, locale: Locale): AssistantContext
     usualSleepMinutes: p.day.usualSleepMinutes,
     review: p.review ? p.review(kcal) : null,
     weights: p.weights,
+    memories: ASSISTANT_MEMORIES[p.id] ?? [],
   });
 }
 

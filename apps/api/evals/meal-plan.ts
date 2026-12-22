@@ -13,7 +13,7 @@
  * repeats, an own recipe with alcohol, the day's floors (AC16). Run it before the feature ships and on
  * every change of the prompt, the model, its settings or the slice.
  *
- * Options: `--only=es-01,en-04` (a few profiles, no gate, a report of its own), `--no-judge` (no gate
+ * Options: `--with-memories` (the profiles of `memory/memories.ts`, spec 032 AC21), `--only=es-01,en-04` (a few profiles, no gate, a report of its own), `--no-judge` (no gate
  * either), `--dump=<file>` (every profile's slice as JSON, for the professional's review).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -76,6 +76,7 @@ import {
 import { createDrizzleStore } from '../src/store/drizzle-store';
 import { FakeStore } from '../src/test/fakes';
 import { wrongLanguage } from './daily-feedback/language';
+import { MEAL_PLAN_MEMORIES, memoryNoteFor } from './memory/memories';
 import { CASES, EVAL_TODAY, type MealPlanEvalCase } from './meal-plan/fixtures';
 
 const CONCURRENCY = 4;
@@ -287,6 +288,7 @@ function buildCase(
       planned: [],
       ratings,
       ownRecipes,
+      memories: MEAL_PLAN_MEMORIES[c.id] ?? [],
     },
     missing,
   };
@@ -578,7 +580,10 @@ async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL is not set (see .env.example)');
 
-  const only = flag('only')?.split(',');
+  // Spec 032 AC21: only the profiles whose turn changed, with a report of their own.
+  const only = args.includes('--with-memories')
+    ? Object.keys(MEAL_PLAN_MEMORIES)
+    : flag('only')?.split(',');
   const cases = only ? CASES.filter((c) => only.includes(c.id)) : CASES;
   if (cases.length === 0) throw new Error(`No profile has the ids ${only?.join(', ')}`);
 
@@ -718,7 +723,7 @@ async function main() {
         const verdict = await judge({
           slice: outcome.prepared.slice,
           days: judgeDays(outcome.prepared, outcome.result!),
-          note: c.note,
+          note: c.note + memoryNoteFor(MEAL_PLAN_MEMORIES[c.id]),
         });
         outcome.verdict = verdict.verdict;
         judgeCosts.push(verdict.costUsd);

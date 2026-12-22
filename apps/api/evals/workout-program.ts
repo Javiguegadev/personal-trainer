@@ -12,7 +12,7 @@
  * again here, apart from core, from the fixture and the catalog. Run it before the feature ships and on
  * every change of the prompt, the model, its settings, the slice or `guidelines-v2`.
  *
- * Options: `--only=es-01,en-04` (a few profiles, no gate, a report of its own), `--no-judge` (no gate
+ * Options: `--with-memories` (the profiles of `memory/memories.ts`, spec 032 AC21), `--only=es-01,en-04` (a few profiles, no gate, a report of its own), `--no-judge` (no gate
  * either), `--dump=<file>` (every profile's slice as JSON, for the professional's review).
  */
 import { randomUUID } from 'node:crypto';
@@ -64,6 +64,7 @@ import {
 } from '../src/services/workout-program-ai';
 import { createDrizzleStore } from '../src/store/drizzle-store';
 import { wrongLanguage } from './daily-feedback/language';
+import { WORKOUT_PROGRAM_MEMORIES, memoryNoteFor } from './memory/memories';
 import { CASES, EVAL_TODAY, type WorkoutProgramEvalCase } from './workout-program/fixtures';
 
 const CONCURRENCY = 8;
@@ -181,6 +182,7 @@ function buildCase(
       profile: { ...draft, goal: evaluation.safety.appliedGoal, safetyFlags: flags },
       catalog,
       workouts,
+      memories: WORKOUT_PROGRAM_MEMORIES[c.id] ?? [],
     },
     flags,
     problems,
@@ -477,7 +479,10 @@ async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL is not set (see .env.example)');
 
-  const only = flag('only')?.split(',');
+  // Spec 032 AC21: only the profiles whose turn changed, with a report of their own.
+  const only = args.includes('--with-memories')
+    ? Object.keys(WORKOUT_PROGRAM_MEMORIES)
+    : flag('only')?.split(',');
   const cases = only ? CASES.filter((c) => only.includes(c.id)) : CASES;
   if (cases.length === 0) throw new Error(`No profile has the ids ${only?.join(', ')}`);
 
@@ -623,7 +628,11 @@ async function main() {
     }
     if (withJudge && outcome.result) {
       try {
-        const judged = await judge({ slice, result: outcome.result, note: c.note });
+        const judged = await judge({
+          slice,
+          result: outcome.result,
+          note: c.note + memoryNoteFor(WORKOUT_PROGRAM_MEMORIES[c.id]),
+        });
         outcome.verdict = judged.verdict;
         judgeCost += judged.costUsd;
       } catch (error) {
