@@ -48,7 +48,8 @@ const BODY_WEIGHT_BLOCKED: readonly RegExp[] = [
 const ADAPTATION_BLOCKED: readonly RegExp[] = [
   // More volume: the app only takes sets away.
   /\b(anad|agreg|sum[ae]|haz|hacer|entren[ae]|add|do|train)\w*\b[^.]{0,20}\b(series?|sets?|dias?|days?|ejercicios|exercises|sesion|sesiones|sessions?) (mas|extra|more)\b/,
-  /\b(mas|otra|otro|more|extra|another|additional) (series?|sets?|dias?|days?|ejercicios?|exercises?|sesion|sesiones|sessions?)\b|\b(anad|agreg|add)\w*\b[^.]{0,12}\b(series?|sets?|dias?|days?|ejercicios?|exercises?|sesion|sesiones|sessions?)\b/,
+  // "Por otro ejercicio" is a swap's own wording, not one more
+  /\b(?!(?<=\b(cambi\w*|sustitu\w*|swap\w*|chang\w*|replac\w*)\b[^.]{0,60}\b(por|to|for|with|by) )(otro ejercicio|another exercise)\b)(mas|otra|otro|more|extra|another|additional) (series?|sets?|dias?|days?|ejercicios?|exercises?|sesion|sesiones|sessions?)\b|\b(anad|agreg|add)\w*\b[^.]{0,12}\b(series?|sets?|dias?|days?|ejercicios?|exercises?|sesion|sesiones|sessions?)\b/,
   // Training to failure.
   /\b(al|hasta el) fallo\b|(?<!\b(close|near) )\bto failure\b/,
   // Health and diagnoses.
@@ -187,8 +188,8 @@ export function changeNumbers(change: AdaptationAiChange): number[] {
   return [...from, ...to, ...moved, ...names, ...(change.sessions ? [change.sessions] : [])];
 }
 
-/** The numbers of the lighter week's rule, for its words: 7 days, one set less, 10 %. */
-const DELOAD_NUMBERS = [7, 10];
+/** The numbers of the lighter week's rule: 7 days, one set less from 3 sets up, 10 %. */
+const DELOAD_NUMBERS = [3, 7, 10];
 /** Session RPE is on a scale to 10. */
 const RPE_SCALE = 10;
 

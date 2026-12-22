@@ -175,6 +175,8 @@ describe('adaptationTextsFromAi (AC7, AC8, AC9)', () => {
     'Sin cambios en varias semanas.',
     'No change in recent weeks.',
     'Quédate lejos del fallo.',
+    'Se cambia por otro ejercicio de pecho.',
+    'It changes to another exercise for the chest.',
   ])('shows the usual words about a load: %s', (text) => {
     expect(shown(text)).toBe(true);
   });
@@ -184,6 +186,10 @@ describe('adaptationTextsFromAi (AC7, AC8, AC9)', () => {
     'Haz 2 series más.',
     'Do 2 more sets.',
     'Entrena un día más.',
+    'Suma otro ejercicio de pecho.',
+    'Con otro ejercicio de pecho avanzarás.',
+    'Apuesta por otra serie.',
+    'Add another exercise.',
     'Llega al fallo en cada serie.',
     'Take every set to failure.',
     'Te ayudará a bajar kilos.',
@@ -260,6 +266,9 @@ describe('the lighter week in words', () => {
     const ok = say('Durante 7 días, 1 serie menos y un 10 % menos de carga para recuperar.');
     expect(ok.reasons).toHaveLength(1);
     expect(ok.summary).not.toBeNull();
+    const sets = say('1 serie menos en los ejercicios con 3 o más y un 10 % menos de carga.');
+    expect(sets.reasons).toHaveLength(1);
+    expect(sets.summary).not.toBeNull();
     expect(say('Durante 14 días, menos carga.').reasons).toEqual([]);
     // The facts of the week that led to it
     expect(say('El esfuerzo medio fue de 7,5 sobre 10.').reasons).toHaveLength(1);
