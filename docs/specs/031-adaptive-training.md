@@ -280,7 +280,7 @@ session of that exercise with the routine's sets done.
 
 ## Progress
 
-- [x] contracts · [x] db (`0030` on dev) · [x] core · [x] ai · [x] api · [x] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts · [x] db (`0030` on dev) · [x] core · [x] ai · [x] api · [x] client · [x] ui · [x] e2e · [ ] eval
 - Decisions taken during implementation:
   - **D1** One change per exercise; its id is the exercise's id (`deload` for the lighter week). An
     exercise with different ranges in two sessions gets no change.
@@ -306,5 +306,9 @@ session of that exercise with the routine's sets done.
     lower the load passes; more volume, failure, health, results to come and food never do.
   - **D10** No job for `no_change`. The result is also saved on the proposal, unless it was decided.
   - **D11** `few_sessions` needs a session in the first of the 3 weeks: a new user has missed nothing.
+  - **D12** On the lighter week the AI's reason goes before the fixed line, which always shows what is taken
+    away. "Objetivo" shows the reps too ("62,5 kg · 8 reps").
+  - **D13** "Deshacer" stays on the proposal screen (10 s), also after "Ahora no". A closed card is kept on
+    the device, by week.
   - The domain review of 2026-12-22 (core and prompt) found 15 bugs and 5 deviations. Fixed, except the
     questions above.

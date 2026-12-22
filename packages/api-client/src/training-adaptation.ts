@@ -20,8 +20,6 @@ import { isRejected } from './weights';
 export const adaptationKeys = {
   /** `GET /me/training-adaptation`: the last one received, whatever the day. */
   current: ['training-adaptation'] as const,
-  /** The week whose card the user closed ("Entendido"), kept on the device. */
-  dismissed: ['training-adaptation-dismissed'] as const,
   /** The mutation that starts the explanation. */
   explain: ['training-adaptation', 'explain'] as const,
 };
@@ -113,9 +111,4 @@ export function undoAdaptationMutationOptions(api: ApiClient, queryClient: Query
       afterAdaptationDecision(queryClient, response),
     onError: (error: unknown) => afterAdaptationConflict(queryClient, error),
   };
-}
-
-/** "Entendido", or closing the card (AC1, AC3): that week's card stays closed on this device. */
-export function dismissAdaptation(queryClient: QueryClient, weekStart: string): void {
-  queryClient.setQueryData<string | null>(adaptationKeys.dismissed, weekStart);
 }

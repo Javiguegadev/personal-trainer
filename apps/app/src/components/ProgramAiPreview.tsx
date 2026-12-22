@@ -7,15 +7,7 @@ import type {
   WorkoutProgramAiScheduleDay,
   WorkoutProgramAiSummary,
 } from '@pt/contracts';
-import {
-  canSaveProgram,
-  formatMinuteOfDay,
-  KNOWLEDGE_SOURCES,
-  knowledgePassage,
-  knowledgeShortName,
-  type ProgramAction,
-  type ProgramDraft,
-} from '@pt/core';
+import { canSaveProgram, formatMinuteOfDay, type ProgramAction, type ProgramDraft } from '@pt/core';
 import { tokens } from '@pt/ui';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -25,6 +17,7 @@ import { Button } from './Button';
 import { Card } from './Card';
 import { InjuryLines } from './InjuryScreenFields';
 import { Notice } from './Notice';
+import { PassageSources } from './PassageSources';
 import { RoutineEditorFields } from './RoutineEditorFields';
 import { Screen } from './Screen';
 import type { WeekdayKey } from './WeekdayChips';
@@ -77,14 +70,6 @@ export function ProgramAiPreview({
   const a = t.programAi;
   const p = a.preview;
   const sessionName = (id: string) => draft.sessions.find((s) => s.id === id)?.name ?? null;
-  const sources = [
-    ...new Set(
-      (summary?.cited ?? []).flatMap((id) => {
-        const passage = knowledgePassage(id);
-        return passage ? [passage.sourceId] : [];
-      }),
-    ),
-  ];
   const canSave = canSaveProgram(draft);
 
   return (
@@ -150,19 +135,7 @@ export function ProgramAiPreview({
       {summary ? (
         <Card title={p.summary} testID="program-ai-summary">
           <AppText>{summary.text}</AppText>
-          {sources.map((id) => {
-            const name = knowledgeShortName(id);
-            return (
-              <AppText key={id} variant="caption" tone="muted" testID={`program-ai-source-${id}`}>
-                {name === null
-                  ? p.sourceRules
-                  : format(p.source, {
-                      evidence: p.evidence[KNOWLEDGE_SOURCES[id].evidence],
-                      name,
-                    })}
-              </AppText>
-            );
-          })}
+          <PassageSources cited={summary.cited} testID="program-ai-source" />
         </Card>
       ) : null}
       {reasons.length > 0 ? (

@@ -1,5 +1,5 @@
 import type { Units } from '@pt/contracts';
-import { formatShortDate, type LiveExercise } from '@pt/core';
+import { formatDuration, formatShortDate, type LiveExercise } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -54,6 +54,18 @@ export function ExerciseCard({
   const s = t.training.session;
   const name = exercise.label;
   const uid = exercise.uid;
+  // The weekly proposal's next target (spec 031 AC11): "62,5 kg · 8 reps", "0:40".
+  const target = exercise.target
+    ? [
+        exercise.target.weightKg === null ? null : fmt.weight(exercise.target.weightKg),
+        exercise.target.reps === null
+          ? null
+          : format(t.training.values.reps, { reps: exercise.target.reps }),
+        exercise.target.durationS === null ? null : formatDuration(exercise.target.durationS),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
 
   const icon = (
     glyph: string,
@@ -133,6 +145,11 @@ export function ExerciseCard({
             })
           : s.firstTime}
       </AppText>
+      {target ? (
+        <AppText variant="caption" weight="bold" testID={`exercise-${position}-goal`}>
+          {format(s.target, { target })}
+        </AppText>
+      ) : null}
       {confirmRemove ? (
         <Notice tone="warning" message={format(s.removeConfirm, { name })}>
           <View style={styles.actions}>

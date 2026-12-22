@@ -129,7 +129,6 @@ import {
 import {
   adaptationKeys,
   decideAdaptationMutationOptions,
-  dismissAdaptation,
   explainAdaptationMutationOptions,
   trainingAdaptationQueryOptions,
   undoAdaptationMutationOptions,
@@ -1280,21 +1279,6 @@ export function createApiHooks(api: ApiClient) {
         ...trainingAdaptationQueryOptions(api, today),
         enabled: options.enabled ?? true,
       }),
-
-    /** The week whose card was closed on this device, and how to close one (AC1, AC3). */
-    useAdaptationDismissal: () => {
-      const queryClient = useQueryClient();
-      const { data } = useQuery<string | null>({
-        queryKey: adaptationKeys.dismissed,
-        queryFn: () => null,
-        enabled: false,
-        initialData: null,
-      });
-      return {
-        dismissedWeek: data,
-        dismiss: (weekStart: string) => dismissAdaptation(queryClient, weekStart),
-      };
-    },
 
     /** Starts the week's explanation (AC7); the job is then followed with `useAiJob`. */
     useExplainAdaptation: () => {

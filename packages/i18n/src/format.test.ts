@@ -72,6 +72,13 @@ describe('consent text', () => {
     expect(messages.en.consent.points.use).toMatch(
       /assistant a question.*summary of your data.*does not receive your name or email/,
     );
+    // Spec 031 AC18: the weekly training proposal, and what never goes with it.
+    expect(messages.es.consent.points.use).toMatch(
+      /propuesta semanal para tu entreno.*mismo proveedor recibe esos cambios.*esfuerzo medio.*no recibe tu nombre, email, edad exacta, peso corporal, lesiones ni horas de sueño/,
+    );
+    expect(messages.en.consent.points.use).toMatch(
+      /weekly proposal for your training.*same provider receives those changes.*average effort.*does not receive your name, email, exact age, body weight, injuries or hours of sleep/,
+    );
     // Spec 021 AC21: voice commands, the voice kept on the phone, what the provider receives.
     expect(messages.es.consent.points.use).toMatch(
       /micrófono.*tu voz se transcribe en tu móvil y no se envía.*rutina.*semana.*no recibe tu nombre, email, edad, peso ni objetivos/,

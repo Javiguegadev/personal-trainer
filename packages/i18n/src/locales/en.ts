@@ -65,7 +65,7 @@ export const en: DeepStringRecord<typeof es> = {
       what: 'We store your profile (sex, date of birth, height, weight, goal, diet, allergies and injuries), what your job is like, your work and training hours, your weekly training and your routine, your weight log, what you eat (your food log and the foods you create), the water you drink, the workouts and activities you log (with the exercises you create), the meals and workouts you plan and, if you fill them in, your sleep and stress check-ins. If you connect Health (iPhone) or Health Connect (Android), your phone reads only your sleep, weight and workouts and summarises them before sending them: the hours of sleep of each night, the first weight of each day and each workout with its type, time, length and the app that recorded it. We never read your steps, calories or heart rate, and never write anything to those apps.',
       where:
         'It is stored on servers in the European Union and only you can see it. If you give a verified nutritionist or trainer access, they see only the data of the part you allow (nutrition, training or both), never your email, your questions to the assistant or what the app knows about you, and they only propose changes: nothing changes until you accept it. You can remove their access at any time. If you publish a recipe in the community, other users see its name, ingredients and amounts, description and steps with your alias, never your name or email; your ratings and what you save only count in the totals, and nobody but us sees your reports.',
-      use: 'We use it to calculate your targets and adapt your recommendations. To compare you with other users (your strength percentile and league), we use your best mark in each exercise and your weight anonymously and in aggregate: nobody sees your numbers or anyone else’s, and you can turn it off in Settings → Privacy. If you take a photo of a product label or of your plate, or describe a meal or a workout in a sentence, an AI provider (Anthropic) reads it, along with the names of the exercises you created: the photo and the sentence are not stored and travel without your profile or your targets. If you ask for the notes on your day, the same provider receives a summary of that day (what is missing or above your targets), the names of the foods you usually eat, your diet type, your allergies and your dislikes, to word them; it does not receive your name, age, weight or goal, and nothing is stored. If you ask the assistant a question, the same provider receives your question, the earlier ones of the conversation and a summary of your data to answer it: sex, age, height, weight, goal, activity, diet, allergies and dislikes, whether you have injuries (not which), your targets and how they are calculated, what you logged today, today’s session and check-in, your last weekly review and your weight trend; it does not receive your name or email, and nothing is stored. If you say what you did or will do with the microphone, or write it ("I had salmon for dinner", "move legs to Thursday"), your voice is transcribed on your phone and never sent; the same provider receives the text, your phone’s date and time and what it needs to understand it: names of foods and exercises, what you logged in the last few days and what you have planned (names and amounts), and a summary of your routine and your week; it does not receive your name, email, age, weight or targets, and nothing is stored. If you ask for an AI menu, the same provider receives the days and meals you want to fill, your targets for those days, the app’s dishes that fit your diet and allergies (names, ingredients and values), the foods you log most, the dishes you rated, your recipes if you ask to use them (names and values), your dislikes, the time you have and the preference you write; it does not receive your name, email, age, weight or your allergies. What it receives and the menu it proposes are kept for 30 days so you can see it, then deleted. If you ask for an AI workout program, the same provider receives your goal, your experience, where you train, your age range, the days, times and minutes you train, your other activities, your work hours, the areas that bother you, the exercises that suit you, the ones you log most and the preference you write; it does not receive your name, email, exact age or weight, and it is kept for 30 days like the menu. The app can remember your tastes and habits (for example, “you prefer dumbbells”), only if you confirm it. To suggest them, the same provider reads the question or preference you wrote, and the app looks for habits in your logs of the last four weeks without using AI. What it remembers is sent to the provider when you ask the assistant or ask for an AI menu or program, and the copy that goes with a menu or program is deleted after 30 days. We do not keep health data there, and you can change it, delete it or turn it off in “What I know about you”. No AI provider processes the rest of your data; if that changes, we will ask for your consent again.',
+      use: 'We use it to calculate your targets and adapt your recommendations. To compare you with other users (your strength percentile and league), we use your best mark in each exercise and your weight anonymously and in aggregate: nobody sees your numbers or anyone else’s, and you can turn it off in Settings → Privacy. If you take a photo of a product label or of your plate, or describe a meal or a workout in a sentence, an AI provider (Anthropic) reads it, along with the names of the exercises you created: the photo and the sentence are not stored and travel without your profile or your targets. If you ask for the notes on your day, the same provider receives a summary of that day (what is missing or above your targets), the names of the foods you usually eat, your diet type, your allergies and your dislikes, to word them; it does not receive your name, age, weight or goal, and nothing is stored. If you ask the assistant a question, the same provider receives your question, the earlier ones of the conversation and a summary of your data to answer it: sex, age, height, weight, goal, activity, diet, allergies and dislikes, whether you have injuries (not which), your targets and how they are calculated, what you logged today, today’s session and check-in, your last weekly review and your weight trend; it does not receive your name or email, and nothing is stored. If you say what you did or will do with the microphone, or write it ("I had salmon for dinner", "move legs to Thursday"), your voice is transcribed on your phone and never sent; the same provider receives the text, your phone’s date and time and what it needs to understand it: names of foods and exercises, what you logged in the last few days and what you have planned (names and amounts), and a summary of your routine and your week; it does not receive your name, email, age, weight or targets, and nothing is stored. If you ask for an AI menu, the same provider receives the days and meals you want to fill, your targets for those days, the app’s dishes that fit your diet and allergies (names, ingredients and values), the foods you log most, the dishes you rated, your recipes if you ask to use them (names and values), your dislikes, the time you have and the preference you write; it does not receive your name, email, age, weight or your allergies. What it receives and the menu it proposes are kept for 30 days so you can see it, then deleted. If you ask for an AI workout program, the same provider receives your goal, your experience, where you train, your age range, the days, times and minutes you train, your other activities, your work hours, the areas that bother you, the exercises that suit you, the ones you log most and the preference you write; it does not receive your name, email, exact age or weight, and it is kept for 30 days like the menu. If your plan includes the weekly proposal for your training, the app computes the changes from your log and, when you open it, the same provider receives those changes to explain them (exercises, weights, reps and times), your goal, your experience, your age range, the average effort of your sessions and how many days of the week you slept little or had high stress; it does not receive your name, email, exact age, body weight, injuries or hours of sleep, and it is kept for 30 days. The app can remember your tastes and habits (for example, “you prefer dumbbells”), only if you confirm it. To suggest them, the same provider reads the question or preference you wrote, and the app looks for habits in your logs of the last four weeks without using AI. What it remembers is sent to the provider when you ask the assistant, ask for an AI menu or program or open the weekly proposal for your training, and the copy that goes with them is deleted after 30 days. We do not keep health data there, and you can change it, delete it or turn it off in “What I know about you”. No AI provider processes the rest of your data; if that changes, we will ask for your consent again.',
       control: 'You can download or delete all your data at any time in Settings → Privacy.',
       advice: 'Recommendations are for guidance only and do not replace a healthcare professional.',
     },
@@ -1906,6 +1906,8 @@ export const en: DeepStringRecord<typeof es> = {
       empty: 'Add the first exercise to begin.',
       lastTime: 'Last time: {sets} ({date})',
       firstTime: 'First time with this exercise.',
+      target: 'Target: {target}',
+      deload: 'Lighter week until {date}',
       setGroup: '{count} × {set}',
       moveUp: 'Move {name} up',
       moveDown: 'Move {name} down',
@@ -2848,6 +2850,74 @@ export const en: DeepStringRecord<typeof es> = {
     },
   },
   /** The AI workout program (spec 030). */
+  adaptation: {
+    title: 'Your training this week',
+    card: {
+      title: 'Your training this week',
+      changesOne: '1 proposed change',
+      changesOther: '{count} proposed changes',
+      deload: 'We propose a lighter week',
+      noChange: 'Keep going as you are this week',
+      open: 'View',
+      openLabel: 'View the proposal for your training',
+      close: 'Close',
+      closeLabel: 'Close the proposal for your training',
+    },
+    gotIt: 'Got it',
+    managed: 'Your trainer manages your routine: the app does not propose changes.',
+    none: 'There is no proposal yet. It appears once you do at least 3 sessions of your routine in two weeks.',
+    loadError: 'We could not load the proposal.',
+    waiting: 'Preparing the explanation…',
+    summary: 'Why',
+    changes: 'Changes for your routine',
+    changesApplied: 'Applied changes',
+    change: {
+      load: '{name}: {from} → {to}',
+      reps: '{name}: {from} → {to} reps',
+      swap: 'Change {from} for {to}',
+      stalled: '{count} sessions without going up in {name}',
+      deload: 'Do a lighter week',
+    },
+    why: {
+      raise_weight: 'In your last {count} sessions you reached the top of the range in every set.',
+      raise_reps:
+        'In your last {count} sessions you reached the top of the range in every set: more reps come first.',
+      raise_time: 'In your last {count} sessions you completed the time in every set.',
+      lower_weight:
+        'In your last {count} sessions, at least half of the sets were under the range.',
+      swap: 'You have done {count} sessions with the same marks. Another exercise for the same muscles is an option.',
+      deload:
+        'For 7 days, one set less per exercise and 10% less weight. Then you go back to your weights.',
+    },
+    reasons: {
+      on_track: 'You still have room within your rep range: keep the same weights.',
+      raises_blocked_sleep_stress:
+        'You had 3 or more days with little sleep or high stress: nothing goes up this week.',
+      raises_blocked_tired:
+        'Your log shows tiredness and your last lighter week is recent: nothing goes up this week.',
+      raises_blocked_training_load: 'You already train many hours a week: nothing goes up.',
+      raises_blocked_injury:
+        'Your profile has a pain or an injury: the exercises that may load it do not go up.',
+      deload_active: 'You are in your lighter week: no changes until it ends.',
+      few_sessions:
+        'You have done {done} of the {expected} sessions. If your week has changed, you can adjust it.',
+      see_professional:
+        'The tiredness goes on after a lighter week. Talking to a health professional may help.',
+      ask_doctor: 'Check the changes with your doctor.',
+    },
+    weekLink: 'My week',
+    routineChanged: 'Your routine has changed',
+    logChanged: 'Your log or your profile has changed since the proposal',
+    applyOne: 'Apply 1 change',
+    applyOther: 'Apply {count} changes',
+    applyDeload: 'Do the lighter week',
+    notNow: 'Not now',
+    needsConnection: 'Needs a connection',
+    applied: 'Changes applied',
+    rejected: 'Nothing has changed',
+    approximate:
+      'Approximate: the app computes the changes from what you log. You decide which ones to apply.',
+  },
   programAi: {
     open: 'Create a program with AI',
     openLabel: 'Create a training program with AI for your gym days',

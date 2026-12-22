@@ -22,6 +22,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { RoutineCard } from '@/components/RoutineCard';
 import { Screen } from '@/components/Screen';
 import { SessionInProgress } from '@/components/SessionInProgress';
+import { TrainingAdaptationCard } from '@/components/TrainingAdaptationCard';
 import { TrainingNotes } from '@/components/TrainingNotes';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
 import { UndoToast } from '@/components/UndoToast';
@@ -170,6 +171,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
       <OfflineBanner />
       <TrainingRejectedNotice />
       <TrainingNotes flags={flags} />
+      <TrainingAdaptationCard profile={profile} showManaged />
       <RoutineCard profile={profile} />
       {live ? (
         <SessionInProgress session={live} label={tr.inProgress} />

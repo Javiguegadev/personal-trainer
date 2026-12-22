@@ -62,7 +62,7 @@ export const es = {
       what: 'Guardamos tu perfil (sexo, fecha de nacimiento, altura, peso, objetivo, dieta, alergias y lesiones), cómo es tu trabajo, tu horario de trabajo y de entrenamiento, tu entrenamiento semanal y tu rutina, tu registro de peso, lo que comes (tu registro de comidas y los alimentos que creas), el agua que bebes, los entrenamientos y actividades que registras (con los ejercicios que creas), las comidas y entrenamientos que planificas y, si los rellenas, tus registros de sueño y estrés. Si conectas Salud (iPhone) o Health Connect (Android), tu móvil lee solo tu sueño, tu peso y tus entrenamientos y los resume antes de enviarlos: las horas de sueño de cada noche, el primer peso de cada día y cada entrenamiento con su tipo, su hora, su duración y la app que lo registró. Nunca leemos tus pasos, calorías ni pulso, ni escribimos nada en esas apps.',
       where:
         'Se guardan en servidores de la Unión Europea y solo tú puedes verlos. Si das acceso a un nutricionista o a un entrenador verificado, ve solo los datos de la parte que le permitas (nutrición, entrenamiento o ambas), nunca tu email, tus preguntas al asistente ni lo que la app sabe de ti, y solo te propone cambios: nada cambia hasta que tú lo aceptas. Puedes quitarle el acceso cuando quieras. Si publicas una receta en la comunidad, los demás usuarios ven su nombre, sus ingredientes y cantidades, su descripción y sus pasos con tu alias, nunca tu nombre ni tu email; tus valoraciones y lo que guardas solo cuentan en los totales, y tus denuncias no las ve nadie más que nosotros.',
-      use: 'Los usamos para calcular tus objetivos y adaptar tus recomendaciones. Para compararte con otros usuarios (tu percentil y tu liga de fuerza), usamos tu mejor marca de cada ejercicio y tu peso de forma anónima y agregada: nadie ve tus cifras ni las de otra persona, y puedes desactivarlo en Ajustes → Privacidad. Si haces una foto a la etiqueta de un producto o a tu plato, o describes una comida o un entreno con una frase, la lee un proveedor de IA (Anthropic), junto con los nombres de los ejercicios que hayas creado: la foto y la frase no se guardan y viajan sin tu perfil ni tus objetivos. Si pides las notas de tu día, el mismo proveedor recibe un resumen de ese día (lo que te falta o te sobra frente a tus objetivos), los nombres de los alimentos que sueles comer, tu tipo de dieta, tus alergias y lo que no te gusta, para redactarlas; no recibe tu nombre, edad, peso ni objetivo, y no se guarda nada. Si haces una pregunta al asistente, el mismo proveedor recibe tu pregunta, las anteriores de la conversación y un resumen de tus datos para responderla: sexo, edad, altura, peso, objetivo, actividad, dieta, alergias y lo que no te gusta, si tienes lesiones (no cuáles), tus objetivos y cómo se calculan, lo que has registrado hoy, tu sesión y tu check-in de hoy, tu última revisión semanal y la tendencia de tu peso; no recibe tu nombre ni tu email, y no se guarda nada. Si dices con el micrófono lo que has hecho o harás, o lo escribes («he cenado salmón», «pasa la pierna al jueves»), tu voz se transcribe en tu móvil y no se envía; el mismo proveedor recibe el texto, la fecha y la hora de tu móvil y lo que necesita para entenderlo: nombres de alimentos y ejercicios, lo que has registrado en los últimos días y lo que tienes planificado (nombres y cantidades), y un resumen de tu rutina y de tu semana; no recibe tu nombre, email, edad, peso ni objetivos, y no se guarda nada. Si pides un menú con IA, el mismo proveedor recibe los días y las comidas que quieres llenar, tus objetivos de esos días, los platos de la app que encajan con tu dieta y tus alergias (nombres, ingredientes y valores), los alimentos que más registras, los platos que has valorado, tus recetas si pides usarlas (nombres y valores), lo que no te gusta, el tiempo que tienes y la preferencia que escribas; no recibe tu nombre, email, edad, peso ni tus alergias. Lo que recibe y el menú que propone se guardan 30 días para que puedas verlo y después se borran. Si pides un programa de entrenamiento con IA, el mismo proveedor recibe tu objetivo, tu experiencia, dónde entrenas, tu franja de edad, los días, horas y minutos en que entrenas, tus otras actividades, tu horario de trabajo, las zonas que te molestan, los ejercicios que encajan contigo, los que más registras y la preferencia que escribas; no recibe tu nombre, email, edad exacta ni peso, y se guarda 30 días igual que el menú. La app puede recordar gustos y costumbres tuyos (por ejemplo, «prefieres mancuernas»), solo si tú lo confirmas. Para proponértelos, el mismo proveedor lee la pregunta o la preferencia que has escrito, y la app busca costumbres en tus registros de las últimas cuatro semanas sin usar la IA. Lo que recuerda se envía al proveedor cuando preguntas al asistente o pides un menú o un programa con IA, y la copia que acompaña a un menú o a un programa se borra a los 30 días. No guardamos ahí datos de salud, y puedes cambiarlo, borrarlo o apagarlo en «Lo que sé de ti». Ningún proveedor de IA procesa el resto de tus datos; si eso cambia, te pediremos de nuevo el consentimiento.',
+      use: 'Los usamos para calcular tus objetivos y adaptar tus recomendaciones. Para compararte con otros usuarios (tu percentil y tu liga de fuerza), usamos tu mejor marca de cada ejercicio y tu peso de forma anónima y agregada: nadie ve tus cifras ni las de otra persona, y puedes desactivarlo en Ajustes → Privacidad. Si haces una foto a la etiqueta de un producto o a tu plato, o describes una comida o un entreno con una frase, la lee un proveedor de IA (Anthropic), junto con los nombres de los ejercicios que hayas creado: la foto y la frase no se guardan y viajan sin tu perfil ni tus objetivos. Si pides las notas de tu día, el mismo proveedor recibe un resumen de ese día (lo que te falta o te sobra frente a tus objetivos), los nombres de los alimentos que sueles comer, tu tipo de dieta, tus alergias y lo que no te gusta, para redactarlas; no recibe tu nombre, edad, peso ni objetivo, y no se guarda nada. Si haces una pregunta al asistente, el mismo proveedor recibe tu pregunta, las anteriores de la conversación y un resumen de tus datos para responderla: sexo, edad, altura, peso, objetivo, actividad, dieta, alergias y lo que no te gusta, si tienes lesiones (no cuáles), tus objetivos y cómo se calculan, lo que has registrado hoy, tu sesión y tu check-in de hoy, tu última revisión semanal y la tendencia de tu peso; no recibe tu nombre ni tu email, y no se guarda nada. Si dices con el micrófono lo que has hecho o harás, o lo escribes («he cenado salmón», «pasa la pierna al jueves»), tu voz se transcribe en tu móvil y no se envía; el mismo proveedor recibe el texto, la fecha y la hora de tu móvil y lo que necesita para entenderlo: nombres de alimentos y ejercicios, lo que has registrado en los últimos días y lo que tienes planificado (nombres y cantidades), y un resumen de tu rutina y de tu semana; no recibe tu nombre, email, edad, peso ni objetivos, y no se guarda nada. Si pides un menú con IA, el mismo proveedor recibe los días y las comidas que quieres llenar, tus objetivos de esos días, los platos de la app que encajan con tu dieta y tus alergias (nombres, ingredientes y valores), los alimentos que más registras, los platos que has valorado, tus recetas si pides usarlas (nombres y valores), lo que no te gusta, el tiempo que tienes y la preferencia que escribas; no recibe tu nombre, email, edad, peso ni tus alergias. Lo que recibe y el menú que propone se guardan 30 días para que puedas verlo y después se borran. Si pides un programa de entrenamiento con IA, el mismo proveedor recibe tu objetivo, tu experiencia, dónde entrenas, tu franja de edad, los días, horas y minutos en que entrenas, tus otras actividades, tu horario de trabajo, las zonas que te molestan, los ejercicios que encajan contigo, los que más registras y la preferencia que escribas; no recibe tu nombre, email, edad exacta ni peso, y se guarda 30 días igual que el menú. Si tu plan incluye la propuesta semanal para tu entreno, la app calcula los cambios con tus registros y, cuando la abres, el mismo proveedor recibe esos cambios para explicarlos (ejercicios, pesos, repeticiones y tiempos), tu objetivo, tu experiencia, tu franja de edad, el esfuerzo medio de tus sesiones y cuántos días de la semana has dormido poco o has tenido mucho estrés; no recibe tu nombre, email, edad exacta, peso corporal, lesiones ni horas de sueño, y se guarda 30 días. La app puede recordar gustos y costumbres tuyos (por ejemplo, «prefieres mancuernas»), solo si tú lo confirmas. Para proponértelos, el mismo proveedor lee la pregunta o la preferencia que has escrito, y la app busca costumbres en tus registros de las últimas cuatro semanas sin usar la IA. Lo que recuerda se envía al proveedor cuando preguntas al asistente, pides un menú o un programa con IA o abres la propuesta semanal para tu entreno, y la copia que los acompaña se borra a los 30 días. No guardamos ahí datos de salud, y puedes cambiarlo, borrarlo o apagarlo en «Lo que sé de ti». Ningún proveedor de IA procesa el resto de tus datos; si eso cambia, te pediremos de nuevo el consentimiento.',
       control: 'Puedes descargar o borrar todos tus datos cuando quieras en Ajustes → Privacidad.',
       advice:
         'Las recomendaciones son orientativas y no sustituyen el consejo de un profesional sanitario.',
@@ -1923,6 +1923,8 @@ export const es = {
       empty: 'Añade el primer ejercicio para empezar.',
       lastTime: 'Última vez: {sets} ({date})',
       firstTime: 'Primera vez con este ejercicio.',
+      target: 'Objetivo: {target}',
+      deload: 'Semana suave hasta el {date}',
       setGroup: '{count} × {set}',
       moveUp: 'Subir {name}',
       moveDown: 'Bajar {name}',
@@ -2873,6 +2875,75 @@ export const es = {
     },
   },
   /** The AI workout program (spec 030). */
+  adaptation: {
+    title: 'Tu entreno de esta semana',
+    card: {
+      title: 'Tu entreno de esta semana',
+      changesOne: '1 cambio propuesto',
+      changesOther: '{count} cambios propuestos',
+      deload: 'Te proponemos una semana más suave',
+      noChange: 'Sigue igual esta semana',
+      open: 'Ver',
+      openLabel: 'Ver la propuesta para tu entreno',
+      close: 'Cerrar',
+      closeLabel: 'Cerrar la propuesta para tu entreno',
+    },
+    gotIt: 'Entendido',
+    managed: 'Tu entrenador lleva tu rutina: la app no te propone cambios.',
+    none: 'Todavía no hay propuesta. Aparece cuando llevas al menos 3 sesiones de tu rutina en dos semanas.',
+    loadError: 'No hemos podido cargar la propuesta.',
+    waiting: 'Preparando la explicación…',
+    summary: 'Por qué',
+    changes: 'Cambios para tu rutina',
+    changesApplied: 'Cambios aplicados',
+    change: {
+      load: '{name}: {from} → {to}',
+      reps: '{name}: {from} → {to} repeticiones',
+      swap: 'Cambiar {from} por {to}',
+      stalled: 'Llevas {count} sesiones sin subir en {name}',
+      deload: 'Hacer una semana más suave',
+    },
+    why: {
+      raise_weight:
+        'En tus últimas {count} sesiones has llegado arriba del rango en todas las series.',
+      raise_reps:
+        'En tus últimas {count} sesiones has llegado arriba del rango en todas las series: primero, más repeticiones.',
+      raise_time: 'En tus últimas {count} sesiones has completado el tiempo en todas las series.',
+      lower_weight:
+        'En tus últimas {count} sesiones, al menos la mitad de las series se han quedado por debajo del rango.',
+      swap: 'Llevas {count} sesiones con las mismas marcas. Otro ejercicio para los mismos músculos es una opción.',
+      deload:
+        'Durante 7 días, una serie menos por ejercicio y un 10 % menos de peso. Después vuelves a tus pesos.',
+    },
+    reasons: {
+      on_track: 'Aún tienes margen dentro de tus repeticiones: sigue con los mismos pesos.',
+      raises_blocked_sleep_stress:
+        'Has tenido 3 días o más con poco sueño o estrés alto: esta semana no subimos nada.',
+      raises_blocked_tired:
+        'Tus registros muestran cansancio y tu última semana suave es reciente: esta semana no subimos nada.',
+      raises_blocked_training_load: 'Ya entrenas muchas horas a la semana: no subimos nada.',
+      raises_blocked_injury:
+        'Tienes una molestia o lesión en tu perfil: no subimos los ejercicios que pueden cargarla.',
+      deload_active: 'Estás en tu semana suave: no hay cambios hasta que termine.',
+      few_sessions:
+        'Has hecho {done} de las {expected} sesiones. Si tu semana ha cambiado, puedes ajustarla.',
+      see_professional:
+        'El cansancio sigue después de una semana suave. Hablarlo con un profesional sanitario puede ayudar.',
+      ask_doctor: 'Consulta los cambios con tu médico.',
+    },
+    weekLink: 'Mi semana',
+    routineChanged: 'Tu rutina ha cambiado',
+    logChanged: 'Tu registro o tu perfil han cambiado desde la propuesta',
+    applyOne: 'Aplicar 1 cambio',
+    applyOther: 'Aplicar {count} cambios',
+    applyDeload: 'Hacer la semana suave',
+    notNow: 'Ahora no',
+    needsConnection: 'Necesita conexión',
+    applied: 'Cambios aplicados',
+    rejected: 'No se ha cambiado nada',
+    approximate:
+      'Orientativo: la app calcula los cambios con lo que registras. Tú decides cuáles aplicar.',
+  },
   programAi: {
     open: 'Crear programa con IA',
     openLabel: 'Crear un programa de entrenamiento con IA para tus días de gimnasio',

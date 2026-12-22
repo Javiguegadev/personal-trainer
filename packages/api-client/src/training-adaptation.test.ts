@@ -4,7 +4,7 @@ import {
   type TrainingAdaptationResponse,
   type WorkoutUpsertRequest,
 } from '@pt/contracts';
-import { addDays, adaptationToShow } from '@pt/core';
+import { addDays } from '@pt/core';
 import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { aiJobKeys } from './ai-jobs';
@@ -19,7 +19,6 @@ import { trainingKeys } from './training';
 import {
   adaptationKeys,
   decideAdaptationMutationOptions,
-  dismissAdaptation,
   explainAdaptationMutationOptions,
 } from './training-adaptation';
 
@@ -261,14 +260,5 @@ describe('the cache on the device', () => {
       observer.mutate({ weekStart: WEEK, decision: 'reject', today: TODAY }),
     ).rejects.toThrow();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: trainingKeys.program });
-  });
-
-  it('keeps the closed card closed for its week only (AC1)', async () => {
-    const response = await read(await setup());
-    const queryClient = new QueryClient();
-    dismissAdaptation(queryClient, WEEK);
-    const dismissed = queryClient.getQueryData<string>(adaptationKeys.dismissed)!;
-    expect(adaptationToShow(response, dismissed)).toBeNull();
-    expect(adaptationToShow(response, '2026-10-26')).not.toBeNull();
   });
 });

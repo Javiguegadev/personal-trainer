@@ -17,6 +17,7 @@ import {
   draftToSession,
   editWorkout,
   exerciseName,
+  lightenSession,
   liveExerciseFromDraft,
   newLiveExercise,
   repeatWorkout,
@@ -30,12 +31,19 @@ import {
   type LiveSession,
 } from '@pt/core';
 import { useMemo } from 'react';
-import { useDeleteWorkout, useExerciseCatalog, useExerciseStats, useSaveWorkout } from '@/lib/api';
+import {
+  useDeleteWorkout,
+  useExerciseCatalog,
+  useExerciseStats,
+  useMe,
+  useSaveWorkout,
+} from '@/lib/api';
 import { newId } from '@/lib/id';
 import { dispatchSession, readSession, setSession, type SessionSlot } from '@/lib/liveSession';
 import { offerRecordToast } from '@/lib/recordToast';
 import { draftStart } from '@/lib/trainingTime';
 import { offerWorkoutUndo } from '@/lib/workoutUndo';
+import { useAdaptation } from './useAdaptation';
 import { useTodayReadiness } from './useCheckin';
 import { useI18n } from './useI18n';
 import { useToday } from './useToday';
@@ -97,8 +105,16 @@ export function useTrainingActions() {
   const remove = useDeleteWorkout();
   const { exercises, statsById, statsList } = useExerciseLookups();
   const { readiness } = useTodayReadiness();
-  // A session started live today fits the day's readiness, once, at start (spec 011 AC7, AC10).
-  const fit = (session: LiveSession) => adjustSessionForReadiness(session, readiness, today);
+  const profile = useMe().data?.profile;
+  const deload = useAdaptation(profile).data?.deload ?? null;
+  // A session started live today fits the lighter week in course (spec 031 AC12) and then the day's
+  // readiness (spec 011 AC7, AC10), once, at start: the sets are cut by one of them only.
+  const fit = (session: LiveSession) =>
+    adjustSessionForReadiness(
+      lightenSession(session, deload, today, profile?.units ?? 'metric'),
+      readiness,
+      today,
+    );
 
   const now = () => new Date().toISOString();
   const placement = () => ({ recordedAt: now(), today, locale });

@@ -23,6 +23,7 @@ import { TodayProgramJob } from '@/components/TodayProgramJob';
 import { TodayProposals } from '@/components/TodayProposals';
 import { TodayWeek } from '@/components/TodayWeek';
 import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
+import { TrainingAdaptationCard } from '@/components/TrainingAdaptationCard';
 import { TrainingLine } from '@/components/TrainingLine';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
 import { UndoToast } from '@/components/UndoToast';
@@ -129,6 +130,7 @@ export default function TodayScreen() {
           <TodayProgramJob profile={profile} />
           <HealthTodayCard profile={profile} />
           <TodayReview profile={profile} today={today} />
+          <TrainingAdaptationCard profile={profile} />
           <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />
           <SafetyNotices
             notices={notices}
