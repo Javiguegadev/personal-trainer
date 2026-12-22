@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canUse,
   isPremiumFeature,
+  isPremiumJobFeature,
   isPremiumPlan,
   MEAL_PLAN_MODES,
   planFor,
@@ -32,6 +33,7 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
       meal_plan: 0,
       workout_program: 0,
       training_adaptation: 0,
+      coach: 0,
     });
   });
 
@@ -72,6 +74,8 @@ describe('the premium beta plans (spec 028 AC9)', () => {
       remaining: 1,
       cap: 5,
     });
+    expect(canUse('beta_premium', 'coach', 4)).toEqual({ allowed: true, remaining: 1, cap: 5 });
+    expect(PLANS.beta_lab.coach).toBe(10);
     expect(PLANS.beta_lab.meal_plan).toBe(PREMIUM_LIMITS.perDay.beta_lab);
   });
 });
@@ -99,6 +103,9 @@ describe('the plan of an account in the beta (spec 028 AC8)', () => {
     expect(isPremiumFeature('meal_plan')).toBe(true);
     expect(isPremiumFeature('workout_program')).toBe(true);
     expect(isPremiumFeature('assistant')).toBe(false);
+    expect(isPremiumFeature('coach')).toBe(true);
+    expect(isPremiumJobFeature('coach')).toBe(false);
+    expect(isPremiumJobFeature('meal_plan')).toBe(true);
     expect(isPremiumPlan('beta')).toBe(false);
     expect(isPremiumPlan('beta_premium')).toBe(true);
     expect(isPremiumPlan('beta_lab')).toBe(true);

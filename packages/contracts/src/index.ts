@@ -4,6 +4,7 @@
  */
 export * from './ai-jobs';
 export * from './assistant';
+export * from './coach';
 export * from './auth';
 export * from './checkin';
 export * from './community';

@@ -1,11 +1,38 @@
 import { z } from 'zod';
-import { GuidelinePassageIdSchema, GuidelineSourceIdSchema } from './assistant';
 
 /**
  * Knowledge base v2 (spec 029): `guidelines-v2` lives in @pt/core (the passages, in code and versioned)
  * and is read on demand with the `get_guideline` tool of @pt/ai. The questions assistant keeps
  * `guidelines-v1` and its own schemas (`GuidelineSourceIdSchema`), which do not change.
  */
+
+/** The documents the passages summarize (AC19, "Sources" of the spec). */
+export const GuidelineSourceIdSchema = z.enum([
+  'mifflin_1990',
+  'fao_who_unu_2004',
+  'ainsworth_2011',
+  'issn_protein_2017',
+  'morton_2018',
+  'efsa_protein_2012',
+  'acsm_and_dc_2016',
+  'burke_2011',
+  'efsa_carbs_fibre_2010',
+  'efsa_fats_2010',
+  'efsa_water_2010',
+  'who_activity_2020',
+  'acsm_progression_2009',
+  'aasm_srs_sleep_2015',
+  'glim_2019',
+  /**
+   * The app's own rules ("Reglas de la app, provisionales"): passages built from the code's constants
+   * (deficit, floor, review, readiness), so their numbers never drift. Links to "¿Cómo se calcula?".
+   */
+  'app_rules',
+]);
+export type GuidelineSourceId = z.infer<typeof GuidelineSourceIdSchema>;
+
+/** A passage id: `g-<topic>-<two digits>` (`g-protein-01`). */
+export const GuidelinePassageIdSchema = z.string().regex(/^g-[a-z]+-\d{2}$/);
 
 /** The sources of `guidelines-v2`: every v1 source plus the new ones (AC2, "Sources" of the spec). */
 export const KnowledgeSourceIdSchema = z.enum([

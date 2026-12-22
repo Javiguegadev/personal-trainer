@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AiJobStartFieldsSchema } from './ai-jobs';
-import { GuidelinePassageIdSchema } from './assistant';
+import { GuidelinePassageIdSchema } from './knowledge';
 import { MemoryNoteSchema } from './memory';
 import {
   ActivityDaySchema,

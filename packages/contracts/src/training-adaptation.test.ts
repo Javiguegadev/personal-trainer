@@ -79,7 +79,7 @@ describe('the rest of spec 031 in the contracts', () => {
     expect(PREMIUM_LIMITS.perDay).toEqual({ beta_premium: 1, beta_lab: 5 });
     expect(ApiErrorCodeSchema.options).toContain('adaptation_decided');
     expect(ApiErrorCodeSchema.options).toContain('adaptation_stale');
-    expect(CONSENT_VERSION).toBe('2026-12-v21');
+    expect(CONSENT_VERSION).toBe('2026-12-v22');
   });
 
   it('keeps the rules within their own limits', () => {

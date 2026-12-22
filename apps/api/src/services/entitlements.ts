@@ -4,9 +4,9 @@ import {
   type EntitlementsResponse,
   type FeatureAllowance,
   type PlanId,
-  type PremiumFeature,
+  type PremiumJobFeature,
 } from '@pt/contracts';
-import { canUse, isPremiumFeature, isPremiumPlan, MEAL_PLAN_MODES, planFor } from '@pt/core';
+import { canUse, isPremiumJobFeature, isPremiumPlan, MEAL_PLAN_MODES, planFor } from '@pt/core';
 import type { AuthUser, CountAiUsageOptions, Deps } from '../deps';
 import { utcDayStart } from '../images';
 
@@ -16,12 +16,16 @@ import { utcDayStart } from '../images';
  */
 const STANDARD_PLAN: PlanId = 'beta';
 
-/** The features counted by their `ai_usage` rows; a premium feature counts its jobs (spec 028). */
-type StandardFeature = Exclude<CappedFeature, PremiumFeature>;
+/** The features counted by their `ai_usage` rows; the others count their jobs (spec 028). */
+type UsageFeature = Exclude<CappedFeature, PremiumJobFeature>;
 
-/** How each feature counts its day: the assistant counts only its answers (spec 015 AC15). */
-const COUNT_OPTIONS: Partial<Record<StandardFeature, CountAiUsageOptions>> = {
+/** Those with the same cap on every plan: all but the coach (spec 033 AC5). */
+type StandardFeature = Exclude<UsageFeature, 'coach'>;
+
+/** How each feature counts its day: the assistant and the coach count only their answers. */
+const COUNT_OPTIONS: Partial<Record<UsageFeature, CountAiUsageOptions>> = {
   assistant: { answeredOnly: true },
+  coach: { answeredOnly: true },
 };
 
 /**
@@ -62,6 +66,24 @@ export async function dailyCap(
 }
 
 /**
+ * The plan's cap of coach answers today and what is left (spec 033 AC5): the calls that answered, from
+ * `ai_usage`.
+ */
+export async function coachCap(
+  deps: Pick<Deps, 'store' | 'now'>,
+  userId: string,
+  plan: PlanId,
+): Promise<ReturnType<typeof canUse>> {
+  const used = await deps.store.countAiUsage(
+    userId,
+    'coach',
+    utcDayStart(deps.now()),
+    COUNT_OPTIONS.coach,
+  );
+  return canUse(plan, 'coach', used);
+}
+
+/**
  * The plan's cap of a premium feature today and what is left (spec 028 AC9): its jobs of the UTC day,
  * cancelled and failed ones included, but those the budget refused.
  */
@@ -69,7 +91,7 @@ export async function premiumCap(
   deps: Pick<Deps, 'store' | 'now'>,
   userId: string,
   plan: PlanId,
-  feature: PremiumFeature,
+  feature: PremiumJobFeature,
 ): Promise<ReturnType<typeof canUse>> {
   const used = await deps.store.countAiJobs(userId, feature, utcDayStart(deps.now()));
   return canUse(plan, feature, used);
@@ -83,9 +105,11 @@ export async function entitlementsView(
   const plan = await planOf(deps, user);
   const allowances = await Promise.all(
     CappedFeatureSchema.options.map(async (feature): Promise<[CappedFeature, FeatureAllowance]> => {
-      const { cap, remaining } = isPremiumFeature(feature)
+      const { cap, remaining } = isPremiumJobFeature(feature)
         ? await premiumCap(deps, user.userId, plan, feature)
-        : await dailyCap(deps, user.userId, feature);
+        : feature === 'coach'
+          ? await coachCap(deps, user.userId, plan)
+          : await dailyCap(deps, user.userId, feature);
       return [feature, { cap, remaining }];
     }),
   );

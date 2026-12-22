@@ -10,17 +10,26 @@ import { MealPlanModeSchema } from './meal-plan';
 export const PlanIdSchema = z.enum(['beta', 'beta_premium', 'beta_lab']);
 export type PlanId = z.infer<typeof PlanIdSchema>;
 
+/** The premium features that run as AI jobs (ADR 009, spec 028): a use is a job. */
+export const PremiumJobFeatureSchema = z.enum([
+  'meal_plan',
+  'workout_program',
+  'training_adaptation',
+]);
+export type PremiumJobFeature = z.infer<typeof PremiumJobFeatureSchema>;
+
 /**
- * The premium AI features (spec 028): each runs as an AI job (ADR 009) on Claude Opus 5.5, and its
- * model calls stop at `PREMIUM_LIMITS.budgetShare` of the day's AI budget (AC13).
+ * The premium AI features, whose model calls stop at `PREMIUM_LIMITS.budgetShare` of the day's AI
+ * budget (spec 028 AC13): the jobs, and the coach (spec 033), which answers in the request and is
+ * counted by its `ai_usage` rows.
  */
-export const PremiumFeatureSchema = z.enum(['meal_plan', 'workout_program', 'training_adaptation']);
+export const PremiumFeatureSchema = z.enum([...PremiumJobFeatureSchema.options, 'coach']);
 export type PremiumFeature = z.infer<typeof PremiumFeatureSchema>;
 
 /**
  * The AI features with a daily cap per user and UTC day. The names are the ones stored in
- * `ai_usage.feature` (`AiFeature` in @pt/ai), so the usage of a day is counted by name; a premium
- * feature's uses are its jobs (spec 028 Assumptions).
+ * `ai_usage.feature` (`AiFeature` in @pt/ai), so the usage of a day is counted by name; the uses
+ * of a `PremiumJobFeature` are its jobs (spec 028 Assumptions).
  */
 export const CappedFeatureSchema = z.enum([
   'label_scan',
@@ -44,8 +53,10 @@ export type PremiumAccess = z.infer<typeof PremiumAccessSchema>;
 
 /** The premium side of the beta plans (spec 028 AC9, AC13). The caps are confirmed by 025c and 030. */
 export const PREMIUM_LIMITS = {
-  /** Uses of each premium feature per user and UTC day; `beta` has none. */
+  /** Jobs of each kind per user and UTC day; `beta` has none. */
   perDay: { beta_premium: 1, beta_lab: 5 },
+  /** Coach answers per user and UTC day (spec 033); provisional until its eval gives the real cost. */
+  coachPerDay: { beta_premium: 5, beta_lab: 10 },
   /** Premium model calls stop once the day's AI spend reaches this share of the budget (AC13). */
   budgetShare: 0.75,
 } as const;

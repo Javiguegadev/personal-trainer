@@ -887,6 +887,8 @@ export function createApiClient({
           const event = AssistantStreamEventSchema.parse(JSON.parse(data));
           if (event.type === 'sentence') onSentence(event.text);
           else if (event.type === 'done') done = event.response;
+          // What the coach is doing (spec 033 AC15): shown with the coach's client step.
+          else if (event.type === 'step') return;
           else {
             const status = event.error.code === 'ai_unavailable' ? 503 : 500;
             failed = new ApiError(

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PremiumFeatureSchema } from './entitlements';
+import { PremiumJobFeatureSchema } from './entitlements';
 
 /**
  * AI jobs (spec 028, ADR 009): the long AI work of a premium feature runs in the request's function
@@ -21,8 +21,8 @@ export const AI_JOB_LIMITS = {
 
 const datetime = z.iso.datetime({ offset: true });
 
-/** One kind per premium feature: its name is also the feature's cap and `ai_usage.feature`. */
-export const AiJobKindSchema = PremiumFeatureSchema;
+/** One kind per premium feature that runs as a job: its name is also the feature's cap and `ai_usage.feature`. */
+export const AiJobKindSchema = PremiumJobFeatureSchema;
 export type AiJobKind = z.infer<typeof AiJobKindSchema>;
 
 export const AiJobStatusSchema = z.enum(['running', 'succeeded', 'failed', 'cancelled']);

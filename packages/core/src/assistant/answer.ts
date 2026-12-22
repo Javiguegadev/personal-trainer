@@ -118,6 +118,9 @@ function refAvailable(ref: AssistantContextRef, context: AssistantContext): bool
       return context.weightTrend !== null;
     case 'memory':
       return context.memories.length > 0;
+    // Only the coach reads the weekly summaries (spec 033).
+    case 'history':
+      return false;
     case 'today_food':
     case 'session':
     case 'readiness':

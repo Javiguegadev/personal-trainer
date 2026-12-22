@@ -3,10 +3,10 @@ import type {
   AssistantContextRef,
   AssistantSuggestion,
   AssistantTopic,
-  GuidelineSourceId,
+  KnowledgeSourceId,
   Profile,
 } from '@pt/contracts';
-import { GUIDELINE_SOURCES, readinessLine, suggestedQuestions } from '@pt/core';
+import { KNOWLEDGE_SOURCES, readinessLine, suggestedQuestions } from '@pt/core';
 import { useRouter, type Href } from 'expo-router';
 import { Linking } from 'react-native';
 import { useReview } from '@/lib/api';
@@ -53,6 +53,7 @@ function refHref(ref: AssistantContextRef, today: string): Href {
     case 'review':
       return '/review';
     case 'weight_trend':
+    case 'history':
       return '/progress';
     case 'profile':
     case 'memory':
@@ -66,6 +67,10 @@ const ACTION_HREF: Record<AssistantAction, Href> = {
   open_profile: '/settings/profile',
   open_meal_text: { pathname: '/food/add', params: { describe: '1' } },
   open_workout_text: '/training/describe',
+  open_menu: '/plan/menu',
+  open_program: '/training/program-ai',
+  open_routine: '/training/routine',
+  open_adaptation: '/training/adaptation',
 };
 
 export function useAssistantNavigation() {
@@ -75,8 +80,8 @@ export function useAssistantNavigation() {
     openRef: (ref: AssistantContextRef) => router.push(refHref(ref, today)),
     openAction: (action: AssistantAction) => router.push(ACTION_HREF[action]),
     /** A published guideline opens its page; the app's own rules open "¿Cómo se calcula?". */
-    openSource: (id: GuidelineSourceId) => {
-      const url = GUIDELINE_SOURCES[id].url;
+    openSource: (id: KnowledgeSourceId) => {
+      const url = KNOWLEDGE_SOURCES[id].url;
       if (url) void Linking.openURL(url);
       else router.push('/settings/profile');
     },

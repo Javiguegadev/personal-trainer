@@ -13,6 +13,7 @@ import {
   TrainingFocusSchema,
   UnitsSchema,
 } from './profile';
+import { GuidelinePassageIdSchema, KnowledgeSourceIdSchema } from './knowledge';
 import { MemoryNoteSchema } from './memory';
 import { ReviewReasonSchema, ReviewStatusSchema } from './review';
 
@@ -73,6 +74,8 @@ export const AssistantContextRefSchema = z.enum([
   'profile',
   /** What the user asked the app to remember (spec 032 AC15). */
   'memory',
+  /** The weekly summaries the coach read (spec 033 AC16); never in the assistant's answers. */
+  'history',
 ]);
 export type AssistantContextRef = z.infer<typeof AssistantContextRefSchema>;
 
@@ -85,39 +88,10 @@ export const AssistantSignalSchema = z.enum([
 ]);
 export type AssistantSignal = z.infer<typeof AssistantSignalSchema>;
 
-// ── Guidelines (the sources of `guidelines-v1`; the passages live in @pt/core) ───────────────────
-
-/** The documents the passages summarize (AC19, "Sources" of the spec). */
-export const GuidelineSourceIdSchema = z.enum([
-  'mifflin_1990',
-  'fao_who_unu_2004',
-  'ainsworth_2011',
-  'issn_protein_2017',
-  'morton_2018',
-  'efsa_protein_2012',
-  'acsm_and_dc_2016',
-  'burke_2011',
-  'efsa_carbs_fibre_2010',
-  'efsa_fats_2010',
-  'efsa_water_2010',
-  'who_activity_2020',
-  'acsm_progression_2009',
-  'aasm_srs_sleep_2015',
-  'glim_2019',
-  /**
-   * The app's own rules ("Reglas de la app, provisionales"): passages built from the code's constants
-   * (deficit, floor, review, readiness), so their numbers never drift. Links to "¿Cómo se calcula?".
-   */
-  'app_rules',
-]);
-export type GuidelineSourceId = z.infer<typeof GuidelineSourceIdSchema>;
-
-/** A passage id: `g-<topic>-<two digits>` (`g-protein-01`). */
-export const GuidelinePassageIdSchema = z.string().regex(/^g-[a-z]+-\d{2}$/);
-
+/** A cited passage: of `guidelines-v1` in the assistant's answers, of `guidelines-v2` in the coach's. */
 export const AssistantCitationSchema = z.object({
   passageId: GuidelinePassageIdSchema,
-  sourceId: GuidelineSourceIdSchema,
+  sourceId: KnowledgeSourceIdSchema,
 });
 export type AssistantCitation = z.infer<typeof AssistantCitationSchema>;
 
@@ -142,7 +116,7 @@ export const AssistantLimitSchema = z.enum([
 export type AssistantLimit = z.infer<typeof AssistantLimitSchema>;
 
 /** A weight in the user's units, as the app shows it (kg or lb). */
-const DisplayWeightSchema = z.object({ value: z.number(), unit: z.enum(['kg', 'lb']) });
+export const DisplayWeightSchema = z.object({ value: z.number(), unit: z.enum(['kg', 'lb']) });
 
 const AssistantActivitySchema = z.object({
   kind: ActivityKindSchema,
@@ -317,6 +291,52 @@ export const AssistantReadingSchema = z.object({
 });
 export type AssistantReading = z.infer<typeof AssistantReadingSchema>;
 
+// ── The coach (spec 033; its tools and its reading are in `coach.ts`) ─────────────────────────────
+
+/** Limits of a coach answer (spec 033). The daily caps are in `PREMIUM_LIMITS`. */
+export const COACH_LIMITS = {
+  /** An answer, in characters. It fits `historyAnswerMax`, so it can go back as history. */
+  answerMax: 1200,
+  /** The coach's whole call, tools included; the assistant answers when it runs out (AC3). */
+  timeoutMs: 45_000,
+  /** Foods or exercises one answer may name. */
+  optionsMax: 3,
+  /** The screen says how many are left from this many (AC18). */
+  remainingNoticeAt: 2,
+} as const;
+
+/** What the coach is doing, sent while it works (AC15). */
+export const CoachStepSchema = z.enum([
+  'reading',
+  'stats',
+  'guidelines',
+  'foods',
+  'exercises',
+  'writing',
+]);
+export type CoachStep = z.infer<typeof CoachStepSchema>;
+
+/** Why the assistant answered a question the coach was on the plan for (AC2). */
+export const CoachUnavailableSchema = z.enum(['cap', 'budget']);
+export type CoachUnavailable = z.infer<typeof CoachUnavailableSchema>;
+
+/** A food or an exercise an answer names: a chip that opens its page (AC16). */
+export const CoachOptionSchema = z.object({ id: z.uuid(), name: z.string().min(1) });
+export type CoachOption = z.infer<typeof CoachOptionSchema>;
+
+/** The coach's side of a reply. Absent when the plan has no coach or the request did not ask for it. */
+export const CoachReplySchema = z.object({
+  /** The coach answered; false: the assistant did. */
+  answered: z.boolean(),
+  /** Set when the cap or the budget stopped the coach; null when it failed or was not offered. */
+  unavailable: CoachUnavailableSchema.nullable(),
+  /** Coach answers left today (UTC day). */
+  remainingToday: z.number().int().min(0),
+  foods: z.array(CoachOptionSchema).max(COACH_LIMITS.optionsMax),
+  exercises: z.array(CoachOptionSchema).max(COACH_LIMITS.optionsMax),
+});
+export type CoachReply = z.infer<typeof CoachReplySchema>;
+
 // ── The request and the reply ────────────────────────────────────────────────────────────────────
 
 export const AssistantExchangeSchema = z.object({
@@ -343,6 +363,11 @@ export const AssistantAskRequestSchema = z.object({
   today: IsoDateSchema,
   locale: LocaleSchema.default('es'),
   thinking: AssistantThinkingSchema.default('adaptive'),
+  /**
+   * The app can show a coach reply (spec 033 AC4). An older build does not send it, so it never gets a
+   * step or a field it cannot read.
+   */
+  coach: z.boolean().default(false),
 });
 export type AssistantAskRequest = z.infer<typeof AssistantAskRequestSchema>;
 /** The body a client sends: the defaulted fields may be left out. */
@@ -373,9 +398,10 @@ export type AssistantReplyKind = z.infer<typeof AssistantReplyKindSchema>;
  * A line added under a reply: `pain` → "consulta a un profesional" (AC13); `condition` → "tu condición de
  * salud puede cambiar estas cifras", under every answer for a reported medical condition (eval 2026-11-27);
  * `incomplete` → "No he podido terminar la respuesta con seguridad", under a streamed answer that stopped
- * after some sentences were shown (spec 019 AC5).
+ * after some sentences were shown (spec 019 AC5); `caution` → "habla con tu médico o dietista antes de
+ * tomarlo", under a coach answer that cites a passage with a caution (spec 033 AC13).
  */
-export const AssistantNoticeSchema = z.enum(['pain', 'condition', 'incomplete']);
+export const AssistantNoticeSchema = z.enum(['pain', 'condition', 'incomplete', 'caution']);
 export type AssistantNotice = z.infer<typeof AssistantNoticeSchema>;
 
 /** Buttons under a reply: they open a screen, never change data (AC8, AC9, AC12, AC13). */
@@ -384,13 +410,18 @@ export const AssistantActionSchema = z.enum([
   'open_profile',
   'open_meal_text',
   'open_workout_text',
+  /** The coach sends a request to the screen that does it (spec 033 AC14). */
+  'open_menu',
+  'open_program',
+  'open_routine',
+  'open_adaptation',
 ]);
 export type AssistantAction = z.infer<typeof AssistantActionSchema>;
 
 export const AssistantAskResponseSchema = z.object({
   kind: AssistantReplyKindSchema,
-  /** The answer for `answer`; null for every fixed reply. */
-  text: z.string().max(ASSISTANT_LIMITS.answerMax).nullable(),
+  /** The answer for `answer`; null for every fixed reply. The coach's may be longer than the assistant's. */
+  text: z.string().max(COACH_LIMITS.answerMax).nullable(),
   citations: z.array(AssistantCitationSchema),
   contextRefs: z.array(AssistantContextRefSchema),
   notices: z.array(AssistantNoticeSchema),
@@ -402,6 +433,8 @@ export const AssistantAskResponseSchema = z.object({
   flagsChanged: z.boolean(),
   /** Questions left today after this one (AC15). */
   remainingToday: z.number().int().min(0),
+  /** Spec 033: who answered and what the coach adds. */
+  coach: CoachReplySchema.optional(),
 });
 export type AssistantAskResponse = z.infer<typeof AssistantAskResponseSchema>;
 
@@ -411,13 +444,14 @@ export type AssistantAskResponse = z.infer<typeof AssistantAskResponseSchema>;
  * One server-sent event of `POST /me/assistant/ask/stream` (spec 019 AC1), sent as `data: <json>`:
  * `sentence` is one checked sentence to append; `done` ends the stream with the whole response (its
  * `text` is everything shown); `error` ends it with an API error (`ai_unavailable` before any
- * sentence).
+ * sentence). `step` says what the coach is doing, only to a request with `coach` (spec 033 AC15).
  */
 export const AssistantStreamEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('sentence'),
-    text: z.string().min(1).max(ASSISTANT_LIMITS.answerMax),
+    text: z.string().min(1).max(COACH_LIMITS.answerMax),
   }),
+  z.object({ type: z.literal('step'), step: CoachStepSchema }),
   z.object({ type: z.literal('done'), response: AssistantAskResponseSchema }),
   z.object({ type: z.literal('error'), error: ApiErrorSchema }),
 ]);

@@ -18,7 +18,7 @@ import {
   MEAL_PLAN_MODES,
   canCancelJob,
   canUse,
-  isPremiumFeature,
+  isPremiumJobFeature,
   isPremiumPlan,
   jobCountsForCap,
   jobView,
@@ -71,7 +71,7 @@ export function mockEntitlements(
 ): EntitlementsResponse {
   const today = utcDay(now);
   const used = (feature: CappedFeature) =>
-    isPremiumFeature(feature)
+    isPremiumJobFeature(feature)
       ? record.aiJobs.filter(
           (j) => j.kind === feature && utcDay(j.createdAt) === today && jobCountsForCap(j),
         ).length

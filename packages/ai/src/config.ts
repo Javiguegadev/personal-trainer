@@ -91,6 +91,12 @@ export const FEATURES = {
    */
   training_adaptation: { model: MODELS.opus, effort: 'medium', maxTokens: 6000, maxToolRounds: 0 },
   /**
+   * The coach (spec 033, premium): the assistant's slice plus four read-only tools, three rounds at most,
+   * streamed. Opus 5.5 (coaching); its eval also runs Haiku 5.5 with the same tools (AC21). Medium
+   * effort and 8000 tokens (thinking included) are provisional until that eval runs.
+   */
+  coach: { model: MODELS.opus, effort: 'medium', maxTokens: 8000, maxToolRounds: 3 },
+  /**
    * Finds lasting facts in the user's own sentence (spec 032): one call, no tools; core screens every
    * candidate and the user confirms it. Provisional until the memory eval runs (AC20).
    */

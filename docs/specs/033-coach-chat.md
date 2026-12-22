@@ -261,5 +261,15 @@ RLS: unchanged.
 
 ## Progress
 
-- [ ] contracts · [x] db (none) · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [ ] core · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
+  - D1: the coach's side of a reply is one optional object, `coach` (`answered`, `unavailable`,
+    `remainingToday`, `foods`, `exercises`), instead of the flat fields listed above: a reply without it,
+    or a conversation stored before this spec, still reads.
+  - D2: `GuidelineSourceIdSchema` and `GuidelinePassageIdSchema` moved from `assistant.ts` to
+    `knowledge.ts` (same exports), so a citation can hold a v2 source.
+  - D3: the reading has `goTo` (menu, program, routine, adaptation, profile), from which core picks the button
+    of AC14.
+  - D4: the reply schema allows 1,200 characters for both; the assistant's 700 stay enforced in core.
+  - `FEATURES.coach`, the caps in `PLANS` and the count by `ai_usage` came with this step, because the
+    capped features are typed across the packages.

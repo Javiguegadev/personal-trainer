@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { GuidelineSourceIdSchema } from './assistant';
 import {
   GetGuidelineInputSchema,
   GuidelineReviewSchema,
+  GuidelineSourceIdSchema,
   KNOWLEDGE_LIMITS,
   KnowledgeSourceIdSchema,
   KnowledgeTopicSchema,

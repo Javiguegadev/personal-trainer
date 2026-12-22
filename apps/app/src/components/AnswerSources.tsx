@@ -1,4 +1,4 @@
-import type { AssistantCitation, AssistantContextRef, GuidelineSourceId } from '@pt/contracts';
+import type { AssistantCitation, AssistantContextRef } from '@pt/contracts';
 import { tokens } from '@pt/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAssistantNavigation } from '@/hooks/useAssistant';
@@ -21,7 +21,7 @@ export function AnswerSources({
   const { t } = useI18n();
   const nav = useAssistantNavigation();
   const a = t.assistant;
-  const sources = [...new Set(citations.map((c) => c.sourceId))] as GuidelineSourceId[];
+  const sources = [...new Set(citations.map((c) => c.sourceId))];
   if (sources.length === 0 && contextRefs.length === 0) return null;
   return (
     <View style={styles.group} testID="ask-sources">

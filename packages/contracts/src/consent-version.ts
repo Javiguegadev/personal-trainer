@@ -9,6 +9,6 @@
  * job. Spec 030 names what it receives for a workout program and the injury areas the app keeps.
  * Spec 032 names the tastes and habits the user asks the app to remember, and that the AI reads them.
  * Spec 031 names the logged loads, the effort and the count of tired days the AI explains a weekly
- * training proposal from.
+ * training proposal from. Spec 033 names the weekly summaries of the last 12 weeks the coach reads.
  */
-export const CONSENT_VERSION = '2026-12-v21';
+export const CONSENT_VERSION = '2026-12-v22';
