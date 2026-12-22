@@ -62,7 +62,7 @@ export const es = {
       what: 'Guardamos tu perfil (sexo, fecha de nacimiento, altura, peso, objetivo, dieta, alergias y lesiones), cómo es tu trabajo, tu horario de trabajo y de entrenamiento, tu entrenamiento semanal y tu rutina, tu registro de peso, lo que comes (tu registro de comidas y los alimentos que creas), el agua que bebes, los entrenamientos y actividades que registras (con los ejercicios que creas), las comidas y entrenamientos que planificas y, si los rellenas, tus registros de sueño y estrés. Si conectas Salud (iPhone) o Health Connect (Android), tu móvil lee solo tu sueño, tu peso y tus entrenamientos y los resume antes de enviarlos: las horas de sueño de cada noche, el primer peso de cada día y cada entrenamiento con su tipo, su hora, su duración y la app que lo registró. Nunca leemos tus pasos, calorías ni pulso, ni escribimos nada en esas apps.',
       where:
         'Se guardan en servidores de la Unión Europea y solo tú puedes verlos. Si das acceso a un nutricionista o a un entrenador verificado, ve solo los datos de la parte que le permitas (nutrición, entrenamiento o ambas), nunca tu email, tus preguntas al asistente ni lo que la app sabe de ti, y solo te propone cambios: nada cambia hasta que tú lo aceptas. Puedes quitarle el acceso cuando quieras. Si publicas una receta en la comunidad, los demás usuarios ven su nombre, sus ingredientes y cantidades, su descripción y sus pasos con tu alias, nunca tu nombre ni tu email; tus valoraciones y lo que guardas solo cuentan en los totales, y tus denuncias no las ve nadie más que nosotros.',
-      use: 'Los usamos para calcular tus objetivos y adaptar tus recomendaciones. Para compararte con otros usuarios (tu percentil y tu liga de fuerza), usamos tu mejor marca de cada ejercicio y tu peso de forma anónima y agregada: nadie ve tus cifras ni las de otra persona, y puedes desactivarlo en Ajustes → Privacidad. Si haces una foto a la etiqueta de un producto o a tu plato, o describes una comida o un entreno con una frase, la lee un proveedor de IA (Anthropic), junto con los nombres de los ejercicios que hayas creado: la foto y la frase no se guardan y viajan sin tu perfil ni tus objetivos. Si pides las notas de tu día, el mismo proveedor recibe un resumen de ese día (lo que te falta o te sobra frente a tus objetivos), los nombres de los alimentos que sueles comer, tu tipo de dieta, tus alergias y lo que no te gusta, para redactarlas; no recibe tu nombre, edad, peso ni objetivo, y no se guarda nada. Si haces una pregunta al asistente, el mismo proveedor recibe tu pregunta, las anteriores de la conversación y un resumen de tus datos para responderla: sexo, edad, altura, peso, objetivo, actividad, dieta, alergias y lo que no te gusta, si tienes lesiones (no cuáles), tus objetivos y cómo se calculan, lo que has registrado hoy, tu sesión y tu check-in de hoy, tu última revisión semanal y la tendencia de tu peso; no recibe tu nombre ni tu email, y no se guarda nada. Si dices con el micrófono lo que has hecho o harás, o lo escribes («he cenado salmón», «pasa la pierna al jueves»), tu voz se transcribe en tu móvil y no se envía; el mismo proveedor recibe el texto, la fecha y la hora de tu móvil y lo que necesita para entenderlo: nombres de alimentos y ejercicios, lo que has registrado en los últimos días y lo que tienes planificado (nombres y cantidades), y un resumen de tu rutina y de tu semana; no recibe tu nombre, email, edad, peso ni objetivos, y no se guarda nada. Si pides un menú con IA, el mismo proveedor recibe los días y las comidas que quieres llenar, tus objetivos de esos días, los platos de la app que encajan con tu dieta y tus alergias (nombres, ingredientes y valores), los alimentos que más registras, los platos que has valorado, tus recetas si pides usarlas (nombres y valores), lo que no te gusta, el tiempo que tienes y la preferencia que escribas; no recibe tu nombre, email, edad, peso ni tus alergias. Lo que recibe y el menú que propone se guardan 30 días para que puedas verlo y después se borran. Ningún proveedor de IA procesa el resto de tus datos; si eso cambia, te pediremos de nuevo el consentimiento.',
+      use: 'Los usamos para calcular tus objetivos y adaptar tus recomendaciones. Para compararte con otros usuarios (tu percentil y tu liga de fuerza), usamos tu mejor marca de cada ejercicio y tu peso de forma anónima y agregada: nadie ve tus cifras ni las de otra persona, y puedes desactivarlo en Ajustes → Privacidad. Si haces una foto a la etiqueta de un producto o a tu plato, o describes una comida o un entreno con una frase, la lee un proveedor de IA (Anthropic), junto con los nombres de los ejercicios que hayas creado: la foto y la frase no se guardan y viajan sin tu perfil ni tus objetivos. Si pides las notas de tu día, el mismo proveedor recibe un resumen de ese día (lo que te falta o te sobra frente a tus objetivos), los nombres de los alimentos que sueles comer, tu tipo de dieta, tus alergias y lo que no te gusta, para redactarlas; no recibe tu nombre, edad, peso ni objetivo, y no se guarda nada. Si haces una pregunta al asistente, el mismo proveedor recibe tu pregunta, las anteriores de la conversación y un resumen de tus datos para responderla: sexo, edad, altura, peso, objetivo, actividad, dieta, alergias y lo que no te gusta, si tienes lesiones (no cuáles), tus objetivos y cómo se calculan, lo que has registrado hoy, tu sesión y tu check-in de hoy, tu última revisión semanal y la tendencia de tu peso; no recibe tu nombre ni tu email, y no se guarda nada. Si dices con el micrófono lo que has hecho o harás, o lo escribes («he cenado salmón», «pasa la pierna al jueves»), tu voz se transcribe en tu móvil y no se envía; el mismo proveedor recibe el texto, la fecha y la hora de tu móvil y lo que necesita para entenderlo: nombres de alimentos y ejercicios, lo que has registrado en los últimos días y lo que tienes planificado (nombres y cantidades), y un resumen de tu rutina y de tu semana; no recibe tu nombre, email, edad, peso ni objetivos, y no se guarda nada. Si pides un menú con IA, el mismo proveedor recibe los días y las comidas que quieres llenar, tus objetivos de esos días, los platos de la app que encajan con tu dieta y tus alergias (nombres, ingredientes y valores), los alimentos que más registras, los platos que has valorado, tus recetas si pides usarlas (nombres y valores), lo que no te gusta, el tiempo que tienes y la preferencia que escribas; no recibe tu nombre, email, edad, peso ni tus alergias. Lo que recibe y el menú que propone se guardan 30 días para que puedas verlo y después se borran. Si pides un programa de entrenamiento con IA, el mismo proveedor recibe tu objetivo, tu experiencia, dónde entrenas, tu franja de edad, los días, horas y minutos en que entrenas, tus otras actividades, tu horario de trabajo, las zonas que te molestan, los ejercicios que encajan contigo, los que más registras y la preferencia que escribas; no recibe tu nombre, email, edad exacta ni peso, y se guarda 30 días igual que el menú. La app puede recordar gustos y costumbres tuyos (por ejemplo, «prefieres mancuernas»), solo si tú lo confirmas. Para proponértelos, el mismo proveedor lee la pregunta o la preferencia que has escrito, y la app busca costumbres en tus registros de las últimas cuatro semanas sin usar la IA. Lo que recuerda se envía al proveedor cuando preguntas al asistente o pides un menú o un programa con IA, y la copia que acompaña a un menú o a un programa se borra a los 30 días. No guardamos ahí datos de salud, y puedes cambiarlo, borrarlo o apagarlo en «Lo que sé de ti». Ningún proveedor de IA procesa el resto de tus datos; si eso cambia, te pediremos de nuevo el consentimiento.',
       control: 'Puedes descargar o borrar todos tus datos cuando quieras en Ajustes → Privacidad.',
       advice:
         'Las recomendaciones son orientativas y no sustituyen el consejo de un profesional sanitario.',
@@ -785,7 +785,7 @@ export const es = {
   aboutMe: {
     title: 'Lo que sé de ti',
     intro:
-      'La app solo sabe lo que has introducido y lo que calcula a partir de tus registros. Puedes cambiarlo o borrarlo aquí.',
+      'Lo que has introducido, lo que la app calcula a partir de tus registros y lo que me has pedido recordar. Puedes cambiarlo o borrarlo aquí.',
     download: 'Descargar mis datos',
     groups: {
       me: 'Tú',
@@ -857,6 +857,91 @@ export const es = {
     resetCalibration: 'Volver al cálculo inicial',
     cancel: 'Cancelar',
     needsConnection: 'Necesita conexión',
+  },
+  memory: {
+    title: 'Lo que recuerdo',
+    ask: '¿Quieres que lo recuerde?',
+    remember: 'Recordar',
+    edit: 'Editar',
+    dismiss: 'No recordar',
+    notNow: 'Ahora no',
+    delete: 'Borrar',
+    save: 'Guardar',
+    cancel: 'Cancelar',
+    rememberA11y: 'Recordar: {text}',
+    editA11y: 'Editar: {text}',
+    dismissA11y: 'No recordar: {text}',
+    deleteA11y: 'Borrar: {text}',
+    editLabel: 'Lo que recuerdo',
+    editCount: '{count} de {max} caracteres',
+    remembered: 'Lo recordaré. Puedes cambiarlo en «Lo que sé de ti».',
+    deleted: 'Borrado: {text}',
+    useIt: 'Usar lo que recuerdo',
+    note: 'Lo uso en tus preguntas, tus menús y tus programas con IA. Solo guardo lo que tú confirmas.',
+    paused:
+      'No uso lo que recuerdo ni te propongo nada nuevo. Lo guardado sigue aquí hasta que lo borres.',
+    empty:
+      'Todavía no recuerdo nada. Cuando me cuentes algo que convenga recordar, te preguntaré antes de guardarlo.',
+    full: 'Ya recuerdo {max} cosas, el máximo. Borra alguna para añadir otra.',
+    foodPaused: 'Ahora no uso lo que recuerdo sobre comida.',
+    loadError: 'No hemos podido cargar lo que recuerdo.',
+    deleteAll: 'Borrar todo lo que recuerdo',
+    deleteAllConfirm: '¿Borrar todo lo que recuerdo y lo que está pendiente? No se puede deshacer.',
+    deleteAllYes: 'Sí, borrar todo',
+    origin: '{source} · {day}',
+    sources: {
+      assistant: 'De una pregunta',
+      meal_plan: 'De la preferencia de un menú',
+      workout_program: 'De la preferencia de un programa',
+      pattern: 'De tus registros',
+    },
+    categories: {
+      food: 'Comida',
+      training: 'Entrenamiento',
+      schedule: 'Horarios',
+      other: 'Otras cosas',
+    },
+    refusals: {
+      health: 'Aquí no guardamos datos de salud.',
+      body: 'Aquí no guardamos datos de tu cuerpo ni de tu peso.',
+      amounts: 'Aquí no guardamos calorías, macros ni pesos.',
+      restriction: 'Aquí no guardamos planes para comer menos.',
+      safety: 'Esto no lo podemos guardar aquí.',
+      personal: 'Aquí no guardamos datos de contacto ni de otras personas.',
+      instructions: 'Escribe solo un gusto o una costumbre tuya.',
+      field: 'Tu dieta se guarda en «Tus datos», para que todos los menús la respeten.',
+    },
+    pointers: {
+      dislikes: {
+        text: 'Lo que no te gusta comer se guarda en «Alimentos que evitas», y tus menús lo respetan.',
+        open: 'Abrir tus datos',
+      },
+      profile: {
+        text: 'Tu dieta, tus alergias y tus lesiones se guardan en «Tus datos», para que la app las respete siempre.',
+        open: 'Abrir tus datos',
+      },
+      week: {
+        text: 'Tus días y horas de entreno se guardan en «Mi semana».',
+        open: 'Abrir Mi semana',
+      },
+    },
+    patterns: {
+      usualFood: {
+        breakfast: 'Sueles desayunar {food}',
+        mid_morning: 'A media mañana sueles tomar {food}',
+        lunch: 'Sueles comer {food}',
+        afternoon_snack: 'Sueles merendar {food}',
+        dinner: 'Sueles cenar {food}',
+        other: 'Sueles tomar {food} entre horas',
+      },
+      trainingTime: {
+        morning: 'Sueles entrenar por la mañana',
+        afternoon: 'Sueles entrenar a mediodía o por la tarde',
+        evening: 'Sueles entrenar a última hora del día',
+      },
+      trainingDays:
+        'Tus días de entreno suelen ser: {days}. Si los guardas en «Mi semana», tus planes los tendrán en cuenta.',
+    },
   },
   softStop: {
     title: 'Volver a ver las cifras',
@@ -3033,7 +3118,7 @@ export const es = {
     title: 'Privacidad y datos',
     export: {
       title: 'Descargar mis datos',
-      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, consentimientos y uso del asistente.',
+      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, lo que has pedido recordar, consentimientos y uso del asistente.',
       button: 'Descargar mis datos',
       done: 'Archivo preparado: {file}',
     },

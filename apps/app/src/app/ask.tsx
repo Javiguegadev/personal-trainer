@@ -24,6 +24,7 @@ import { AssistantMessage } from '@/components/AssistantMessage';
 import { BackLink } from '@/components/BackLink';
 import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
+import { MemorySuggestion } from '@/components/MemorySuggestion';
 import { Notice } from '@/components/Notice';
 import { SupportResources } from '@/components/SafetyNotices';
 import { Screen } from '@/components/Screen';
@@ -31,6 +32,7 @@ import { SuggestionChips } from '@/components/SuggestionChips';
 import { ThinkingSwitch } from '@/components/ThinkingSwitch';
 import { useAssistantSuggestions } from '@/hooks/useAssistant';
 import { useI18n } from '@/hooks/useI18n';
+import { useMemorySuggestion } from '@/hooks/useMemorySuggestion';
 import { useOnline } from '@/hooks/useOnline';
 import { useSoftStop } from '@/hooks/useSoftStop';
 import { useToday } from '@/hooks/useToday';
@@ -85,6 +87,9 @@ function AskScreen({
   const { conversation, clear } = useAssistantConversation();
   const ask = useAskAssistant();
   const suggestions = useAssistantSuggestions(profile, topic);
+  const memory = useMemorySuggestion();
+  /** The entry whose question `memory` belongs to: the last one asked. */
+  const [memoryOf, setMemoryOf] = useState<string | null>(null);
   const labs = useAssistantLabs();
   const thinking = useAssistantThinking();
   const thinkingSwitch = labs.data?.thinkingSwitch === true;
@@ -113,17 +118,30 @@ function AskScreen({
     : undefined;
   const openUndo = () => router.push({ pathname: '/settings/numbers', params: { kind: 'undo' } });
 
+  const suggested: readonly string[] = Object.values(a.suggestions);
   const send = (question: string, id: string = newId()) => {
+    const written = !suggested.includes(question);
     following.current = true;
-    ask.mutate({
-      id,
-      question,
-      topic,
-      today,
-      locale,
-      askedAt: new Date().toISOString(),
-      ...(thinkingSwitch ? { thinking } : {}),
-    });
+    memory.clear();
+    setMemoryOf(id);
+    ask.mutate(
+      {
+        id,
+        question,
+        topic,
+        today,
+        locale,
+        askedAt: new Date().toISOString(),
+        ...(thinkingSwitch ? { thinking } : {}),
+      },
+      {
+        // Only an answered question written by the user may hold something to remember (spec 032
+        // AC1, AC3); the suggested ones hold nothing.
+        onSuccess: ({ kind }) => {
+          if (written && kind === 'answer') memory.look('assistant', question);
+        },
+      },
+    );
   };
 
   const submit = () => {
@@ -235,7 +253,9 @@ function AskScreen({
               onRetry={() => retry(entry)}
               announce={index === entries.length - 1}
               onUndo={entry.id === undoId ? openUndo : undefined}
-            />
+            >
+              {entry.id === memoryOf ? <MemorySuggestion found={memory.found} /> : null}
+            </AssistantMessage>
           ))
         )}
         <SuggestionChips suggestions={suggestions} onAsk={askSuggestion} disabled={!canSend} />

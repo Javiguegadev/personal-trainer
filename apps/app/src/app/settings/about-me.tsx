@@ -27,12 +27,14 @@ import { BackLink } from '@/components/BackLink';
 import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { CalibrationNotice } from '@/components/CalibrationNotice';
+import { MemorySection } from '@/components/MemorySection';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
 import { UndoToast } from '@/components/UndoToast';
 import type { WeekdayKey } from '@/components/WeekdayChips';
 import { useDeferredClear } from '@/hooks/useDeferredClear';
+import { useDeferredMemoryDelete } from '@/hooks/useDeferredMemoryDelete';
 import { useI18n } from '@/hooks/useI18n';
 import { useOnline } from '@/hooks/useOnline';
 import { useSoftStop } from '@/hooks/useSoftStop';
@@ -53,7 +55,8 @@ import { profileWeek } from '@/lib/week';
  * "Lo que sé de ti" (spec 014 AC11–AC13): everything the app knows, grouped, declared or computed from
  * the logs, with "Cambiar" (the screen where it is edited today) and "Borrar" for the optional items.
  * The deletes and the reset need a connection (AC15). With `ed_soft_stop`, "Tu relación con la comida"
- * offers the way out open now, or the date it opens (spec 017 AC3, AC4).
+ * offers the way out open now, or the date it opens (spec 017 AC3, AC4). "Lo que recuerdo" (spec 032)
+ * comes first: it may hold a question for the user.
  */
 export default function AboutMeRoute() {
   const me = useMe();
@@ -97,6 +100,7 @@ function AboutMe({
   const online = useOnline();
   const weight = useWeightFormat(profile.units);
   const clear = useDeferredClear();
+  const memoryDeletion = useDeferredMemoryDelete();
   const deleteCheckins = useDeleteAllCheckins();
   const reset = useResetCalibration();
   const [confirmCheckins, setConfirmCheckins] = useState(false);
@@ -332,11 +336,21 @@ function AboutMe({
     <Screen
       testID="about-me-screen"
       footer={
-        clear.pending ? (
-          <UndoToast
-            message={format(a.cleared, { item: a.items[clear.pending] })}
-            onUndo={clear.undo}
-          />
+        clear.pending || memoryDeletion.pending ? (
+          <>
+            {clear.pending ? (
+              <UndoToast
+                message={format(a.cleared, { item: a.items[clear.pending] })}
+                onUndo={clear.undo}
+              />
+            ) : null}
+            {memoryDeletion.pending ? (
+              <UndoToast
+                message={format(t.memory.deleted, { text: memoryDeletion.pending.text })}
+                onUndo={memoryDeletion.undo}
+              />
+            ) : null}
+          </>
         ) : undefined
       }
     >
@@ -366,6 +380,7 @@ function AboutMe({
           testID="about-me-clear-error"
         />
       ) : null}
+      <MemorySection flags={profile.safetyFlags} deletion={memoryDeletion} />
       <AboutMeSection title={a.groups.me} items={me} online={online} />
       <AboutMeSection title={a.groups.goals} items={goals} online={online} />
       <AboutMeSection title={a.groups.week} items={week} online={online} />

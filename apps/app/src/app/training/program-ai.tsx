@@ -43,6 +43,7 @@ import {
   type InjuryScreenDraft,
 } from '@/components/InjuryScreenFields';
 import { MealPlanAiWaiting } from '@/components/MealPlanAiWaiting';
+import { MemorySuggestion } from '@/components/MemorySuggestion';
 import { Notice } from '@/components/Notice';
 import { ProgramAiForm, type ProgramAiFormValues } from '@/components/ProgramAiForm';
 import { ProgramAiPreview } from '@/components/ProgramAiPreview';
@@ -51,6 +52,7 @@ import { Screen } from '@/components/Screen';
 import { SupportReply } from '@/components/SupportReply';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
+import { useMemorySuggestion } from '@/hooks/useMemorySuggestion';
 import { useOnline } from '@/hooks/useOnline';
 import { useSoftStop } from '@/hooks/useSoftStop';
 import { useTheme } from '@/hooks/useTheme';
@@ -130,6 +132,7 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
   const entitlements = useEntitlements();
   const startAi = useStartWorkoutProgramAi();
   const cancelJob = useCancelAiJob();
+  const memory = useMemorySuggestion();
   const { mutate: markSeen } = useMarkAiJobSeen();
   const saveTrainingProfile = useSaveTrainingProfile();
   const program = useSaveWorkoutProgram();
@@ -371,7 +374,9 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
         cancelling={cancelJob.isPending}
         cancelError={cancelError}
         onWithoutAi={request ? () => setPhase(fallbackPhase(request, 'network')) : null}
-      />
+      >
+        <MemorySuggestion found={memory.found} />
+      </MealPlanAiWaiting>
     );
   }
 
@@ -510,10 +515,13 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
     setPhase({ kind: 'ai', request: body, jobId: null, joined: false });
     // A promise, not `mutate`'s callbacks: those never run once the screen is left, and Today must
     // still learn about the job.
+    memory.clear();
     startAi.mutateAsync({ ...body, clientRequestId: newId() }).then(
       (started) => {
         if (started.status === 'safety') return setPhase({ kind: 'safety', safety: started.kind });
         followProgramJob(started.job.id);
+        // Only a job started with this preference; one already running is another's (spec 032 AC1).
+        if (started.status !== 'job_running') memory.look('workout_program', body.preference);
         setPhase((now) =>
           now.kind === 'ai' && now.jobId === null
             ? { ...now, jobId: started.job.id, joined: started.status === 'job_running' }

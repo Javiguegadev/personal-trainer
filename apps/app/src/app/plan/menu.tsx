@@ -37,12 +37,14 @@ import { Button } from '@/components/Button';
 import { FixedReply } from '@/components/FixedReply';
 import { MealPlanAiLines } from '@/components/MealPlanAiLines';
 import { MealPlanAiWaiting } from '@/components/MealPlanAiWaiting';
+import { MemorySuggestion } from '@/components/MemorySuggestion';
 import { MealPlanForm, type MealPlanFormValues } from '@/components/MealPlanForm';
 import { MealPlanPreview, type OpenAlternatives } from '@/components/MealPlanPreview';
 import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
 import { SupportReply } from '@/components/SupportReply';
 import { useI18n } from '@/hooks/useI18n';
+import { useMemorySuggestion } from '@/hooks/useMemorySuggestion';
 import { useOnline } from '@/hooks/useOnline';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { useSoftStop } from '@/hooks/useSoftStop';
@@ -157,6 +159,7 @@ function MealPlanScreen({
   const entitlements = useEntitlements();
   const startAi = useStartMealPlanAi();
   const cancelJob = useCancelAiJob();
+  const memory = useMemorySuggestion();
   const { mutate: markSeen } = useMarkAiJobSeen();
   const softStop = useSoftStop(me.data?.softStop ?? null);
   const f = t.mealPlan.form;
@@ -360,7 +363,9 @@ function MealPlanScreen({
         cancelling={cancelJob.isPending}
         cancelError={cancelError}
         onWithoutAi={request ? () => setPhase(freePhase(request, preference, 'network')) : null}
-      />
+      >
+        <MemorySuggestion found={memory.found} />
+      </MealPlanAiWaiting>
     );
   }
 
@@ -464,6 +469,7 @@ function MealPlanScreen({
     setPhase({ kind: 'ai', request, preference, jobId: null, joined: false });
     // A promise, not `mutate`'s callbacks: those never run once the screen is left, and Today must
     // still learn about the job.
+    memory.clear();
     startAi
       .mutateAsync({ ...request, preference, locale, localDate: today, clientRequestId: newId() })
       .then(
@@ -473,6 +479,8 @@ function MealPlanScreen({
           }
           // Today follows it if the wait is left (D46).
           followMealPlanJob(started.job.id);
+          // Only a job started with this preference; one already running is another's (spec 032 AC1).
+          if (started.status !== 'job_running') memory.look('meal_plan', preference);
           setPhase((current) =>
             current.kind === 'ai' && current.jobId === null
               ? { ...current, jobId: started.job.id, joined: started.status === 'job_running' }

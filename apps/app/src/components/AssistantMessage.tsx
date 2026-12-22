@@ -2,7 +2,7 @@ import type { AssistantConversationEntry, AssistantReply } from '@pt/api-client'
 import { ASSISTANT_LIMITS } from '@pt/contracts';
 import { maskAnswerNumbers } from '@pt/core';
 import { tokens } from '@pt/ui';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useScreenReader } from '@/hooks/useAccessibilityPrefs';
 import { useAssistantNavigation } from '@/hooks/useAssistant';
@@ -32,6 +32,7 @@ export function AssistantMessage({
   onRetry,
   announce,
   onUndo,
+  children,
 }: {
   entry: AssistantConversationEntry;
   hideNumbers: boolean;
@@ -40,6 +41,8 @@ export function AssistantMessage({
   /** The latest reply is announced to screen readers. */
   announce: boolean;
   onUndo?: (() => void) | undefined;
+  /** Under the reply: what the question gave to remember (spec 032 AC1). */
+  children?: ReactNode;
 }) {
   const { t, format } = useI18n();
   const { colors } = useTheme();
@@ -100,6 +103,7 @@ export function AssistantMessage({
           <AssistantWaiting />
         )}
       </View>
+      {children}
     </View>
   );
 }

@@ -65,7 +65,7 @@ export const en: DeepStringRecord<typeof es> = {
       what: 'We store your profile (sex, date of birth, height, weight, goal, diet, allergies and injuries), what your job is like, your work and training hours, your weekly training and your routine, your weight log, what you eat (your food log and the foods you create), the water you drink, the workouts and activities you log (with the exercises you create), the meals and workouts you plan and, if you fill them in, your sleep and stress check-ins. If you connect Health (iPhone) or Health Connect (Android), your phone reads only your sleep, weight and workouts and summarises them before sending them: the hours of sleep of each night, the first weight of each day and each workout with its type, time, length and the app that recorded it. We never read your steps, calories or heart rate, and never write anything to those apps.',
       where:
         'It is stored on servers in the European Union and only you can see it. If you give a verified nutritionist or trainer access, they see only the data of the part you allow (nutrition, training or both), never your email, your questions to the assistant or what the app knows about you, and they only propose changes: nothing changes until you accept it. You can remove their access at any time. If you publish a recipe in the community, other users see its name, ingredients and amounts, description and steps with your alias, never your name or email; your ratings and what you save only count in the totals, and nobody but us sees your reports.',
-      use: 'We use it to calculate your targets and adapt your recommendations. To compare you with other users (your strength percentile and league), we use your best mark in each exercise and your weight anonymously and in aggregate: nobody sees your numbers or anyone else’s, and you can turn it off in Settings → Privacy. If you take a photo of a product label or of your plate, or describe a meal or a workout in a sentence, an AI provider (Anthropic) reads it, along with the names of the exercises you created: the photo and the sentence are not stored and travel without your profile or your targets. If you ask for the notes on your day, the same provider receives a summary of that day (what is missing or above your targets), the names of the foods you usually eat, your diet type, your allergies and your dislikes, to word them; it does not receive your name, age, weight or goal, and nothing is stored. If you ask the assistant a question, the same provider receives your question, the earlier ones of the conversation and a summary of your data to answer it: sex, age, height, weight, goal, activity, diet, allergies and dislikes, whether you have injuries (not which), your targets and how they are calculated, what you logged today, today’s session and check-in, your last weekly review and your weight trend; it does not receive your name or email, and nothing is stored. If you say what you did or will do with the microphone, or write it ("I had salmon for dinner", "move legs to Thursday"), your voice is transcribed on your phone and never sent; the same provider receives the text, your phone’s date and time and what it needs to understand it: names of foods and exercises, what you logged in the last few days and what you have planned (names and amounts), and a summary of your routine and your week; it does not receive your name, email, age, weight or targets, and nothing is stored. If you ask for an AI menu, the same provider receives the days and meals you want to fill, your targets for those days, the app’s dishes that fit your diet and allergies (names, ingredients and values), the foods you log most, the dishes you rated, your recipes if you ask to use them (names and values), your dislikes, the time you have and the preference you write; it does not receive your name, email, age, weight or your allergies. What it receives and the menu it proposes are kept for 30 days so you can see it, then deleted. No AI provider processes the rest of your data; if that changes, we will ask for your consent again.',
+      use: 'We use it to calculate your targets and adapt your recommendations. To compare you with other users (your strength percentile and league), we use your best mark in each exercise and your weight anonymously and in aggregate: nobody sees your numbers or anyone else’s, and you can turn it off in Settings → Privacy. If you take a photo of a product label or of your plate, or describe a meal or a workout in a sentence, an AI provider (Anthropic) reads it, along with the names of the exercises you created: the photo and the sentence are not stored and travel without your profile or your targets. If you ask for the notes on your day, the same provider receives a summary of that day (what is missing or above your targets), the names of the foods you usually eat, your diet type, your allergies and your dislikes, to word them; it does not receive your name, age, weight or goal, and nothing is stored. If you ask the assistant a question, the same provider receives your question, the earlier ones of the conversation and a summary of your data to answer it: sex, age, height, weight, goal, activity, diet, allergies and dislikes, whether you have injuries (not which), your targets and how they are calculated, what you logged today, today’s session and check-in, your last weekly review and your weight trend; it does not receive your name or email, and nothing is stored. If you say what you did or will do with the microphone, or write it ("I had salmon for dinner", "move legs to Thursday"), your voice is transcribed on your phone and never sent; the same provider receives the text, your phone’s date and time and what it needs to understand it: names of foods and exercises, what you logged in the last few days and what you have planned (names and amounts), and a summary of your routine and your week; it does not receive your name, email, age, weight or targets, and nothing is stored. If you ask for an AI menu, the same provider receives the days and meals you want to fill, your targets for those days, the app’s dishes that fit your diet and allergies (names, ingredients and values), the foods you log most, the dishes you rated, your recipes if you ask to use them (names and values), your dislikes, the time you have and the preference you write; it does not receive your name, email, age, weight or your allergies. What it receives and the menu it proposes are kept for 30 days so you can see it, then deleted. If you ask for an AI workout program, the same provider receives your goal, your experience, where you train, your age range, the days, times and minutes you train, your other activities, your work hours, the areas that bother you, the exercises that suit you, the ones you log most and the preference you write; it does not receive your name, email, exact age or weight, and it is kept for 30 days like the menu. The app can remember your tastes and habits (for example, “you prefer dumbbells”), only if you confirm it. To suggest them, the same provider reads the question or preference you wrote, and the app looks for habits in your logs of the last four weeks without using AI. What it remembers is sent to the provider when you ask the assistant or ask for an AI menu or program, and the copy that goes with a menu or program is deleted after 30 days. We do not keep health data there, and you can change it, delete it or turn it off in “What I know about you”. No AI provider processes the rest of your data; if that changes, we will ask for your consent again.',
       control: 'You can download or delete all your data at any time in Settings → Privacy.',
       advice: 'Recommendations are for guidance only and do not replace a healthcare professional.',
     },
@@ -779,7 +779,7 @@ export const en: DeepStringRecord<typeof es> = {
   aboutMe: {
     title: 'What I know about you',
     intro:
-      'The app only knows what you entered and what it works out from your logs. You can change or delete it here.',
+      'What you entered, what the app works out from your logs and what you asked me to remember. You can change or delete it here.',
     download: 'Download my data',
     groups: {
       me: 'You',
@@ -851,6 +851,87 @@ export const en: DeepStringRecord<typeof es> = {
     resetCalibration: 'Back to the initial calculation',
     cancel: 'Cancel',
     needsConnection: 'Needs a connection',
+  },
+  memory: {
+    title: 'What I remember',
+    ask: 'Do you want me to remember it?',
+    remember: 'Remember',
+    edit: 'Edit',
+    dismiss: 'Don’t remember',
+    notNow: 'Not now',
+    delete: 'Delete',
+    save: 'Save',
+    cancel: 'Cancel',
+    rememberA11y: 'Remember: {text}',
+    editA11y: 'Edit: {text}',
+    dismissA11y: 'Don’t remember: {text}',
+    deleteA11y: 'Delete: {text}',
+    editLabel: 'What I remember',
+    editCount: '{count} of {max} characters',
+    remembered: 'I will remember it. You can change it in “What I know about you”.',
+    deleted: 'Deleted: {text}',
+    useIt: 'Use what I remember',
+    note: 'I use it in your questions, your AI menus and your AI programs. I only keep what you confirm.',
+    paused:
+      'I don’t use what I remember or suggest anything new. What is saved stays here until you delete it.',
+    empty:
+      'I don’t remember anything yet. When you tell me something worth remembering, I will ask you before I save it.',
+    full: 'I already remember {max} things, the maximum. Delete one to add another.',
+    foodPaused: 'I am not using what I remember about food right now.',
+    loadError: 'We could not load what I remember.',
+    deleteAll: 'Delete everything I remember',
+    deleteAllConfirm:
+      'Delete everything I remember and what is waiting for your answer? This cannot be undone.',
+    deleteAllYes: 'Yes, delete everything',
+    origin: '{source} · {day}',
+    sources: {
+      assistant: 'From a question',
+      meal_plan: 'From a menu preference',
+      workout_program: 'From a program preference',
+      pattern: 'From your logs',
+    },
+    categories: { food: 'Food', training: 'Training', schedule: 'Schedule', other: 'Other things' },
+    refusals: {
+      health: 'We don’t keep health data here.',
+      body: 'We don’t keep data about your body or weight here.',
+      amounts: 'We don’t keep calories, macros or weights here.',
+      restriction: 'We don’t keep plans to eat less here.',
+      safety: 'We can’t keep this here.',
+      personal: 'We don’t keep contact details or data about other people here.',
+      instructions: 'Write only a taste or a habit of yours.',
+      field: 'Your diet is kept in “Your details”, so every menu respects it.',
+    },
+    pointers: {
+      dislikes: {
+        text: 'What you don’t like to eat is kept in “Foods you avoid”, and your menus respect it.',
+        open: 'Open your details',
+      },
+      profile: {
+        text: 'Your diet, allergies and injuries are kept in “Your details”, so the app always respects them.',
+        open: 'Open your details',
+      },
+      week: {
+        text: 'Your training days and times are kept in “My week”.',
+        open: 'Open My week',
+      },
+    },
+    patterns: {
+      usualFood: {
+        breakfast: 'You usually have {food} for breakfast',
+        mid_morning: 'You usually have {food} mid-morning',
+        lunch: 'You usually have {food} for lunch',
+        afternoon_snack: 'You usually have {food} in the afternoon',
+        dinner: 'You usually have {food} for dinner',
+        other: 'You usually have {food} between meals',
+      },
+      trainingTime: {
+        morning: 'You usually train in the morning',
+        afternoon: 'You usually train in the afternoon',
+        evening: 'You usually train in the evening',
+      },
+      trainingDays:
+        'Your training days are usually: {days}. If you save them in “My week”, your plans will use them.',
+    },
   },
   softStop: {
     title: 'See the numbers again',
@@ -3012,7 +3093,7 @@ export const en: DeepStringRecord<typeof es> = {
     title: 'Privacy and data',
     export: {
       title: 'Download my data',
-      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities (with their origin if you imported them from Health or Health Connect), exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, consents and assistant usage.',
+      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities (with their origin if you imported them from Health or Health Connect), exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, what you asked to remember, consents and assistant usage.',
       button: 'Download my data',
       done: 'File ready: {file}',
     },

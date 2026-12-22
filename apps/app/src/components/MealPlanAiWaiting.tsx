@@ -1,6 +1,7 @@
 import type { AiJobStep } from '@pt/contracts';
 import type { Messages } from '@pt/i18n';
 import { tokens } from '@pt/ui';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -28,6 +29,8 @@ interface MealPlanAiWaitingProps {
   copy?: Messages['mealPlan']['ai']['waiting'];
   /** The test ids' prefix: `meal-plan-ai` by default. */
   idPrefix?: string;
+  /** What the preference gave to remember (spec 032 AC1). */
+  children?: ReactNode;
 }
 
 /**
@@ -46,6 +49,7 @@ export function MealPlanAiWaiting({
   onLeave,
   copy,
   idPrefix = 'meal-plan-ai',
+  children,
 }: MealPlanAiWaitingProps) {
   const { t } = useI18n();
   const { colors } = useTheme();
@@ -103,6 +107,7 @@ export function MealPlanAiWaiting({
       ) : (
         <AppText tone="muted">{w.hint}</AppText>
       )}
+      {children}
     </Screen>
   );
 }
