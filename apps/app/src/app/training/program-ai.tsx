@@ -31,7 +31,7 @@ import {
   type WorkoutProgramAiRequestBody,
 } from '@pt/core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { BlockingState } from '@/components/BlockingState';
@@ -128,6 +128,7 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
   const today = useToday();
   const online = useOnline();
   const authState = useAuth();
+  const userId = authState.status === 'signedIn' ? authState.session.userId : null;
   const me = useMe();
   const entitlements = useEntitlements();
   const startAi = useStartWorkoutProgramAi();
@@ -135,6 +136,7 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
   const memory = useMemorySuggestion();
   const { mutate: markSeen } = useMarkAiJobSeen();
   const saveTrainingProfile = useSaveTrainingProfile();
+  const { mutate: forgetAreas } = saveTrainingProfile;
   const program = useSaveWorkoutProgram();
   const current = useProgram();
   const plan = usePlan(today);
@@ -178,6 +180,24 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
   const allowedCount = (areas: Parameters<typeof allowedExercises>[2]) =>
     allowedExercises(exercises, values.equipment ?? 'full_gym', areas).length;
   const screen = declaresInjury && answers ? injuryScreen({ flags, answers, allowedCount }) : null;
+
+  // A stop stores no areas, so the ones of an older screen must not stand for today's pain (spec 033 D12).
+  // Without exercises yet every answer would look like a stop. Once per stop: a refused save is not
+  // tried again in a loop.
+  const stoppedNow = exercises.length > 0 && screen?.outcome === 'stop';
+  const forgotAreas = useRef(false);
+  useEffect(() => {
+    if (!stoppedNow) {
+      forgotAreas.current = false;
+      return;
+    }
+    const { trainingExperience: experience, equipmentAccess: equipment, injuryAreas } = profile;
+    if (forgotAreas.current || injuryAreas.length === 0 || !userId || !experience || !equipment) {
+      return;
+    }
+    forgotAreas.current = true;
+    forgetAreas({ id: userId, update: { experience, equipment, injuryAreas: [] } });
+  }, [stoppedNow, profile, userId, forgetAreas]);
 
   /** The request of the form as it is now; null while a needed answer is missing. */
   const requestBody = (): WorkoutProgramAiRequestBody | null => {
@@ -494,7 +514,6 @@ function ProgramAiScreen({ profile, openJobId }: { profile: Profile; openJobId: 
     const body = requestBody();
     if (!body || stopped) return;
     // The wizard's answers and the areas are stored as the wizard does (AC2, AC5), also offline.
-    const userId = authState.status === 'signedIn' ? authState.session.userId : null;
     const areas = declaresInjury && answers ? (answers.bothering ? answers.areas : []) : null;
     if (
       userId &&

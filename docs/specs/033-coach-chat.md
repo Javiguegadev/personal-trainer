@@ -292,9 +292,8 @@ RLS: unchanged.
       medical condition.
     - D11: an allergy to a group ("legumbres", "carne", "cerdo") now leaves out the group in the menus of
       spec 025 too (`dietaryRules` is shared).
-  - To decide with the human before the API step: the stored injury areas can be older than the injury (the
-    text was edited, or the last screen ended in a stop, which stores nothing). Proposal, without a
-    migration: clear them in both cases, so the coach and the weekly proposal offer no exercise until
-    the next screen.
+  - D12 (decided with the human on 2026-12-22): the stored injury areas are cleared when the injury text
+    changes and when the screen of the AI program ends in a stop (specs 030 and 031 too), so nothing is
+    offered around an old injury until the next screen.
   - For the professional: 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

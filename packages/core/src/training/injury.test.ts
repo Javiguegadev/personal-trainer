@@ -1,6 +1,11 @@
 import type { Exercise, InjuryScreenAnswers } from '@pt/contracts';
 import { describe, expect, it } from 'vitest';
-import { allowedExercises, injuryScreen, injuryScreenRequired } from './injury';
+import {
+  allowedExercises,
+  areasAfterProfileSave,
+  injuryScreen,
+  injuryScreenRequired,
+} from './injury';
 
 const sore = (over: Partial<Extract<InjuryScreenAnswers, { bothering: true }>> = {}) =>
   ({
@@ -10,6 +15,20 @@ const sore = (over: Partial<Extract<InjuryScreenAnswers, { bothering: true }>> =
     willSeeProfessional: null,
     ...over,
   }) as InjuryScreenAnswers;
+
+describe('areasAfterProfileSave (spec 033 D12)', () => {
+  const stored = { injuries: 'Rodilla', injuryAreas: ['knee' as const] };
+
+  it('keeps the areas while the injury text is the same', () => {
+    expect(areasAfterProfileSave(stored, ' Rodilla ')).toEqual(['knee']);
+  });
+
+  it('forgets them when the text changes or goes, and has none without a profile', () => {
+    expect(areasAfterProfileSave(stored, 'Hombro')).toEqual([]);
+    expect(areasAfterProfileSave(stored, null)).toEqual([]);
+    expect(areasAfterProfileSave(null, 'Rodilla')).toEqual([]);
+  });
+});
 
 describe('injuryScreen (spec 030 AC6)', () => {
   it('is none without the injury flag, whatever the answers', () => {

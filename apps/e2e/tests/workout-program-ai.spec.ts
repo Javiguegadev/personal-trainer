@@ -60,7 +60,7 @@ const SLICE_KEYS = [
 ];
 
 interface StoredRecord {
-  profile: { safetyFlags: string[] } | null;
+  profile: { safetyFlags: string[]; injuryAreas: string[] } | null;
   programs?: {
     id: string;
     name: string;
@@ -363,6 +363,16 @@ test.describe('the AI workout program (spec 030)', () => {
     );
     const [job] = (await stored(page)).jobs;
     expect(job?.snapshot).toMatchObject({ avoidAreas: ['knee'], conservative: true });
+    expect((await stored(page)).profile?.injuryAreas).toEqual(['knee']);
+
+    // Later a stop: the knee of the last screen is forgotten, not taken for today's pain (spec 033 D12).
+    await page.goto('/training/program-ai');
+    const again = await screen(page, 'program-ai-form');
+    await expect(again.getByTestId('program-ai-loading')).toHaveCount(0);
+    await answerInjury(again, ['lower_back']);
+    await again.getByTestId('program-ai-sign-nerve').click();
+    await expect(again.getByTestId('program-ai-stop')).toBeVisible();
+    await expect.poll(async () => (await stored(page)).profile?.injuryAreas).toEqual([]);
   });
 
   test('the starter routine in place of the AI one, saved as a plan of the app (AC13, D7, D11)', async ({

@@ -145,6 +145,7 @@ import {
   type WaterEntry,
 } from '@pt/contracts';
 import {
+  areasAfterProfileSave,
   USUAL_SLEEP,
   WEIGHT_TREND_RULES,
   addDays,
@@ -2512,7 +2513,7 @@ export function createMockApiClient({
         week: record.profile?.week ?? EMPTY_WEEK,
         trainingExperience: record.profile?.trainingExperience ?? null,
         equipmentAccess: record.profile?.equipmentAccess ?? null,
-        injuryAreas: record.profile?.injuryAreas ?? [],
+        injuryAreas: areasAfterProfileSave(record.profile, input.injuries),
         energyCalibrationKcal: record.profile?.energyCalibrationKcal ?? 0,
       };
       record.dietaryPrefs = input.dietaryPrefs;

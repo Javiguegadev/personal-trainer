@@ -7,6 +7,7 @@ import type {
   WorkBlock,
 } from '@pt/contracts';
 import { SafetyFlagSchema } from '@pt/contracts';
+import { areasAfterProfileSave } from '@pt/core';
 import {
   and,
   asc,
@@ -396,7 +397,7 @@ export function createDrizzleStore(db: Db): Store {
         } = data.profile;
         const values = { id: userId, ...profile, updatedAt: at };
         const [stored] = await tx
-          .select({ weightKg: profiles.weightKg })
+          .select({ weightKg: profiles.weightKg, injuries: profiles.injuries })
           .from(profiles)
           .where(eq(profiles.id, userId));
         await tx
@@ -430,7 +431,20 @@ export function createDrizzleStore(db: Db): Store {
           .values(lifestyle)
           .onConflictDoUpdate({ target: lifestyleProfiles.userId, set: lifestyle });
 
-        const training = { userId, focus: trainingFocus, updatedAt: at };
+        const [screened] = await tx
+          .select({ injuryAreas: trainingProfiles.injuryAreas })
+          .from(trainingProfiles)
+          .where(eq(trainingProfiles.userId, userId));
+        const training = {
+          userId,
+          focus: trainingFocus,
+          // Another injury text: the areas of the last screen are no longer known (spec 033 D12).
+          injuryAreas: areasAfterProfileSave(
+            stored && screened ? { ...stored, ...screened } : null,
+            profile.injuries,
+          ),
+          updatedAt: at,
+        };
         await tx
           .insert(trainingProfiles)
           .values(training)

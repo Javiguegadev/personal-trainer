@@ -63,6 +63,7 @@ import type {
   PlannedOrigin,
 } from '@pt/contracts';
 import {
+  areasAfterProfileSave,
   USER_FOOD_SOURCE,
   clearImportedSleep,
   customExercise,
@@ -379,7 +380,7 @@ export class FakeStore implements Store {
       week: rows.profile?.week ?? EMPTY_WEEK,
       trainingExperience: rows.profile?.trainingExperience ?? null,
       equipmentAccess: rows.profile?.equipmentAccess ?? null,
-      injuryAreas: rows.profile?.injuryAreas ?? [],
+      injuryAreas: areasAfterProfileSave(rows.profile, data.profile.injuries),
       // A profile save never changes the calibration (spec 014): only the weekly review does.
       energyCalibrationKcal: rows.profile?.energyCalibrationKcal ?? 0,
     };

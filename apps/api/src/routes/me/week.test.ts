@@ -223,6 +223,22 @@ describe('PUT /me/training-profile (spec 010 AC14)', () => {
     });
   });
 
+  it('forgets the injury areas when the injury text changes (spec 033 D12)', async () => {
+    await withProfile();
+    await t.call('PUT', '/me/profile', profileInput({ injuries: 'Rodilla' }));
+    await t.call('PUT', '/me/training-profile', {
+      experience: 'beginner',
+      equipment: 'full_gym',
+      injuryAreas: ['knee'],
+    });
+    const save = async (injuries: string) =>
+      MeResponseSchema.parse(
+        await (await t.call('PUT', '/me/profile', profileInput({ injuries }))).json(),
+      ).profile?.injuryAreas;
+    expect(await save('Rodilla')).toEqual(['knee']);
+    expect(await save('Hombro')).toEqual([]);
+  });
+
   it('stores the injury areas of the AI program form, and keeps them without the field (spec 030 AC5)', async () => {
     await withProfile();
     const put = (body: object) => t.call('PUT', '/me/training-profile', body);

@@ -7,6 +7,7 @@ import {
   type Exercise,
   type InjuryScreenAnswers,
   type InjuryScreenResult,
+  type Profile,
   type SafetyFlag,
 } from '@pt/contracts';
 
@@ -81,6 +82,18 @@ export function injuryScreen(input: {
   return signs.length > 0
     ? { ...base, outcome: 'see_professional', conservative: true, stopReason: null }
     : { ...base, outcome: 'clear', conservative: false, stopReason: null };
+}
+
+/**
+ * The areas left after a save of the profile (spec 033 D12): another injury text makes the stored ones
+ * unknown, so nothing is offered around the old injury until the next screen.
+ */
+export function areasAfterProfileSave(
+  stored: Pick<Profile, 'injuries' | 'injuryAreas'> | null,
+  injuries: string | null,
+): BodyArea[] {
+  const same = (stored?.injuries?.trim() || null) === (injuries?.trim() || null);
+  return stored && same ? [...stored.injuryAreas] : [];
 }
 
 /** The equipment each access level may use; an exercise without equipment is bodyweight. */
