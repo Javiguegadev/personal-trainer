@@ -87,7 +87,7 @@ export const FEATURES = {
   /**
    * Explains the weekly training proposal and picks its swaps (spec 031, premium): one call, no tools; core
    * computed the changes and checks every text and pick. Opus 5.5 (adaptation). Medium effort and 6000
-   * tokens (thinking included) are provisional until the adaptation eval runs (AC17).
+   * tokens (thinking included) passed the adaptation eval on 2026-12-22 (AC17).
    */
   training_adaptation: { model: MODELS.opus, effort: 'medium', maxTokens: 6000, maxToolRounds: 0 },
   /**
