@@ -5,6 +5,7 @@ import type {
   AskAssistant,
   ChooseMealPlan,
   ChooseWorkoutProgram,
+  FindMemories,
   ReadLabel,
   ReadMeal,
   ReadVoiceCommand,
@@ -75,6 +76,9 @@ import type {
   StrengthReference,
   HealthImportRequest,
   RecordSource,
+  MemoryCategory,
+  MemorySource,
+  MemoryStatus,
   AiJob,
   AiJobFailure,
   AiJobKind,
@@ -224,8 +228,27 @@ export type ExportRecord = Omit<ExportResponse, 'exportedAt' | 'userId' | 'email
  * that stopped after some sentences, `incomplete:<reason>` (spec 019 AC5).
  */
 export type AiUsageRecord = Omit<AiUsage, 'status'> & {
-  status: AiCallStatus | `ungrounded:${AnswerRefusal}` | `incomplete:${AnswerRefusal}`;
+  status:
+    | AiCallStatus
+    | `ungrounded:${AnswerRefusal}`
+    | `incomplete:${AnswerRefusal}`
+    | `screened:${number}`;
 };
+
+/** A memory as stored (spec 032): a dismissed one keeps its hash and no text. */
+export interface StoredMemory {
+  id: string;
+  category: MemoryCategory;
+  text: string | null;
+  source: MemorySource;
+  /** Only for a pattern of the logs. */
+  patternKey: string | null;
+  textHash: string;
+  status: MemoryStatus;
+  edited: boolean;
+  createdAt: string;
+  decidedAt: string | null;
+}
 
 /** The plan containers a bulk write of the planner stores and removes (spec 028 AC14, AC16). */
 export interface PlanContainerWrites {
@@ -911,6 +934,45 @@ export interface Store {
   listUnseenAiJobs(userId: string, since: Date): Promise<AiJob[]>;
   /** Deletes every job of every user created before `before` (AC7); returns how many. */
   deleteAiJobsBefore(before: Date): Promise<number>;
+
+  // The AI's memory (spec 032)
+  /** Every memory in any state, the latest decided or proposed first. */
+  listMemories(userId: string): Promise<StoredMemory[]>;
+  /** "Usar lo que recuerdo" (AC12); null without a profile. */
+  getMemoryEnabled(userId: string): Promise<boolean | null>;
+  /** False without a profile. */
+  setMemoryEnabled(userId: string, enabled: boolean, at: Date): Promise<boolean>;
+  /** Stores the proposals whose hash the user does not have yet, in any state (AC6). */
+  addMemoryProposals(
+    userId: string,
+    proposals: readonly (Pick<StoredMemory, 'category' | 'source' | 'textHash'> & {
+      text: string;
+    })[],
+    at: Date,
+  ): Promise<StoredMemory[]>;
+  /** Confirms or dismisses a proposal (AC8); `limit` with 30 active (AC11). Repeating it is fine. */
+  decideMemory(
+    userId: string,
+    id: string,
+    decision: { status: 'active'; text?: string } | { status: 'dismissed' },
+    at: Date,
+  ): Promise<StoredMemory | 'not_found' | 'limit'>;
+  /** Stores a decided pattern of the logs; `not_found` when it was already decided. */
+  decideMemoryPattern(
+    userId: string,
+    pattern: { category: MemoryCategory; patternKey: string; textHash: string } & (
+      { status: 'active'; text: string } | { status: 'dismissed'; text: null }
+    ),
+    at: Date,
+  ): Promise<StoredMemory | 'not_found' | 'limit'>;
+  /** Changes an active memory (AC9); null when the user has none with that id. */
+  updateMemoryText(userId: string, id: string, text: string): Promise<StoredMemory | null>;
+  /** Deletes a memory (AC9); one from the logs stays as dismissed, without its text. */
+  deleteMemory(userId: string, id: string, at: Date): Promise<void>;
+  /** "Borrar todo lo que recuerdo": the dismissed hashes too (AC9). */
+  deleteMemories(userId: string): Promise<void>;
+  /** Deletes the proposals of every user made before `before`; returns how many. */
+  deleteMemoryProposalsBefore(before: Date): Promise<number>;
   /** Stores (or replaces) the account's Apple refresh token (AC11). Never returned to the app. */
   saveAppleToken(userId: string, refreshToken: string, at: Date): Promise<void>;
   /** The account's Apple refresh token, read only to revoke it (AC11). */
@@ -1225,6 +1287,8 @@ export interface Deps {
   chooseMealPlan: ChooseMealPlan;
   /** Claude designing an AI workout program (spec 030), run inside an AI job. */
   chooseWorkoutProgram: ChooseWorkoutProgram;
+  /** Claude finding lasting facts in the user's own sentence (spec 032). */
+  findMemories: FindMemories;
   /** The same call streamed, read as the model writes it (spec 019). */
   streamAssistant: StreamAssistant;
   /** Error reports and warnings (spec 018: Sentry in production). */

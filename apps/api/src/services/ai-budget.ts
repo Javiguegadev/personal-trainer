@@ -75,6 +75,7 @@ export function withAiBudget(deps: Deps): Deps {
     readVoiceCommand: guard(deps, deps.readVoiceCommand, () => 'voice_command'),
     chooseMealPlan: guard(deps, deps.chooseMealPlan, () => 'meal_plan'),
     chooseWorkoutProgram: guard(deps, deps.chooseWorkoutProgram, () => 'workout_program'),
+    findMemories: guard(deps, deps.findMemories, () => 'memory'),
     streamAssistant: guard(deps, deps.streamAssistant, () => 'assistant'),
   };
 }

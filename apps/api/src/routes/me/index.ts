@@ -21,6 +21,7 @@ import { proposalRoutes } from './proposals';
 import { checkinRoutes } from './checkins';
 import { healthImportRoutes } from './health-import';
 import { strengthRoutes } from './strength';
+import { memoryRoutes } from './memories';
 import { waterRoutes } from './water';
 import { reviewRoutes } from './review';
 import { safetyRoutes } from './safety';
@@ -175,6 +176,7 @@ export function meRoutes(deps: Deps) {
     .route('/', reviewRoutes(deps))
     .route('/', assistantRoutes(deps))
     .route('/', voiceRoutes(deps))
+    .route('/', memoryRoutes(deps))
     .route('/', mealPlanRoutes(deps))
     .route('/', workoutProgramRoutes(deps))
     .route('/', safetyRoutes(deps))

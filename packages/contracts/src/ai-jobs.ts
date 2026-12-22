@@ -86,7 +86,11 @@ export const AiJobListResponseSchema = z.object({ jobs: z.array(AiJobSchema) });
 export type AiJobListResponse = z.infer<typeof AiJobListResponseSchema>;
 
 /** `GET /internal/cron/daily` (AC7). */
-export const CronDailyResponseSchema = z.object({ deletedJobs: z.number().int().min(0) });
+export const CronDailyResponseSchema = z.object({
+  deletedJobs: z.number().int().min(0),
+  /** Memory proposals nobody answered in 30 days (spec 032). */
+  deletedMemories: z.number().int().min(0),
+});
 export type CronDailyResponse = z.infer<typeof CronDailyResponseSchema>;
 
 /** A job in "Descargar mis datos" (AC18): also what was asked and what the model saw. */

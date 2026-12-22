@@ -66,6 +66,7 @@ const COVERED_USER_TABLES = [
   'target_overrides',
   // Spec 023: the water counter and the hot days.
   'water_entries',
+  'user_memories',
   'water_days',
   // Spec 026: the publications (`author_id`), the stars given and the reports made (`reporter_id`).
   'published_recipes',
@@ -273,6 +274,52 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .from(schema.aiUsage)
       .where(eq(schema.aiUsage.jobId, jobId));
     expect(jobUsage).toBeDefined();
+    // Spec 032: a proposal is stored once, confirmed with an edit, dismissed without text, exported.
+    const proposals = [
+      { category: 'food', text: 'Te gusta el picante', source: 'assistant', textHash: 'h1' },
+      {
+        category: 'other',
+        text: 'Prefieres respuestas cortas',
+        source: 'assistant',
+        textHash: 'h2',
+      },
+    ] as const;
+    const [spicy, short] = await store.addMemoryProposals(id, proposals, now);
+    expect(await store.addMemoryProposals(id, proposals, now)).toEqual([]);
+    expect(
+      await store.decideMemory(id, spicy!.id, { status: 'active', text: 'Te va el picante' }, now),
+    ).toMatchObject({ status: 'active', edited: true, text: 'Te va el picante' });
+    expect(await store.decideMemory(id, short!.id, { status: 'dismissed' }, now)).toMatchObject({
+      status: 'dismissed',
+      text: null,
+    });
+    const pattern = await store.decideMemoryPattern(
+      id,
+      {
+        category: 'schedule',
+        text: 'Sueles entrenar por la tarde',
+        status: 'active',
+        patternKey: 'training_time:afternoon',
+        textHash: 'h3',
+      },
+      now,
+    );
+    if (typeof pattern === 'string') throw new Error(pattern);
+    await store.deleteMemory(id, pattern.id, now);
+    expect(await store.updateMemoryText(id, spicy!.id, 'Te gusta el picante')).toMatchObject({
+      edited: true,
+    });
+    expect(await store.updateMemoryText(crypto.randomUUID(), spicy!.id, 'x')).toBeNull();
+    expect(await store.getMemoryEnabled(id)).toBe(true);
+    expect(await store.setMemoryEnabled(id, false, now)).toBe(true);
+    const memoryExport = await store.exportUser(id);
+    expect(memoryExport.memoryEnabled).toBe(false);
+    expect(memoryExport.memories.map((m) => m.text).sort()).toEqual([
+      'Te gusta el picante',
+      null,
+      null,
+    ]);
+
     // Spec 018 AC11: a Sign in with Apple token goes with the auth user.
     expect(await store.getAppleToken(id)).toBeNull();
     await store.saveAppleToken(id, 'first-refresh-token', now);

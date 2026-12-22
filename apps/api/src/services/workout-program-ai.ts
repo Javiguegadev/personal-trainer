@@ -6,6 +6,7 @@ import {
   type Exercise,
   type InjuryScreenResult,
   type Locale,
+  type MemoryNote,
   type Profile,
   type SafetyFlag,
   type Workout,
@@ -28,6 +29,7 @@ import {
 import type { AuthUser, Deps } from '../deps';
 import { AiJobInvalidOutput, startAiJob, type StartAiJobResult } from './ai-jobs';
 import { planOf, premiumCap } from './entitlements';
+import { memoryNotes } from './memory';
 import { raiseEdSoftStop } from './safety';
 import { effectiveMe } from './targets';
 import type { ExerciseCatalog } from './training';
@@ -75,6 +77,8 @@ export interface WorkoutProgramAiData {
   catalog: readonly Exercise[];
   /** The workouts of the frequent exercises' window. */
   workouts: readonly Pick<Workout, 'localDate' | 'exercises'>[];
+  /** The confirmed memories (spec 032 AC14); core keeps the ones a program reads. */
+  memories?: readonly MemoryNote[];
 }
 
 export type WorkoutProgramAiPrepared =
@@ -95,6 +99,7 @@ export function prepareWorkoutProgramAi(
     request,
     catalog: data.catalog,
     frequentExercises: frequentExerciseKeys(entries, data.catalog),
+    memories: data.memories,
   });
 }
 
@@ -169,18 +174,20 @@ export function createWorkoutProgramAi(
     }
 
     const { clientRequestId, ...asked } = request;
-    const [catalog, workouts] = await Promise.all([
+    const [catalog, workouts, memories] = await Promise.all([
       sources.getExerciseCatalog(),
       deps.store.listWorkouts(
         userId,
         addDays(today, -(PROGRAM_AI_LIMITS.frequentExercisesDays - 1)),
         today,
       ),
+      memoryNotes(deps, userId),
     ]);
     const prepared = prepareWorkoutProgramAi(asked, {
       profile,
       catalog: catalog.exercises,
       workouts,
+      memories,
     });
     switch (prepared.type) {
       case 'unavailable':

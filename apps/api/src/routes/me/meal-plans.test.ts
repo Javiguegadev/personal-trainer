@@ -340,6 +340,25 @@ describe('POST /me/meal-plans/ai (spec 025 AC10–AC12)', () => {
     expect(t.store.rows(USER_ID).aiUsage).toMatchObject([{ feature: 'meal_plan', status: 'ok' }]);
   });
 
+  it('gives the model the food and routine memories, and no rule changes (spec 032 AC14, AC16)', async () => {
+    const t = await setup();
+    t.mealPlan.answer = firstPicks;
+    await start(t);
+    await t.settle();
+    t.store.memory.remember(USER_ID, [
+      { category: 'food', text: 'Te encantan los huevos con pan' },
+      { category: 'training', text: 'Prefieres mancuernas' },
+    ]);
+    await start(t, { clientRequestId: 'c0000000-0000-4000-8000-0000000000fe' });
+    await t.settle();
+    const [before, after] = t.mealPlan.calls.map((c) => MealPlanAiSliceSchema.parse(c.slice));
+    expect(before?.memories).toEqual([]);
+    expect(after).toEqual({
+      ...before,
+      memories: [{ category: 'food', text: 'Te encantan los huevos con pan' }],
+    });
+  });
+
   it('applies an allergy the preference names, and says so in the result (D33, D36)', async () => {
     const t = await setup();
     t.mealPlan.answer = firstPicks;

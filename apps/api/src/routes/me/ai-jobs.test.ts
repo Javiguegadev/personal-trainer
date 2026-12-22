@@ -453,7 +453,10 @@ describe('GET /internal/cron/daily (spec 028 AC7)', () => {
     t.clock.now = at(30 * 86400 + 1);
     const res = await cron(t, 'cron-secret');
     expect(res.status).toBe(200);
-    expect(CronDailyResponseSchema.parse(await res.json())).toEqual({ deletedJobs: 1 });
+    expect(CronDailyResponseSchema.parse(await res.json())).toEqual({
+      deletedJobs: 1,
+      deletedMemories: 0,
+    });
     expect(t.store.aiJobs.jobs).toHaveLength(1);
   });
 

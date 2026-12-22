@@ -3,6 +3,7 @@ import {
   MealPlanAiResultSchema,
   WEIGHT_LIMITS,
   type Locale,
+  type MemoryNote,
   type MealItem,
   type MealPlanAiOutput,
   type MealPlanAiRequest,
@@ -35,6 +36,7 @@ import type { DishCatalog } from './dishes';
 import { listDishes } from './dishes';
 import { planOf, premiumCap } from './entitlements';
 import { toFood, type Catalog } from './foods';
+import { memoryNotes } from './memory';
 import { raiseEdSoftStop } from './safety';
 import { effectiveMe, type EffectiveMe } from './targets';
 
@@ -126,6 +128,8 @@ export interface MealPlanAiData {
   planned: readonly PlannedMealItem[];
   ratings: readonly { dishId: string | null; stars: number }[];
   ownRecipes: readonly OwnRecipe[];
+  /** The confirmed memories (spec 032 AC14); core keeps the ones a menu reads. */
+  memories?: readonly MemoryNote[];
 }
 
 /** The plan's input with the preference's rules, and what the model sees with its refs. */
@@ -180,6 +184,7 @@ export function prepareMealPlanAi(
         request.locale,
       ),
     ),
+    memories: data.memories,
     ratings: data.ratings.flatMap((r) => (r.dishId ? [{ dishId: r.dishId, stars: r.stars }] : [])),
   });
   return sliced ? { input, preference, ...sliced } : null;
@@ -243,7 +248,7 @@ export function createMealPlanAi(
 
     const frequentFrom = addDays(today, -(MEAL_PLAN_AI_LIMITS.frequentFoodsDays - 1));
     const catalog = await sources.getFoodCatalog();
-    const [dishCatalog, logged, planned, ratings, ownRecipes] = await Promise.all([
+    const [dishCatalog, logged, planned, ratings, ownRecipes, memories] = await Promise.all([
       sources.getDishes(),
       deps.store.listMealItems(userId, frequentFrom < first ? frequentFrom : first, last),
       deps.store.listPlan(userId, first, last),
@@ -251,6 +256,7 @@ export function createMealPlanAi(
       request.useOwnRecipes
         ? ownRecipesOf(deps, userId, request.locale, catalog)
         : Promise.resolve<OwnRecipe[]>([]),
+      memoryNotes(deps, userId),
     ]);
 
     const prepared = prepareMealPlanAi(request, {
@@ -262,6 +268,7 @@ export function createMealPlanAi(
       planned: planned.mealItems,
       ratings,
       ownRecipes,
+      memories,
     });
     if (!prepared) return { status: 'menus_unavailable' };
     const { slice } = prepared;

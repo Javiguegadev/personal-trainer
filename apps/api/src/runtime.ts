@@ -6,12 +6,14 @@ import {
   createStreamFn,
   createFeedbackWriter,
   createLabelReader,
+  createMemoryFinder,
   createMealReader,
   createVoiceCommandReader,
   createMealPlanChooser,
   createWorkoutProgramChooser,
   type ChooseMealPlan,
   type ChooseWorkoutProgram,
+  type FindMemories,
   createWorkoutReader,
   createMessageFn,
   type AiFeature,
@@ -114,6 +116,13 @@ function createChooseWorkoutProgram(apiKey: string | null): ChooseWorkoutProgram
   };
 }
 
+function createFindMemories(apiKey: string | null): FindMemories {
+  if (apiKey) return createMemoryFinder(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('memory');
+  };
+}
+
 /** The same, streamed (spec 019): without an API key it fails before any sentence (503). */
 function createStreamAssistant(apiKey: string | null): StreamAssistant {
   if (apiKey) return createAssistantStreamer(createStreamFn(apiKey));
@@ -171,6 +180,7 @@ function createDeps(config: ApiConfig, monitor: Monitor, background: Background)
     readVoiceCommand: createReadVoiceCommand(anthropicApiKey),
     chooseMealPlan: createChooseMealPlan(anthropicApiKey),
     chooseWorkoutProgram: createChooseWorkoutProgram(anthropicApiKey),
+    findMemories: createFindMemories(anthropicApiKey),
     streamAssistant: createStreamAssistant(anthropicApiKey),
     monitor,
     betaInviteOnly: config.betaInviteOnly,

@@ -219,6 +219,11 @@ describe('POST /me/workout-programs/ai (spec 030 AC4–AC9, AC15)', () => {
 
   it('leaves out the exercises of a painful area, and passes the flags to the guideline tool (AC7)', async () => {
     const t = await setup({ profile: { injuries: 'rodilla' } });
+    // A memory never brings an avoided exercise back (spec 032 AC14, AC16).
+    t.store.memory.remember(USER_ID, [
+      { category: 'training', text: 'Te encanta la prensa' },
+      { category: 'food', text: 'Te gusta el picante' },
+    ]);
     t.workoutProgram.answer = (slice) => {
       const out = twoSessions(slice);
       // The model insists on a knee exercise: core drops it.
@@ -229,6 +234,7 @@ describe('POST /me/workout-programs/ai (spec 030 AC4–AC9, AC15)', () => {
     await t.settle();
     const slice = WorkoutProgramAiSliceSchema.parse(t.workoutProgram.calls[0]?.slice);
     expect(slice.avoidAreas).toEqual(['knee']);
+    expect(slice.memories).toEqual([{ category: 'training', text: 'Te encanta la prensa' }]);
     expect(slice.exercises.map((e) => e.key)).not.toContain('sentadilla');
     expect(t.workoutProgram.calls[0]?.flags).toContain('injury');
     const result = WorkoutProgramAiResultSchema.parse((await jobOf(t, job.id)).result);

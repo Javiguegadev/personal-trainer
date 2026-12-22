@@ -4,6 +4,7 @@ import { ApiErrorSchema, CronDailyResponseSchema } from '@pt/contracts';
 import type { Deps } from '../../deps';
 import { apiError, createRouter } from '../../http';
 import { deleteExpiredAiJobs } from '../../services/ai-jobs';
+import { deleteExpiredMemoryProposals } from '../../services/memory';
 
 /** Compares in constant time; hashing first makes both sides the same length. */
 function sameSecret(given: string, expected: string): boolean {
@@ -23,7 +24,7 @@ export function cronRoutes(deps: Deps) {
     path: '/internal/cron/daily',
     responses: {
       200: {
-        description: 'The expired AI jobs were deleted',
+        description: 'The expired AI jobs and memory proposals were deleted',
         content: { 'application/json': { schema: CronDailyResponseSchema } },
       },
       401: {
@@ -39,6 +40,10 @@ export function cronRoutes(deps: Deps) {
     if (!secret || !match || !sameSecret(match[1] as string, secret)) {
       return apiError(c, 401, 'unauthorized');
     }
-    return c.json({ deletedJobs: await deleteExpiredAiJobs(deps) }, 200);
+    const [deletedJobs, deletedMemories] = await Promise.all([
+      deleteExpiredAiJobs(deps),
+      deleteExpiredMemoryProposals(deps),
+    ]);
+    return c.json({ deletedJobs, deletedMemories }, 200);
   });
 }

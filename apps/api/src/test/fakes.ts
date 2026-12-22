@@ -15,6 +15,7 @@ import {
   type ReadVoiceCommand,
   type ChooseMealPlan,
   type ChooseWorkoutProgram,
+  type FindMemories,
   type MealPlanChooseInput,
   type WorkoutProgramChooseInput,
   type VoiceCommandInput,
@@ -38,6 +39,8 @@ import type {
   WorkoutProgramAiSlice,
   WorkoutReading,
   MealItem,
+  MemoryProposeRequest,
+  MemoryReading,
   ProfileInput,
   WeightEntry,
   CustomExerciseUpsertRequest,
@@ -92,10 +95,12 @@ import { createJwtVerifier } from '../middleware/auth';
 import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
+import { exportMemories } from '../store/memory-store';
 import { FakeProStore } from './fake-pro-store';
 import { FakeCommunityStore } from './fake-community-store';
 import { FakeStrengthStore } from './fake-strength-store';
 import { FakeAiJobStore } from './fake-ai-job-store';
+import { FakeMemoryStore } from './fake-memory-store';
 import { FakeWaterStore } from './fake-water-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
@@ -228,6 +233,11 @@ export class FakeStore implements Store {
         (this.recipeIngredients.get(foodId) ?? []).some(
           (i) => i.foodId !== null && this.alcoholicFoodIds.has(i.foodId),
         )),
+  });
+
+  /** The AI's memory (spec 032). */
+  readonly memory = new FakeMemoryStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
   });
 
   /** The strength standing (spec 024). */
@@ -1467,8 +1477,7 @@ export class FakeStore implements Store {
       ...this.community.export(userId),
       professionals: await this.pro.export(userId),
       consents: rows.consents,
-      memories: [],
-      memoryEnabled: true,
+      ...(await exportMemories(this.memory, userId)),
       aiJobs: this.aiJobs.export(userId),
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
@@ -1526,6 +1535,20 @@ export class FakeStore implements Store {
 
   // Professional accounts (spec 022), in `fake-pro-store.ts`.
 
+  listMemories: Store['listMemories'] = (...args) => this.memory.listMemories(...args);
+  getMemoryEnabled: Store['getMemoryEnabled'] = (id) => this.memory.getMemoryEnabled(id);
+  setMemoryEnabled: Store['setMemoryEnabled'] = (...[id, enabled]) =>
+    this.memory.setMemoryEnabled(id, enabled);
+  addMemoryProposals: Store['addMemoryProposals'] = (...args) =>
+    this.memory.addMemoryProposals(...args);
+  decideMemory: Store['decideMemory'] = (...args) => this.memory.decideMemory(...args);
+  decideMemoryPattern: Store['decideMemoryPattern'] = (...args) =>
+    this.memory.decideMemoryPattern(...args);
+  updateMemoryText: Store['updateMemoryText'] = (...args) => this.memory.updateMemoryText(...args);
+  deleteMemory: Store['deleteMemory'] = (...args) => this.memory.deleteMemory(...args);
+  deleteMemories: Store['deleteMemories'] = (userId) => this.memory.deleteMemories(userId);
+  deleteMemoryProposalsBefore: Store['deleteMemoryProposalsBefore'] = (before) =>
+    this.memory.deleteMemoryProposalsBefore(before);
   listWaterEntries: Store['listWaterEntries'] = (...args) => this.water.listWaterEntries(...args);
   upsertWaterEntry: Store['upsertWaterEntry'] = (...args) => this.water.upsertWaterEntry(...args);
   deleteWaterEntry: Store['deleteWaterEntry'] = (...args) => this.water.deleteWaterEntry(...args);
@@ -1801,6 +1824,16 @@ export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/** The memory model (spec 032): what it finds next and the sentences it received. */
+export interface FakeMemoryModel {
+  answer: MemoryReading | AiUnavailableError | null;
+  calls: MemoryProposeRequest[];
+}
+
+export function memoryUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return { ...assistantUsage(status), feature: 'memory' };
+}
+
 export interface TestAppOptions {
   /** The closed beta's invite list (spec 018 AC7). Off by default, as in dev. */
   betaInviteOnly?: boolean;
@@ -1843,6 +1876,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.appleTokens.delete(userId);
       store.pro.deleteUser(userId);
       store.water.deleteUser(userId);
+      store.memory.deleteUser(userId);
       store.strength.deleteUser(userId);
       // The user's foods go; other users' logs and plans keep their snapshots (spec 026 AC16).
       const own = new Set(store.extraFoods.filter((f) => f.ownerId === userId).map((f) => f.id));
@@ -1916,6 +1950,13 @@ export async function createTestApp(options: TestAppOptions = {}) {
     if (assistant.answer === null) throw new Error('no fake assistant answer set');
     if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
     return { reading: assistant.answer(input), usage: assistantUsage() };
+  };
+  const memoryModel: FakeMemoryModel = { answer: null, calls: [] };
+  const findMemories: FindMemories = async (input) => {
+    memoryModel.calls.push(input);
+    if (memoryModel.answer === null) throw new Error('no fake memory answer set');
+    if (memoryModel.answer instanceof AiUnavailableError) throw memoryModel.answer;
+    return { reading: memoryModel.answer, usage: memoryUsage() };
   };
   const voice: FakeVoiceModel = { tools: [], toolResults: [], answer: null, calls: [] };
   const readVoiceCommand: ReadVoiceCommand = async (input, handlers) => {
@@ -2005,6 +2046,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     readVoiceCommand,
     chooseMealPlan,
     chooseWorkoutProgram,
+    findMemories,
     streamAssistant,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
@@ -2058,6 +2100,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     feedback,
     workout,
     assistant,
+    memoryModel,
     voice,
     mealPlan,
     workoutProgram,

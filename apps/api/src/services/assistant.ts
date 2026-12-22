@@ -39,6 +39,7 @@ import type { AiUsageRecord, AuthUser, Deps, MeRecord } from '../deps';
 import { recordAiCall, recordAiFailure } from './ai-budget';
 import { raiseEdSoftStop } from './safety';
 import { dailyCap } from './entitlements';
+import { memoryNotes } from './memory';
 import { effectiveMe } from './targets';
 
 /** One question answered, before the API adds the flag change and the count (spec 015). */
@@ -219,17 +220,23 @@ async function buildContext(
   request: Pick<AssistantAskRequest, 'today' | 'locale'>,
 ) {
   const { today, locale } = request;
-  const [weights, mealItems, workouts, program, plan, checkins, reviews] = await Promise.all([
-    // Two windows of the trend; the first also holds the 7 days of the low-BMI recovery rule.
-    deps.store.listWeights(userId, addDays(today, -(2 * WEIGHT_TREND_RULES.windowDays - 1)), today),
-    deps.store.listMealItems(userId, today, today),
-    // The rotation reads the latest routine session, as the app's cached log (spec 010 AC19).
-    deps.store.listWorkouts(userId, addDays(today, -(WORKOUT_LIMITS.cacheDays - 1)), today),
-    deps.store.getProgram(userId),
-    deps.store.listPlan(userId, today, today),
-    deps.store.listCheckins(userId, addDays(today, -USUAL_SLEEP.days), today),
-    deps.store.listWeeklyReviews(userId, 1),
-  ]);
+  const [weights, mealItems, workouts, program, plan, checkins, reviews, memories] =
+    await Promise.all([
+      // Two windows of the trend; the first also holds the 7 days of the low-BMI recovery rule.
+      deps.store.listWeights(
+        userId,
+        addDays(today, -(2 * WEIGHT_TREND_RULES.windowDays - 1)),
+        today,
+      ),
+      deps.store.listMealItems(userId, today, today),
+      // The rotation reads the latest routine session, as the app's cached log (spec 010 AC19).
+      deps.store.listWorkouts(userId, addDays(today, -(WORKOUT_LIMITS.cacheDays - 1)), today),
+      deps.store.getProgram(userId),
+      deps.store.listPlan(userId, today, today),
+      deps.store.listCheckins(userId, addDays(today, -USUAL_SLEEP.days), today),
+      deps.store.listWeeklyReviews(userId, 1),
+      memoryNotes(deps, userId),
+    ]);
   const targets = me.targets ? targetsOnly(me.targets) : null;
   const daily = latestPerDay(checkins);
   const checkin = daily.find((c) => c.localDate === today) ?? null;
@@ -253,6 +260,7 @@ async function buildContext(
     usualSleepMinutes: usualSleep(daily, today),
     review: reviews[0] ?? null,
     weights,
+    memories,
   });
   return { context, weights };
 }
