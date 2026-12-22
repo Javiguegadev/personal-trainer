@@ -257,4 +257,12 @@ pnpm format
   on 2026-12-22 (precision 96.0 %, recall 94.7 %) and so did the three features with memories. Left: the
   phone check, a read of the copy and the consent text, the professional review and the legal check (Open
   questions), `0029` on production.
-- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (031, 033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 031 (adaptive training: a weekly proposal computed by `core` from the logs, one change per exercise
+  (load, reps, time, swap) or a lighter week of 7 days after two tiredness signs, accepted with ticks and
+  undone; a `training_adaptation` job on Claude Opus 5.5 effort medium only writes the reasons and picks the
+  swaps; "Objetivo" in the live session): done with E2E on 2026-12-22 on `feat/spec-031-adaptive-training`
+  (from the spec 032 branch); migration `0030` applied on dev; consent `2026-12-v21`. The eval passed on
+  2026-12-22 after a prompt, judge and text-screen fix (judge truth 4.90, usefulness 4.72, 0.024 USD a
+  proposal). Left: the phone check, a read of the copy and of the eval report, the professional review
+  (Open questions), `0030` on production.
+- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).

@@ -280,7 +280,7 @@ session of that exercise with the routine's sets done.
 
 ## Progress
 
-- [x] contracts · [x] db (`0030` on dev) · [x] core · [x] ai · [x] api · [x] client · [x] ui · [x] e2e · [ ] eval
+- [x] contracts · [x] db (`0030` on dev) · [x] core · [x] ai · [x] api · [x] client · [x] ui · [x] e2e · [x] eval
 - Decisions taken during implementation:
   - **D1** One change per exercise; its id is the exercise's id (`deload` for the lighter week). An
     exercise with different ranges in two sessions gets no change.
@@ -310,5 +310,12 @@ session of that exercise with the routine's sets done.
     away. "Objetivo" shows the reps too ("62,5 kg · 8 reps").
   - **D13** "Deshacer" stays on the proposal screen (10 s), also after "Ahora no". A closed card is kept on
     the device, by week.
+  - **D14** Only the lighter week's summary cites a passage: asked to cite always, the model added the
+    general 2 to 10 % rule to weeks it did not fit. The other texts rest on the log alone.
+  - **Eval** (Claude Opus 5.5, effort medium): the first run on 2026-12-22 failed on truth (3.40;
+    usefulness 4.17). Fixed: D14 in the prompt; the judge now reads the rules and passages the model has
+    (it marked true facts as invented, so the two scores are not fully comparable); core's screen dropped
+    "por otro ejercicio" and the 3 of "3 o más series". The second run passed: 40 of 40 valid, 0 numbers or
+    picks out of place, 98 of 100 texts shown, truth 4.90, usefulness 4.72, 0.024 USD a proposal, p90 9.7 s.
   - The domain review of 2026-12-22 (core and prompt) found 15 bugs and 5 deviations. Fixed, except the
     questions above.
