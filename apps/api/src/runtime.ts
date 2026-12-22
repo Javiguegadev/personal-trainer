@@ -10,9 +10,11 @@ import {
   createMealReader,
   createVoiceCommandReader,
   createMealPlanChooser,
+  createTrainingAdaptationExplainer,
   createWorkoutProgramChooser,
   type ChooseMealPlan,
   type ChooseWorkoutProgram,
+  type ExplainTrainingAdaptation,
   type FindMemories,
   createWorkoutReader,
   createMessageFn,
@@ -116,6 +118,13 @@ function createChooseWorkoutProgram(apiKey: string | null): ChooseWorkoutProgram
   };
 }
 
+function createExplainAdaptation(apiKey: string | null): ExplainTrainingAdaptation {
+  if (apiKey) return createTrainingAdaptationExplainer(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('training_adaptation');
+  };
+}
+
 function createFindMemories(apiKey: string | null): FindMemories {
   if (apiKey) return createMemoryFinder(createMessageFn(apiKey));
   return async () => {
@@ -180,6 +189,7 @@ function createDeps(config: ApiConfig, monitor: Monitor, background: Background)
     readVoiceCommand: createReadVoiceCommand(anthropicApiKey),
     chooseMealPlan: createChooseMealPlan(anthropicApiKey),
     chooseWorkoutProgram: createChooseWorkoutProgram(anthropicApiKey),
+    explainTrainingAdaptation: createExplainAdaptation(anthropicApiKey),
     findMemories: createFindMemories(anthropicApiKey),
     streamAssistant: createStreamAssistant(anthropicApiKey),
     monitor,

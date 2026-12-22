@@ -26,6 +26,7 @@ import { SafetyEventActionSchema, SafetyEventSourceSchema, type SafetyEvent } fr
 import { createAiJobStore, exportAiJobs } from './ai-job-store';
 import { createBetaStore } from './beta-store';
 import { createCheckinStore, exportCheckins } from './checkin-store';
+import { createAdaptationStore, exportTrainingAdaptations } from './adaptation-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createCommunityStore, exportCommunity } from './community-store';
 import { createDishStore } from './dish-store';
@@ -322,6 +323,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createStrengthStore(db),
     ...createPlanStore(db),
     ...createReviewStore(db),
+    ...createAdaptationStore(db),
     ...createBetaStore(db),
     ...createAiJobStore(db),
     ...createProStore(db),
@@ -722,7 +724,7 @@ export function createDrizzleStore(db: Db): Store {
         community: await exportCommunity(db, userId),
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
-        trainingAdaptations: [],
+        trainingAdaptations: await exportTrainingAdaptations(db, userId),
         safetyEvents: await loadSafetyEvents(db, userId),
         professionals: await exportProfessionals(db, userId),
         consents: consentRows.map((c) => ({

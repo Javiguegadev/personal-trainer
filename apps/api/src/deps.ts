@@ -5,6 +5,7 @@ import type {
   AskAssistant,
   ChooseMealPlan,
   ChooseWorkoutProgram,
+  ExplainTrainingAdaptation,
   FindMemories,
   ReadLabel,
   ReadMeal,
@@ -49,6 +50,9 @@ import type {
   TrainingProfileUpdate,
   Week,
   WeeklyReview,
+  DeloadWeek,
+  ProgramSession,
+  TrainingAdaptation,
   WorkPattern,
   LinkedProfessional,
   Profession,
@@ -90,6 +94,7 @@ import type {
   AnswerRefusal,
   CohortCandidate,
   ExerciseSetRow,
+  AdaptationDraft,
   HealthImportPlan,
   HealthImportState,
   LoggableExercise,
@@ -892,6 +897,40 @@ export interface Store {
     at: Date,
     calibration: CalibrationWrite | null,
   ): Promise<ReviewDecisionResult>;
+  // The weekly training proposal (spec 031)
+  /** The user's proposals, newest week first. */
+  listTrainingAdaptations(userId: string, limit: number): Promise<StoredTrainingAdaptation[]>;
+  /** Stores the proposal of its week unless one is stored already; returns the stored one. */
+  insertTrainingAdaptation(
+    userId: string,
+    draft: AdaptationDraft,
+    at: Date,
+  ): Promise<StoredTrainingAdaptation>;
+  /** The week's explanation job, once (AC7). */
+  setAdaptationJob(userId: string, weekStart: string, jobId: string): Promise<void>;
+  /** The AI's texts and picks, only while the proposal is open. */
+  setAdaptationTexts(
+    userId: string,
+    weekStart: string,
+    write: Pick<TrainingAdaptation, 'texts' | 'changes'>,
+  ): Promise<void>;
+  /**
+   * In one transaction (AC10, AC14): decides the proposal once, only when it is the latest and the
+   * routine is still the one read (`stale` otherwise). Nothing is written unless the result is `ok`.
+   */
+  decideTrainingAdaptation(
+    userId: string,
+    weekStart: string,
+    at: Date,
+    decision: AdaptationDecisionWrite,
+  ): Promise<ReviewDecisionResult>;
+  /** "Deshacer" (AC13), in one transaction: the proposal open again, and the routine as it was. */
+  reopenTrainingAdaptation(
+    userId: string,
+    weekStart: string,
+    program: AdaptationProgramWrite | null,
+  ): Promise<'ok' | 'not_found' | 'stale'>;
+
   /** "Volver al cálculo inicial" (AC12). Returns false when the user has no profile. */
   setCalibration(userId: string, write: CalibrationWrite, at: Date): Promise<boolean>;
   /** "Borrar mis check-ins" (AC12): every live check-in becomes a tombstone. */
@@ -1205,6 +1244,26 @@ export interface StoredProLink {
   endedBy: ProLinkEndedBy | null;
 }
 
+/** A stored weekly training proposal (spec 031) with its lighter week and what "Deshacer" needs. */
+export interface StoredTrainingAdaptation extends TrainingAdaptation {
+  deload: DeloadWeek | null;
+  before: { sessions: ProgramSession[]; appliedAt: string } | null;
+}
+
+/** The routine to write, only while the stored one is still the one read. */
+export interface AdaptationProgramWrite {
+  next: Program;
+  expectedRecordedAt: string;
+}
+
+export interface AdaptationDecisionWrite extends Pick<
+  StoredTrainingAdaptation,
+  'appliedIds' | 'before' | 'deload'
+> {
+  status: 'accepted' | 'rejected';
+  program: AdaptationProgramWrite | null;
+}
+
 /** A client's link with who asked (AC5) and its history (AC9). */
 export interface ClientLinkRecord {
   link: StoredProLink;
@@ -1287,6 +1346,8 @@ export interface Deps {
   chooseMealPlan: ChooseMealPlan;
   /** Claude designing an AI workout program (spec 030), run inside an AI job. */
   chooseWorkoutProgram: ChooseWorkoutProgram;
+  /** Claude explaining the weekly training proposal (spec 031), run inside an AI job. */
+  explainTrainingAdaptation: ExplainTrainingAdaptation;
   /** Claude finding lasting facts in the user's own sentence (spec 032). */
   findMemories: FindMemories;
   /** The same call streamed, read as the model writes it (spec 019). */

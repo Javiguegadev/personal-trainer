@@ -15,6 +15,8 @@ import {
   type ReadVoiceCommand,
   type ChooseMealPlan,
   type ChooseWorkoutProgram,
+  type ExplainTrainingAdaptation,
+  type TrainingAdaptationExplainInput,
   type FindMemories,
   type MealPlanChooseInput,
   type WorkoutProgramChooseInput,
@@ -35,6 +37,8 @@ import type {
   VoiceReading,
   MealPlanAiOutput,
   MealPlanAiSlice,
+  TrainingAdaptationAiOutput,
+  TrainingAdaptationAiSlice,
   WorkoutProgramAiOutput,
   WorkoutProgramAiSlice,
   WorkoutReading,
@@ -100,6 +104,7 @@ import { FakeProStore } from './fake-pro-store';
 import { FakeCommunityStore } from './fake-community-store';
 import { FakeStrengthStore } from './fake-strength-store';
 import { FakeAiJobStore } from './fake-ai-job-store';
+import { FakeAdaptationStore } from './fake-adaptation-store';
 import { FakeMemoryStore } from './fake-memory-store';
 import { FakeWaterStore } from './fake-water-store';
 
@@ -233,6 +238,12 @@ export class FakeStore implements Store {
         (this.recipeIngredients.get(foodId) ?? []).some(
           (i) => i.foodId !== null && this.alcoholicFoodIds.has(i.foodId),
         )),
+  });
+
+  /** The weekly training proposals (spec 031). */
+  readonly adaptations = new FakeAdaptationStore({
+    getProgram: (userId) => this.getProgram(userId),
+    upsertProgram: (userId, program) => this.upsertProgram(userId, program),
   });
 
   /** The AI's memory (spec 032). */
@@ -1471,7 +1482,7 @@ export class FakeStore implements Store {
         ),
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
-      trainingAdaptations: [],
+      trainingAdaptations: this.adaptations.export(userId),
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
       ...this.strength.export(userId),
@@ -1536,6 +1547,18 @@ export class FakeStore implements Store {
 
   // Professional accounts (spec 022), in `fake-pro-store.ts`.
 
+  listTrainingAdaptations: Store['listTrainingAdaptations'] = (...args) =>
+    this.adaptations.listTrainingAdaptations(...args);
+  insertTrainingAdaptation: Store['insertTrainingAdaptation'] = (...args) =>
+    this.adaptations.insertTrainingAdaptation(...args);
+  setAdaptationJob: Store['setAdaptationJob'] = (...args) =>
+    this.adaptations.setAdaptationJob(...args);
+  setAdaptationTexts: Store['setAdaptationTexts'] = (...args) =>
+    this.adaptations.setAdaptationTexts(...args);
+  decideTrainingAdaptation: Store['decideTrainingAdaptation'] = (...args) =>
+    this.adaptations.decideTrainingAdaptation(...args);
+  reopenTrainingAdaptation: Store['reopenTrainingAdaptation'] = (...args) =>
+    this.adaptations.reopenTrainingAdaptation(...args);
   listMemories: Store['listMemories'] = (...args) => this.memory.listMemories(...args);
   getMemoryEnabled: Store['getMemoryEnabled'] = (id) => this.memory.getMemoryEnabled(id);
   setMemoryEnabled: Store['setMemoryEnabled'] = (...[id, enabled]) =>
@@ -1776,6 +1799,17 @@ export interface FakeWorkoutProgramModel {
   calls: WorkoutProgramChooseInput[];
 }
 
+/** The adaptive training model (spec 031): its answer, built from the slice, and what it received. */
+export interface FakeAdaptationModel {
+  answer:
+    ((slice: TrainingAdaptationAiSlice) => TrainingAdaptationAiOutput) | AiUnavailableError | null;
+  calls: TrainingAdaptationExplainInput[];
+}
+
+export function adaptationUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return { ...workoutProgramUsage(status), feature: 'training_adaptation' };
+}
+
 export function workoutProgramUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   return {
     feature: 'workout_program',
@@ -1878,6 +1912,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.pro.deleteUser(userId);
       store.water.deleteUser(userId);
       store.memory.deleteUser(userId);
+      store.adaptations.deleteUser(userId);
       store.strength.deleteUser(userId);
       // The user's foods go; other users' logs and plans keep their snapshots (spec 026 AC16).
       const own = new Set(store.extraFoods.filter((f) => f.ownerId === userId).map((f) => f.id));
@@ -1986,6 +2021,13 @@ export async function createTestApp(options: TestAppOptions = {}) {
     if (workoutProgram.answer instanceof AiUnavailableError) throw workoutProgram.answer;
     return { output: workoutProgram.answer(input.slice), usage: workoutProgramUsage() };
   };
+  const adaptationModel: FakeAdaptationModel = { answer: null, calls: [] };
+  const explainTrainingAdaptation: ExplainTrainingAdaptation = async (input) => {
+    adaptationModel.calls.push(input);
+    if (adaptationModel.answer === null) throw new Error('no fake adaptation answer set');
+    if (adaptationModel.answer instanceof AiUnavailableError) throw adaptationModel.answer;
+    return { output: adaptationModel.answer(input.slice), usage: adaptationUsage() };
+  };
   /**
    * The same model, streamed (spec 019): its reading as JSON in the schema's order (the facts first),
    * reported in chunks of 8 characters.
@@ -2047,6 +2089,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     readVoiceCommand,
     chooseMealPlan,
     chooseWorkoutProgram,
+    explainTrainingAdaptation,
     findMemories,
     streamAssistant,
     monitor,
@@ -2105,6 +2148,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     voice,
     mealPlan,
     workoutProgram,
+    adaptationModel,
     clock,
     monitor,
     apple,

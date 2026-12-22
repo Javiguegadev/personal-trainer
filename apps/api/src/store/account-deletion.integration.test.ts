@@ -53,6 +53,8 @@ const COVERED_USER_TABLES = [
   'planned_workouts',
   // Spec 014: the weekly reviews.
   'weekly_reviews',
+  // Spec 031: the weekly training proposals.
+  'training_adaptations',
   // Spec 017: the raises and lifts of the numbers-hidden mode.
   'safety_events',
   // Spec 018: the Apple refresh token (revoked by the API before the deletion).
@@ -857,6 +859,82 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       recordedAt: iso(7400),
     };
     expect(await store.upsertProgram(id, second)).toEqual(second);
+
+    // Spec 031: the weekly proposal, its decision with the routine in one transaction, and the undo.
+    const adaptation = {
+      weekStart: '2026-11-16',
+      programId: second.id,
+      status: 'proposed' as const,
+      changes: [{ kind: 'deload' as const, id: 'deload' as const }],
+      reasons: [],
+      inputs: {
+        sessionsDone: 3,
+        sessionsExpected: null,
+        meanRpe: 9,
+        tiredDays: 4,
+        tiredSigns: ['effort' as const, 'sleep_stress' as const],
+      },
+      rulesVersion: 'adaptation-v1',
+    };
+    const week = adaptation.weekStart;
+    expect(await store.insertTrainingAdaptation(id, adaptation, new Date())).toMatchObject(
+      adaptation,
+    );
+    const firstStored = await store.insertTrainingAdaptation(
+      id,
+      { ...adaptation, reasons: ['ask_doctor'] },
+      new Date(),
+    );
+    expect(firstStored.reasons).toEqual([]);
+    await store.setAdaptationJob(id, week, jobId);
+    await store.setAdaptationTexts(id, week, {
+      texts: { summary: null, reasons: [] },
+      changes: adaptation.changes,
+    });
+    const lighter = {
+      ...second,
+      sessions: second.sessions.map((s) => ({
+        ...s,
+        exercises: s.exercises.map((e) => ({
+          ...e,
+          next: { weightKg: 60, reps: null, durationS: null, setAt: iso(7450) },
+        })),
+      })),
+      recordedAt: iso(7450),
+    };
+    const accepted = {
+      status: 'accepted' as const,
+      appliedIds: ['deload'],
+      before: { sessions: second.sessions, appliedAt: lighter.recordedAt },
+      deload: { from: '2026-11-24', to: '2026-11-30' },
+      program: { next: lighter, expectedRecordedAt: iso(1) },
+    };
+    // The routine is not the one read: nothing is written.
+    expect(await store.decideTrainingAdaptation(id, week, new Date(), accepted)).toBe('stale');
+    accepted.program.expectedRecordedAt = second.recordedAt;
+    expect(await store.decideTrainingAdaptation(id, week, new Date(), accepted)).toBe('ok');
+    expect(await store.decideTrainingAdaptation(id, week, new Date(), accepted)).toBe('decided');
+    expect(await store.getProgram(id)).toEqual(lighter);
+    const [stored] = await store.listTrainingAdaptations(id, 5);
+    expect(stored).toMatchObject({
+      status: 'accepted',
+      aiJobId: jobId,
+      deload: accepted.deload,
+      before: { appliedAt: lighter.recordedAt },
+      texts: { summary: null, reasons: [] },
+    });
+    const undone = { ...second, recordedAt: iso(7460) };
+    expect(
+      await store.reopenTrainingAdaptation(id, week, {
+        next: undone,
+        expectedRecordedAt: lighter.recordedAt,
+      }),
+    ).toBe('ok');
+    expect(await store.getProgram(id)).toEqual(undone);
+    expect(await store.reopenTrainingAdaptation(id, week, null)).toBe('stale');
+    expect((await store.exportUser(id)).trainingAdaptations).toMatchObject([
+      { weekStart: week, status: 'proposed', deload: null, decidedAt: null },
+    ]);
     expect(await store.upsertProgram(id, { ...onlyA, recordedAt: iso(7500) })).toBe(
       'program_exists',
     );

@@ -42,6 +42,16 @@ const toProgramExercise = (row: ProgramExerciseRow): ProgramExercise => ({
   repsMax: row.repsMax,
   durationS: row.durationS,
   restS: row.restS,
+  ...(row.nextSetAt
+    ? {
+        next: {
+          weightKg: row.nextWeightKg,
+          reps: row.nextReps,
+          durationS: row.nextDurationS,
+          setAt: row.nextSetAt.toISOString(),
+        },
+      }
+    : {}),
 });
 
 /** Routines matching `where`, oldest first, with their sessions and exercises in order. */
@@ -91,6 +101,17 @@ async function loadPrograms(db: Reader, where: SQL | undefined): Promise<StoredP
     recordedAt: row.recordedAt.toISOString(),
     deletedAt: row.deletedAt?.toISOString() ?? null,
   }));
+}
+
+/** The pending weekly change of an exercise (spec 031); one without any value is none. */
+function nextColumns({ next }: ProgramExercise) {
+  const empty = !next || (next.weightKg === null && next.reps === null && next.durationS === null);
+  return {
+    nextWeightKg: next?.weightKg ?? null,
+    nextReps: next?.reps ?? null,
+    nextDurationS: next?.durationS ?? null,
+    nextSetAt: empty ? null : new Date(next.setAt),
+  };
 }
 
 const withoutTombstone = ({ deletedAt: _, ...program }: StoredProgram): Program => program;
@@ -177,6 +198,7 @@ export async function writeProgramIn(
       repsMax: exercise.repsMax,
       durationS: exercise.durationS,
       restS: exercise.restS,
+      ...nextColumns(exercise),
     })),
   );
   if (rows.length > 0) await tx.insert(programExercises).values(rows);
