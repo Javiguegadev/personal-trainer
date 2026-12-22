@@ -65,6 +65,8 @@ export const profiles = pgTable(
     compareStrength: boolean('compare_strength').notNull().default(true),
     /** The group a user with sex `other` is compared with (spec 024 D5); null until chosen. */
     strengthGroup: sexEnum('strength_group'),
+    /** "Usar lo que recuerdo" (spec 032 AC12): off, no prompt reads a memory and none is proposed. */
+    memoryEnabled: boolean('memory_enabled').notNull().default(true),
     /** A synthetic user of the dev seed (spec 024 AC16); never in production. */
     synthetic: boolean('synthetic').notNull().default(false),
     /** The public alias of the community (spec 026 AC1): never the real name or the email. */

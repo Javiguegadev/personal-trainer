@@ -19,6 +19,9 @@ import {
   JobActivitySchema,
   LocaleSchema,
   MealTypeSchema,
+  MemoryCategorySchema,
+  MemorySourceSchema,
+  MemoryStatusSchema,
   MuscleGroupSchema,
   ProgramOriginSchema,
   QuantityUnitSchema,
@@ -107,6 +110,10 @@ export const reportResolutionEnum = pgEnum('report_resolution', values(ReportRes
 export const healthPlatformEnum = pgEnum('health_platform', values(HealthPlatformSchema));
 /** AI jobs (spec 028, ADR 009): where a job is. */
 export const aiJobStatusEnum = pgEnum('ai_job_status', values(AiJobStatusSchema));
+/** The AI's memory (spec 032): what a memory is about, where it came from and its state. */
+export const memoryCategoryEnum = pgEnum('memory_category', values(MemoryCategorySchema));
+export const memorySourceEnum = pgEnum('memory_source', values(MemorySourceSchema));
+export const memoryStatusEnum = pgEnum('memory_status', values(MemoryStatusSchema));
 /** The plan container (spec 028): what it holds, and where a planned row came from. */
 export const planContainerKindEnum = pgEnum('plan_kind', values(PlanContainerKindSchema));
 export const plannedOriginEnum = pgEnum('planned_origin', values(PlannedOriginSchema));
