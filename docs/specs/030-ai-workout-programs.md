@@ -354,8 +354,10 @@ week, plan, horizon)`); reasons screened with spec 025's lists.
     fit and balance, a checker with the spec's numbers apart from `PROGRAM_AI_BOUNDS`); `--check` passes.
     The paid run is NOT done: it waits for the human's OK (estimate: about 4 USD for the programs, 0.10
     each, and 1.60 USD for the judge).
-  - Found by `--check`, open: three of the 40 profiles have no fallback (AC13 then shows only the failure
-    message). Two have a sore shoulder. The third trains with bodyweight on five days: the starter routine of
-    spec 010 gives "Remo invertido" (equipment `other`) and "Zancadas caminando" to bodyweight users, the
-    program's equipment filter drops both, and its third session keeps two exercises. To decide: other
-    bodyweight exercises in the starter routine, or the failure message.
+  - D14 (the human, 2026-12-22): the starter routine of spec 010 gave bodyweight users "Remo invertido"
+    and "Zancadas caminando", both with equipment `other` in the catalog, so the program's filter dropped
+    them and an intermediate with three or more days had no fallback. Now the lunge is a bodyweight squat
+    and the row is "Dominadas"; beginners keep the inverted row (few can do sets of pull-ups), which their
+    fallback drops and still has four exercises. It changes the free routine too. For the professional
+    review: the pull-up's rep range.
+  - Two of the 40 eval profiles (a sore shoulder) have no fallback: AC13 shows only the failure message.

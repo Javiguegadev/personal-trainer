@@ -27,12 +27,12 @@ import {
 const DURATION_KEYS = new Set(['plancha']);
 const REPS_KEYS = new Set([
   'sentadilla-sin-peso',
-  'zancadas-caminando',
   'puente-gluteo-una-pierna',
   'puente-gluteo',
   'flexiones',
   'flexiones-declinadas',
   'flexiones-inclinadas',
+  'dominadas',
   'remo-invertido',
   'crunch',
 ]);
@@ -291,7 +291,10 @@ describe('starterRoutine (spec 010 AC15)', () => {
         const routine = build({ days, minutes: 90, experience, equipment: 'bodyweight' })!;
         for (const session of routine.sessions) {
           const keys = session.exercises.map((e) => e.exerciseId);
-          expect(keys).toContain(idOf('remo-invertido'));
+          // Pull-ups need no more equipment; beginners get the easier inverted row (spec 030 D14).
+          const beginner = experience === 'beginner';
+          expect(keys).toContain(idOf(beginner ? 'remo-invertido' : 'dominadas'));
+          expect(keys).not.toContain(idOf(beginner ? 'dominadas' : 'remo-invertido'));
           expect(keys).not.toContain(idOf('fondos-banco'));
           if (experience === 'beginner') expect(keys).not.toContain(idOf('flexiones-declinadas'));
         }

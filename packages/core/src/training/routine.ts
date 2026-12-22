@@ -48,12 +48,12 @@ const MOVEMENTS = {
   legPress: {
     full_gym: 'prensa',
     home_dumbbells: 'sentadilla-mancuernas',
-    bodyweight: 'zancadas-caminando',
+    bodyweight: 'sentadilla-sin-peso',
   },
   splitSquat: {
     full_gym: 'sentadilla-bulgara',
     home_dumbbells: 'sentadilla-bulgara',
-    bodyweight: 'zancadas-caminando',
+    bodyweight: 'sentadilla-sin-peso',
   },
   rdl: {
     full_gym: 'peso-muerto-rumano',
@@ -101,18 +101,19 @@ const MOVEMENTS = {
   row: {
     full_gym: 'remo-barra',
     home_dumbbells: 'remo-dos-mancuernas',
-    bodyweight: 'remo-invertido',
+    bodyweight: 'dominadas',
   },
   cableRow: {
     full_gym: 'remo-polea-baja',
     home_dumbbells: 'remo-mancuerna',
-    bodyweight: 'remo-invertido',
+    bodyweight: 'dominadas',
   },
-  // Bodyweight: the inverted row is the only pull, so every session keeps one (push/pull balance).
+  // Bodyweight: the pull-up is the only pull without equipment, so every session keeps one (push/pull
+  // balance); beginners get the inverted row instead (`BEGINNER_SWAPS`, spec 030 D14).
   pulldown: {
     full_gym: 'jalon-pecho',
     home_dumbbells: 'pullover-mancuerna',
-    bodyweight: 'remo-invertido',
+    bodyweight: 'dominadas',
   },
   lateralRaise: {
     full_gym: 'elevaciones-laterales',
@@ -138,9 +139,13 @@ const MOVEMENTS = {
 } as const satisfies Record<string, Record<EquipmentAccess, string | null>>;
 type Movement = keyof typeof MOVEMENTS;
 
-/** Easier variants for beginners: feet-elevated push-ups are harder than plain ones. */
+/**
+ * Easier variants for beginners: feet-elevated push-ups are harder than plain ones, and most beginners
+ * cannot do sets of pull-ups.
+ */
 const BEGINNER_SWAPS: Readonly<Record<string, string>> = {
   'flexiones-declinadas': 'flexiones-inclinadas',
+  dominadas: 'remo-invertido',
 };
 
 /** Multi-joint lifts: the strength focus gives them its lowest rep range (AC15). */
