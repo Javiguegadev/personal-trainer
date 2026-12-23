@@ -1,6 +1,6 @@
 # 034 — Notifications
 
-- Status: draft (2026-12-23, waiting for the human's review)
+- Status: approved on 2026-12-23 (the human accepted the assumptions and the three proposals as written)
 - Phase: E8 (`docs/plans/e7-e8-health.md`, row 034; the first of E8)
 - Tier: free (the "it is ready" notice only fires for the premium AI jobs)
 
@@ -12,7 +12,7 @@ session I planned, a proposal from my professional), so that I do not have to op
 As the team, we want few and calm notices: each one can be turned off, none shows body or food numbers,
 and none pushes anybody to eat less or train more.
 
-## Assumptions (to confirm in the review)
+## Assumptions (confirmed in the review)
 
 ### Two ways to send
 
@@ -197,11 +197,8 @@ and none pushes anybody to eat less or train more.
 
 ## Open questions
 
-For the human's review:
-
-1. `ed_soft_stop`: only the professional's proposal, as proposed above, or nothing at all?
-2. The check-in reminder starts off. Is that right, or on with the rest?
-3. `ready` is not in the plan's row; specs 028 and 030 left it for here. Keep it?
+Decided by the human on 2026-12-23: with `ed_soft_stop` only the professional's proposal; the check-in
+reminder starts off; the `ready` kind stays.
 
 Before release:
 
