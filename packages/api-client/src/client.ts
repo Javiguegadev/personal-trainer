@@ -54,6 +54,7 @@ import {
   type WaterOwnTargetResponse,
   ApiErrorSchema,
   AssistantAskResponseSchema,
+  COACH_LIMITS,
   AssistantLabsResponseSchema,
   AssistantStreamEventSchema,
   CalibrationResetResponseSchema,
@@ -118,6 +119,7 @@ import {
   type AppleAuthorizationRequest,
   type AssistantAskRequestBody,
   type AssistantAskResponse,
+  type CoachStep,
   type AssistantLabsResponse,
   type CalibrationResetResponse,
   type CheckinDeleteQuery,
@@ -316,7 +318,12 @@ export function isCapRefusal(error: unknown): boolean {
  * answer (a stale LAN IP in Expo Go) hangs and the app spins forever. The AI calls get more: the API
  * itself gives the model up to 20 s, and a photo takes time to upload.
  */
-export const API_TIMEOUTS = { defaultMs: 15_000, aiMs: 45_000 } as const;
+export const API_TIMEOUTS = {
+  defaultMs: 15_000,
+  aiMs: 45_000,
+  /** The coach's whole call, then the assistant's when it gives nothing (spec 033 AC3). */
+  coachMs: COACH_LIMITS.timeoutMs + 45_000,
+} as const;
 
 /**
  * The response did not arrive in time. A `TypeError`, as `fetch` throws when the server is
@@ -857,19 +864,30 @@ export function createApiClient({
      * sentence as the API checks each one (`onSentence`), resolving with the whole response at
      * `done`. A refusal before the stream throws as `askAssistant` does; an `error` event throws
      * its `ApiError`; a stream that ends without `done` throws a `TypeError`, as a lost connection.
-     * The time-out of the AI calls covers the whole answer.
+     * `onStep` says what the coach is doing (spec 033 AC15), only when the request has `coach`. The
+     * time-out of the AI calls covers the whole answer; with `coach`, the coach's call and the
+     * assistant's after it.
      */
     askAssistantStream: async (
       body: AssistantAskRequestBody,
-      { onSentence, signal }: { onSentence: (text: string) => void; signal?: AbortSignal },
+      {
+        onSentence,
+        onStep,
+        signal,
+      }: {
+        onSentence: (text: string) => void;
+        onStep?: (step: CoachStep) => void;
+        signal?: AbortSignal;
+      },
     ): Promise<AssistantAskResponse> => {
       const path = '/me/assistant/ask/stream';
+      const timeoutMs = body.coach ? API_TIMEOUTS.coachMs : API_TIMEOUTS.aiMs;
       const controller = new AbortController();
       let timedOut = false;
       const timer = setTimeout(() => {
         timedOut = true;
         controller.abort();
-      }, AI.timeoutMs);
+      }, timeoutMs);
       const forward = () => controller.abort();
       signal?.addEventListener('abort', forward);
       try {
@@ -878,7 +896,7 @@ export function createApiClient({
           json: body,
           accept: 'text/event-stream',
           signal: controller.signal,
-          ...AI,
+          timeoutMs,
         });
         let done: AssistantAskResponse | null = null;
         let failed: ApiError | null = null;
@@ -887,8 +905,7 @@ export function createApiClient({
           const event = AssistantStreamEventSchema.parse(JSON.parse(data));
           if (event.type === 'sentence') onSentence(event.text);
           else if (event.type === 'done') done = event.response;
-          // What the coach is doing (spec 033 AC15): shown with the coach's client step.
-          else if (event.type === 'step') return;
+          else if (event.type === 'step') onStep?.(event.step);
           else {
             const status = event.error.code === 'ai_unavailable' ? 503 : 500;
             failed = new ApiError(
@@ -903,7 +920,7 @@ export function createApiClient({
         if (!done) throw new TypeError(`${path} ended before its answer`);
         return done;
       } catch (error) {
-        if (timedOut) throw new ApiTimeoutError(path, AI.timeoutMs);
+        if (timedOut) throw new ApiTimeoutError(path, timeoutMs);
         throw error;
       } finally {
         clearTimeout(timer);

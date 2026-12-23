@@ -13,6 +13,7 @@ import {
   type AssistantExchange,
   type AssistantThinking,
   type AssistantTopic,
+  type CoachStep,
   type Locale,
 } from '@pt/contracts';
 import type { QueryClient } from '@tanstack/react-query';
@@ -54,6 +55,8 @@ export interface AssistantConversationEntry {
    * reply's text. Absent in a conversation saved before spec 019.
    */
   partial?: string;
+  /** What the coach is doing (spec 033 AC15), until its first sentence; absent when it does not answer. */
+  step?: CoachStep;
 }
 
 export interface AssistantConversation {
@@ -61,6 +64,11 @@ export interface AssistantConversation {
   entries: AssistantConversationEntry[];
   /** The questions left on one UTC day, as the last reply (or a 429) said (AC15). */
   remaining: { utcDay: string; count: number } | null;
+  /**
+   * The coach answers left on one UTC day (spec 033 AC18), as the last reply said. Absent before one, or
+   * in a conversation saved before spec 033.
+   */
+  coachRemaining?: { utcDay: string; count: number };
 }
 
 export const EMPTY_CONVERSATION: AssistantConversation = { entries: [], remaining: null };
@@ -77,6 +85,8 @@ export interface AskAssistantVariables {
   /** The thinking switch of a listed account (spec 019 AC14); absent, the evaluated mode. */
   thinking?: AssistantThinking;
 }
+
+const withoutStep = ({ step: _, ...entry }: AssistantConversationEntry) => entry;
 
 const utcDay = (now: Date) => now.toISOString().slice(0, 10);
 
@@ -139,6 +149,18 @@ export function withQuestion(
   return { ...conversation, entries: trimConversation(entries) };
 }
 
+/** What the coach is doing now (spec 033 AC15). */
+export function withStep(
+  conversation: AssistantConversation,
+  id: string,
+  step: CoachStep,
+): AssistantConversation {
+  return {
+    ...conversation,
+    entries: conversation.entries.map((entry) => (entry.id === id ? { ...entry, step } : entry)),
+  };
+}
+
 /** The reply of a question, and the questions left today. A cleared question only updates the count. */
 export function withReply(
   conversation: AssistantConversation,
@@ -153,11 +175,15 @@ export function withReply(
     contextRefs: response.contextRefs,
     notices: response.notices,
     actions: response.actions,
+    ...(response.coach ? { coach: response.coach } : {}),
   };
   const entries = conversation.entries.map((entry) =>
-    entry.id === id ? { ...entry, reply, failure: null } : entry,
+    entry.id === id ? { ...withoutStep(entry), reply, failure: null } : entry,
   );
+  const left = response.coach && { utcDay: utcDay(now), count: response.coach.remainingToday };
   return {
+    ...conversation,
+    ...(left ? { coachRemaining: left } : {}),
     entries: trimConversation(entries),
     remaining: { utcDay: utcDay(now), count: response.remainingToday },
   };
@@ -173,7 +199,9 @@ export function withSentence(
   return {
     ...conversation,
     entries: conversation.entries.map((entry) =>
-      entry.id === id ? { ...entry, partial: (entry.partial ?? '') + sentence } : entry,
+      entry.id === id
+        ? { ...withoutStep(entry), partial: (entry.partial ?? '') + sentence }
+        : entry,
     ),
   };
 }
@@ -191,8 +219,9 @@ export function withFailure(
   const failed = (entry: AssistantConversationEntry): AssistantFailure =>
     entry.partial && failure !== 'ai_cap_reached' ? 'stream_lost' : failure;
   return {
+    ...conversation,
     entries: conversation.entries.map((entry) =>
-      entry.id === id ? { ...entry, failure: failed(entry) } : entry,
+      entry.id === id ? { ...withoutStep(entry), failure: failed(entry) } : entry,
     ),
     remaining:
       failure === 'ai_cap_reached' ? { utcDay: utcDay(now), count: 0 } : conversation.remaining,
@@ -203,6 +232,12 @@ export function withFailure(
 export function remainingToday(conversation: AssistantConversation, now: Date): number | null {
   const { remaining } = conversation;
   return remaining && remaining.utcDay === utcDay(now) ? remaining.count : null;
+}
+
+/** The coach answers left today, or null when no reply of today said it (spec 033 AC18). */
+export function coachRemainingToday(conversation: AssistantConversation, now: Date): number | null {
+  const { coachRemaining } = conversation;
+  return coachRemaining && coachRemaining.utcDay === utcDay(now) ? coachRemaining.count : null;
 }
 
 /** The failure of an ask error. A `TypeError` is what `fetch` throws offline, and a time-out too. */
@@ -276,8 +311,12 @@ export function askAssistantMutationOptions(
           today,
           locale,
           thinking: thinking ?? 'adaptive',
+          // This app can show a coach reply (spec 033 AC4); the API answers with it on a premium plan.
+          coach: true,
         },
         {
+          onStep: (step) =>
+            updateConversation(queryClient, (conversation) => withStep(conversation, id, step)),
           onSentence: (sentence) =>
             updateConversation(queryClient, (conversation) =>
               withSentence(conversation, id, sentence),

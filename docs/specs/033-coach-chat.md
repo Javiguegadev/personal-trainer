@@ -261,7 +261,7 @@ RLS: unchanged.
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [x] ai + eval (2026-12-23) · [x] api (2026-12-23) · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [x] ai + eval (2026-12-23) · [x] api (2026-12-23) · [x] client (2026-12-23) · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1: the coach's side of a reply is one optional object, `coach` (`answered`, `unavailable`,
     `remainingToday`, `foods`, `exercises`), instead of the flat fields listed above: a reply without it,
@@ -353,5 +353,11 @@ RLS: unchanged.
       screen does not stay on the coach's last tool. With the cap or the budget spent no step is sent.
     - D30: the menu, program and adaptation buttons need the plan and the flags. The thinking switch of
       spec 019 does not reach the coach.
+  - Client (2026-12-23): the ask hook always sends `coach: true`; a conversation entry carries the current
+    `step`, its reply the `coach` side, and the conversation `coachRemaining`.
+    - D31: a request with `coach` waits up to 90 s: the coach's 45 s, then the assistant's (AC3).
+    - The mock scripts the coach in `mock/coach.ts` with the real tools and checks of core: "[coach 503]",
+      "[presupuesto]", "[lento]" (each step 1.5 s). Its foods have no curated tags, so a mock user with an
+      allergy or a diet gets no food.
   - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

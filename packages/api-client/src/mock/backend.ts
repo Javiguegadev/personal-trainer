@@ -9,6 +9,10 @@ import {
   type AssistantAskRequest,
   type AssistantAskRequestBody,
   type AssistantAskResponse,
+  type AssistantContext,
+  type CoachReply,
+  type CoachStep,
+  type CoachUnavailable,
   type AssistantReading,
   BarcodeParamSchema,
   CHECKIN_LIMITS,
@@ -169,6 +173,10 @@ import {
   targetsChangedOn,
   targetsHistoryInUse,
   assistantContext,
+  coachExerciseSearch,
+  coachFoodSearch,
+  coachOffered,
+  coachStats,
   assistantReply,
   assistantSafetySignals,
   canUse,
@@ -291,6 +299,13 @@ import {
   mockAssistantReading,
   mockStreamScript,
 } from './assistant';
+import {
+  isMockCoachBudgetSpent,
+  mockCoachFoodEntry,
+  mockCoachReply,
+  mockCoachStepMs,
+  type MockCoachPerson,
+} from './coach';
 import { mockVoiceReading } from './voice';
 import { mockStrengthCohorts, mockStrengthReferences } from './strength';
 import { mockProduct, mockProductById, mockProductContainsAlcohol } from './products';
@@ -1714,8 +1729,70 @@ export function createMockApiClient({
   /** The questions whose stream "[corte]" has cut already (spec 019 AC13). */
   const cutQuestions = new Set<string>();
 
-  /** `POST /me/assistant/ask` (spec 015), also the start of the streamed answer (spec 019). */
-  async function askMock(body: AssistantAskRequestBody): Promise<AssistantAskResponse> {
+  /** The person of a coach question (spec 033), over the mock's own rows. */
+  function coachPersonOf(
+    record: UserRecord,
+    profile: Profile,
+    { today, locale }: Pick<AssistantAskRequest, 'today' | 'locale'>,
+    context: AssistantContext,
+  ): MockCoachPerson {
+    const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+    const flags = profile.safetyFlags;
+    const prefs = record.dietaryPrefs;
+    const targets = inUse(record).targets;
+    const linkedTrainer = trainingManaged(record);
+    const catalog = [...MOCK_EXERCISES, ...ownExercises(record)];
+    return {
+      context,
+      flags,
+      prefs,
+      screens: {
+        menu: mealPlanAvailability(flags, targets !== null) === 'ok',
+        program: canUse(plan, 'workout_program', 0).allowed && workoutProgramAiOffered(flags),
+        adaptation: canUse(plan, 'training_adaptation', 0).allowed && adaptationOffered(flags),
+        linkedTrainer,
+      },
+      stats: (request) =>
+        coachStats(request, {
+          today,
+          locale,
+          units: profile.units,
+          flags,
+          mealItems: live(record),
+          workouts: liveWorkouts(record),
+          weights: record.weights,
+          checkins: record.checkins.filter((c) => c.deletedAt === null),
+          targets,
+          catalog,
+          bests: buildExerciseStats(exerciseSetRows(record)),
+        }),
+      foods: (request) =>
+        coachFoodSearch(request, {
+          catalog: MOCK_CATALOG.map((food) => mockCoachFoodEntry(food, locale)),
+          prefs,
+          flags,
+          locale,
+        }),
+      exercises: (request) =>
+        coachExerciseSearch(request, {
+          catalog,
+          flags,
+          injuryAreas: profile.injuryAreas,
+          equipmentAccess: profile.equipmentAccess,
+          linkedTrainer,
+          locale,
+        }),
+    };
+  }
+
+  /**
+   * `POST /me/assistant/ask` (spec 015), also the start of the streamed answer (spec 019). `onStep`: the
+   * streamed route, where a request with `coach` gets the coach on a premium plan (spec 033).
+   */
+  async function askMock(
+    body: AssistantAskRequestBody,
+    onStep?: (step: CoachStep) => void,
+  ): Promise<AssistantAskResponse> {
     const { record } = await authenticateWithConsent();
     const request = parse(AssistantAskRequestSchema, body);
     const invalid = checkClientDates({ today: request.today }, now());
@@ -1732,9 +1809,60 @@ export function createMockApiClient({
     const cap = canUse('beta', 'assistant', used);
     const questionSignals = assistantSafetySignals(request.question);
     const needsModel = !skipsModel(questionSignals);
-    if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
+
+    const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+    const coachToday = mockEntitlements(plan, record, now()).features.coach;
+    const withCoach = Boolean(onStep) && request.coach && coachToday.cap > 0;
+    const offered = withCoach && needsModel && coachOffered(profile.safetyFlags);
+    let unavailable: CoachUnavailable | null = null;
+    if (offered && coachToday.remaining === 0) unavailable = 'cap';
+    else if (offered && isMockCoachBudgetSpent(request.question)) unavailable = 'budget';
+    const asksCoach = offered && unavailable === null;
+    if (needsModel && !cap.allowed && !asksCoach) throw fail('ai_cap_reached');
 
     const context = assistantContextOf(record, profile, request);
+    if (asksCoach) {
+      const wait = mockCoachStepMs(request.question, sentenceMs);
+      const person = coachPersonOf(record, profile, request, context);
+      const answer = await mockCoachReply(request.question, request.topic, person, async (step) => {
+        onStep?.(step);
+        if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
+      });
+      if (answer !== 'unavailable') {
+        record.aiUsage.push({
+          feature: 'coach',
+          model: 'claude-opus-5-6',
+          inputTokens: 20_000,
+          outputTokens: 700,
+          createdAt: now().toISOString(),
+        });
+        if (answer.raisesEdSoftStop) raiseEdSoftStop(record, profile, request.today);
+        persist();
+        return {
+          ...answer.reply,
+          flagsChanged: answer.raisesEdSoftStop,
+          remainingToday: cap.remaining,
+          coach: {
+            answered: true,
+            unavailable: null,
+            remainingToday: coachToday.remaining - 1,
+            foods: answer.foods,
+            exercises: answer.exercises,
+          },
+        };
+      }
+      if (!cap.allowed) throw fail('ai_unavailable');
+      onStep?.('reading');
+    }
+    const coach: CoachReply | null = withCoach
+      ? {
+          answered: false,
+          unavailable,
+          remainingToday: coachToday.remaining,
+          foods: [],
+          exercises: [],
+        }
+      : null;
     const delay = mockAssistantDelayMs(request.question);
     if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
     let reading: AssistantReading | null = null;
@@ -1759,6 +1887,7 @@ export function createMockApiClient({
       ...reply,
       flagsChanged: raisesEdSoftStop,
       remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
+      ...(coach ? { coach } : {}),
     };
   }
 
@@ -3514,7 +3643,7 @@ export function createMockApiClient({
       return { recents: recentsOf(record, locale, FOOD_LOG_LIMITS.recentsMax) };
     },
 
-    askAssistant: askMock,
+    askAssistant: (body) => askMock(body),
 
     /**
      * The streamed answer (spec 019 AC13): the reply of `askAssistant`, its sentences sent one by one
@@ -3522,8 +3651,8 @@ export function createMockApiClient({
      * stops after the first sentence with the `incomplete` notice; "[corte]" / "[cut]" loses the
      * connection after it, the first time the question is asked.
      */
-    askAssistantStream: async (body, { onSentence, signal }) => {
-      const response = await askMock(body);
+    askAssistantStream: async (body, { onSentence, onStep, signal }) => {
+      const response = await askMock(body, onStep ?? (() => undefined));
       if (response.kind !== 'answer' || !response.text) return response;
       const script = mockStreamScript(body.question);
       // "[corte]" cuts a question once, so "Reintentar" gets it whole.
