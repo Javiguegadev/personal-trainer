@@ -3,6 +3,7 @@ import {
   FEATURES,
   createAssistantAsker,
   createAssistantStreamer,
+  createCoachStreamer,
   createStreamFn,
   createFeedbackWriter,
   createLabelReader,
@@ -21,6 +22,7 @@ import {
   type AiFeature,
   type AskAssistant,
   type StreamAssistant,
+  type StreamCoach,
   type ReadLabel,
   type ReadMeal,
   type WordFeedback,
@@ -140,6 +142,14 @@ function createStreamAssistant(apiKey: string | null): StreamAssistant {
   };
 }
 
+/** Without an API key the coach fails before any sentence, and the assistant is asked (spec 033 AC3). */
+function createStreamCoach(apiKey: string | null): StreamCoach {
+  if (apiKey) return createCoachStreamer(createStreamFn(apiKey));
+  return async () => {
+    throw noApiKey('coach');
+  };
+}
+
 /** Open Food Facts asks every app for `AppName/Version (ContactEmail)`. */
 function offUserAgent(config: ApiConfig): string {
   const app = `PersonalTrainer/${config.version}`;
@@ -192,6 +202,7 @@ function createDeps(config: ApiConfig, monitor: Monitor, background: Background)
     explainTrainingAdaptation: createExplainAdaptation(anthropicApiKey),
     findMemories: createFindMemories(anthropicApiKey),
     streamAssistant: createStreamAssistant(anthropicApiKey),
+    streamCoach: createStreamCoach(anthropicApiKey),
     monitor,
     betaInviteOnly: config.betaInviteOnly,
     assistantLabEmails: config.assistantLabEmails,

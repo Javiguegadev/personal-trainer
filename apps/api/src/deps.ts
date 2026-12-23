@@ -12,6 +12,7 @@ import type {
   ReadVoiceCommand,
   ReadWorkout,
   StreamAssistant,
+  StreamCoach,
   WordFeedback,
 } from '@pt/ai';
 import type {
@@ -1352,6 +1353,8 @@ export interface Deps {
   findMemories: FindMemories;
   /** The same call streamed, read as the model writes it (spec 019). */
   streamAssistant: StreamAssistant;
+  /** Claude answering as the premium coach, streamed, with its read-only tools (spec 033). */
+  streamCoach: StreamCoach;
   /** Error reports and warnings (spec 018: Sentry in production). */
   monitor: Monitor;
   /** The closed beta's invite list is on (spec 018 AC7, `BETA_INVITE_ONLY=true`). */

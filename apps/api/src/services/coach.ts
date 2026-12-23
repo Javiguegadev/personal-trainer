@@ -6,13 +6,30 @@ import {
   type CoachStreamResult,
   type StreamCoach,
 } from '@pt/ai';
-import type { AssistantAskRequest, CoachStep, Locale } from '@pt/contracts';
+import type {
+  AssistantAskRequest,
+  AssistantContext,
+  CoachStep,
+  GetUserStatsInput,
+  Locale,
+  PlanId,
+  Profile,
+} from '@pt/contracts';
 import {
+  adaptationOffered,
   assistantSafetySignals,
+  buildExerciseStats,
+  canUse,
   coachContext,
+  coachExerciseSearch,
+  coachFoodSearch,
   coachReplyStart,
+  coachStats,
+  coachStatsFrom,
   coachStreamedReply,
   createCoachReleaser,
+  mealPlanAvailability,
+  workoutProgramAiOffered,
   type AnswerRefusal,
   type AnswerReleaser,
   type CoachDietaryPrefs,
@@ -21,8 +38,12 @@ import {
   type CoachReplyResult,
   type CoachReplyStart,
   type CoachScreens,
+  type CoachStatsInput,
 } from '@pt/core';
-import type { CatalogFood } from '../deps';
+import type { CatalogFood, Deps, MeRecord } from '../deps';
+import type { Catalog } from './foods';
+import { hasLinkedTrainer } from './professional';
+import type { ExerciseCatalog } from './training';
 
 /** A question the coach answered (spec 033), before the API adds the counts and the flag change. */
 export interface CoachAnswer extends CoachReplyResult {
@@ -163,3 +184,116 @@ export const coachFoodEntry = (food: CatalogFood, locale: Locale): CoachFoodEntr
   dietOrigin: food.dietOrigin ?? null,
   containsAlcohol: food.containsAlcohol ?? false,
 });
+
+/** The catalogs the coach's searches read, cached by the route. */
+export interface CoachCatalogSources {
+  getFoodCatalog: () => Promise<Catalog>;
+  getExerciseCatalog: () => Promise<ExerciseCatalog>;
+}
+
+/** The logs one topic reads; the others stay empty, so a question loads only what it asks about. */
+type TopicLogs = Partial<
+  Pick<CoachStatsInput, 'mealItems' | 'workouts' | 'weights' | 'checkins' | 'catalog' | 'bests'>
+>;
+
+/**
+ * The person of one question (AC6–AC9): the flags, preferences and screens, and the tools over their own
+ * rows. The logs are read only when the model asks for their topic.
+ */
+export async function loadCoachPerson(
+  deps: Pick<Deps, 'store'>,
+  sources: CoachCatalogSources,
+  input: {
+    userId: string;
+    plan: PlanId;
+    me: Pick<MeRecord, 'dietaryPrefs' | 'targets'>;
+    profile: Profile;
+    context: AssistantContext;
+    today: string;
+    locale: Locale;
+  },
+): Promise<CoachPerson> {
+  const { store } = deps;
+  const { userId, plan, me, profile, context, today, locale } = input;
+  const flags = profile.safetyFlags;
+  const prefs = me.dietaryPrefs;
+  const from = coachStatsFrom(today);
+  const linkedTrainer = await hasLinkedTrainer(store, userId);
+
+  /** The catalog with the user's own exercises, which their log may name. */
+  const exercises = async () => {
+    const [catalog, own] = await Promise.all([
+      sources.getExerciseCatalog(),
+      store.listCustomExercises(userId),
+    ]);
+    return [...catalog.exercises, ...own];
+  };
+  const logsOf = async (topic: GetUserStatsInput['topic']): Promise<TopicLogs> => {
+    switch (topic) {
+      case 'food':
+        return { mealItems: await store.listMealItems(userId, from, today) };
+      case 'weight':
+        return { weights: await store.listWeights(userId, from, today) };
+      case 'sleep':
+        return { checkins: await store.listCheckins(userId, from, today) };
+      case 'training': {
+        const [workouts, catalog] = await Promise.all([
+          store.listWorkouts(userId, from, today),
+          exercises(),
+        ]);
+        return { workouts, catalog };
+      }
+      case 'exercise': {
+        const [workouts, catalog, rows] = await Promise.all([
+          store.listWorkouts(userId, from, today),
+          exercises(),
+          store.listExerciseSetRows(userId),
+        ]);
+        return { workouts, catalog, bests: buildExerciseStats(rows) };
+      }
+    }
+  };
+
+  return {
+    context,
+    flags,
+    prefs,
+    screens: {
+      menu: mealPlanAvailability(flags, me.targets !== null) === 'ok',
+      program: canUse(plan, 'workout_program', 0).allowed && workoutProgramAiOffered(flags),
+      adaptation: canUse(plan, 'training_adaptation', 0).allowed && adaptationOffered(flags),
+      linkedTrainer,
+    },
+    stats: async (request) =>
+      coachStats(request, {
+        today,
+        locale,
+        units: profile.units,
+        flags,
+        mealItems: [],
+        workouts: [],
+        weights: [],
+        checkins: [],
+        catalog: [],
+        bests: [],
+        targets: me.targets,
+        ...(await logsOf(request.topic)),
+      }),
+    foods: async (request) =>
+      coachFoodSearch(request, {
+        catalog: (await sources.getFoodCatalog()).foods.map((food) => coachFoodEntry(food, locale)),
+        prefs,
+        flags,
+        locale,
+      }),
+    exercises: async (request) =>
+      coachExerciseSearch(request, {
+        catalog: await exercises(),
+        flags,
+        injuryAreas: profile.injuryAreas,
+        equipmentAccess: profile.equipmentAccess,
+        linkedTrainer,
+        locale,
+      }),
+  };
+}

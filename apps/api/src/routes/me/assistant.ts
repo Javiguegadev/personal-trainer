@@ -11,6 +11,8 @@ import { streamSSE } from 'hono/streaming';
 import type { Deps } from '../../deps';
 import { apiError, createRouter, errorBody } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
+import { createCatalogCache } from '../../services/foods';
+import { createExerciseCatalogCache } from '../../services/training';
 import { askAssistant, isAssistantLab, startAssistantStream } from '../../services/assistant';
 
 const error = (description: string) => ({
@@ -27,7 +29,9 @@ const refusals = {
   400: error('Invalid body, `today` out of range, or no profile yet'),
   401: error('Unauthenticated'),
   403: error('Consent required'),
-  429: error('`ai_cap_reached`: 20 answered questions per UTC day (AC15)'),
+  429: error(
+    '`ai_cap_reached`: 20 answered questions per UTC day (AC15), and no coach answer left (spec 033 AC2)',
+  ),
 };
 
 /**
@@ -39,6 +43,11 @@ const refusals = {
 export function assistantRoutes(deps: Deps) {
   const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
+  // What the coach's searches read (spec 033).
+  const catalogs = {
+    getFoodCatalog: createCatalogCache(deps.store, deps.now),
+    getExerciseCatalog: createExerciseCatalogCache(deps.store, deps.now),
+  };
 
   const ask = createRoute({
     method: 'post',
@@ -67,7 +76,8 @@ export function assistantRoutes(deps: Deps) {
         description:
           'Server-sent events, each `data: <AssistantStreamEvent JSON>`: `sentence` (one checked ' +
           'sentence), then `done` (the whole response) or `error` (`ai_unavailable` when the model ' +
-          'failed before any sentence) (spec 019 AC1, AC5)',
+          'failed before any sentence) (spec 019 AC1, AC5). With `coach: true` on a premium plan the ' +
+          'coach answers, and `step` events say what it is doing (spec 033 AC1, AC15)',
         content: { 'text/event-stream': { schema: z.string() } },
       },
       ...refusals,
@@ -106,7 +116,7 @@ export function assistantRoutes(deps: Deps) {
       const request = c.req.valid('json');
       const invalid = checkClientDates({ today: request.today }, deps.now());
       if (invalid) return apiError(c, 400, 'validation_error', invalid);
-      const run = await startAssistantStream(deps, c.var.user, request);
+      const run = await startAssistantStream(deps, c.var.user, request, catalogs);
       if (run === 'no_profile') {
         return apiError(c, 400, 'validation_error', { profile: 'required' });
       }
@@ -124,7 +134,10 @@ export function assistantRoutes(deps: Deps) {
             .catch(() => undefined);
         };
         try {
-          const result = await run((text) => send({ type: 'sentence', text }));
+          const result = await run({
+            onSentence: (text) => send({ type: 'sentence', text }),
+            onStep: (step) => send({ type: 'step', step }),
+          });
           send(
             result === 'ai_unavailable'
               ? { type: 'error', error: errorBody('ai_unavailable') }

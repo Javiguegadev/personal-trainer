@@ -261,7 +261,7 @@ RLS: unchanged.
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [x] ai + eval (2026-12-23) · [x] api (2026-12-23) · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1: the coach's side of a reply is one optional object, `coach` (`answered`, `unavailable`,
     `remainingToday`, `foods`, `exercises`), instead of the flat fields listed above: a reply without it,
@@ -345,5 +345,13 @@ RLS: unchanged.
     of the judge. Left as they are: the coach says that options fit the equipment or the injuries without a tool
     result that says so (es-048, es-052), and en-038 is cut by an ungrounded number. The Haiku 5.5 run waits for
     the human's OK.
+  - API (2026-12-23): `startAssistantStream` asks the coach first; `loadCoachPerson` reads the logs of a
+    topic only when the model asks for it.
+    - D28: with the assistant's cap spent and coach answers left, the coach still answers. If it then fails
+      with nothing shown, the stream ends as `ai_unavailable`: the assistant's cap holds, and the coach's is kept.
+    - D29: after a failed coach a `reading` step is sent before the assistant is asked, so the line on the
+      screen does not stay on the coach's last tool. With the cap or the budget spent no step is sent.
+    - D30: the menu, program and adaptation buttons need the plan and the flags. The thinking switch of
+      spec 019 does not reach the coach.
   - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

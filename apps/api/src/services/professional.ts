@@ -156,6 +156,15 @@ export async function listClientLinks(
   };
 }
 
+/** Whether a linked professional holds the training scope: that person decides the training. */
+export const hasLinkedTrainer = async (
+  store: Pick<Deps['store'], 'listClientLinks'>,
+  clientId: string,
+): Promise<boolean> =>
+  (await store.listClientLinks(clientId)).some(
+    ({ link }) => link.status === 'active' && link.scopes.includes('training'),
+  );
+
 export type LinkChangeResult =
   ClientProLinksResponse | 'not_found' | 'scope_taken' | 'not_allowed' | 'adult_only';
 

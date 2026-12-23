@@ -32,6 +32,7 @@ import type { AuthUser, Deps, StoredTrainingAdaptation } from '../deps';
 import { AiJobInvalidOutput, getAiJob, startAiJob, type StartAiJobResult } from './ai-jobs';
 import { planOf, premiumCap } from './entitlements';
 import { memoryNotes } from './memory';
+import { hasLinkedTrainer } from './professional';
 import { loggableExercises, type ExerciseCatalog } from './training';
 
 /**
@@ -103,10 +104,7 @@ export function createTrainingAdaptation(
   }
 
   /** A linked professional with the training scope manages the routine (AC6). */
-  const managed = async (userId: string) =>
-    (await store.listClientLinks(userId)).some(
-      ({ link }) => link.status === 'active' && link.scopes.includes('training'),
-    );
+  const managed = (userId: string) => hasLinkedTrainer(store, userId);
 
   const list = (userId: string) => store.listTrainingAdaptations(userId, HISTORY);
 

@@ -23,10 +23,14 @@ import {
   type VoiceCommandInput,
   type WorkoutReadInput,
   handleVoiceTool,
+  COACH_TOOL_STEPS,
+  type CoachAskInput,
+  type StreamCoach,
 } from '@pt/ai';
 import { EMPTY_WEEK } from '@pt/contracts';
 import type {
   AssistantReading,
+  CoachReading,
   ConsentKind,
   DailyCheckin,
   CustomFoodUpsertRequest,
@@ -1860,6 +1864,18 @@ export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/** The coach model (spec 033): the tools it asks for, what they answered, and its reading. */
+export interface FakeCoachModel {
+  tools: [name: string, input: unknown][];
+  toolResults: string[];
+  answer: ((input: CoachAskInput) => CoachReading) | AiUnavailableError | null;
+  calls: CoachAskInput[];
+}
+
+export function coachUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return { ...assistantUsage(status), feature: 'coach', model: 'claude-opus-5-6' };
+}
+
 /** The memory model (spec 032): what it finds next and the sentences it received. */
 export interface FakeMemoryModel {
   answer: MemoryReading | AiUnavailableError | null;
@@ -2061,6 +2077,29 @@ export async function createTestApp(options: TestAppOptions = {}) {
     }
     return { reading, usage: assistantUsage() };
   };
+  const coach: FakeCoachModel = { tools: [], toolResults: [], answer: null, calls: [] };
+  /** Runs its tools, then writes the facts and the text sentence by sentence (spec 033). */
+  const streamCoach: StreamCoach = async (input, toolbox, { onStep, onPartial, signal }) => {
+    coach.calls.push(input);
+    onStep?.('reading');
+    for (const [name, toolInput] of coach.tools) {
+      const step = COACH_TOOL_STEPS[name];
+      if (step) onStep?.(step);
+      coach.toolResults.push(await toolbox.run(name, toolInput));
+    }
+    if (coach.answer === null) throw new Error('no fake coach answer set');
+    if (coach.answer instanceof AiUnavailableError) throw coach.answer;
+    const reading = coach.answer(input);
+    onStep?.('writing');
+    onPartial({ header: reading, text: '', textDone: false });
+    let text = '';
+    for (const piece of reading.text.split(/(?<=\. )/)) {
+      if (signal?.aborted) return { reading: null, usage: coachUsage() };
+      text += piece;
+      onPartial({ header: reading, text, textDone: false });
+    }
+    return { reading: signal?.aborted ? null : reading, usage: coachUsage() };
+  };
   const clock = { now: NOW };
   const monitor = createRecordingMonitor();
   const apple: FakeApple = {
@@ -2093,6 +2132,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     explainTrainingAdaptation,
     findMemories,
     streamAssistant,
+    streamCoach,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
     aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,
@@ -2145,6 +2185,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     feedback,
     workout,
     assistant,
+    coach,
     memoryModel,
     voice,
     mealPlan,

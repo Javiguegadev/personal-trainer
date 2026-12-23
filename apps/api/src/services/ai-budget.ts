@@ -82,6 +82,7 @@ export function withAiBudget(deps: Deps): Deps {
     ),
     findMemories: guard(deps, deps.findMemories, () => 'memory'),
     streamAssistant: guard(deps, deps.streamAssistant, () => 'assistant'),
+    streamCoach: guard(deps, deps.streamCoach, () => 'coach'),
   };
 }
 
