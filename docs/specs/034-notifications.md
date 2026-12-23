@@ -212,7 +212,7 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-23) · [x] db (2026-12-23) · [x] core (2026-12-23) · [x] api (2026-12-23) · [x] client (2026-12-23) · [ ] ui · [ ] e2e
+- [x] contracts (2026-12-23) · [x] db (2026-12-23) · [x] core (2026-12-23) · [x] api (2026-12-23) · [x] client (2026-12-23) · [x] ui (2026-12-23) · [x] e2e (2026-12-23)
 - Decisions taken during implementation:
   - D1: `pushDevices` of the export and `deletedDevices` of the cron answer are added with the API step, which
     fills them. The kinds are named `proposal` and `ready` everywhere, columns too.
@@ -230,3 +230,16 @@ Before release:
   - D7: `DELETE /me/push-device` needs no consent: turning the notices off must always work. The hour between
     two proposal pushes counts for the client, so a device registered in between waits too.
   - D8: Expo's error messages may repeat a token, so only their code is read, reported or logged.
+  - D9: Android has a third channel, "Avisos en silencio" (D6). The plan is written as local notices whose id
+    holds the kind, the moment, the target and the language, so an equal one is never scheduled again.
+  - D10: a day answered, a review decided or closed on Today counts as seen, not only one opened.
+  - D11: the registration is sent again after a change or after 24 h. On sign-out the app waits up to 3 s for
+    the API to forget the phone; when it cannot, the phone drops its own push token.
+  - D12: "a new link" of AC4 is any active link while the card was never answered and no kind was ever on.
+  - D13: Expo Go on Android counts as "not available" as a whole (AC18); Expo Go on iOS has the reminders of
+    the phone but not the two pushed kinds, which are hidden there.
+- Checked on the web (390 px light and dark, 1280 px) and with E2E (`notifications.spec.ts`, and the proposal's
+  notice in `proposals.spec.ts`). Real notices are **not** checked yet: they need a phone.
+- Left for the human: `0031` on production, the setup of the runbook's step 7 point 8, an EAS build of 0.3.0,
+  the phone check (permission, a reminder closed and open, the channels, a proposal's push, the quiet hours,
+  sign-out), a read of the copy, and the legal and professional checks above.

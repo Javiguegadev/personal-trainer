@@ -274,4 +274,12 @@ pnpm format
   and of the eval report, the caps, the optional Haiku 5.5 run, the professional review (with
   `docs/knowledge/guidelines-review.md`, before beta users reach it) and the legal check (Open questions).
   E7 is complete.
-- Next (ADR 003, ADR 006, ADR 007, plan above): E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 034 (notifications, first of E8: reminders of the review, planned sessions and the check-in planned by
+  `core` and scheduled on the phone; a professional's proposal and a finished AI job pushed through Expo;
+  "Notificaciones" with a switch per kind, times and quiet hours, all off at first; only the proposal with
+  `ed_soft_stop`): done with E2E on 2026-12-23 on `feat/spec-034-notifications` (from the spec 033 branch; a
+  scripted phone in the web mock build); migration `0031` applied on dev; no consent change; app version 0.3.0
+  (a new native module). Left: `0031` on production, APNs, Firebase and `EXPO_ACCESS_TOKEN` (runbook step 7),
+  an EAS build, the phone check, a read of the copy, the legal check (Expo as a processor) and the
+  professional review (Open questions).
+- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E8 (035, 036) → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
