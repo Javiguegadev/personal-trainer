@@ -121,8 +121,11 @@ const noWeightTalk = (flags: readonly SafetyFlag[]) =>
 type LoggedItem = CoachStatsInput['mealItems'][number];
 
 /** The days logged in full, by the rule of the daily note (spec 008 AC5): a forgotten meal is not a fast. */
-function fullDays(items: readonly LoggedItem[], targetKcal: number | null): LoggedItem[][] {
-  const byDay = new Map<string, LoggedItem[]>();
+export function fullDays<T extends LoggedItem>(
+  items: readonly T[],
+  targetKcal: number | null,
+): T[][] {
+  const byDay = new Map<string, T[]>();
   for (const item of items) {
     byDay.set(item.localDate, [...(byDay.get(item.localDate) ?? []), item]);
   }

@@ -32,6 +32,8 @@ export const INSIGHT_RULES = {
   minFoodDays: 4,
   /** Usable weeks needed among the ones before. */
   minWeeksBefore: 2,
+  /** The share of the day's calorie target a day needs to count: a forgotten dinner is no gap. */
+  minDayKcalShare: 0.8,
   sleepChangeMinutes: 30,
   /** `sleep_short` is for the ages of its passage (`g-sleep-01`). */
   sleepShort: { underMinutes: 420, weeksBefore: 2, ageMin: 18, ageMax: 60 },
@@ -44,6 +46,10 @@ export const INSIGHT_RULES = {
   activityLevel: { adultMinutes: 150, youthMinutes: 420, weeks: 4 },
   proteinGapShare: 0.15,
   fiberGapShare: 0.25,
+  /** No gap from an adequate intake up (EFSA: 25 g for adults, 21 g at 15 to 17 years). */
+  fiberAdequateG: { adult: 25, youth: 21 },
+  /** Energy from foods without a fibre value: well under the gap, or the unknown would look like one. */
+  fiberUnknownShare: 0.1,
   gapWeeksBefore: 2,
   proteinWeekend: { share: 0.2, weekendDays: 4, otherDays: 8 },
 } as const;
@@ -221,7 +227,7 @@ export const WeeklyInsightsResponseSchema = z.object({
   insights: WeeklyInsightsSchema.nullable(),
   /** The weeks before it, newest first (AC6). */
   history: z.array(WeeklyInsightsSchema).max(INSIGHT_RULES.historyWeeks),
-  /** Whether the app should ask for the AI's text in its language now (AC7, AC8, AC10). */
+  /** Whether the AI's text may be asked for now; the app asks when none is stored in its language (AC7, AC8, AC10). */
   textsAvailable: z.boolean(),
 });
 export type WeeklyInsightsResponse = z.infer<typeof WeeklyInsightsResponseSchema>;

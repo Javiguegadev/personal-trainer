@@ -221,16 +221,36 @@ Before release:
 
 - Professional review: every number of `INSIGHT_RULES`, the fixed texts, `protein_gap` for a low BMI, and the
   sleep passage outside 18 to 60 years.
+- From the domain review: `proteinGapShare` (0.15 is stricter than the daily note's 0.8 and fires inside the ISSN range);
+  `sleep_effort` mixing kinds of session; `sleep_short` for night-shift workers; the smallest `sleep_change` when nights
+  are typed with chips 60 minutes wide; the intensity of `activity_level` (a slow walk counts); a fixed safety line for a
+  large rise in training; "Añadir comida" with `ask_doctor`; the word lists of `insights/texts.ts`.
 - Legal check: the new sentence of the consent.
 - After E6: whether the facts stay free as they are.
 
 ## Progress
 
-- [x] contracts (2026-12-23) · [x] db (`0032` on dev, 2026-12-23) · [ ] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts (2026-12-23) · [x] db (`0032` on dev, 2026-12-23) · [x] core · [x] ai · [x] api · [x] client (2026-12-23) · [ ] ui · [ ] e2e · [ ] eval
 - Decisions taken during implementation:
   - D1 (human, 2026-12-23): the sleep and stress facts have no button: a check-in history does not exist, and it
     is not worth a new screen (AC5).
   - D2: `activity_level` counts the minutes of sport and cardio only, because the WHO range is about aerobic
     activity; a gym session does not count. For 16 and 17 years it is 60 minutes a day (420 a week).
   - D3: `GET /me/insights` also says whether the app should ask for the AI's text now (`textsAvailable`), so
-    the plan, the calls left and the language are decided in one place.
+    the plan and the calls left are decided in one place; the app compares the language of the stored text.
+  - D4: the language of the texts is kept inside `texts` (no `texts_locale` column).
+  - D5: a week without training is not told, and somebody who logs no training is not asked for it (AC4).
+  - Domain review (2026-12-23), applied before the API:
+    - D6: a day counts for the food facts only from 80 % of its calorie target (a forgotten dinner is no gap), so they
+      need a target; `fiber_gap` needs 90 % of the energy from foods with a fibre value, and stays quiet from 25 g up
+      (21 g at 16 and 17 years) and with a low BMI.
+    - D7: `protein_gap` and `sleep_effort` have no source: `g-protein-01` gives a range that may already hold the
+      average shown, and `g-sleep-02` is about sleeping little regularly. `sleep_change` has one only under 7 h.
+    - D8: `sleep_change` compares typed nights with typed ones and measured ones with measured ones.
+    - D9: `plan_weekday` counts a session logged apart from the plan (by voice, imported): same kind, same day.
+      `training_change` leaves out the first week of the log, and `activity_level` needs eight weeks of it.
+    - D10: no idea about training with `medical_condition`, `injury`, `high_training_load` or a low BMI, also when the
+      flag came after the facts were stored; no `activity_level` with `medical_condition`.
+    - D11: no AI text names a food against the allergies, diet or dislikes (the check of spec 033), nor alcohol or coffee.
+      The slice does not carry them (AC16), so the prompt asks for no food at all. An idea has no numbers.
+    - D12: causes are refused in the opening and in every fact but the food ones; orders at the start of a sentence too.
