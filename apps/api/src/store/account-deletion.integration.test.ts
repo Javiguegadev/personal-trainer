@@ -11,6 +11,7 @@ import { CONSENT_VERSION, type ProScope } from '@pt/contracts';
 import { addDays, aliasKey, statusAfterReport, targetsOnly } from '@pt/core';
 import { createDb, eq, inArray, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
+import type { Store } from '../deps';
 import { silentMonitor } from '../monitor';
 import { deleteAccount } from '../services/account';
 import { profileInput } from '../test/fakes';
@@ -77,7 +78,46 @@ const COVERED_USER_TABLES = [
   // Spec 028: the AI jobs and the plan containers.
   'ai_jobs',
   'plan_containers',
+  // Spec 034: the phones that get notices.
+  'push_devices',
 ] as const;
+
+/** Spec 034 AC9, AC10, AC12: the device by its token, the hourly claim and the limit of five. */
+async function pushDeviceChecks(store: Store, userId: string, now: Date) {
+  const token = (n: number) => `ExponentPushToken[${userId}-${n}]`;
+  const device = {
+    platform: 'ios' as const,
+    locale: 'es' as const,
+    timeZone: 'Europe/Madrid',
+    proposal: true,
+    ready: false,
+    quiet: { startMinute: 1320, endMinute: 480 },
+  };
+  const later = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+  for (let n = 0; n < 6; n++) {
+    expect(await store.savePushDevice(userId, { ...device, token: token(n) }, later(n))).toBe(true);
+  }
+  await store.savePushDevice(userId, { ...device, quiet: null, token: token(1) }, later(6));
+  const devices = await store.listPushDevices(userId);
+  expect(devices.map((d) => d.token)).toEqual([1, 2, 3, 4, 5].map(token));
+  expect(devices[0]?.quiet).toBeNull();
+
+  const claims = await Promise.all(
+    [0, 1].map(() => store.claimProposalPush(userId, later(10), later(-50))),
+  );
+  expect(claims.map((c) => c.length).sort()).toEqual([0, 5]);
+  // A device registered after the push waits with the others.
+  await store.savePushDevice(userId, { ...device, token: token(7) }, later(11));
+  expect(await store.claimProposalPush(userId, later(30), later(-30))).toEqual([]);
+  expect(await store.claimProposalPush(userId, later(80), later(20))).toHaveLength(5);
+
+  const [first, second] = await store.listPushDevices(userId);
+  await store.setPushTickets([{ id: first!.id, ticketId: 'ticket' }]);
+  expect((await store.listTicketedPushDevices()).map((d) => d.id)).toContain(first!.id);
+  expect(await store.deletePushDevices([first!.id])).toBe(1);
+  await store.deletePushDevice(userId, second!.token);
+  expect(await store.listPushDevices(userId)).toHaveLength(3);
+}
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
   const db = enabled ? createDb(DATABASE_URL as string) : (null as never);
@@ -326,6 +366,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(await store.getAppleToken(id)).toBeNull();
     await store.saveAppleToken(id, 'first-refresh-token', now);
     await store.saveAppleToken(id, 'test-refresh-token', now);
+    await pushDeviceChecks(store, id, now);
     expect(await store.getAppleToken(id)).toBe('test-refresh-token');
     const me = await store.getMe(id);
     expect(me.targets?.kcal).toBe(1800);

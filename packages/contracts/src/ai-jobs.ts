@@ -90,6 +90,8 @@ export const CronDailyResponseSchema = z.object({
   deletedJobs: z.number().int().min(0),
   /** Memory proposals nobody answered in 30 days (spec 032). */
   deletedMemories: z.number().int().min(0),
+  /** Push devices not refreshed in 90 days, or gone according to Expo (spec 034 AC12). */
+  deletedDevices: z.number().int().min(0),
 });
 export type CronDailyResponse = z.infer<typeof CronDailyResponseSchema>;
 

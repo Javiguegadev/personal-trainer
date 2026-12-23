@@ -11,6 +11,7 @@ import { canCancelJob, jobsRetentionCutoff, jobView, unseenJobsCutoff } from '@p
 import type { AiJobOutcome, AiUsageRecord, AuthUser, Deps } from '../deps';
 import { AiBudgetRefusal, budgetAllows, recordAiCall, recordAiFailure } from './ai-budget';
 import { planOf, premiumCap } from './entitlements';
+import { pushNotice } from './push';
 
 /**
  * AI jobs (spec 028, ADR 009): a premium feature's route stores the job, answers 202 at once and runs
@@ -19,8 +20,14 @@ import { planOf, premiumCap } from './entitlements';
 
 type JobDeps = Pick<
   Deps,
-  'store' | 'now' | 'premiumAiAccess' | 'aiDailyBudgetUsd' | 'monitor' | 'background'
+  'store' | 'now' | 'premiumAiAccess' | 'aiDailyBudgetUsd' | 'monitor' | 'background' | 'push'
 >;
+
+/**
+ * The jobs somebody asks for and leaves running (spec 034 AC11). A failed one sends nothing: its text says
+ * that what they asked for is ready.
+ */
+const NOTIFIED_JOBS: ReadonlySet<AiJobKind> = new Set(['meal_plan', 'workout_program']);
 
 /** What the work of a job gets: its id, a signal and the calls that report its progress. */
 export interface AiJobContext {
@@ -213,7 +220,10 @@ async function runAiJob(
   }
 
   try {
-    await deps.store.finishAiJob(userId, jobId, outcome, deps.now());
+    const stored = await deps.store.finishAiJob(userId, jobId, outcome, deps.now());
+    if (stored && outcome.status === 'succeeded' && NOTIFIED_JOBS.has(kind)) {
+      await pushNotice(deps, userId, { kind: 'ready', id: jobId });
+    }
   } catch (error) {
     report(deps, error, userId, jobId, kind);
   }

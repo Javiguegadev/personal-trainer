@@ -26,6 +26,16 @@ export const NOTIFICATION_RULES = {
   proposalPushMinutes: 60,
 } as const;
 
+/**
+ * Android's channels, created by the app and named by the API's pushes. A channel decides its own sound, so
+ * a push inside the quiet hours needs one of its own.
+ */
+export const NOTIFICATION_CHANNELS = {
+  reminders: 'reminders',
+  notices: 'notices',
+  quiet: 'notices-quiet',
+} as const;
+
 /** The reminders the phone schedules by itself. */
 export const ReminderKindSchema = z.enum(['review', 'session', 'checkin']);
 export type ReminderKind = z.infer<typeof ReminderKindSchema>;

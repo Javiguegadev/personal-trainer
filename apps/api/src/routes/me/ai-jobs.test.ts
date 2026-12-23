@@ -456,6 +456,7 @@ describe('GET /internal/cron/daily (spec 028 AC7)', () => {
     expect(CronDailyResponseSchema.parse(await res.json())).toEqual({
       deletedJobs: 1,
       deletedMemories: 0,
+      deletedDevices: 0,
     });
     expect(t.store.aiJobs.jobs).toHaveLength(1);
   });

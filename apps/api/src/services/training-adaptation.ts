@@ -48,6 +48,7 @@ type AdaptationDeps = Pick<
   | 'aiDailyBudgetUsd'
   | 'monitor'
   | 'background'
+  | 'push'
   | 'explainTrainingAdaptation'
 >;
 

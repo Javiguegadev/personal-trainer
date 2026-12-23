@@ -66,6 +66,7 @@ import type {
   ProposalStatus,
   ProposedTargets,
   ProScope,
+  PushDevicePut,
   ProStatus,
   RoutineBase,
   CommunityStatus,
@@ -108,6 +109,7 @@ import type {
 import type { AppleAuth } from './apple/client';
 import type { Monitor } from './monitor';
 import type { LookupProduct } from './off/client';
+import type { PushSender } from './push/client';
 
 /** The signed-in user, taken from a verified Supabase access token. */
 export interface AuthUser {
@@ -254,6 +256,13 @@ export interface StoredMemory {
   edited: boolean;
   createdAt: string;
   decidedAt: string | null;
+}
+
+/** A phone that gets the pushed notices (spec 034). Its token is a credential. */
+export interface PushDevice extends PushDevicePut {
+  id: string;
+  /** Expo's ticket of the last push, until its receipt is read. */
+  lastTicketId: string | null;
 }
 
 /** The plan containers a bulk write of the planner stores and removes (spec 028 AC14, AC16). */
@@ -1013,6 +1022,28 @@ export interface Store {
   deleteMemories(userId: string): Promise<void>;
   /** Deletes the proposals of every user made before `before`; returns how many. */
   deleteMemoryProposalsBefore(before: Date): Promise<number>;
+
+  // Push devices (spec 034)
+  /**
+   * Creates or refreshes a device by its token, which moves from another account (AC9); the user's oldest
+   * one goes past the limit. False without a profile.
+   */
+  savePushDevice(userId: string, device: PushDevicePut, at: Date): Promise<boolean>;
+  deletePushDevice(userId: string, token: string): Promise<void>;
+  listPushDevices(userId: string): Promise<PushDevice[]>;
+  /** The devices of every user with a receipt to read (the cron). */
+  listTicketedPushDevices(): Promise<PushDevice[]>;
+  /**
+   * The client's devices with `proposal` on, marked as pushed at `at`; none when any of the client's got a
+   * proposal push after `since` (AC10).
+   */
+  claimProposalPush(userId: string, at: Date, since: Date): Promise<PushDevice[]>;
+  setPushTickets(tickets: readonly { id: string; ticketId: string | null }[]): Promise<void>;
+  /** Returns how many. */
+  deletePushDevices(ids: readonly string[]): Promise<number>;
+  /** Deletes the devices of every user not refreshed since `before`; returns how many. */
+  deletePushDevicesBefore(before: Date): Promise<number>;
+
   /** Stores (or replaces) the account's Apple refresh token (AC11). Never returned to the app. */
   saveAppleToken(userId: string, refreshToken: string, at: Date): Promise<void>;
   /** The account's Apple refresh token, read only to revoke it (AC11). */
@@ -1355,6 +1386,8 @@ export interface Deps {
   streamAssistant: StreamAssistant;
   /** Claude answering as the premium coach, streamed, with its read-only tools (spec 033). */
   streamCoach: StreamCoach;
+  /** Expo's push service (spec 034). Null without `EXPO_ACCESS_TOKEN`: nothing is pushed. */
+  push: PushSender | null;
   /** Error reports and warnings (spec 018: Sentry in production). */
   monitor: Monitor;
   /** The closed beta's invite list is on (spec 018 AC7, `BETA_INVITE_ONLY=true`). */

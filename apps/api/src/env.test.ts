@@ -118,6 +118,8 @@ describe('readEnv (spec 018 AC2)', () => {
 
   it('opens the premium AI to the lab accounts by default (spec 028 AC8)', () => {
     expect(readEnv({}).config).toMatchObject({ premiumAiAccess: 'lab', cronSecret: null });
+    expect(readEnv({}).config.expoAccessToken).toBeNull();
+    expect(readEnv({ EXPO_ACCESS_TOKEN: ' expo ' }).config.expoAccessToken).toBe('expo');
     expect(readEnv({ ...PRODUCTION }).problems).toEqual({});
     const beta = readEnv({ PREMIUM_AI_ACCESS: 'beta', CRON_SECRET: ' s3cret ' });
     expect(beta.problems).toEqual({});

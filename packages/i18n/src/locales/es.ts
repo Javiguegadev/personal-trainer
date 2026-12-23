@@ -4016,6 +4016,17 @@ export const es = {
       water_fitness: 'Aquagym',
     },
   },
+  notifications: {
+    /** What a lock screen shows: no names, no body or food numbers (spec 034 AC13). */
+    texts: {
+      title: 'Personal Trainer',
+      review: 'Tu revisión de la semana está lista.',
+      session: 'Hoy tienes un entreno a las {time}.',
+      checkin: '¿Cómo has dormido? Cuéntaselo a la app.',
+      proposal: 'Tienes una propuesta de tu profesional.',
+      ready: 'Ya está lo que pediste. Ábrelo para verlo.',
+    },
+  },
   errors: {
     unauthorized: 'Tu sesión ha caducado. Vuelve a entrar.',
     consent_required: 'Necesitamos tu consentimiento para continuar.',

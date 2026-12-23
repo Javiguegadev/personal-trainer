@@ -63,6 +63,7 @@ type MealPlanAiDeps = Pick<
   | 'aiDailyBudgetUsd'
   | 'monitor'
   | 'background'
+  | 'push'
   | 'chooseMealPlan'
 >;
 

@@ -4289,6 +4289,7 @@ export function createMockApiClient({
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
         ...exportMockMemories(record),
+        pushDevices: [],
         aiJobs: exportMockJobs(record),
         aiUsage: record.aiUsage,
       };

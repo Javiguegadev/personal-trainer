@@ -41,6 +41,7 @@ import type {
 } from '../deps';
 import { resolveFoods, type Catalog } from './foods';
 import { linkPlannedWorkouts, overDayLimit, plannedMealRows } from './plan';
+import { pushNotice } from './push';
 import { loggableExercises } from './training';
 
 /**
@@ -232,6 +233,7 @@ export async function createProposal(
   );
   if (stored === 'not_found') return NOT_FOUND;
   if (stored === 'proposals_limit') return failure(409, 'proposals_limit');
+  deps.background(pushNotice(deps, clientId, { kind: 'proposal', id: stored.id }));
   return { proposal: toProProposal(stored) };
 }
 

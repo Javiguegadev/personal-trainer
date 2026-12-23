@@ -59,6 +59,7 @@ type WorkoutProgramAiDeps = Pick<
   | 'aiDailyBudgetUsd'
   | 'monitor'
   | 'background'
+  | 'push'
   | 'chooseWorkoutProgram'
 >;
 

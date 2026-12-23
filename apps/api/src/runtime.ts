@@ -37,6 +37,7 @@ import { supabaseJwtVerifier } from './middleware/auth';
 import { createSentryMonitor, silentMonitor, type Monitor } from './monitor';
 import { createAppleClient } from './apple/client';
 import { createOffClient } from './off/client';
+import { createExpoPush } from './push/client';
 import { createDrizzleStore } from './store/drizzle-store';
 import { createSupabaseAuthAdmin } from './store/supabase-admin';
 
@@ -203,6 +204,7 @@ function createDeps(config: ApiConfig, monitor: Monitor, background: Background)
     findMemories: createFindMemories(anthropicApiKey),
     streamAssistant: createStreamAssistant(anthropicApiKey),
     streamCoach: createStreamCoach(anthropicApiKey),
+    push: config.expoAccessToken ? createExpoPush(config.expoAccessToken) : null,
     monitor,
     betaInviteOnly: config.betaInviteOnly,
     assistantLabEmails: config.assistantLabEmails,

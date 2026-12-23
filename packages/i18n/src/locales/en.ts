@@ -3976,6 +3976,17 @@ export const en: DeepStringRecord<typeof es> = {
       water_fitness: 'Water fitness',
     },
   },
+  notifications: {
+    /** What a lock screen shows: no names, no body or food numbers (spec 034 AC13). */
+    texts: {
+      title: 'Personal Trainer',
+      review: 'Your weekly review is ready.',
+      session: 'You have a workout today at {time}.',
+      checkin: 'How did you sleep? Tell the app.',
+      proposal: 'You have a proposal from your professional.',
+      ready: 'What you asked for is ready. Open it to see it.',
+    },
+  },
   errors: {
     unauthorized: 'Your session has expired. Please sign in again.',
     consent_required: 'We need your consent to continue.',

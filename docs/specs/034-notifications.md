@@ -212,7 +212,7 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-23) · [x] db (2026-12-23) · [x] core (2026-12-23) · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts (2026-12-23) · [x] db (2026-12-23) · [x] core (2026-12-23) · [x] api (2026-12-23) · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1: `pushDevices` of the export and `deletedDevices` of the cron answer are added with the API step, which
     fills them. The kinds are named `proposal` and `ready` everywhere, columns too.
@@ -221,3 +221,12 @@ Before release:
   - D3: the seven days of the check-in count today. A review time before the start of the user's day waits for
     it, since their Monday has not begun. A night read from the health store alone is not an answered check-in.
   - D4: sessions are grouped from the last one that got a reminder: at 18:00, 18:40 and 20:00 there are two.
+  - D5: AC11 says both "done or with its fallback" and "a failed job sends nothing". The fallback is built on
+    the phone from a failed job, and a program may have none, so the API pushes only for a job that
+    `succeeded`. The weekly adjustments (`training_adaptation`) are not something the user asked for and send
+    nothing either.
+  - D6: on Android the channel decides the sound, so a push inside the quiet hours names a third channel,
+    `notices-quiet`; on iOS it goes without `sound` and with `interruptionLevel: passive`.
+  - D7: `DELETE /me/push-device` needs no consent: turning the notices off must always work. The hour between
+    two proposal pushes counts for the client, so a device registered in between waits too.
+  - D8: Expo's error messages may repeat a token, so only their code is read, reported or logged.

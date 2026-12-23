@@ -12,6 +12,7 @@ import { ExportedMemorySchema } from './memory';
 import { WeeklyReviewSchema } from './review';
 import { SafetyEventSchema } from './safety';
 import { ExportedTrainingAdaptationSchema } from './training-adaptation';
+import { ExportedPushDeviceSchema } from './notifications';
 import { ProfessionalExportSchema } from './professional';
 import { StrengthComparisonSchema } from './strength';
 import { ExportedWaterEntrySchema, WaterDaySchema } from './water';
@@ -94,6 +95,8 @@ export const ExportResponseSchema = z.object({
   memories: z.array(ExportedMemorySchema),
   /** "Usar lo que recuerdo" (spec 032 AC12). */
   memoryEnabled: z.boolean(),
+  /** The phones that get notices, without their token (spec 034 AC17). */
+  pushDevices: z.array(ExportedPushDeviceSchema),
   /** The AI jobs of the last 30 days: what was asked, what the model saw and the result (spec 028 AC18). */
   aiJobs: z.array(ExportedAiJobSchema),
   aiUsage: z.array(

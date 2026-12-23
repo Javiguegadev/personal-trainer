@@ -214,6 +214,9 @@ importers:
       '@pt/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@pt/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@sentry/node':
         specifier: ^11.21.0
         version: 11.21.0(rollup@4.68.0)

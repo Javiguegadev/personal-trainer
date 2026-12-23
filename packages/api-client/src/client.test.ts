@@ -298,6 +298,7 @@ describe('createApiClient', () => {
               targetOverride: null,
             },
             consents: [],
+            pushDevices: [],
             aiJobs: [],
             memories: [],
             memoryEnabled: true,

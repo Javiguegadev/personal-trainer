@@ -23,6 +23,7 @@ import { checkinRoutes } from './checkins';
 import { healthImportRoutes } from './health-import';
 import { strengthRoutes } from './strength';
 import { memoryRoutes } from './memories';
+import { pushDeviceRoutes } from './push-device';
 import { waterRoutes } from './water';
 import { reviewRoutes } from './review';
 import { safetyRoutes } from './safety';
@@ -178,6 +179,7 @@ export function meRoutes(deps: Deps) {
     .route('/', assistantRoutes(deps))
     .route('/', voiceRoutes(deps))
     .route('/', memoryRoutes(deps))
+    .route('/', pushDeviceRoutes(deps))
     .route('/', mealPlanRoutes(deps))
     .route('/', workoutProgramRoutes(deps))
     .route('/', trainingAdaptationRoutes(deps))

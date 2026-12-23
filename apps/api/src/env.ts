@@ -58,6 +58,8 @@ export interface ApiConfig {
   premiumAiAccess: PremiumAccess;
   /** `CRON_SECRET` (spec 028 AC7): the bearer Vercel's cron sends. Unset: the cron route answers 401. */
   cronSecret: string | null;
+  /** Expo's access token for the push service (spec 034). Null: nothing is pushed. */
+  expoAccessToken: string | null;
 }
 
 /** All or none: a partial Apple key is a mistake (the missing ones are named). */
@@ -199,6 +201,7 @@ export function readEnv(env: Env): EnvResult {
       strengthCohortSynthetic: syntheticRaw === 'include' && !production,
       premiumAiAccess: access.success ? access.data : 'lab',
       cronSecret: value(env, 'CRON_SECRET'),
+      expoAccessToken: value(env, 'EXPO_ACCESS_TOKEN'),
     },
     problems,
   };

@@ -111,6 +111,8 @@ import { FakeStrengthStore } from './fake-strength-store';
 import { FakeAiJobStore } from './fake-ai-job-store';
 import { FakeAdaptationStore } from './fake-adaptation-store';
 import { FakeMemoryStore } from './fake-memory-store';
+import { FakePushStore } from './fake-push-store';
+import type { PushMessage, PushTicket } from '../push/client';
 import { FakeWaterStore } from './fake-water-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
@@ -253,6 +255,11 @@ export class FakeStore implements Store {
 
   /** The AI's memory (spec 032). */
   readonly memory = new FakeMemoryStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+  });
+
+  /** The push devices (spec 034). */
+  readonly push = new FakePushStore({
     hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
   });
 
@@ -1495,6 +1502,7 @@ export class FakeStore implements Store {
       professionals: await this.pro.export(userId),
       consents: rows.consents,
       ...(await exportMemories(this.memory, userId)),
+      pushDevices: this.push.export(userId),
       aiJobs: this.aiJobs.export(userId),
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
@@ -1578,6 +1586,16 @@ export class FakeStore implements Store {
   deleteMemories: Store['deleteMemories'] = (userId) => this.memory.deleteMemories(userId);
   deleteMemoryProposalsBefore: Store['deleteMemoryProposalsBefore'] = (before) =>
     this.memory.deleteMemoryProposalsBefore(before);
+  savePushDevice: Store['savePushDevice'] = (...args) => this.push.savePushDevice(...args);
+  deletePushDevice: Store['deletePushDevice'] = (...args) => this.push.deletePushDevice(...args);
+  listPushDevices: Store['listPushDevices'] = (userId) => this.push.listPushDevices(userId);
+  listTicketedPushDevices: Store['listTicketedPushDevices'] = () =>
+    this.push.listTicketedPushDevices();
+  claimProposalPush: Store['claimProposalPush'] = (...args) => this.push.claimProposalPush(...args);
+  setPushTickets: Store['setPushTickets'] = (tickets) => this.push.setPushTickets(tickets);
+  deletePushDevices: Store['deletePushDevices'] = (ids) => this.push.deletePushDevices(ids);
+  deletePushDevicesBefore: Store['deletePushDevicesBefore'] = (before) =>
+    this.push.deletePushDevicesBefore(before);
   listWaterEntries: Store['listWaterEntries'] = (...args) => this.water.listWaterEntries(...args);
   upsertWaterEntry: Store['upsertWaterEntry'] = (...args) => this.water.upsertWaterEntry(...args);
   deleteWaterEntry: Store['deleteWaterEntry'] = (...args) => this.water.deleteWaterEntry(...args);
@@ -1901,6 +1919,8 @@ export interface TestAppOptions {
   premiumAiAccess?: PremiumAccess;
   /** `CRON_SECRET` (spec 028 AC7). Unset by default. */
   cronSecret?: string;
+  /** False: no `EXPO_ACCESS_TOKEN` (spec 034). */
+  push?: boolean;
 }
 
 /** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
@@ -1929,6 +1949,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.pro.deleteUser(userId);
       store.water.deleteUser(userId);
       store.memory.deleteUser(userId);
+      store.push.deleteUser(userId);
       store.adaptations.deleteUser(userId);
       store.strength.deleteUser(userId);
       // The user's foods go; other users' logs and plans keep their snapshots (spec 026 AC16).
@@ -2113,7 +2134,34 @@ export async function createTestApp(options: TestAppOptions = {}) {
   async function settle() {
     while (background.length > 0) await Promise.all(background.splice(0));
   }
+  /** Expo's push service (spec 034): what it was sent and what it answers. */
+  const push = {
+    sent: [] as PushMessage[],
+    /** By token; a ticket when missing. */
+    answers: new Map<string, PushTicket>(),
+    /** By ticket id; no receipt yet when missing. */
+    receipts: new Map<string, string | null>(),
+    asked: [] as string[],
+    down: false,
+  };
   const deps: Deps = {
+    push:
+      options.push === false
+        ? null
+        : {
+            async send(messages) {
+              if (push.down) throw new Error('Expo push send failed with HTTP 503');
+              push.sent.push(...messages);
+              return messages.map(
+                (m) => push.answers.get(m.to) ?? { ticketId: `ticket-${push.sent.indexOf(m)}` },
+              );
+            },
+            async receipts(ids) {
+              if (push.down) throw new Error('Expo push getReceipts failed with HTTP 503');
+              push.asked.push(...ids);
+              return new Map([...push.receipts].filter(([id]) => ids.includes(id)));
+            },
+          },
     verifyToken: tokens.verifyToken,
     store,
     authAdmin,
@@ -2194,6 +2242,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     clock,
     monitor,
     apple,
+    push,
     deps,
     settle,
   };

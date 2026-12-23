@@ -38,6 +38,7 @@ import { createProStore, exportProfessionals } from './pro-store';
 import { createTrainingStore, exportTrainingLog } from './training-store';
 import { createStrengthStore, exportStrengthComparison } from './strength-store';
 import { createMemoryStore, exportMemories } from './memory-store';
+import { createPushStore, exportPushDevices } from './push-store';
 import { createWaterStore, exportWater } from './water-store';
 
 /** The user's raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
@@ -321,6 +322,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createHealthStore(db, followLatestWeight),
     ...createWaterStore(db),
     ...createMemoryStore(db),
+    ...createPushStore(db),
     ...createStrengthStore(db),
     ...createPlanStore(db),
     ...createReviewStore(db),
@@ -748,6 +750,7 @@ export function createDrizzleStore(db: Db): Store {
           revokedAt: c.revokedAt?.toISOString() ?? null,
         })),
         ...(await exportMemories(createMemoryStore(db), userId)),
+        pushDevices: await exportPushDevices(db, userId),
         aiJobs: await exportAiJobs(db, userId),
         aiUsage: usageRows.map((u) => ({
           feature: u.feature,
