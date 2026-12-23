@@ -34,6 +34,7 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
       workout_program: 0,
       training_adaptation: 0,
       coach: 0,
+      weekly_insights: 0,
     });
   });
 
@@ -76,6 +77,8 @@ describe('the premium beta plans (spec 028 AC9)', () => {
     });
     expect(canUse('beta_premium', 'coach', 4)).toEqual({ allowed: true, remaining: 1, cap: 5 });
     expect(PLANS.beta_lab.coach).toBe(10);
+    expect(canUse('beta_premium', 'weekly_insights', 2).remaining).toBe(1);
+    expect(PLANS.beta_lab.weekly_insights).toBe(10);
     expect(PLANS.beta_lab.meal_plan).toBe(PREMIUM_LIMITS.perDay.beta_lab);
   });
 });

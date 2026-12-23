@@ -20,10 +20,14 @@ export type PremiumJobFeature = z.infer<typeof PremiumJobFeatureSchema>;
 
 /**
  * The premium AI features, whose model calls stop at `PREMIUM_LIMITS.budgetShare` of the day's AI
- * budget (spec 028 AC13): the jobs, and the coach (spec 033), which answers in the request and is
- * counted by its `ai_usage` rows.
+ * budget (spec 028 AC13): the jobs, and the coach (spec 033) and the weekly insights (spec 035), which
+ * answer in the request and are counted by their `ai_usage` rows.
  */
-export const PremiumFeatureSchema = z.enum([...PremiumJobFeatureSchema.options, 'coach']);
+export const PremiumFeatureSchema = z.enum([
+  ...PremiumJobFeatureSchema.options,
+  'coach',
+  'weekly_insights',
+]);
 export type PremiumFeature = z.infer<typeof PremiumFeatureSchema>;
 
 /**
@@ -57,6 +61,8 @@ export const PREMIUM_LIMITS = {
   perDay: { beta_premium: 1, beta_lab: 5 },
   /** Coach answers per user and UTC day (spec 033); provisional until its eval gives the real cost. */
   coachPerDay: { beta_premium: 5, beta_lab: 10 },
+  /** Calls for the weekly insights per user and UTC day (spec 035), under the limit of each week. */
+  insightsPerDay: { beta_premium: 3, beta_lab: 10 },
   /** Premium model calls stop once the day's AI spend reaches this share of the budget (AC13). */
   budgetShare: 0.75,
 } as const;

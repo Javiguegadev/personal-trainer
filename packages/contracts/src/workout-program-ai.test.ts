@@ -220,7 +220,7 @@ describe('the rest of spec 030 in the contracts', () => {
     ).toBe('crisis');
     expect(ApiErrorCodeSchema.options).toContain('programs_unavailable');
     expect(ApiErrorCodeSchema.options).toContain('injury_screen_required');
-    expect(CONSENT_VERSION).toBe('2026-12-v22');
+    expect(CONSENT_VERSION).toBe('2026-12-v23');
   });
 
   it('keeps the bounds ordered', () => {

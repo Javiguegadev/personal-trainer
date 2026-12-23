@@ -10,5 +10,6 @@
  * Spec 032 names the tastes and habits the user asks the app to remember, and that the AI reads them.
  * Spec 031 names the logged loads, the effort and the count of tired days the AI explains a weekly
  * training proposal from. Spec 033 names the weekly summaries of the last 12 weeks the coach reads.
+ * Spec 035 names the patterns of the last weeks the AI words on the weekly review.
  */
-export const CONSENT_VERSION = '2026-12-v22';
+export const CONSENT_VERSION = '2026-12-v23';

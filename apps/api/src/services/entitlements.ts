@@ -4,9 +4,17 @@ import {
   type EntitlementsResponse,
   type FeatureAllowance,
   type PlanId,
+  type PremiumFeature,
   type PremiumJobFeature,
 } from '@pt/contracts';
-import { canUse, isPremiumJobFeature, isPremiumPlan, MEAL_PLAN_MODES, planFor } from '@pt/core';
+import {
+  canUse,
+  isPremiumFeature,
+  isPremiumJobFeature,
+  isPremiumPlan,
+  MEAL_PLAN_MODES,
+  planFor,
+} from '@pt/core';
 import type { AuthUser, CountAiUsageOptions, Deps } from '../deps';
 import { utcDayStart } from '../images';
 
@@ -19,8 +27,11 @@ const STANDARD_PLAN: PlanId = 'beta';
 /** The features counted by their `ai_usage` rows; the others count their jobs (spec 028). */
 type UsageFeature = Exclude<CappedFeature, PremiumJobFeature>;
 
-/** Those with the same cap on every plan: all but the coach (spec 033 AC5). */
-type StandardFeature = Exclude<UsageFeature, 'coach'>;
+/** The premium ones among them: the coach (spec 033 AC5) and the weekly insights (spec 035). */
+type PremiumUsageFeature = Extract<UsageFeature, PremiumFeature>;
+
+/** Those with the same cap on every plan. */
+type StandardFeature = Exclude<UsageFeature, PremiumUsageFeature>;
 
 /** How each feature counts its day: the assistant and the coach count only their answers. */
 const COUNT_OPTIONS: Partial<Record<UsageFeature, CountAiUsageOptions>> = {
@@ -66,21 +77,22 @@ export async function dailyCap(
 }
 
 /**
- * The plan's cap of coach answers today and what is left (spec 033 AC5): the calls that answered, from
- * `ai_usage`.
+ * The plan's cap of a premium feature that is not a job, and what is left today, from `ai_usage`: the
+ * coach counts the calls that answered (spec 033 AC5), the weekly insights every call.
  */
-export async function coachCap(
+export async function premiumUsageCap(
   deps: Pick<Deps, 'store' | 'now'>,
   userId: string,
   plan: PlanId,
+  feature: PremiumUsageFeature,
 ): Promise<ReturnType<typeof canUse>> {
   const used = await deps.store.countAiUsage(
     userId,
-    'coach',
+    feature,
     utcDayStart(deps.now()),
-    COUNT_OPTIONS.coach,
+    COUNT_OPTIONS[feature],
   );
-  return canUse(plan, 'coach', used);
+  return canUse(plan, feature, used);
 }
 
 /**
@@ -107,8 +119,8 @@ export async function entitlementsView(
     CappedFeatureSchema.options.map(async (feature): Promise<[CappedFeature, FeatureAllowance]> => {
       const { cap, remaining } = isPremiumJobFeature(feature)
         ? await premiumCap(deps, user.userId, plan, feature)
-        : feature === 'coach'
-          ? await coachCap(deps, user.userId, plan)
+        : isPremiumFeature(feature)
+          ? await premiumUsageCap(deps, user.userId, plan, feature)
           : await dailyCap(deps, user.userId, feature);
       return [feature, { cap, remaining }];
     }),

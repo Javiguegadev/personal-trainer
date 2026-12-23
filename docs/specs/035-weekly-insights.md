@@ -101,7 +101,7 @@ last 8 weeks up to its Sunday. A usable week has at least 4 nights noted, or 4 d
   pattern of the table, then it says which data would help ("Con más noches anotadas podremos ver tu sueño"),
   once and without a count of missing days. _(free)_
 - **AC5** — Given a fact with a way to act (`plan_weekday` → the planner; `protein_gap` and `fiber_gap` →
-  "Añadir comida"; the sleep and stress ones → the check-in's history), then it has one button that opens that
+  "Añadir comida"; the sleep and stress ones have none, D1), then it has one button that opens that
   screen; nothing changes by itself. _(free)_
 - **AC6** — Given a week already computed, then later reads return the stored facts. The review screen lists the
   facts of the 4 weeks before, folded under each past review. _(free)_
@@ -226,5 +226,11 @@ Before release:
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts (2026-12-23) · [ ] db · [ ] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
 - Decisions taken during implementation:
+  - D1 (human, 2026-12-23): the sleep and stress facts have no button: a check-in history does not exist, and it
+    is not worth a new screen (AC5).
+  - D2: `activity_level` counts the minutes of sport and cardio only, because the WHO range is about aerobic
+    activity; a gym session does not count. For 16 and 17 years it is 60 minutes a day (420 a week).
+  - D3: `GET /me/insights` also says whether the app should ask for the AI's text now (`textsAvailable`), so
+    the plan, the calls left and the language are decided in one place.

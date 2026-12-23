@@ -72,7 +72,7 @@ describe('the coach in the request and the reply (spec 033)', () => {
 
   it('has its own daily caps and a new consent (AC5, AC20)', () => {
     expect(PREMIUM_LIMITS.coachPerDay).toEqual({ beta_premium: 5, beta_lab: 10 });
-    expect(CONSENT_VERSION).toBe('2026-12-v22');
+    expect(CONSENT_VERSION).toBe('2026-12-v23');
   });
 });
 

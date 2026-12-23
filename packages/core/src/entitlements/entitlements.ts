@@ -34,13 +34,21 @@ const STANDARD_CAPS = {
  * UTC day. A premium feature with cap 0 is not on the plan (403 `not_entitled`). E6 maps the paid tiers.
  */
 export const PLANS: Record<PlanId, Record<CappedFeature, number>> = {
-  beta: { ...STANDARD_CAPS, meal_plan: 0, workout_program: 0, training_adaptation: 0, coach: 0 },
+  beta: {
+    ...STANDARD_CAPS,
+    meal_plan: 0,
+    workout_program: 0,
+    training_adaptation: 0,
+    coach: 0,
+    weekly_insights: 0,
+  },
   beta_premium: {
     ...STANDARD_CAPS,
     meal_plan: PREMIUM_LIMITS.perDay.beta_premium,
     workout_program: PREMIUM_LIMITS.perDay.beta_premium,
     training_adaptation: PREMIUM_LIMITS.perDay.beta_premium,
     coach: PREMIUM_LIMITS.coachPerDay.beta_premium,
+    weekly_insights: PREMIUM_LIMITS.insightsPerDay.beta_premium,
   },
   beta_lab: {
     ...STANDARD_CAPS,
@@ -48,6 +56,7 @@ export const PLANS: Record<PlanId, Record<CappedFeature, number>> = {
     workout_program: PREMIUM_LIMITS.perDay.beta_lab,
     training_adaptation: PREMIUM_LIMITS.perDay.beta_lab,
     coach: PREMIUM_LIMITS.coachPerDay.beta_lab,
+    weekly_insights: PREMIUM_LIMITS.insightsPerDay.beta_lab,
   },
 };
 
@@ -82,12 +91,12 @@ export function planFor({ lab, access }: { lab: boolean; access: PremiumAccess }
   return access === 'beta' ? 'beta_premium' : 'beta';
 }
 
-/** A premium feature runs on Opus and stops at the premium share of the budget. */
+/** A premium feature stops at the premium share of the budget. */
 export function isPremiumFeature(feature: string): feature is PremiumFeature {
   return PremiumFeatureSchema.safeParse(feature).success;
 }
 
-/** A premium feature whose uses are its AI jobs; the coach counts its answers (spec 033 AC5). */
+/** A premium feature whose uses are its AI jobs; the coach and the weekly insights count their calls. */
 export function isPremiumJobFeature(feature: string): feature is PremiumJobFeature {
   return PremiumJobFeatureSchema.safeParse(feature).success;
 }

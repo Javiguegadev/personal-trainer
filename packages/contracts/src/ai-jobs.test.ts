@@ -24,8 +24,10 @@ describe('AI jobs (spec 028, ADR 009)', () => {
     expect(AI_JOB_LIMITS.retentionDays).toBe(30);
   });
 
-  it('has one kind per premium feature but the coach, which is not a job (spec 033)', () => {
-    expect([...AiJobKindSchema.options, 'coach']).toEqual(PremiumFeatureSchema.options);
+  it('has one kind per premium feature but the coach (spec 033) and the insights (spec 035)', () => {
+    expect([...AiJobKindSchema.options, 'coach', 'weekly_insights']).toEqual(
+      PremiumFeatureSchema.options,
+    );
   });
 
   it('reads a running job and a finished one', () => {

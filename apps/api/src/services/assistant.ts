@@ -48,7 +48,7 @@ import {
   type CoachEvents,
 } from './coach';
 import { raiseEdSoftStop } from './safety';
-import { coachCap, dailyCap, planOf } from './entitlements';
+import { premiumUsageCap, dailyCap, planOf } from './entitlements';
 import { memoryNotes } from './memory';
 import { effectiveMe } from './targets';
 
@@ -310,7 +310,7 @@ async function coachGate(
 ): Promise<CoachGate | null> {
   if (!request.coach) return null;
   const plan = await planOf(deps, user);
-  const { cap, allowed, remaining } = await coachCap(deps, user.userId, plan);
+  const { cap, allowed, remaining } = await premiumUsageCap(deps, user.userId, plan, 'coach');
   if (cap === 0) return null;
   const closed = (unavailable: CoachUnavailable | null): CoachGate => ({
     plan,

@@ -119,6 +119,6 @@ describe('what the memory adds elsewhere (spec 032)', () => {
     expect(ApiErrorCodeSchema.options).toEqual(
       expect.arrayContaining(['memory_limit', 'memory_not_allowed']),
     );
-    expect(CONSENT_VERSION).toBe('2026-12-v22');
+    expect(CONSENT_VERSION).toBe('2026-12-v23');
   });
 });

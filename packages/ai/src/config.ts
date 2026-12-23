@@ -104,6 +104,12 @@ export const FEATURES = {
    * candidate and the user confirms it. Provisional until the memory eval runs (AC20).
    */
   memory: { model: MODELS.haiku, effort: 'low', maxTokens: 2048, maxToolRounds: 0 },
+  /**
+   * Words the patterns of the user's weeks (spec 035, premium): one call, no tools; core found the facts and
+   * checks every text. Haiku although it is premium: the numbers come done. Provisional until its eval runs
+   * (AC11).
+   */
+  weekly_insights: { model: MODELS.haiku, effort: 'low', maxTokens: 4096, maxToolRounds: 0 },
 } as const satisfies Record<string, FeatureConfig>;
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;
