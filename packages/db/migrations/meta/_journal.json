@@ -225,6 +225,13 @@
       "when": 1798047592494,
       "tag": "0031_push_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798050896947,
+      "tag": "0032_weekly_insights",
+      "breakpoints": true
     }
   ]
 }

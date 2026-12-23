@@ -226,7 +226,7 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-23) · [ ] db · [ ] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
+- [x] contracts (2026-12-23) · [x] db (`0032` on dev, 2026-12-23) · [ ] core · [ ] ai · [ ] api · [ ] client · [ ] ui · [ ] e2e · [ ] eval
 - Decisions taken during implementation:
   - D1 (human, 2026-12-23): the sleep and stress facts have no button: a check-in history does not exist, and it
     is not worth a new screen (AC5).
