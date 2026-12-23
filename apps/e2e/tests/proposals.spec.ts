@@ -147,6 +147,12 @@ test.describe('proposals (spec 022, part b)', () => {
     page,
   }) => {
     test.setTimeout(360_000);
+    // A phone that allows notices (spec 034), scripted as in notifications.spec.ts.
+    await page.addInitScript(() => {
+      (globalThis as { __ptNotificationsFake?: unknown }).__ptNotificationsFake = {
+        permission: 'granted',
+      };
+    });
     let client = await linkedClient(page);
     const tomorrow = nextDay(await localToday(page));
 
@@ -205,7 +211,31 @@ test.describe('proposals (spec 022, part b)', () => {
     await expect(today.getByTestId('today-proposals-text')).toHaveText(
       'Tienes 4 propuestas pendientes de tus profesionales.',
     );
+    // Spec 034 AC1, AC4: a link offers the notices, and "Propuestas" is among them.
+    await today.getByTestId('notifications-card-choose').click();
+    const notices = await screen(page, 'notifications-screen');
+    await notices.getByTestId('notifications-proposal-switch').click();
+    await expect(notices.getByTestId('notifications-proposal-switch')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await page.goBack();
+    await expect(today.getByTestId('notifications-card')).toHaveCount(0);
     await today.getByTestId('today-proposals-open').click();
+
+    // Spec 034 AC14: the notice of a proposal opens it.
+    const row = (await screen(page, 'my-professionals-screen'))
+      .getByTestId('proposals-pending')
+      .locator('[data-testid^="proposal-row-"]:not([data-testid$="-open"])')
+      .first();
+    const id = (await row.getAttribute('data-testid'))!.replace('proposal-row-', '');
+    await page.evaluate((proposalId) => {
+      (
+        globalThis as unknown as { __ptNotifications: { open: (data: unknown) => void } }
+      ).__ptNotifications.open({ target: { kind: 'proposal', id: proposalId } });
+    }, id);
+    await screen(page, 'proposal-screen');
+    await page.goBack();
 
     // AC17: the targets before and after, then accepted: Today uses them, with a way back.
     let proposal = await openProposal(page, 'nuevos objetivos diarios');
