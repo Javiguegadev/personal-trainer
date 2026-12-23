@@ -145,6 +145,8 @@ export const {
   useRejectedPlanWrite,
   useReview,
   useDecideReview,
+  useInsights,
+  useInsightTexts,
   useTrainingAdaptation,
   useExplainAdaptation,
   useRefreshAdaptation,

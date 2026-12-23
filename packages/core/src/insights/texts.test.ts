@@ -2,6 +2,8 @@ import type { InsightPattern, InsightsAiOutput, SafetyFlag } from '@pt/contracts
 import { describe, expect, it } from 'vitest';
 import {
   formatHoursMinutes,
+  insightAction,
+  insightPeriod,
   insightsSlice,
   insightTextsFromAi,
   insightWords,
@@ -82,6 +84,15 @@ describe('the values of the fixed wording (spec 035 AC1)', () => {
       'los domingos',
     ]);
     expect(weekdayPlural(4, 'en')).toBe('Thursdays');
+  });
+
+  it('says the period of a fact and where to act on it', () => {
+    expect(insightPeriod('sleep_change')).toBe('recent');
+    expect(insightPeriod('activity_level')).toBe('month');
+    expect(insightPeriod('sleep_effort')).toBe('long');
+    expect(insightAction(PROTEIN)).toBe('food');
+    expect(insightAction(EFFORT)).toBeNull();
+    expect(insightAction({ ...PROTEIN, limits: ['no_idea', 'ask_doctor'] })).toBeNull();
   });
 
   it('chooses the wording by the direction and formats the numbers', () => {

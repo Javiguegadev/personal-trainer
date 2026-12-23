@@ -778,6 +778,33 @@ export const en: DeepStringRecord<typeof es> = {
   },
   /** What stands out in the user's own weeks (spec 035). Never a cause, praise or blame. */
   insights: {
+    title: 'What we see in your weeks',
+    note: 'For guidance: the app works it out from your log. It changes nothing by itself.',
+    writtenWithAi: 'Written with AI.',
+    writing: 'Writing it in more detail…',
+    loading: 'Looking at your weeks…',
+    loadError: 'We could not load what we see in your weeks.',
+    none: 'Nothing stands out this week.',
+    missing: 'With more {list} we will be able to see more.',
+    missingAreas: {
+      sleep: 'nights noted',
+      stress: 'days with your stress noted',
+      training: 'sessions logged',
+      food: 'full days of food',
+    },
+    periods: {
+      recent: 'The week and the 4 before it',
+      month: 'The last 4 weeks',
+      long: 'The last 8 weeks',
+    },
+    coincidence: 'They go together in your log; it does not mean that one causes the other.',
+    askDoctor: 'Talk to your doctor before any change.',
+    actions: { plan: "See that day's plan", food: 'Add food' },
+    card: {
+      one: 'And 1 thing we see in your weeks.',
+      other: 'And {count} things we see in your weeks.',
+    },
+    history: { show: 'What we saw ({range})', hide: 'Hide what we saw ({range})' },
     facts: {
       sleep_less: 'You slept about {average} on average, {change} less than in the weeks before.',
       sleep_more: 'You slept about {average} on average, {change} more than in the weeks before.',

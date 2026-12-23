@@ -13,6 +13,7 @@ import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { ReviewDecision } from '@/components/ReviewDecision';
 import { Screen } from '@/components/Screen';
+import { PastInsights, WeeklyInsights } from '@/components/WeeklyInsights';
 import { StreakLine } from '@/components/StreakLine';
 import { AskAboutReview } from '@/components/WeeklyReviewCard';
 import { useI18n } from '@/hooks/useI18n';
@@ -24,7 +25,8 @@ import { recordOpenedReview } from '@/lib/notifications/state';
 
 /**
  * The weekly review (spec 014): the streak, the last complete week's summary (AC2), its proposal and
- * reasons (AC3–AC6), the reviews before it, and how it works. Offline it shows the last review
+ * reasons (AC3–AC6), what stands out in the user's
+ * weeks (spec 035), the reviews before it, and how it works. Offline it shows the last review
  * received, with the decision disabled (AC15).
  */
 export default function ReviewRoute() {
@@ -119,18 +121,24 @@ function ReviewContent({
         </AppText>
       )}
       {review ? (
+        <WeeklyInsights weekStart={review.weekStart} profile={profile} today={today} />
+      ) : null}
+      {review ? (
         <Card title={r.history} testID="review-history">
           {history.length === 0 ? (
             <AppText tone="muted">{r.historyEmpty}</AppText>
           ) : (
             <View style={styles.lines}>
               {history.map((past) => (
-                <AppText key={past.weekStart} variant="label" weight="regular">
-                  {format(r.historyRow, {
-                    range: text.range(past.weekStart),
-                    status: text.status(past),
-                  })}
-                </AppText>
+                <View key={past.weekStart}>
+                  <AppText variant="label" weight="regular">
+                    {format(r.historyRow, {
+                      range: text.range(past.weekStart),
+                      status: text.status(past),
+                    })}
+                  </AppText>
+                  <PastInsights weekStart={past.weekStart} profile={profile} today={today} />
+                </View>
               ))}
             </View>
           )}

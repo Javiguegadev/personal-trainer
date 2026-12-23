@@ -784,6 +784,33 @@ export const es = {
   },
   /** What stands out in the user's own weeks (spec 035). Never a cause, praise or blame. */
   insights: {
+    title: 'Lo que vemos en tus semanas',
+    note: 'Orientativo: la app lo calcula con lo que registras. No cambia nada por sí solo.',
+    writtenWithAi: 'Escrito con IA.',
+    writing: 'Escribiendo con más detalle…',
+    loading: 'Mirando tus semanas…',
+    loadError: 'No hemos podido cargar lo que vemos en tus semanas.',
+    none: 'Nada destaca esta semana.',
+    missing: 'Con más {list} podremos ver más cosas.',
+    missingAreas: {
+      sleep: 'noches anotadas',
+      stress: 'días con tu estrés anotado',
+      training: 'entrenos registrados',
+      food: 'días de comida completos',
+    },
+    periods: {
+      recent: 'La semana y las 4 anteriores',
+      month: 'Las últimas 4 semanas',
+      long: 'Las últimas 8 semanas',
+    },
+    coincidence: 'Coinciden en tus registros; no significa que una cosa cause la otra.',
+    askDoctor: 'Consulta los cambios con tu médico.',
+    actions: { plan: 'Ver el plan de ese día', food: 'Añadir comida' },
+    card: {
+      one: 'Y 1 cosa que vemos en tus semanas.',
+      other: 'Y {count} cosas que vemos en tus semanas.',
+    },
+    history: { show: 'Qué vimos ({range})', hide: 'Ocultar qué vimos ({range})' },
     facts: {
       sleep_less:
         'Has dormido alrededor de {average} de media, {change} menos que en las semanas anteriores.',

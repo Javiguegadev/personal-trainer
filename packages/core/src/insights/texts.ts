@@ -66,6 +66,31 @@ export function weekdayPlural(weekday: number, locale: Locale): string {
   return `los ${name.endsWith('s') ? name : `${name}s`}`;
 }
 
+/** The weeks a fact looks at: how the screen says its period (AC1). */
+export type InsightPeriod = 'recent' | 'month' | 'long';
+
+export function insightPeriod(kind: InsightKind): InsightPeriod {
+  switch (kind) {
+    case 'sleep_effort':
+    case 'stress_sleep':
+    case 'stress_weekday':
+    case 'plan_weekday':
+    case 'protein_weekend':
+      return 'long';
+    case 'activity_level':
+      return 'month';
+    default:
+      return 'recent';
+  }
+}
+
+/** Where a fact can be acted on (AC5, D1); null: nowhere, or somebody else decides it. */
+export function insightAction(pattern: InsightPattern): 'plan' | 'food' | null {
+  if (pattern.limits.includes('no_idea')) return null;
+  if (pattern.kind === 'plan_weekday') return 'plan';
+  return pattern.kind === 'protein_gap' || pattern.kind === 'fiber_gap' ? 'food' : null;
+}
+
 /** Which wording a fact takes and the values it needs, already formatted. */
 export function insightWords(
   pattern: InsightPattern,
