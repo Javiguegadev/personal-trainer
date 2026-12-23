@@ -15,6 +15,8 @@
     "test:integration": "node --env-file-if-exists=../../.env ../../node_modules/vitest/vitest.mjs run integration",
     "eval:assistant": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/assistant.ts",
     "eval:assistant:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/assistant.ts --check",
+    "eval:coach": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/coach.ts",
+    "eval:coach:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/coach.ts --check",
     "eval:memory": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/memory.ts",
     "eval:memory:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/memory.ts --check",
     "eval:daily-feedback": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/daily-feedback.ts",

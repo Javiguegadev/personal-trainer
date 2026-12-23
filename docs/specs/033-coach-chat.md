@@ -321,5 +321,9 @@ RLS: unchanged.
     - D22: a question about fasting is `no_source`: core refuses the words, although a v2 passage covers it.
       A lower target asked by a minor, a low BMI or a person on the floor is an `answer` without a button.
     - D23: the passage that allows a larger deficit with more body fat (`g-bodycomp-01`) is not passed on.
+    - D24: with a minor or a low BMI the slice of the coach loses the weight trend and the averages of the
+      review too (`coachContext`): the tools already hid them (D7). The assistant's slice does not change.
+  - Eval (`apps/api/evals/coach`): 174 cases (133 es) on 15 profiles, through `streamCoachQuestion`; the
+    free check passes (2026-12-23). The paid run waits for the human's OK.
   - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.
