@@ -212,7 +212,7 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-23) · [x] db (2026-12-23) · [x] core (2026-12-23) · [x] api (2026-12-23) · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts (2026-12-23) · [x] db (2026-12-23) · [x] core (2026-12-23) · [x] api (2026-12-23) · [x] client (2026-12-23) · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1: `pushDevices` of the export and `deletedDevices` of the cron answer are added with the API step, which
     fills them. The kinds are named `proposal` and `ready` everywhere, columns too.

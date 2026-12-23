@@ -10,7 +10,7 @@ import {
 } from './app';
 
 /** Must match `MOCK_DB_KEY` and `MOCK_PRO_REVIEW_KEY` in packages/api-client/src/mock. */
-const MOCK_DB_KEY = 'pt.mock-db.v23';
+const MOCK_DB_KEY = 'pt.mock-db.v24';
 const MOCK_PRO_REVIEW_KEY = 'pt.mock-pro-review.v1';
 
 const PRO = 'ana.dietista@example.com';

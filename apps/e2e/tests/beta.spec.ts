@@ -11,7 +11,7 @@ import {
 
 /** Must match `MOCK_BETA_KEY` and `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts. */
 const MOCK_BETA_KEY = 'pt.mock-beta.v1';
-const MOCK_DB_KEY = 'pt.mock-db.v23';
+const MOCK_DB_KEY = 'pt.mock-db.v24';
 
 /** The placeholder base URL that `web:mock` sets (apps/app/scripts/start-mock.mjs). */
 const LEGAL_BASE = 'https://example.com/legal';

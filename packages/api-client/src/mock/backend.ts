@@ -59,6 +59,9 @@ import {
   WeightDeleteQuerySchema,
   WeightListQuerySchema,
   WeightUpsertRequestSchema,
+  NOTIFICATION_RULES,
+  PushDeviceDeleteSchema,
+  PushDevicePutSchema,
   HealthImportRequestSchema,
   HealthImportedDeleteQuerySchema,
   WorkoutDeleteQuerySchema,
@@ -103,6 +106,7 @@ import {
   type Workout,
   type FeedbackNote,
   type ExportResponse,
+  type PushDevicePut,
   type Food,
   type LabelReading,
   type Locale,
@@ -429,6 +433,8 @@ interface UserRecord extends MockProRecord, MockCommunityRecord, MockMemoryRecor
   waterTargetMl: number | null;
   /** "Comparaciones con otros usuarios" and the group of sex `other` (spec 024 AC13, D5). */
   strengthComparison: StrengthComparison;
+  /** The phones that get notices (spec 034); the mock pushes nothing. */
+  pushDevices: (PushDevicePut & { createdAt: string; updatedAt: string })[];
   // Spec 022: `professional`, `linkCode` and `proLinks` (links where the user is the client).
   // Spec 026: `alias`, `publications`, `ratings`, `reports` and `copiedFrom`.
 }
@@ -472,8 +478,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v23: spec 031). */
-export const MOCK_DB_KEY = 'pt.mock-db.v23';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v24: spec 034). */
+export const MOCK_DB_KEY = 'pt.mock-db.v24';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -755,6 +761,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   waterDays: [],
   waterTargetMl: null,
   strengthComparison: { enabled: true, group: null },
+  pushDevices: [],
   professional: null,
   linkCode: null,
   proLinks: [],
@@ -2610,6 +2617,30 @@ export function createMockApiClient({
       persist();
     },
 
+    savePushDevice: async (body) => {
+      const { user, record } = await authenticateWithConsent();
+      const device = parse(PushDevicePutSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      const at = now().toISOString();
+      const old = record.pushDevices.find((d) => d.token === device.token);
+      // A token belongs to one account (AC9).
+      for (const other of Object.values(db)) {
+        other.pushDevices = other.pushDevices.filter((d) => d.token !== device.token);
+      }
+      db[user.userId]!.pushDevices = [
+        ...record.pushDevices,
+        { ...device, createdAt: old?.createdAt ?? at, updatedAt: at },
+      ].slice(-NOTIFICATION_RULES.devicesMax);
+      persist();
+    },
+
+    deletePushDevice: async (body) => {
+      const { record } = await authenticate();
+      const { token } = parse(PushDeviceDeleteSchema, body);
+      record.pushDevices = record.pushDevices.filter((d) => d.token !== token);
+      persist();
+    },
+
     updateProfile: async (body) => {
       const { user, record } = await authenticateWithConsent();
       const { input, evaluation } = evaluate(body, record);
@@ -4289,7 +4320,7 @@ export function createMockApiClient({
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
         ...exportMockMemories(record),
-        pushDevices: [],
+        pushDevices: record.pushDevices.map(({ token: _, ...device }) => device),
         aiJobs: exportMockJobs(record),
         aiUsage: record.aiUsage,
       };

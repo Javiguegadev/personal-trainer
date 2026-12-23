@@ -144,6 +144,8 @@ import {
   type ExerciseHistoryResponse,
   type ExerciseStatsResponse,
   type ExportResponse,
+  type PushDeviceDelete,
+  type PushDevicePut,
   type AiJobListResponse,
   type AiJob,
   type AiJobStartResponse,
@@ -474,6 +476,16 @@ export function createApiClient({
     /** `POST /me/consent` (AC6). */
     grantConsent: async (body: ConsentRequest): Promise<void> => {
       await send('/me/consent', { method: 'POST', json: body });
+    },
+
+    /** `PUT /me/push-device`: this phone gets the pushed notices that are on (spec 034 AC9). */
+    savePushDevice: async (body: PushDevicePut): Promise<void> => {
+      await send('/me/push-device', { method: 'PUT', json: body });
+    },
+
+    /** `DELETE /me/push-device`: with no pushed kind on, on sign-out or without the permission. */
+    deletePushDevice: async (body: PushDeviceDelete): Promise<void> => {
+      await send('/me/push-device', { method: 'DELETE', json: body });
     },
 
     /** `PUT /me/profile`: stores profile + prefs + new targets (AC10, AC11, AC16). */

@@ -22,7 +22,7 @@ const TUESDAY = new Date('2026-12-22T12:00:00+01:00');
 const MOCK_PLAN_KEY = 'pt.mock-plan.v1';
 const MOCK_MEAL_PLAN_KEY = 'pt.mock-meal-plan.v1';
 /** Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts. */
-const MOCK_DB_KEY = 'pt.mock-db.v23';
+const MOCK_DB_KEY = 'pt.mock-db.v24';
 const PRESS = 'No me gusta la prensa, ¿cuánto descanso entre series?';
 
 interface StoredRecord {
