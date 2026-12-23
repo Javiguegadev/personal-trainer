@@ -782,6 +782,32 @@ export const es = {
     targetsChanged: 'Tus calorías diarias pasan de {from} a {to} kcal.',
     targetsUpdated: 'Tus objetivos se han actualizado.',
   },
+  /** What stands out in the user's own weeks (spec 035). Never a cause, praise or blame. */
+  insights: {
+    facts: {
+      sleep_less:
+        'Has dormido alrededor de {average} de media, {change} menos que en las semanas anteriores.',
+      sleep_more:
+        'Has dormido alrededor de {average} de media, {change} más que en las semanas anteriores.',
+      sleep_short:
+        'Has dormido alrededor de {average} de media. De las {of} semanas con noches suficientes, {weeks} están por debajo de 7 h.',
+      sleep_effort:
+        'Los entrenos tras dormir menos de 6 h tienen un esfuerzo medio de {short}; los demás, de {rest}.',
+      stress_sleep:
+        'Los días de mucho estrés habías dormido {less} menos de media: {high} frente a {rest}.',
+      stress_weekday: 'Tus días de más estrés son {day}: {high} de los {answered} que has anotado.',
+      plan_weekday:
+        'De los entrenos previstos {day} has hecho {done} de {planned}; el resto de días, {restDone} de {restPlanned}.',
+      training_change:
+        'Has entrenado {trained} min, frente a {before} de media en las semanas anteriores.',
+      activity_level:
+        'Tu media de deporte y cardio en 4 semanas, {average} min, está en el rango que recomienda la OMS.',
+      protein_gap: 'Tu proteína media es de {average} g; tu objetivo es de {target} g.',
+      protein_weekend:
+        'Los fines de semana tomas {less} g menos de proteína de media: {weekend} g frente a {other} g.',
+      fiber_gap: 'Tu fibra media es de {average} g; tu objetivo es de {target} g.',
+    },
+  },
   aboutMe: {
     title: 'Lo que sé de ti',
     intro:

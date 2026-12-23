@@ -78,6 +78,8 @@ import {
   WorkoutProgramAiSafetyResponseSchema,
   AdaptationDecisionResponseSchema,
   TrainingAdaptationResponseSchema,
+  WeeklyInsightsResponseSchema,
+  WeeklyInsightsSchema,
   EntitlementsResponseSchema,
   FavouriteFoodsResponseSchema,
   FoodLogResponseSchema,
@@ -157,6 +159,10 @@ import {
   type AdaptationExplainRequest,
   type TrainingAdaptationQuery,
   type TrainingAdaptationResponse,
+  type InsightTextsRequest,
+  type WeeklyInsights,
+  type WeeklyInsightsQuery,
+  type WeeklyInsightsResponse,
   type WorkoutProgramAiSafetyResponse,
   type EntitlementsResponse,
   type FavouriteFoodsResponse,
@@ -1052,6 +1058,16 @@ export function createApiClient({
      * `GET /me/review`: the review of the last complete week (computed and stored on its first read),
      * the reviews before it and the logging streak (spec 014 AC1, AC9).
      */
+    getInsights: ({ today }: WeeklyInsightsQuery): Promise<WeeklyInsightsResponse> =>
+      request(`/me/insights?today=${today}`, WeeklyInsightsResponseSchema),
+
+    /** `POST /me/insights/:weekStart/texts` (spec 035 AC7): without texts when the AI fails (AC8). */
+    writeInsightTexts: (weekStart: string, body: InsightTextsRequest): Promise<WeeklyInsights> =>
+      request(`/me/insights/${weekStart}/texts`, WeeklyInsightsSchema, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+
     getReview: ({ today }: ReviewQuery): Promise<ReviewResponse> =>
       request(`/me/review?today=${today}`, ReviewResponseSchema),
 

@@ -26,6 +26,8 @@ import {
   type ReadLabel,
   type ReadMeal,
   type WordFeedback,
+  type WordInsights,
+  createInsightsWriter,
   type ReadVoiceCommand,
   type ReadWorkout,
 } from '@pt/ai';
@@ -128,6 +130,14 @@ function createExplainAdaptation(apiKey: string | null): ExplainTrainingAdaptati
   };
 }
 
+/** Without an API key the insights keep their fixed wording (spec 035 AC8). */
+function createWordInsights(apiKey: string | null): WordInsights {
+  if (apiKey) return createInsightsWriter(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('weekly_insights');
+  };
+}
+
 function createFindMemories(apiKey: string | null): FindMemories {
   if (apiKey) return createMemoryFinder(createMessageFn(apiKey));
   return async () => {
@@ -201,6 +211,7 @@ function createDeps(config: ApiConfig, monitor: Monitor, background: Background)
     chooseMealPlan: createChooseMealPlan(anthropicApiKey),
     chooseWorkoutProgram: createChooseWorkoutProgram(anthropicApiKey),
     explainTrainingAdaptation: createExplainAdaptation(anthropicApiKey),
+    wordInsights: createWordInsights(anthropicApiKey),
     findMemories: createFindMemories(anthropicApiKey),
     streamAssistant: createStreamAssistant(anthropicApiKey),
     streamCoach: createStreamCoach(anthropicApiKey),

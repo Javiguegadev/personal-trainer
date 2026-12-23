@@ -1,4 +1,10 @@
-import { CONSENT_VERSION, type MealItem, type ProfileInput, type WeightEntry } from '@pt/contracts';
+import {
+  CONSENT_VERSION,
+  type DailyCheckin,
+  type MealItem,
+  type ProfileInput,
+  type WeightEntry,
+} from '@pt/contracts';
 import { addDays } from '@pt/core';
 import { createMockApiClient, MOCK_DB_KEY, type KeyValueStorage } from '../mock/backend';
 import { mockAccessToken, mockUserFromEmail } from '../mock/identity';
@@ -20,6 +26,7 @@ interface SeedRecord {
   weights: WeightEntry[];
   mealItems: (MealItem & { deleted: boolean })[];
   profile: { safetyFlags: string[] } | null;
+  checkins: (DailyCheckin & { deletedAt: string | null })[];
 }
 
 function memoryStorage(): KeyValueStorage {
@@ -69,6 +76,7 @@ export function reviewHistory() {
   };
 
   return {
+    storage,
     /** The backend as last opened (`seed` reopens it). */
     api: () => api,
     /** Sets the server clock to `day`, 10:00 UTC, and returns `day` (the app's today). */
@@ -88,6 +96,24 @@ export function reviewHistory() {
       });
     },
     seed,
+    /** Eight weeks of nights: `now` minutes in the reviewed week and `before` in the others (spec 035). */
+    seedNights: (now: number, before: number) =>
+      seed((record) => {
+        record.checkins = Array.from({ length: 56 }, (_, i) => {
+          const localDate = addDays('2026-10-12', i);
+          return {
+            localDate,
+            sleepMinutes: localDate < REVIEWED_WEEK ? before : now,
+            stress: null,
+            workShift: null,
+            shiftStartMinute: null,
+            shiftEndMinute: null,
+            source: 'manual' as const,
+            recordedAt: `${localDate}T07:00:00.000Z`,
+            deletedAt: null,
+          };
+        });
+      }),
     /** Four weeks before the first review (9 November to 6 December): a flat weight, `kcal` a day. */
     seedSlowLoss: (kcal: number) =>
       seed((record) => {

@@ -776,6 +776,30 @@ export const en: DeepStringRecord<typeof es> = {
     targetsChanged: 'Your daily calories change from {from} to {to} kcal.',
     targetsUpdated: 'Your targets have been updated.',
   },
+  /** What stands out in the user's own weeks (spec 035). Never a cause, praise or blame. */
+  insights: {
+    facts: {
+      sleep_less: 'You slept about {average} on average, {change} less than in the weeks before.',
+      sleep_more: 'You slept about {average} on average, {change} more than in the weeks before.',
+      sleep_short:
+        'You slept about {average} on average. Of the {of} weeks with enough nights, {weeks} were under 7 h.',
+      sleep_effort:
+        'Your sessions after less than 6 h of sleep have an average effort of {short}; the others, {rest}.',
+      stress_sleep:
+        'On high-stress days you had slept {less} less on average: {high} against {rest}.',
+      stress_weekday: 'Your most stressful days are {day}: {high} of the {answered} you noted.',
+      plan_weekday:
+        'Of the sessions planned on {day} you did {done} of {planned}; on the other days, {restDone} of {restPlanned}.',
+      training_change:
+        'You trained {trained} min, against {before} on average in the weeks before.',
+      activity_level:
+        'Your 4-week average of sport and cardio, {average} min, is in the range the WHO recommends.',
+      protein_gap: 'Your average protein is {average} g; your target is {target} g.',
+      protein_weekend:
+        'At weekends you have {less} g less protein on average: {weekend} g against {other} g.',
+      fiber_gap: 'Your average fibre is {average} g; your target is {target} g.',
+    },
+  },
   aboutMe: {
     title: 'What I know about you',
     intro:

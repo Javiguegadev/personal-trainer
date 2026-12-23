@@ -28,6 +28,7 @@ import { createAiJobStore, exportAiJobs } from './ai-job-store';
 import { createBetaStore } from './beta-store';
 import { createCheckinStore, exportCheckins } from './checkin-store';
 import { createAdaptationStore, exportTrainingAdaptations } from './adaptation-store';
+import { createInsightStore, exportWeeklyInsights } from './insight-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createCommunityStore, exportCommunity } from './community-store';
 import { createDishStore } from './dish-store';
@@ -327,6 +328,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createPlanStore(db),
     ...createReviewStore(db),
     ...createAdaptationStore(db),
+    ...createInsightStore(db),
     ...createBetaStore(db),
     ...createAiJobStore(db),
     ...createProStore(db),
@@ -741,6 +743,7 @@ export function createDrizzleStore(db: Db): Store {
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
         trainingAdaptations: await exportTrainingAdaptations(db, userId),
+        weeklyInsights: await exportWeeklyInsights(db, userId),
         safetyEvents: await loadSafetyEvents(db, userId),
         professionals: await exportProfessionals(db, userId),
         consents: consentRows.map((c) => ({

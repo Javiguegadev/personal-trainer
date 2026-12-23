@@ -18,7 +18,7 @@ import {
 const MONDAY = new Date('2026-11-30T12:00:00+01:00');
 const UTC_DAY = '2026-11-30';
 /** Must match the keys of packages/api-client/src/mock. */
-const MOCK_DB_KEY = 'pt.mock-db.v24';
+const MOCK_DB_KEY = 'pt.mock-db.v25';
 const MOCK_PLAN_KEY = 'pt.mock-plan.v1';
 
 /** Press de banca, in the mock catalog. */

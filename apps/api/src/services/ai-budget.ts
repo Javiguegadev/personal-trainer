@@ -29,7 +29,7 @@ export class AiBudgetRefusal extends AiUnavailableError {
 
 type BudgetDeps = Pick<Deps, 'store' | 'now' | 'aiDailyBudgetUsd'>;
 
-/** A premium (Opus) feature stops at its share of the budget (spec 028 AC13, D1: from the contracts). */
+/** A premium feature stops at its share of the budget (spec 028 AC13, D1: from the contracts). */
 const tierOf = (feature: string): AiBudgetTier =>
   isPremiumFeature(feature) ? 'premium' : 'standard';
 
@@ -80,6 +80,7 @@ export function withAiBudget(deps: Deps): Deps {
       deps.explainTrainingAdaptation,
       () => 'training_adaptation',
     ),
+    wordInsights: guard(deps, deps.wordInsights, () => 'weekly_insights'),
     findMemories: guard(deps, deps.findMemories, () => 'memory'),
     streamAssistant: guard(deps, deps.streamAssistant, () => 'assistant'),
     streamCoach: guard(deps, deps.streamCoach, () => 'coach'),

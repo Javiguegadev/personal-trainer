@@ -17,7 +17,7 @@ import {
  */
 
 /** Must match `MOCK_DB_KEY` and `MOCK_COMMUNITY_REVIEW_KEY` in packages/api-client/src/mock. */
-const MOCK_DB_KEY = 'pt.mock-db.v24';
+const MOCK_DB_KEY = 'pt.mock-db.v25';
 const MOCK_COMMUNITY_REVIEW_KEY = 'pt.mock-community-review.v1';
 
 interface StoredRecord {

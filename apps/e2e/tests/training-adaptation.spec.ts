@@ -30,7 +30,7 @@ const DATES = [
   '2026-12-18',
 ];
 /** Must match the keys of packages/api-client/src/mock. */
-const MOCK_DB_KEY = 'pt.mock-db.v24';
+const MOCK_DB_KEY = 'pt.mock-db.v25';
 const MOCK_PLAN_KEY = 'pt.mock-plan.v1';
 const MOCK_ADAPTATION_KEY = 'pt.mock-training-adaptation.v1';
 

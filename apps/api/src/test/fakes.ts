@@ -16,6 +16,7 @@ import {
   type ChooseMealPlan,
   type ChooseWorkoutProgram,
   type ExplainTrainingAdaptation,
+  type WordInsights,
   type TrainingAdaptationExplainInput,
   type FindMemories,
   type MealPlanChooseInput,
@@ -43,6 +44,8 @@ import type {
   MealPlanAiSlice,
   TrainingAdaptationAiOutput,
   TrainingAdaptationAiSlice,
+  InsightsAiOutput,
+  InsightsAiSlice,
   WorkoutProgramAiOutput,
   WorkoutProgramAiSlice,
   WorkoutReading,
@@ -110,6 +113,7 @@ import { FakeCommunityStore } from './fake-community-store';
 import { FakeStrengthStore } from './fake-strength-store';
 import { FakeAiJobStore } from './fake-ai-job-store';
 import { FakeAdaptationStore } from './fake-adaptation-store';
+import { FakeInsightStore } from './fake-insight-store';
 import { FakeMemoryStore } from './fake-memory-store';
 import { FakePushStore } from './fake-push-store';
 import type { PushMessage, PushTicket } from '../push/client';
@@ -252,6 +256,9 @@ export class FakeStore implements Store {
     getProgram: (userId) => this.getProgram(userId),
     upsertProgram: (userId, program) => this.upsertProgram(userId, program),
   });
+
+  /** The weekly insights (spec 035). */
+  readonly insights = new FakeInsightStore();
 
   /** The AI's memory (spec 032). */
   readonly memory = new FakeMemoryStore({
@@ -1495,6 +1502,7 @@ export class FakeStore implements Store {
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
       trainingAdaptations: this.adaptations.export(userId),
+      weeklyInsights: this.insights.export(userId),
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
       ...this.strength.export(userId),
@@ -1572,6 +1580,12 @@ export class FakeStore implements Store {
     this.adaptations.decideTrainingAdaptation(...args);
   reopenTrainingAdaptation: Store['reopenTrainingAdaptation'] = (...args) =>
     this.adaptations.reopenTrainingAdaptation(...args);
+  listWeeklyInsights: Store['listWeeklyInsights'] = (...args) =>
+    this.insights.listWeeklyInsights(...args);
+  insertWeeklyInsights: Store['insertWeeklyInsights'] = (...args) =>
+    this.insights.insertWeeklyInsights(...args);
+  takeInsightCall: Store['takeInsightCall'] = (...args) => this.insights.takeInsightCall(...args);
+  setInsightTexts: Store['setInsightTexts'] = (...args) => this.insights.setInsightTexts(...args);
   listMemories: Store['listMemories'] = (...args) => this.memory.listMemories(...args);
   getMemoryEnabled: Store['getMemoryEnabled'] = (id) => this.memory.getMemoryEnabled(id);
   setMemoryEnabled: Store['setMemoryEnabled'] = (...[id, enabled]) =>
@@ -1833,6 +1847,24 @@ export function adaptationUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   return { ...workoutProgramUsage(status), feature: 'training_adaptation' };
 }
 
+/** Claude wording the weekly insights (spec 035). */
+export interface FakeInsightModel {
+  answer: ((slice: InsightsAiSlice) => InsightsAiOutput) | AiUnavailableError | null;
+  calls: InsightsAiSlice[];
+}
+
+export function insightsUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'weekly_insights',
+    model: 'claude-haiku-5-5',
+    inputTokens: status === 'error' ? 0 : 3000,
+    outputTokens: status === 'error' ? 0 : 1500,
+    costUsd: status === 'error' ? 0 : 0.00105,
+    latencyMs: 1200,
+    status,
+  };
+}
+
 export function workoutProgramUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   return {
     feature: 'workout_program',
@@ -1951,6 +1983,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.memory.deleteUser(userId);
       store.push.deleteUser(userId);
       store.adaptations.deleteUser(userId);
+      store.insights.deleteUser(userId);
       store.strength.deleteUser(userId);
       // The user's foods go; other users' logs and plans keep their snapshots (spec 026 AC16).
       const own = new Set(store.extraFoods.filter((f) => f.ownerId === userId).map((f) => f.id));
@@ -2066,6 +2099,13 @@ export async function createTestApp(options: TestAppOptions = {}) {
     if (adaptationModel.answer instanceof AiUnavailableError) throw adaptationModel.answer;
     return { output: adaptationModel.answer(input.slice), usage: adaptationUsage() };
   };
+  const insightModel: FakeInsightModel = { answer: null, calls: [] };
+  const wordInsights: WordInsights = async (slice) => {
+    insightModel.calls.push(slice);
+    if (insightModel.answer === null) throw new Error('no fake insights answer set');
+    if (insightModel.answer instanceof AiUnavailableError) throw insightModel.answer;
+    return { output: insightModel.answer(slice), usage: insightsUsage() };
+  };
   /**
    * The same model, streamed (spec 019): its reading as JSON in the schema's order (the facts first),
    * reported in chunks of 8 characters.
@@ -2178,6 +2218,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     chooseMealPlan,
     chooseWorkoutProgram,
     explainTrainingAdaptation,
+    wordInsights,
     findMemories,
     streamAssistant,
     streamCoach,
@@ -2239,6 +2280,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     mealPlan,
     workoutProgram,
     adaptationModel,
+    insightModel,
     clock,
     monitor,
     apple,

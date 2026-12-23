@@ -151,6 +151,11 @@ import {
   type WaterDay,
   type WaterDayResponse,
   type WaterEntry,
+  INSIGHT_AI_LIMITS,
+  INSIGHT_RULES,
+  InsightTextsRequestSchema,
+  InsightWeekParamSchema,
+  WeeklyInsightsQuerySchema,
 } from '@pt/contracts';
 import {
   areasAfterProfileSave,
@@ -287,6 +292,12 @@ import {
   waterTotals,
   waterWeekStart,
   type WaterDayDrink,
+  insightTextsFromAi,
+  insightWords,
+  insightsFrom,
+  insightsOffered,
+  insightsSlice,
+  weeklyInsights,
 } from '@pt/core';
 import type { z } from 'zod';
 import { ApiError, isCapRefusal, type ApiClient, type BetaRefusal } from '../client';
@@ -345,6 +356,12 @@ import {
   readMockAdaptationSettings,
   type MockTrainingAdaptation,
 } from './training-adaptation';
+import {
+  MOCK_INSIGHTS_KEY,
+  mockInsightsAnswer,
+  readMockInsightSettings,
+  type MockWeeklyInsights,
+} from './insights';
 import {
   addMockProposals,
   emptyMemoryRecord,
@@ -421,6 +438,8 @@ interface UserRecord extends MockProRecord, MockCommunityRecord, MockMemoryRecor
   weeklyReviews: WeeklyReview[];
   /** The weekly training proposals, oldest week first (spec 031). */
   trainingAdaptations: MockTrainingAdaptation[];
+  /** The weekly insights, oldest week first (spec 035). */
+  weeklyInsights: MockWeeklyInsights[];
   /** When the energy calibration last changed (spec 014 AC5b). */
   calibratedAt: string | null;
   /** Each raise and lift of `ed_soft_stop`, oldest first, never with any text (spec 017 AC1, AC10). */
@@ -478,8 +497,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v24: spec 034). */
-export const MOCK_DB_KEY = 'pt.mock-db.v24';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v25: spec 035). */
+export const MOCK_DB_KEY = 'pt.mock-db.v25';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -755,6 +774,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   aiJobs: [],
   weeklyReviews: [],
   trainingAdaptations: [],
+  weeklyInsights: [],
   calibratedAt: null,
   safetyEvents: [],
   waterEntries: [],
@@ -1141,6 +1161,12 @@ export function createMockApiClient({
 
   const trainingManaged = (record: UserRecord) =>
     record.proLinks.some((l) => l.status === 'active' && l.scopes.includes('training'));
+
+  const insightsView = ({ aiCalls: _, ...insights }: MockWeeklyInsights) => insights;
+
+  const insightAllowance = (record: UserRecord) =>
+    mockEntitlements(readMockPlan(storage?.getItem(MOCK_PLAN_KEY)), record, now()).features
+      .weekly_insights;
 
   const adaptationView = ({ deload: _d, before: _b, ...a }: MockTrainingAdaptation) => ({ ...a });
 
@@ -4155,6 +4181,107 @@ export function createMockApiClient({
       return { review, history, firstReviewOn: null, streak };
     },
 
+    getInsights: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(WeeklyInsightsQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const none = { insights: null, history: [], textsAvailable: false };
+      const profile = reviewableProfile(record);
+      if (!profile?.onboardingCompletedAt || !insightsOffered(profile.safetyFlags)) return none;
+      const { weekStart } = reviewWeekToShow({
+        today,
+        onboardedOn: profile.onboardingCompletedAt.slice(0, 10),
+        flags: profile.safetyFlags,
+      });
+      if (!weekStart) return none;
+
+      const before = record.weeklyInsights.filter((i) => i.weekStart < weekStart).reverse();
+      let stored = record.weeklyInsights.find((i) => i.weekStart === weekStart);
+      if (!stored) {
+        const repeatFrom = addDays(weekStart, -7 * INSIGHT_RULES.repeatWeeks);
+        const scopes = record.proLinks.flatMap((l) => (l.status === 'active' ? l.scopes : []));
+        const draft = weeklyInsights({
+          weekStart,
+          profile,
+          mealItems: live(record),
+          workouts: liveWorkouts(record),
+          checkins: checkinsOf(record, insightsFrom(weekStart), addDays(weekStart, 6)),
+          plannedWorkouts: record.plannedWorkouts.filter((w) => w.deletedAt === null),
+          targets: inUse(record).targets,
+          managed: {
+            nutrition: scopes.includes('nutrition'),
+            training: scopes.includes('training'),
+          },
+          recentKinds: before
+            .filter((i) => i.weekStart >= repeatFrom)
+            .flatMap((i) => i.patterns.map((p) => p.kind)),
+        });
+        if (!draft) return none;
+        stored = { ...draft, texts: null, createdAt: now().toISOString(), aiCalls: 0 };
+        record.weeklyInsights.push(stored);
+        persist();
+      }
+      return {
+        insights: insightsView(stored),
+        history: before.slice(0, INSIGHT_RULES.historyWeeks).map(insightsView),
+        textsAvailable:
+          stored.patterns.length > 0 &&
+          stored.aiCalls < INSIGHT_AI_LIMITS.callsPerWeek &&
+          insightAllowance(record).remaining > 0,
+      };
+    },
+
+    // Fixed words in place of Claude, through the same checks (spec 035 AC7 to AC10).
+    writeInsightTexts: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const { weekStart } = parse(InsightWeekParamSchema, { weekStart: week });
+      const { locale } = parse(InsightTextsRequestSchema, body);
+      if (weekStartOf(weekStart) !== weekStart) {
+        throw fail('validation_error', { weekStart: 'not_monday' });
+      }
+      const allowance = insightAllowance(record);
+      if (allowance.cap === 0) throw fail('not_entitled');
+      const { profile } = record;
+      const stored = record.weeklyInsights.at(-1);
+      if (!profile || !insightsOffered(profile.safetyFlags) || stored?.weekStart !== weekStart) {
+        throw fail('not_found');
+      }
+      if (stored.patterns.length === 0 || stored.texts?.locale === locale) {
+        return insightsView(stored);
+      }
+      if (allowance.remaining === 0) throw fail('ai_cap_reached');
+      if (stored.aiCalls >= INSIGHT_AI_LIMITS.callsPerWeek) return insightsView(stored);
+      stored.aiCalls++;
+      record.aiUsage.push({
+        feature: 'weekly_insights',
+        model: 'claude-haiku-5-5',
+        inputTokens: 3000,
+        outputTokens: 800,
+        createdAt: now().toISOString(),
+      });
+      persist();
+      const { delayMs, fail: fails } = readMockInsightSettings(storage?.getItem(MOCK_INSIGHTS_KEY));
+      if (delayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+      if (fails) return insightsView(stored);
+      const flags = profile.safetyFlags;
+      const slice = insightsSlice({
+        profile,
+        patterns: stored.patterns,
+        // The app's own wording lives in @pt/i18n; the mock needs only its values
+        factOf: (pattern) => Object.values(insightWords(pattern, locale).values).join(' · '),
+        locale,
+        today: now().toISOString().slice(0, 10),
+      });
+      stored.texts = insightTextsFromAi(mockInsightsAnswer(slice), {
+        slice,
+        flags,
+        prefs: record.dietaryPrefs,
+      }).texts;
+      persist();
+      return insightsView(stored);
+    },
+
     decideReview: async (week, body) => {
       const { record } = await authenticateWithConsent();
       const { weekStart } = parse(ReviewWeekParamSchema, { weekStart: week });
@@ -4304,6 +4431,7 @@ export function createMockApiClient({
         // With their numbers and decisions (spec 014 AC16).
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
         trainingAdaptations: record.trainingAdaptations.map(({ before: _, ...a }) => a),
+        weeklyInsights: record.weeklyInsights.map(insightsView),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
         // The water counter (spec 023 AC13).

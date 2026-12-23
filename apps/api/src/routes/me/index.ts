@@ -17,6 +17,7 @@ import { voiceRoutes } from './voice';
 import { mealPlanRoutes } from './meal-plans';
 import { workoutProgramRoutes } from './workout-programs';
 import { trainingAdaptationRoutes } from './training-adaptation';
+import { insightRoutes } from './insights';
 import { professionalRoutes } from './professional';
 import { proposalRoutes } from './proposals';
 import { checkinRoutes } from './checkins';
@@ -176,6 +177,7 @@ export function meRoutes(deps: Deps) {
     .route('/', waterRoutes(deps))
     .route('/', strengthRoutes(deps))
     .route('/', reviewRoutes(deps))
+    .route('/', insightRoutes(deps))
     .route('/', assistantRoutes(deps))
     .route('/', voiceRoutes(deps))
     .route('/', memoryRoutes(deps))

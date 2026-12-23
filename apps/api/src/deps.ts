@@ -14,6 +14,7 @@ import type {
   StreamAssistant,
   StreamCoach,
   WordFeedback,
+  WordInsights,
 } from '@pt/ai';
 import type {
   ConsentKind,
@@ -54,6 +55,8 @@ import type {
   DeloadWeek,
   ProgramSession,
   TrainingAdaptation,
+  InsightTexts,
+  WeeklyInsights,
   WorkPattern,
   LinkedProfessional,
   Profession,
@@ -97,6 +100,7 @@ import type {
   CohortCandidate,
   ExerciseSetRow,
   AdaptationDraft,
+  InsightsDraft,
   HealthImportPlan,
   HealthImportState,
   LoggableExercise,
@@ -941,6 +945,19 @@ export interface Store {
     program: AdaptationProgramWrite | null,
   ): Promise<'ok' | 'not_found' | 'stale'>;
 
+  // The weekly insights (spec 035)
+  /** The user's insights, newest week first. */
+  listWeeklyInsights(userId: string, limit: number): Promise<StoredWeeklyInsights[]>;
+  /** Stores the insights of their week unless some are stored already; returns the stored ones. */
+  insertWeeklyInsights(
+    userId: string,
+    draft: InsightsDraft,
+    at: Date,
+  ): Promise<StoredWeeklyInsights>;
+  /** Counts one more AI call of the week; false when none is left (AC8). */
+  takeInsightCall(userId: string, weekStart: string): Promise<boolean>;
+  setInsightTexts(userId: string, weekStart: string, texts: InsightTexts): Promise<void>;
+
   /** "Volver al cálculo inicial" (AC12). Returns false when the user has no profile. */
   setCalibration(userId: string, write: CalibrationWrite, at: Date): Promise<boolean>;
   /** "Borrar mis check-ins" (AC12): every live check-in becomes a tombstone. */
@@ -1282,6 +1299,11 @@ export interface StoredTrainingAdaptation extends TrainingAdaptation {
   before: { sessions: ProgramSession[]; appliedAt: string } | null;
 }
 
+/** Stored weekly insights (spec 035) with the AI calls made for them. */
+export interface StoredWeeklyInsights extends WeeklyInsights {
+  aiCalls: number;
+}
+
 /** The routine to write, only while the stored one is still the one read. */
 export interface AdaptationProgramWrite {
   next: Program;
@@ -1380,6 +1402,8 @@ export interface Deps {
   chooseWorkoutProgram: ChooseWorkoutProgram;
   /** Claude explaining the weekly training proposal (spec 031), run inside an AI job. */
   explainTrainingAdaptation: ExplainTrainingAdaptation;
+  /** Claude wording the weekly insights (spec 035). */
+  wordInsights: WordInsights;
   /** Claude finding lasting facts in the user's own sentence (spec 032). */
   findMemories: FindMemories;
   /** The same call streamed, read as the model writes it (spec 019). */

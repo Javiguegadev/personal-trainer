@@ -133,6 +133,7 @@ import {
   trainingAdaptationQueryOptions,
   undoAdaptationMutationOptions,
 } from './training-adaptation';
+import { insightsQueryOptions, insightTextsMutationOptions } from './insights';
 import { meKey, strengthKey } from './keys';
 import { mealPlanSourcesState, recipeIdsOf, type MealPlanSourcesState } from './meal-plan';
 import {
@@ -936,6 +937,16 @@ export function createApiHooks(api: ApiClient) {
      */
     useReview: (today: string, options: { enabled?: boolean } = {}) =>
       useQuery({ ...reviewQueryOptions(api, today), enabled: options.enabled ?? true }),
+
+    /** The weekly insights (spec 035): the facts of the reviewed week and the weeks before. */
+    useInsights: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...insightsQueryOptions(api, today), enabled: options.enabled ?? true }),
+
+    /** The AI's text of the week (spec 035 AC7). Needs a connection. */
+    useInsightTexts: () => {
+      const queryClient = useQueryClient();
+      return useMutation(insightTextsMutationOptions(api, queryClient));
+    },
 
     /**
      * "Aplicar" or "Ahora no" (AC6). Needs a connection (AC15): never paused and replayed, never

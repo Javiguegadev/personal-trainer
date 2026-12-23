@@ -56,6 +56,8 @@ const COVERED_USER_TABLES = [
   'weekly_reviews',
   // Spec 031: the weekly training proposals.
   'training_adaptations',
+  // Spec 035: the weekly insights.
+  'weekly_insights',
   // Spec 017: the raises and lifts of the numbers-hidden mode.
   'safety_events',
   // Spec 018: the Apple refresh token (revoked by the API before the deletion).
@@ -900,6 +902,35 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       recordedAt: iso(7400),
     };
     expect(await store.upsertProgram(id, second)).toEqual(second);
+
+    // Spec 035: the insights of a week, the first one stored wins, and at most 3 calls.
+    const insights = {
+      weekStart: '2026-11-16',
+      patterns: [
+        {
+          kind: 'training_change' as const,
+          passages: [],
+          limits: [],
+          trainedMinutes: 200,
+          beforeMinutes: 60,
+        },
+      ],
+      missing: ['food' as const],
+      rulesVersion: 'insights-v1',
+    };
+    expect(await store.insertWeeklyInsights(id, insights, new Date())).toMatchObject(insights);
+    expect(
+      await store.insertWeeklyInsights(id, { ...insights, patterns: [] }, new Date()),
+    ).toMatchObject(insights);
+    const calls = [];
+    for (let i = 0; i < 4; i++) calls.push(await store.takeInsightCall(id, insights.weekStart));
+    expect(calls).toEqual([true, true, true, false]);
+    const insightTexts = { locale: 'es' as const, opening: 'Hola.', facts: [] };
+    await store.setInsightTexts(id, insights.weekStart, insightTexts);
+    expect(await store.listWeeklyInsights(id, 5)).toMatchObject([
+      { ...insights, texts: insightTexts, aiCalls: 3 },
+    ]);
+    expect((await store.exportUser(id)).weeklyInsights).toMatchObject([{ texts: insightTexts }]);
 
     // Spec 031: the weekly proposal, its decision with the routine in one transaction, and the undo.
     const adaptation = {
