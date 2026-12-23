@@ -23,3 +23,4 @@ export * from './memory';
 export * from './plan';
 export * from './beta';
 export * from './professional';
+export * from './notifications';

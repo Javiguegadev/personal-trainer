@@ -218,6 +218,13 @@
       "when": 1797955755388,
       "tag": "0030_adaptive_training",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798047592494,
+      "tag": "0031_push_devices",
+      "breakpoints": true
     }
   ]
 }

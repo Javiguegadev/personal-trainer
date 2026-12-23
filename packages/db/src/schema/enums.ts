@@ -40,6 +40,7 @@ import {
   ProposalKindSchema,
   ProposalStatusSchema,
   ProStatusSchema,
+  PushPlatformSchema,
   ReportReasonSchema,
   ReportResolutionSchema,
   HealthPlatformSchema,
@@ -117,3 +118,5 @@ export const memoryStatusEnum = pgEnum('memory_status', values(MemoryStatusSchem
 /** The plan container (spec 028): what it holds, and where a planned row came from. */
 export const planContainerKindEnum = pgEnum('plan_kind', values(PlanContainerKindSchema));
 export const plannedOriginEnum = pgEnum('planned_origin', values(PlannedOriginSchema));
+/** Notifications (spec 034): the phone a push goes to. */
+export const pushPlatformEnum = pgEnum('push_platform', values(PushPlatformSchema));
