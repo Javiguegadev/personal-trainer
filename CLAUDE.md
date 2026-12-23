@@ -282,4 +282,10 @@ pnpm format
   (a new native module). Left: `0031` on production, APNs, Firebase and `EXPO_ACCESS_TOKEN` (runbook step 7),
   an EAS build, the phone check, a read of the copy, the legal check (Expo as a processor) and the
   professional review (Open questions).
-- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E8 (035, 036) → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 035 (weekly insights, second of E8: at most three facts a week, one per area, found by `core` in the
+  user's own logs and shown under "Tu semana" with their period and source; on premium plans Claude Haiku 5.5
+  effort low words them when the review opens, checked by `core` text by text; nothing with `ed_soft_stop` or
+  pregnancy): every step implemented with E2E on 2026-12-23 on `feat/spec-035-weekly-insights` (from the spec 034
+  branch); migration `0032` applied on dev; consent `2026-12-v23`. Left: the paid eval (`eval:weekly-insights`), `0032` on production,
+  the phone check, a read of the copy, the professional review and the legal check (Open questions).
+- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E8 (036) → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
