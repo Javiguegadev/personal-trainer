@@ -1,17 +1,19 @@
 import { AssistantReadingSchema, type AssistantReading } from '@pt/contracts';
+import type { z } from 'zod';
 
 /** The model's reading without its text: the fields it writes first (spec 019). */
 export type AssistantReadingFacts = Omit<AssistantReading, 'text' | 'language'>;
 
 /** What a streamed reading says so far (spec 019 AC2). */
-export interface PartialAssistantReading {
+export interface PartialReading<Facts> {
   /** Every field but the text, once all of them are complete and valid; null before. */
-  header: AssistantReadingFacts | null;
+  header: Facts | null;
   /** The answer's text so far, unescaped; empty before its string starts. */
   text: string;
   /** The text's closing quote has arrived. */
   textDone: boolean;
 }
+export type PartialAssistantReading = PartialReading<AssistantReadingFacts>;
 
 const HeaderSchema = AssistantReadingSchema.omit({ text: true, language: true });
 
@@ -95,7 +97,10 @@ function valueEnd(json: string, i: number): number {
  * and the answer's text as far as it goes. The text is plain JSON string content, so its escapes are
  * decoded; an escape cut in half waits for the next chunk.
  */
-export function partialAssistantReading(json: string): PartialAssistantReading {
+export function partialReading<Facts>(
+  json: string,
+  headerSchema: z.ZodType<Facts>,
+): PartialReading<Facts> {
   const fields: Record<string, unknown> = {};
   let text = '';
   let textDone = false;
@@ -135,6 +140,9 @@ export function partialAssistantReading(json: string): PartialAssistantReading {
     }
   }
 
-  const header = HeaderSchema.safeParse(fields);
+  const header = headerSchema.safeParse(fields);
   return { header: header.success ? header.data : null, text, textDone };
 }
+
+export const partialAssistantReading = (json: string): PartialAssistantReading =>
+  partialReading(json, HeaderSchema);

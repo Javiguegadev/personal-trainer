@@ -19,6 +19,8 @@ export interface GuidelineSearchOptions {
   flags: readonly SafetyFlag[];
   /** Default 6, at most 8. */
   limit?: number;
+  /** A caller's own limit besides the flags (the coach, spec 033): a refused passage is never returned. */
+  allow?: (passage: KnowledgePassage) => boolean;
 }
 
 export interface GuidelineSearchResult {
@@ -182,7 +184,8 @@ export function searchGuidelines(
   request: GuidelineSearchRequest,
   options: GuidelineSearchOptions,
 ): GuidelineSearchResult {
-  const allowed = (p: KnowledgePassage) => !isPassageWithheld(p, options.flags);
+  const allowed = (p: KnowledgePassage) =>
+    !isPassageWithheld(p, options.flags) && (options.allow?.(p) ?? true);
 
   if (request.ids && request.ids.length > 0) {
     // Asked by id, every id given is answered, up to the most one answer holds.

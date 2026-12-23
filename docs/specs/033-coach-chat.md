@@ -311,5 +311,15 @@ RLS: unchanged.
       refuses it there.
     - D18: with a linked trainer no training button is offered; the `caution` notice is for supplements
       only (the cautions of the ageing, youth and pregnancy passages go in the prompt).
+  - AI (`prompts/coach`, `tools/coach.ts`), with the domain review of the prompt of 2026-12-23 applied:
+    - D19: the tools are not strict (the reading's schema already has nullable fields, as in spec 021 D33):
+      each input is checked with Zod and a wrong one is answered with an error text.
+    - D20: after three rounds the tools are switched off (`tool_choice: none`), so the model answers with
+      what it has. A text already written wins over a tool asked for in the same turn.
+    - D21: the cost of the coach counts cache reads and writes at their own price (`cachedCostUsd`): at the
+      input price, each round would count the whole prefix again. The other features do not change.
+    - D22: a question about fasting is `no_source`: core refuses the words, although a v2 passage covers it.
+      A lower target asked by a minor, a low BMI or a person on the floor is an `answer` without a button.
+    - D23: the passage that allows a larger deficit with more body fat (`g-bodycomp-01`) is not passed on.
   - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

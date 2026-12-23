@@ -105,6 +105,28 @@ export const FEATURES = {
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;
 
+/**
+ * A cached prefix against the input price: writing it (5 minutes) and reading it back. The other features
+ * count every input token at the full price, an upper bound; the coach sends its prefix again in every
+ * tool round, where that would count several times what is billed (spec 033).
+ */
+const CACHE_WRITE_RATE = 1.25;
+const CACHE_READ_RATE: Record<ModelId, number> = {
+  'claude-haiku-5-5': 0.1,
+  'claude-opus-5-5': 0.05,
+  'claude-fable-5-2': 0.025,
+};
+
+/** The price of one call with its cache reads and writes at their own rates. */
+export function cachedCostUsd(
+  model: ModelId,
+  tokens: { input: number; cacheWrite: number; cacheRead: number; output: number },
+): number {
+  const input =
+    tokens.input + tokens.cacheWrite * CACHE_WRITE_RATE + tokens.cacheRead * CACHE_READ_RATE[model];
+  return costUsd(model, input, tokens.output);
+}
+
 export function costUsd(model: ModelId, inputTokens: number, outputTokens: number): number {
   const p = PRICING_USD_PER_MTOK[model];
   return (inputTokens * p.input + outputTokens * p.output) / 1_000_000;

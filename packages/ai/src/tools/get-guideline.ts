@@ -56,7 +56,16 @@ const row = (p: KnowledgePassage) =>
  * the ids it could not give. `flags` are the user's, from the caller; a passage withheld from them is
  * never given, and one asked by id is listed as not available, without a reason (AC7).
  */
-export function answerGetGuideline(input: unknown, flags: readonly SafetyFlag[]): string {
+export function answerGetGuideline(
+  input: unknown,
+  flags: readonly SafetyFlag[],
+  options: {
+    /** A caller's own limit besides the flags; a passage it refuses is withheld the same way. */
+    allow?: (passage: KnowledgePassage) => boolean;
+    /** The passages given, for the caller's citation check (spec 033 AC12). */
+    onGiven?: (passages: readonly KnowledgePassage[]) => void;
+  } = {},
+): string {
   const parsed = GetGuidelineInputSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues
@@ -64,7 +73,8 @@ export function answerGetGuideline(input: unknown, flags: readonly SafetyFlag[])
       .join('; ');
     return `Error: invalid input (${issues}). Give an English query of ${KNOWLEDGE_LIMITS.queryMin} to ${KNOWLEDGE_LIMITS.queryMax} characters, a topic, or up to ${KNOWLEDGE_LIMITS.idsMax} ids.`;
   }
-  const { passages, missing } = searchGuidelines(parsed.data, { flags });
+  const { passages, missing } = searchGuidelines(parsed.data, { flags, allow: options.allow });
+  options.onGiven?.(passages);
   const lines = [KNOWLEDGE_VERSION];
   if (passages.length === 0) lines.push('No passage found. Try other English words or a topic.');
   else lines.push('id | topic | citation | evidence | caution | summary', ...passages.map(row));
