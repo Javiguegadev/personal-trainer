@@ -261,7 +261,7 @@ RLS: unchanged.
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [ ] core (data ✅ 2026-12-22, answer checks next) · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [ ] ai + eval · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1: the coach's side of a reply is one optional object, `coach` (`answered`, `unavailable`,
     `remainingToday`, `foods`, `exercises`), instead of the flat fields listed above: a reply without it,
@@ -295,5 +295,21 @@ RLS: unchanged.
   - D12 (decided with the human on 2026-12-22): the stored injury areas are cleared when the injury text
     changes and when the screen of the AI program ends in a stop (specs 030 and 031 too), so nothing is
     offered around an old injury until the next screen.
-  - For the professional: 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
+  - Core, answer checks (`coach/answer.ts`, `coach/text.ts`), with the domain review of 2026-12-23 applied:
+    - D13: the API passes what its tools returned (`CoachReads`) and the flags, preferences and offered
+      screens. A cited catalog food or exercise counts as a source; the numbers of every stats result read
+      are allowed, cited or not. `get_guideline` must leave out what `coachPassageAllowed` refuses.
+    - D14: besides AC12, a sentence is refused when it tells the person an amount to eat, a load, a number
+      of sets or a dose (a supplement's amount needs its source in the same sentence: "los estudios
+      usan…"), names a supplement other than creatine or caffeine or an alcoholic drink, or orders to eat
+      less energy; with a minor or a low BMI, any weight-loss talk. The prompt must say all of it.
+    - D15: a food is read in the text by its words: naming what the person avoids ("sin lácteos") is
+      fine. With unknown preferences no food that could break one is named.
+    - D16: a minor gets no passage with adult loads (`g-resistance-03`, `g-volume-04`, `g-intensity-03`,
+      `g-intensity-04`), in the coach only.
+    - D17: advice to ease the training ("puedes reducir las series") is shown; the assistant's list still
+      refuses it there.
+    - D18: with a linked trainer no training button is offered; the `caution` notice is for supplements
+      only (the cautions of the ageing, youth and pregnancy passages go in the prompt).
+  - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

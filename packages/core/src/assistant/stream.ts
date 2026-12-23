@@ -35,6 +35,17 @@ export function createAnswerReleaser(input: {
   context: AssistantContext;
   passages: readonly GuidelinePassage[];
 }): AnswerReleaser {
+  return createSentenceReleaser(
+    (sentence) => checkAssistantSentence(sentence, input),
+    ASSISTANT_LIMITS.answerMax,
+  );
+}
+
+/** The releaser itself, with the check of each sentence and the longest shown text (spec 033 too). */
+export function createSentenceReleaser(
+  check: (sentence: string) => AnswerRefusal | null,
+  maxLength: number,
+): AnswerReleaser {
   let consumed = 0;
   let shown = '';
   let refusal: AnswerRefusal | null = null;
@@ -49,8 +60,7 @@ export function createAnswerReleaser(input: {
       for (const raw of sentences) {
         const sentence = shown === '' ? raw.trimStart() : raw;
         const failed =
-          checkAssistantSentence(sentence, input) ??
-          (shown.length + sentence.length > ASSISTANT_LIMITS.answerMax ? 'too_long' : null);
+          check(sentence) ?? (shown.length + sentence.length > maxLength ? 'too_long' : null);
         if (failed) {
           refusal = failed;
           break;

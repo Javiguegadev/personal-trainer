@@ -71,7 +71,8 @@ export interface CoachFoodResults {
   foods: CoachFood[];
 }
 
-type Prefs = NonNullable<CoachFoodSearchInput['prefs']>;
+export type CoachDietaryPrefs = NonNullable<CoachFoodSearchInput['prefs']>;
+type Prefs = CoachDietaryPrefs;
 
 /** Typed restrictions that leave out all meat: the catalog does not know how an animal was killed. */
 const NO_MEAT = /\b(halal|kosher|casher|vaca|vacuno|beef|cow)\b/;
@@ -92,7 +93,7 @@ const stricter = (a: DietaryRules['diet'], b: DietaryRules['diet']) =>
   STRICTNESS.indexOf(a) >= STRICTNESS.indexOf(b) ? a : b;
 
 /** The rules of the profile, where a typed restriction ("sin gluten", "no cerdo") counts as an allergy. */
-function rulesFor(prefs: Prefs): DietaryRules {
+export function coachDietaryRules(prefs: Prefs): DietaryRules {
   const rules = dietaryRules({ ...prefs, allergies: [...prefs.allergies, ...prefs.restrictions] });
   let { diet } = rules;
   const tags = new Set(rules.tags);
@@ -174,7 +175,7 @@ export function coachFoodSearch(
   if (!coachOffered(flags) || prefs === null || (ranked && flags.includes('medical_condition'))) {
     return { status: 'not_available', unchecked: false, foods: [] };
   }
-  const rules = rulesFor(prefs);
+  const rules = coachDietaryRules(prefs);
   let foods = input.catalog.filter((food) => fits(food, rules, flags));
 
   if (query != null) {

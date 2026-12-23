@@ -46,10 +46,12 @@ export const numberKey = (value: number): string => String(roundTo(Math.abs(valu
 
 /**
  * Every number in a value: its numbers, the numbers written in its strings (names, dates) and, for a
- * field in minutes, the same time in hours ("330" → 5.5, and 5 h 30 min), as an answer says it.
+ * field in minutes, the same time in hours ("330" → 5.5, and 5 h 30 min), as an answer says it; for one
+ * in seconds (`durationS`), the same time in minutes.
  */
 export function numbersInValue(value: unknown, key = ''): number[] {
   if (typeof value === 'number') {
+    if (key === 'durationS') return [value, Math.floor(value / 60), value % 60];
     if (!/minutes/i.test(key)) return [value];
     return [value, roundTo(value / 60, 1), Math.floor(value / 60), value % 60];
   }
