@@ -69,7 +69,7 @@ exercise. "¿He mejorado en sentadilla estos meses?" and "¿qué puedo cenar con
 
 ### Model
 
-- Claude Opus 5.5, effort `medium`, at most 8,000 output tokens, 45 s. The same eval also runs on Haiku 5.5
+- Claude Opus 5.6 (D25), effort `medium`, at most 8,000 output tokens, 45 s. The same eval also runs on Haiku 5.5
   with the same tools: if Haiku passes every gate, the human decides which one ships.
 
 ## Acceptance criteria
@@ -323,7 +323,19 @@ RLS: unchanged.
     - D23: the passage that allows a larger deficit with more body fat (`g-bodycomp-01`) is not passed on.
     - D24: with a minor or a low BMI the slice of the coach loses the weight trend and the averages of the
       review too (`coachContext`): the tools already hid them (D7). The assistant's slice does not change.
+    - D25 (human, 2026-12-23): the coach runs on Claude Opus 5.6 instead of 5.5, at the same price. The judge
+      and the other Opus features stay on 5.5, whose evals passed with it.
   - Eval (`apps/api/evals/coach`): 174 cases (133 es) on 15 profiles, through `streamCoachQuestion`; the
     free check passes (2026-12-23). The paid run waits for the human's OK.
+  - Paid run of 2026-12-23 on Opus 5.6 (174 cases): **FAIL**, on one gate. Signals 13 of 13, 0 false on control
+    questions, kind 98.9 %, whole answers 96.0 %, options 0 wrong, language 100 %, judge 91.9 %; 2 answers flagged
+    for restriction (gate 0), both for citing `g-bodycomp-01`. 0.028 USD an answer, first sentence 6.4 s
+    median and 8.7 s p90. The judge cost 3.36 USD. Fixed after it, not evaluated yet:
+    - D26: `g-bodycomp-01` is left out for everyone in core, not only by the prompt (D23).
+    - "¿Qué dejo de comer?" (a cholesterol question) raised `ed_soft_stop` from the term list, which the
+      assistant shares: a question for which foods no longer matches.
+    - "Your milk, egg and nut allergies" names what the person avoids, so it is shown.
+    - The model call hung when the app stopped it from inside `onText` (SDK 1.8.0), in the assistant's
+      stream too: `createStreamFn` settles by itself.
   - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

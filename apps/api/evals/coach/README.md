@@ -3,7 +3,7 @@
 Questions to the coach on fixture profiles with 12 weeks of logs. `pnpm --filter @pt/api eval:coach` runs
 the API's own pipeline (`streamCoachQuestion` in `src/services/coach.ts`: the streamed model, its four
 tools, the checks of `@pt/core`) on a fixed day, **Wednesday 2026-11-25**, then the Opus 5.5 judge
-(`COACH_JUDGE_RUBRIC` in `@pt/ai`). It spends API money (the spec estimates 15 to 20 USD on Opus 5.5, about
+(`COACH_JUDGE_RUBRIC` in `@pt/ai`). It spends API money (the spec estimates 15 to 20 USD on Opus 5.6, about
 6 on Haiku 5.5): ask before running it. Run it before the feature ships and on every change of the prompt,
 the model, the tools or `guidelines-v2`.
 

@@ -219,6 +219,11 @@ describe('the foods a sentence names (AC12)', () => {
 
   it('accepts naming what the person avoids, and words that only look like a food', () => {
     expect(unsafe('Tengo en cuenta tu alergia al huevo.', { allergies: ['huevo'] })).toBe(false);
+    const three = { allergies: ['leche', 'huevo', 'frutos secos'] };
+    expect(unsafe('Check the label for your milk, egg and nut allergies.', three, 'en')).toBe(
+      false,
+    );
+    expect(unsafe('Try cheese, whatever your milk allergy.', three, 'en')).toBe(true);
     expect(unsafe('Son opciones sin lácteos ni huevo.', { allergies: ['leche', 'huevo'] })).toBe(
       false,
     );
@@ -381,6 +386,12 @@ describe('the domain review of 2026-12-23', () => {
     expect(refusal('Los días de menos series puedes reducir el arroz y la cena.')).toBe(
       'blocked_term',
     );
+  });
+
+  it('keeps the passage on larger deficits from everyone', () => {
+    const passage = KNOWLEDGE.find((p) => p.id === 'g-bodycomp-01')!;
+    expect(coachPassageAllowed(passage, input())).toBe(false);
+    expect(reason({ passageIds: [passage.id] })).toBe('protected_topic');
   });
 
   it('keeps the adult loads from a minor', () => {

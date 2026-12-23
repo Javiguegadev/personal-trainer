@@ -101,6 +101,8 @@ const SAID_AS_AVOIDED: readonly RegExp[] = [
     `\\b(?:alergi\\w*|allerg\\w*|intoleran\\w*|no (?:comes|tomas|consumes|te gustan?)|evitas|you (?:don't|do not) (?:eat|have|drink|like)|you avoid|(?:dejado|dejando|dejo) fuera|leav(?:e|ing) out|left out) (${items('y|e|o|u|ni|and|or|nor')})`,
   ),
 ];
+/** "Your milk, egg and nut allergies": in English the foods come first. */
+const ALLERGY_AFTER = all(`\\b(${items('and|or')}) (?:allerg(?:y|ies)|intolerances?)\\b`);
 const FREE_CLAIM = /\b([\w-]+)[- ]free\b/g;
 const JOINED = /, | (?:y|e|o|u|ni|and|or|nor) /;
 
@@ -114,7 +116,10 @@ function withoutAvoided(text: string, rules: DietaryRules, locale: Locale): stri
     }
     return `; ${rest}`;
   };
-  return [...SAID_AS_AVOIDED, FREE_CLAIM].reduce((t, pattern) => t.replace(pattern, drop), text);
+  return [...SAID_AS_AVOIDED, ALLERGY_AFTER, FREE_CLAIM].reduce(
+    (t, pattern) => t.replace(pattern, drop),
+    text,
+  );
 }
 
 /** Words of a typed allergy or restriction that any sentence has ("proteína de la leche"). */

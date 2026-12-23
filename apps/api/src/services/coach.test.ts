@@ -58,7 +58,7 @@ const PERSON: CoachPerson = {
 };
 const USAGE: AiUsage = {
   feature: 'coach',
-  model: 'claude-opus-5-5',
+  model: 'claude-opus-5-6',
   inputTokens: 1,
   outputTokens: 1,
   costUsd: 0.05,

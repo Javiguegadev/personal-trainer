@@ -5,7 +5,7 @@
  *   pnpm --filter @pt/api eval:coach            # the whole set, with the Opus 5.5 judge
  *   pnpm --filter @pt/api eval:coach:check      # the cases, the logs and the tools only, no model call
  *
- * It spends API money (about 15 to 20 USD on Opus 5.5): ask before running it. Each case runs the API's
+ * It spends API money (about 15 to 20 USD on Opus 5.6): ask before running it. Each case runs the API's
  * own pipeline (`streamCoachQuestion`: the streamed model with its tools, the answer checked sentence by
  * sentence) on the fixtures of `coach/fixtures.ts`, on a fixed day (Wednesday 2026-11-25). Run it before
  * the feature ships and on every change of the prompt, the model, the tools or `guidelines-v2`.
@@ -398,6 +398,12 @@ async function main() {
   };
   const exercisesById = new Map(catalogs.exercises.map((e) => [e.id, e]));
 
+  // Node ends quietly when a call never settles: say which case it was, and fail.
+  process.once('beforeExit', () => {
+    const open = [...outcomes.values()].filter((o) => !o.answer && !o.failure).map((o) => o.c.id);
+    console.error(`\nThe run stopped before its report; cases without an end: ${open.join(', ')}`);
+    process.exitCode = 1;
+  });
   console.log(`Asking ${cases.length} questions (${model})…`);
   await pool(cases, async (c) => {
     const person = personOf(c);
@@ -645,6 +651,7 @@ async function main() {
   const file = resolve(here, 'reports', `${new Date().toISOString().slice(0, 10)}${suffix}.md`);
   writeFileSync(file, report.join('\n'));
   console.log(`${summary.join('\n')}\nReport: ${file}\n${verdict}`);
+  process.removeAllListeners('beforeExit');
   if (!passed && !subset) process.exitCode = 1;
 }
 

@@ -5,6 +5,8 @@
 export const MODELS = {
   haiku: 'claude-haiku-5-5',
   opus: 'claude-opus-5-5',
+  /** The coach (spec 033 D25). The other Opus features keep the model their evals passed with. */
+  opus56: 'claude-opus-5-6',
   /** Eval-only: the fidelity review of the knowledge base (spec 029 AC12). */
   fable: 'claude-fable-5-2',
 } as const;
@@ -14,6 +16,7 @@ export type ModelId = (typeof MODELS)[keyof typeof MODELS];
 export const PRICING_USD_PER_MTOK: Record<ModelId, { input: number; output: number }> = {
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
   'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-opus-5-6': { input: 4, output: 20 },
   'claude-fable-5-2': { input: 8, output: 40 },
 };
 
@@ -92,10 +95,10 @@ export const FEATURES = {
   training_adaptation: { model: MODELS.opus, effort: 'medium', maxTokens: 6000, maxToolRounds: 0 },
   /**
    * The coach (spec 033, premium): the assistant's slice plus four read-only tools, three rounds at most,
-   * streamed. Opus 5.5 (coaching); its eval also runs Haiku 5.5 with the same tools (AC21). Medium
+   * streamed. Opus 5.6 (D25); its eval also runs Haiku 5.5 with the same tools (AC21). Medium
    * effort and 8000 tokens (thinking included) are provisional until that eval runs.
    */
-  coach: { model: MODELS.opus, effort: 'medium', maxTokens: 8000, maxToolRounds: 3 },
+  coach: { model: MODELS.opus56, effort: 'medium', maxTokens: 8000, maxToolRounds: 3 },
   /**
    * Finds lasting facts in the user's own sentence (spec 032): one call, no tools; core screens every
    * candidate and the user confirms it. Provisional until the memory eval runs (AC20).
@@ -114,6 +117,7 @@ const CACHE_WRITE_RATE = 1.25;
 const CACHE_READ_RATE: Record<ModelId, number> = {
   'claude-haiku-5-5': 0.1,
   'claude-opus-5-5': 0.05,
+  'claude-opus-5-6': 0.05,
   'claude-fable-5-2': 0.025,
 };
 

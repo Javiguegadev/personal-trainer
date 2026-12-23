@@ -154,6 +154,10 @@ export function createCoachStreamer(
         if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
           return fail(message.stop_reason, message.stop_reason);
         }
+        // Opus 5.6 can stop so (the SDK does not type it yet): neither its text nor its tool calls count.
+        if ((message.stop_reason as string) === 'schema_enforcement_failed') {
+          return fail('invalid_output', 'schema_enforcement_failed');
+        }
 
         const calls = message.content.filter(
           (block): block is Anthropic.ToolUseBlock => block.type === 'tool_use',

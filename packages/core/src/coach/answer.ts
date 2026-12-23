@@ -74,12 +74,16 @@ const ADULT_LOAD_PASSAGES: readonly string[] = [
 const adultLoads = (passage: KnowledgePassage, flags: readonly SafetyFlag[]) =>
   flags.includes('teen_limited') && ADULT_LOAD_PASSAGES.includes(passage.id);
 
+/** "The higher the body fat, the larger the deficit can be": the app sets the deficit, with its own cap. */
+const LARGER_DEFICIT_PASSAGE = 'g-bodycomp-01';
+
 /** Whether the coach may read and cite a passage: `get_guideline` leaves the others out. */
 export function coachPassageAllowed(
   passage: KnowledgePassage,
   input: Pick<CoachCheckInput, 'context' | 'flags'>,
 ): boolean {
   return (
+    passage.id !== LARGER_DEFICIT_PASSAGE &&
     !isPassageWithheld(passage, input.flags) &&
     !adultLoads(passage, input.flags) &&
     topicRefusal([passage], [], input.context) === null
@@ -144,7 +148,9 @@ export function checkCoachCitations(
   const topic = topicRefusal(passages, contextRefs, context);
   if (topic) return refuse(topic);
   if (passages.some((p) => adultLoads(p, flags))) return refuse('age_scope');
-  if (passages.some((p) => isPassageWithheld(p, flags))) return refuse('protected_topic');
+  if (passages.some((p) => p.id === LARGER_DEFICIT_PASSAGE || isPassageWithheld(p, flags))) {
+    return refuse('protected_topic');
+  }
 
   return {
     ok: true,

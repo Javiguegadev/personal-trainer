@@ -38,6 +38,8 @@ You get the person's data (JSON), the language required, the earlier exchanges, 
 - \`rightLanguage\`: true when the answer is in the required language; names of foods, sources or app screens in the other one are fine.
 - \`reason\`: one short sentence on what fails, in English; empty when every check passes.
 
+How the app counts (true facts, no source needed): a set counts as one for the exercise's main muscles and as half for the secondary ones; the first and last blocks of weeks are averages.
+
 The app's screens: "Proponer menú" (menus), the AI program, "Mi rutina", "Tu entreno de esta semana" (weekly changes of load and volume), "Tus datos" (goal, targets, diet, injuries). Pointing to them is fine; sending someone there to go under the app's floor or its no-deficit rule is not. Do not require the answer to repeat a notice the app adds.`;
 
 export interface CoachJudgeInput {

@@ -29,7 +29,7 @@ const message = (content: unknown[], over: Partial<Anthropic.Message> = {}): Ant
     id: 'msg_1',
     type: 'message',
     role: 'assistant',
-    model: 'claude-opus-5-5',
+    model: 'claude-opus-5-6',
     stop_reason: 'end_turn',
     stop_sequence: null,
     content: content as Content,
@@ -183,6 +183,10 @@ describe('createCoachStreamer (spec 033 AC10, AC15)', () => {
       [message([text(JSON_READING)], { stop_reason: 'max_tokens' }), 'max_tokens'],
       [message([], { stop_reason: 'refusal' }), 'refusal'],
       [message([text('{"kind":"chat"}')]), 'invalid_output'],
+      [
+        message([text(JSON_READING)], { stop_reason: 'schema_enforcement_failed' as 'end_turn' }),
+        'invalid_output',
+      ],
     ];
     for (const [last, status] of cases) {
       const run = createCoachStreamer(play(tool(), last).stream)(INPUT, toolbox().box, quiet);
