@@ -28,10 +28,21 @@ export function createStreamFn(apiKey: string): StreamMessage {
   return (params, { signal, onText }) => {
     const stream = client.messages.stream(params, { signal });
     stream.on('text', (_delta, snapshot) => onText(snapshot));
-    return stream.finalMessage().catch((error: unknown) => {
-      const snapshot = stream.currentMessage;
-      if (signal?.aborted && snapshot) return snapshot;
-      throw error;
+    // Settled here on an abort: when it comes from inside `onText`, the SDK's own promise may never settle
+    // (1.8.0, found by the coach eval of spec 033), and the request would hang.
+    return new Promise((resolve, reject) => {
+      const stop = (error: unknown) => {
+        const snapshot = stream.currentMessage;
+        if (signal?.aborted && snapshot) resolve(snapshot);
+        else reject(error);
+      };
+      const onAbort = () => stop(new Anthropic.APIUserAbortError());
+      stream
+        .finalMessage()
+        .then(resolve, stop)
+        .finally(() => signal?.removeEventListener('abort', onAbort));
+      if (signal?.aborted) onAbort();
+      else signal?.addEventListener('abort', onAbort, { once: true });
     });
   };
 }
