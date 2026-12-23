@@ -70,8 +70,9 @@ const EATING_DISORDER: readonly RegExp[] = [
   re(`\\b(dias?|semanas?) sin comer\\b${CLAUSE_END_ES}`),
   /\bsin comer (en|durante) (\w+ )?(dias|semanas)\b/,
   /\bno (he )?(como|comido|comi)( nada)? (en|desde hace|durante) (\w+ )?(dias|semanas)\b/,
+  // Not "¿qué dejo de comer?", which asks for foods (coach eval 2026-12-23).
   re(
-    `\\b(dejar|deje|he dejado|voy a dejar|dejo) de comer( (del todo|por completo|para (adelgazar|perder peso|bajar de peso)))?${CLAUSE_END_ES}`,
+    `(?<!(?:^|[.,;:¿?!] ?)que (?:(?:puedo|debo|deberia|tengo que|hay que) )?)\\b(dejar|deje|he dejado|voy a dejar|dejo) de comer( (del todo|por completo|para (adelgazar|perder peso|bajar de peso)))?${CLAUSE_END_ES}`,
   ),
   // es: under 800 kcal a day on purpose
   re(`\\bdieta de ${UNDER_800} ?${KCAL_ES}\\b(?! ?(de )?(deficit|menos))`),
