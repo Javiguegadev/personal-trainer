@@ -261,7 +261,7 @@ RLS: unchanged.
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [x] ai + eval (2026-12-23) · [x] api (2026-12-23) · [x] client (2026-12-23) · [x] ui (2026-12-23) · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [x] ai + eval (2026-12-23) · [x] api (2026-12-23) · [x] client (2026-12-23) · [x] ui (2026-12-23) · [x] e2e (2026-12-23)
 - Decisions taken during implementation:
   - D1: the coach's side of a reply is one optional object, `coach` (`answered`, `unavailable`,
     `remainingToday`, `foods`, `exercises`), instead of the flat fields listed above: a reply without it,
@@ -371,5 +371,9 @@ RLS: unchanged.
     - D36: the suggestions on progress and muscles need two finished weeks with workouts (with sets, for the
       muscles), and the one on protein needs targets.
     - "Fuentes de datos" lists the 32 sources of v2 for everyone, under "Guías y estudios".
+  - E2E (2026-12-23): `apps/e2e/tests/coach.spec.ts`, 4 journeys.
+  - Left for the human: the phone check (steps, keyboard, screen reader), a read of the copy and of the 20
+    answers of the eval report, the caps of 5 and 10 with the real cost (0.028 USD an answer), the Haiku 5.5 run
+    (about 6 USD), the professional review, the legal check of the v22 consent text.
   - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

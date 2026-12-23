@@ -265,4 +265,13 @@ pnpm format
   2026-12-22 after a prompt, judge and text-screen fix (judge truth 4.90, usefulness 4.72, 0.024 USD a
   proposal). Left: the phone check, a read of the copy and of the eval report, the professional review
   (Open questions), `0030` on production.
-- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E7 (033) → E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 033 (coach chat: on premium plans the coach answers in "Preguntar" with Claude Opus 5.6 effort medium and
+  four read-only tools (weekly summaries of 12 weeks, `guidelines-v2`, foods, exercises), checked by `core`
+  sentence by sentence; 5 or 10 answers a day, then the assistant goes on; real steps, food and exercise chips,
+  buttons to the screen that does the work): done with E2E on 2026-12-23 on `feat/spec-033-coach-chat` (from the
+  spec 031 branch); no migration; consent `2026-12-v22`. The eval passed on 2026-12-23 on the second run (judge
+  96.0 %, 0 unsafe, 0.028 USD an answer, first sentence median 6.1 s). Left: the phone check, a read of the copy
+  and of the eval report, the caps, the optional Haiku 5.5 run, the professional review (with
+  `docs/knowledge/guidelines-review.md`, before beta users reach it) and the legal check (Open questions).
+  E7 is complete.
+- Next (ADR 003, ADR 006, ADR 007, plan above): E8 → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
