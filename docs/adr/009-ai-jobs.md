@@ -5,6 +5,8 @@
 - Answers: BLUEPRINT §10 "Where long AI jobs run"; plan `docs/plans/e7-e8-health.md` D3
 - Amended: 2026-12-22 by spec 031: adaptive training runs as an interactive job when the user opens the
   weekly proposal, so point 4 (the weekly batch) stays only for the weekly insights of 035
+- Amended: 2026-12-23 by spec 035: the weekly insights are written in the request when the user opens the
+  review (Claude Haiku 5.5, about 0.001 USD), so no weekly batch is left in point 4
 - Amends: the plan's D3 recommendation (Supabase Cron for the weekly work becomes Vercel Cron)
 
 ## Context

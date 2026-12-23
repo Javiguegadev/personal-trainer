@@ -96,6 +96,7 @@ Exit criterion (BLUEPRINT §7): a weekly summary is generated for all test users
   app polls `ai_jobs`), not over SSE; scheduled work uses one daily Vercel cron route.
   **Changed in spec 031 (2026-12-22):** adaptive training is not a weekly batch; `core` computes the
   proposal and the AI explains it in a job when the user opens it. The batch stays for 035.
+  **Changed in spec 035 (2026-12-23):** no batch either; Haiku writes the text when the user opens the review.
 - **D4. Knowledge storage.** `guidelines-v1` lives as passages in `@pt/core`. Recommended: keep that until
   the corpus outgrows it; pgvector (BLUEPRINT §4) only when retrieval needs it. Decided in 029.
 - **D5. E8 before E6?** ADR 003 keeps E7 → E6 → E8. Recommended: 034 notifications may go earlier;
