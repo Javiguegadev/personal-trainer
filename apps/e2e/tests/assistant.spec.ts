@@ -389,7 +389,7 @@ test.describe('questions assistant (spec 015)', () => {
     await expect(sources.getByTestId('guideline-source-app_rules')).toContainText(
       'Reglas de la app, provisionales',
     );
-    await expect(sources.locator('[data-testid^="guideline-source-"]')).toHaveCount(16);
+    await expect(sources.locator('[data-testid^="guideline-source-"]')).toHaveCount(32);
   });
 });
 
