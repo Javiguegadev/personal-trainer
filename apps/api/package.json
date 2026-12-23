@@ -30,6 +30,8 @@
     "eval:workout-program:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/workout-program.ts --check",
     "eval:training-adaptation": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/training-adaptation.ts",
     "eval:training-adaptation:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/training-adaptation.ts --check",
+    "eval:weekly-insights": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/weekly-insights.ts",
+    "eval:weekly-insights:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/weekly-insights.ts --check",
     "eval:label-scan": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/label-scan.ts",
     "eval:meal-text": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-draft.ts text",
     "eval:meal-photo": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-draft.ts photo",
