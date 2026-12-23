@@ -293,7 +293,30 @@ const NO_TRAINING = {
   comparison: null,
   muscles: [],
   uncountedSets: 0,
+  topExercises: [],
 };
+
+/** Names of the exercises in most sessions; ties keep the alphabetical order. */
+function topExercises(
+  workouts: CoachStatsInput['workouts'],
+  catalog: ReadonlyMap<string, CoachStatsInput['catalog'][number]>,
+  locale: CoachStatsInput['locale'],
+): string[] {
+  const sessions = new Map<string, number>();
+  for (const workout of workouts) {
+    for (const id of new Set(workout.exercises.map((e) => e.exerciseId))) {
+      if (id !== null) sessions.set(id, (sessions.get(id) ?? 0) + 1);
+    }
+  }
+  return [...sessions]
+    .flatMap(([id, count]) => {
+      const exercise = catalog.get(id);
+      return exercise ? [{ name: exerciseName(exercise, locale), count }] : [];
+    })
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, locale))
+    .slice(0, COACH_STATS_RULES.topExercises)
+    .map((e) => e.name);
+}
 
 function trainingStats(weeks: readonly Week[], input: CoachStatsInput): Stats<'training'> {
   const logs = byWeek(input.workouts, input.today);
@@ -357,6 +380,11 @@ function trainingStats(weeks: readonly Week[], input: CoachStatsInput): Stats<'t
       return { muscle, firstSets, lastSets, change: roundTo(lastSets - firstSets, 1) };
     }),
     uncountedSets: before.uncounted + after.uncounted,
+    topExercises: topExercises(
+      since.flatMap((r) => r.workouts),
+      catalog,
+      input.locale,
+    ),
   };
 }
 

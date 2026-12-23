@@ -15,6 +15,8 @@ import { MuscleGroupSchema } from './training';
 
 /** How far back and how full a week must be (provisional: the 4 days wait for the professional review). */
 export const COACH_STATS_RULES = {
+  /** Names of the most logged exercises in `training`, so the coach knows which ones to ask about. */
+  topExercises: 6,
   /** Weeks a request may ask for, the current one included. */
   weeksMax: 12,
   /** A week with fewer days of food logged is incomplete and stays out of the averages. */
@@ -162,6 +164,8 @@ export const UserStatsSchema = z.discriminatedUnion('topic', [
     ),
     /** Sets of those blocks that count for no muscle (an own exercise without muscles, full body). */
     uncountedSets: z.number().int().min(0),
+    /** The exercises logged in most sessions of these weeks, first the most logged (D27). */
+    topExercises: z.array(z.string()),
   }),
   z.object({
     topic: z.literal('sleep'),

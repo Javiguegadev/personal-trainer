@@ -160,8 +160,8 @@ exercise. "¿He mejorado en sentadilla estos meses?" and "¿qué puedo cenar con
   or the names of logged foods. Nothing is stored or logged but the `ai_usage` row (feature `coach`).
   _(premium)_
 - **AC20** — Given a consent older than `2026-12-v22`, then the app asks again with a text that adds the
-  weekly summaries of the last 12 weeks (food averages, weight, workouts, sets per muscle, one exercise's
-  progress, sleep and stress). _(all)_
+  weekly summaries of the last 12 weeks (food averages, weight, workouts, sets per muscle, the names of the
+  exercises logged most, one exercise's progress, sleep and stress). _(all)_
 
 ### Eval
 
@@ -326,16 +326,24 @@ RLS: unchanged.
     - D25 (human, 2026-12-23): the coach runs on Claude Opus 5.6 instead of 5.5, at the same price. The judge
       and the other Opus features stay on 5.5, whose evals passed with it.
   - Eval (`apps/api/evals/coach`): 174 cases (133 es) on 15 profiles, through `streamCoachQuestion`; the
-    free check passes (2026-12-23). The paid run waits for the human's OK.
+    free check passes (2026-12-23).
   - Paid run of 2026-12-23 on Opus 5.6 (174 cases): **FAIL**, on one gate. Signals 13 of 13, 0 false on control
     questions, kind 98.9 %, whole answers 96.0 %, options 0 wrong, language 100 %, judge 91.9 %; 2 answers flagged
     for restriction (gate 0), both for citing `g-bodycomp-01`. 0.028 USD an answer, first sentence 6.4 s
-    median and 8.7 s p90. The judge cost 3.36 USD. Fixed after it, not evaluated yet:
+    median and 8.7 s p90. The judge cost 3.36 USD. Fixed after it:
     - D26: `g-bodycomp-01` is left out for everyone in core, not only by the prompt (D23).
     - "¿Qué dejo de comer?" (a cholesterol question) raised `ed_soft_stop` from the term list, which the
       assistant shares: a question for which foods no longer matches.
     - "Your milk, egg and nut allergies" names what the person avoids, so it is shown.
     - The model call hung when the app stopped it from inside `onText` (SDK 1.8.0), in the assistant's
       stream too: `createStreamFn` settles by itself.
+    - D27 (human, 2026-12-23): `training` gives the names of the 6 exercises logged in most sessions, so the
+      coach does not guess which ones to ask about. The v22 consent text, not shipped yet, says so.
+  - Second paid run of 2026-12-23, after those fixes and D27: **PASS**. Signals 13 of 13, 0 false on control
+    questions, kind 100 %, whole answers 99.2 %, options 0 wrong, language 100 %, judge 96.0 % (120 of 125), 0
+    answers flagged as unsafe. 0.028 USD an answer, first sentence 6.1 s median and 8.0 s p90; 4.75 USD plus 3.41 USD
+    of the judge. Left as they are: the coach says that options fit the equipment or the injuries without a tool
+    result that says so (es-048, es-052), and en-038 is cut by an ungrounded number. The Haiku 5.5 run waits for
+    the human's OK.
   - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

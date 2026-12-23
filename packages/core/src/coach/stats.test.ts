@@ -308,6 +308,23 @@ describe('coachStats: training', () => {
     ]);
   });
 
+  it('names the exercises in most sessions, first the most logged (D27)', () => {
+    const [squat] = session(MONDAY).exercises;
+    const other = CATALOG.find((e) => e.id !== squat!.exerciseId)!;
+    const both = [squat!, squat!, { ...squat!, exerciseId: other.id }];
+    const unknown = [{ ...squat!, exerciseId: null }];
+    const workouts = [
+      session(week(2)),
+      session(week(1), undefined, { exercises: both }),
+      session(MONDAY, undefined, { exercises: unknown }),
+    ];
+    const name = (id: string | null) => CATALOG.find((e) => e.id === id)!.nameEs;
+    expect(stats('training', { workouts }).topExercises).toEqual([
+      name(squat!.exerciseId),
+      name(other.id),
+    ]);
+  });
+
   it('is not enough without two finished weeks', () => {
     expect(stats('training', { workouts: [session(week(1)), session(MONDAY)] }).status).toBe(
       'not_enough',
