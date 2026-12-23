@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { BlockingState } from '@/components/BlockingState';
 import { EntitlementsRefresh } from '@/components/EntitlementsRefresh';
 import { HealthSync } from '@/components/HealthSync';
+import { NotificationEvents, Notifications } from '@/components/Notifications';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -17,6 +18,7 @@ import { errorMessage } from '@/lib/errors';
 import { setHealthUser } from '@/lib/health/state';
 import { setSessionUser } from '@/lib/liveSession';
 import { setMonitorUser, withMonitor } from '@/lib/monitor';
+import { setNotificationUser } from '@/lib/notifications/state';
 import { startOfflineCache, useOfflineCacheRestored } from '@/lib/offline';
 import { queryClient } from '@/lib/query';
 import { setReviewPrefsUser } from '@/lib/reviewPrefs';
@@ -35,6 +37,7 @@ function RootLayout() {
     setCheckinPrefsUser(userId);
     setHealthUser(userId);
     setReviewPrefsUser(userId);
+    setNotificationUser(userId);
     setAssistantPrefsUser(userId);
     setBetaAccessUser(userId);
     setMonitorUser(userId);
@@ -159,6 +162,9 @@ function RootNavigator() {
       {ready ? <HealthSync /> : null}
       {/* What the beta plan allows today (spec 028 AC10). */}
       {ready ? <EntitlementsRefresh /> : null}
+      {/* The phone's notices and the one that was tapped (spec 034). */}
+      <NotificationEvents />
+      {ready ? <Notifications /> : null}
       {loading ? <BlockingState /> : null}
       {failed ? (
         <BlockingState

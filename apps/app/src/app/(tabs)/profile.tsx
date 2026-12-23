@@ -23,7 +23,7 @@ import { setSpeakSummary, useSpeakSummary } from '@/lib/voicePrefs';
 
 /**
  * Profile tab (spec 003 AC2, AC22): the profile form, "Lo que sé de ti" (spec 014 AC11), privacy,
- * data sources (spec 005 AC3), "Salud conectada" (spec 027), appearance (system, light or dark, per device), "Leer el resumen en voz
+ * data sources (spec 005 AC3), "Salud conectada" (spec 027), "Notificaciones" (spec 034), appearance (system, light or dark, per device), "Leer el resumen en voz
  * alta" where the phone can listen (spec 021 AC16, per device), "Mis profesionales" and the
  * professional side (spec 022 AC1–AC3), the alias of the community (spec 026), the beta plan (spec 028
  * AC12) and sign out. Signing out deletes the
@@ -105,6 +105,12 @@ export default function ProfileTabScreen() {
         label={p.health}
         onPress={() => router.push('/settings/health')}
         testID="open-health"
+      />
+      <Button
+        variant="secondary"
+        label={t.notifications.title}
+        onPress={() => router.push('/settings/notifications')}
+        testID="open-notifications"
       />
       <ChoiceGroup
         label={p.appearance}

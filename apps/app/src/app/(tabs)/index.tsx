@@ -10,6 +10,7 @@ import { CalibrationNotice } from '@/components/CalibrationNotice';
 import { CheckinRejectedNotice } from '@/components/CheckinRejectedNotice';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
 import { HealthTodayCard } from '@/components/HealthTodayCard';
+import { NotificationsTodayCard } from '@/components/NotificationsTodayCard';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
 import { SafetyNotices } from '@/components/SafetyNotices';
@@ -129,6 +130,7 @@ export default function TodayScreen() {
           <TodayMealPlanJob profile={profile} hasTargets={targets !== null} />
           <TodayProgramJob profile={profile} />
           <HealthTodayCard profile={profile} />
+          <NotificationsTodayCard profile={profile} />
           <TodayReview profile={profile} today={today} />
           <TrainingAdaptationCard profile={profile} />
           <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />

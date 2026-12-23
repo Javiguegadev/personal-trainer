@@ -3226,7 +3226,7 @@ export const en: DeepStringRecord<typeof es> = {
     title: 'Privacy and data',
     export: {
       title: 'Download my data',
-      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities (with their origin if you imported them from Health or Health Connect), exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, what you asked to remember, consents and assistant usage.',
+      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities (with their origin if you imported them from Health or Health Connect), exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, what you asked to remember, the phones that get notices, consents and assistant usage.',
       button: 'Download my data',
       done: 'File ready: {file}',
     },
@@ -3977,6 +3977,47 @@ export const en: DeepStringRecord<typeof es> = {
     },
   },
   notifications: {
+    title: 'Notifications',
+    intro: 'Notices on this phone. You can turn them off whenever you want.',
+    unavailable: 'Notices work in the phone app.',
+    none: 'There are no notices to choose right now.',
+    recommended: 'Turn on the recommended ones',
+    refused:
+      'Your phone does not let the app notify you. You can allow it in the phone’s settings.',
+    openSettings: 'Open settings',
+    registrationFailed:
+      'We could not set this phone up to get notices. We will try again when you open the app.',
+    paused: 'Paused',
+    needsConnection: 'Needs a connection',
+    time: 'Time of the notice',
+    insideQuiet: 'That time is inside your quiet hours: there will be no notice.',
+    kinds: {
+      review: { label: 'Weekly review', text: 'On Mondays, once you can read it.' },
+      session: { label: 'Planned workouts', text: 'Before each workout that has a time.' },
+      checkin: { label: 'How you slept', text: 'Every day, if you have not told it yet.' },
+      proposal: { label: 'Proposals from your professional', text: 'When they send you one.' },
+      ready: { label: 'AI menus and programs', text: 'When what you asked for is ready.' },
+    },
+    lead: {
+      label: 'How long before',
+      options: { m30: '30 min', m60: '1 hour', m120: '2 hours' },
+    },
+    quiet: {
+      label: 'Quiet hours',
+      text: 'There are no reminders in those hours, and what comes from outside makes no sound.',
+      from: 'From',
+      to: 'To',
+      same: 'Choose two different times.',
+    },
+    card: {
+      title: 'Do you want me to notify you?',
+      text: 'For example, before a workout or when your review is ready. You choose which.',
+      textProposal: 'When your professional sends you a proposal.',
+      choose: 'Choose notices',
+      later: 'Not now',
+    },
+    /** Android shows these names in the phone's settings. */
+    channels: { reminders: 'Reminders', notices: 'Notices', quiet: 'Silent notices' },
     /** What a lock screen shows: no names, no body or food numbers (spec 034 AC13). */
     texts: {
       title: 'Personal Trainer',

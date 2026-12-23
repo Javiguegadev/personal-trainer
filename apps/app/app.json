@@ -2,7 +2,7 @@
   "expo": {
     "name": "Personal Trainer",
     "slug": "personal-trainer",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -103,6 +103,14 @@
         }
       ],
       "react-native-health-connect",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#16a34a",
+          "defaultChannel": "notices"
+        }
+      ],
       [
         "expo-build-properties",
         {

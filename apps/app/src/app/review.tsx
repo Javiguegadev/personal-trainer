@@ -1,6 +1,7 @@
 import type { Profile, ReviewResponse } from '@pt/contracts';
 import { formatLongDate } from '@pt/core';
 import { tokens } from '@pt/ui';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { BackLink } from '@/components/BackLink';
@@ -19,6 +20,7 @@ import { useReviewText } from '@/hooks/useReviewText';
 import { useToday } from '@/hooks/useToday';
 import { useMe, useReview } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
+import { recordOpenedReview } from '@/lib/notifications/state';
 
 /**
  * The weekly review (spec 014): the streak, the last complete week's summary (AC2), its proposal and
@@ -30,6 +32,11 @@ export default function ReviewRoute() {
   const me = useMe();
   const today = useToday();
   const review = useReview(today);
+  const weekStart = review.data?.review?.weekStart;
+  // Opened: no reminder for it (spec 034 AC5).
+  useEffect(() => {
+    if (weekStart) recordOpenedReview(weekStart);
+  }, [weekStart]);
   if (!me.data?.profile) return <BlockingState />;
   const profile = me.data.profile;
 

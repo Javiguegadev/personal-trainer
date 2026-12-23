@@ -18,6 +18,7 @@ import { auth } from './auth';
 import { MOCK_BACKEND } from './backend';
 import { refuseBetaAccess } from './betaAccess';
 import { onHealthImported, onHealthRejected } from './health/state';
+import { setPushApi } from './notifications/sync';
 import { setupOnlineManager } from './online';
 import { queryClient } from './query';
 import { signOut } from './session';
@@ -59,6 +60,8 @@ registerHealthMutations(queryClient, api, {
   imported: onHealthImported,
   rejected: () => onHealthRejected(),
 });
+// `signOut` takes this phone off the notices (spec 034 AC17).
+setPushApi(api);
 setupOnlineManager();
 
 export const {

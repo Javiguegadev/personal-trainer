@@ -3253,7 +3253,7 @@ export const es = {
     title: 'Privacidad y datos',
     export: {
       title: 'Descargar mis datos',
-      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, lo que has pedido recordar, consentimientos y uso del asistente.',
+      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, lo que has pedido recordar, los móviles que reciben avisos, consentimientos y uso del asistente.',
       button: 'Descargar mis datos',
       done: 'Archivo preparado: {file}',
     },
@@ -4017,6 +4017,46 @@ export const es = {
     },
   },
   notifications: {
+    title: 'Notificaciones',
+    intro: 'Avisos en este móvil. Puedes quitarlos cuando quieras.',
+    unavailable: 'Los avisos funcionan en la app del móvil.',
+    none: 'Ahora mismo no hay avisos para elegir.',
+    recommended: 'Activar los recomendados',
+    refused: 'Tu móvil no deja que la app te avise. Puedes permitirlo en los ajustes del móvil.',
+    openSettings: 'Abrir ajustes',
+    registrationFailed:
+      'No hemos podido preparar este móvil para recibir avisos. Lo volveremos a intentar al abrir la app.',
+    paused: 'En pausa',
+    needsConnection: 'Necesita conexión',
+    time: 'Hora del aviso',
+    insideQuiet: 'Esa hora cae en tus horas de silencio: no habrá aviso.',
+    kinds: {
+      review: { label: 'Revisión de la semana', text: 'Los lunes, cuando ya puedes leerla.' },
+      session: { label: 'Entrenos planificados', text: 'Antes de cada entreno que tenga hora.' },
+      checkin: { label: 'Cómo has dormido', text: 'Cada día, si aún no lo has contado.' },
+      proposal: { label: 'Propuestas de tu profesional', text: 'Cuando te envía una.' },
+      ready: { label: 'Menús y programas con IA', text: 'Cuando está listo lo que has pedido.' },
+    },
+    lead: {
+      label: 'Cuánto antes',
+      options: { m30: '30 min', m60: '1 hora', m120: '2 horas' },
+    },
+    quiet: {
+      label: 'Horas de silencio',
+      text: 'En esas horas no hay recordatorios, y lo que llegue de fuera entra sin sonido.',
+      from: 'Desde',
+      to: 'Hasta',
+      same: 'Elige dos horas distintas.',
+    },
+    card: {
+      title: '¿Quieres que te avise?',
+      text: 'Por ejemplo, antes de un entreno o cuando tu revisión está lista. Tú eliges cuáles.',
+      textProposal: 'Cuando tu profesional te envíe una propuesta.',
+      choose: 'Elegir avisos',
+      later: 'Ahora no',
+    },
+    /** Android shows these names in the phone's settings. */
+    channels: { reminders: 'Recordatorios', notices: 'Avisos', quiet: 'Avisos en silencio' },
     /** What a lock screen shows: no names, no body or food numbers (spec 034 AC13). */
     texts: {
       title: 'Personal Trainer',
