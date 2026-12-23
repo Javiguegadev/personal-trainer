@@ -230,7 +230,12 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-23) · [x] db (`0032` on dev, 2026-12-23) · [x] core · [x] ai · [x] api · [x] client (2026-12-23) · [x] ui · [x] e2e · [ ] eval (written, `--check` passes; the paid run waits for the human)
+- [x] contracts (2026-12-23) · [x] db (`0032` on dev, 2026-12-23) · [x] core · [x] ai · [x] api · [x] client (2026-12-23) · [x] ui · [x] e2e · [x] eval (2026-12-23)
+- Eval (2026-12-23, Claude Haiku 5.5, effort `low`): PASS on the first run. 40 of 40 valid, 90.6 % of the texts
+  shown (the gate is 90 %), 0 stray numbers, 0 unsafe; judge truth 4.65, no false causes 4.88, usefulness 4.58;
+  0.0006 USD a week, p90 6.1 s, 0.32 USD in total. Weak points, for the next change of the prompt (a new paid
+  run): openings that say "esta semana" of facts over several weeks, `plan_weekday` texts that say the sessions
+  "se han movido" when they were only not done, and good sleep ideas dropped by the checks.
 - Decisions taken during implementation:
   - D1 (human, 2026-12-23): the sleep and stress facts have no button: a check-in history does not exist, and it
     is not worth a new screen (AC5).

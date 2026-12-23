@@ -286,6 +286,7 @@ pnpm format
   user's own logs and shown under "Tu semana" with their period and source; on premium plans Claude Haiku 5.5
   effort low words them when the review opens, checked by `core` text by text; nothing with `ed_soft_stop` or
   pregnancy): every step implemented with E2E on 2026-12-23 on `feat/spec-035-weekly-insights` (from the spec 034
-  branch); migration `0032` applied on dev; consent `2026-12-v23`. Left: the paid eval (`eval:weekly-insights`), `0032` on production,
-  the phone check, a read of the copy, the professional review and the legal check (Open questions).
+  branch); migration `0032` applied on dev; consent `2026-12-v23`. The eval
+  passed on 2026-12-23 (judge truth 4.65, 90.6 % of the texts shown, 0.0006 USD a week). Left: `0032` on
+  production, the phone check, a read of the copy and of the eval report, the professional review and the legal check (Open questions).
 - Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E8 (036) → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
