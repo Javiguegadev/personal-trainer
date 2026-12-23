@@ -212,9 +212,12 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-23) · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts (2026-12-23) · [x] db (2026-12-23) · [x] core (2026-12-23) · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - D1: `pushDevices` of the export and `deletedDevices` of the cron answer are added with the API step, which
     fills them. The kinds are named `proposal` and `ready` everywhere, columns too.
   - D2: "at first on" of the table is what "Elegir avisos" suggests: nothing is on until the user turns it on
     and the phone gives its permission (AC2).
+  - D3: the seven days of the check-in count today. A review time before the start of the user's day waits for
+    it, since their Monday has not begun. A night read from the health store alone is not an answered check-in.
+  - D4: sessions are grouped from the last one that got a reminder: at 18:00, 18:40 and 20:00 there are two.
