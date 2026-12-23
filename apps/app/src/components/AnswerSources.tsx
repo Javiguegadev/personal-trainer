@@ -1,4 +1,4 @@
-import type { AssistantCitation, AssistantContextRef } from '@pt/contracts';
+import type { AssistantCitation, AssistantContextRef, CoachReply } from '@pt/contracts';
 import { tokens } from '@pt/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAssistantNavigation } from '@/hooks/useAssistant';
@@ -9,22 +9,65 @@ import { Chip } from './Chip';
 /**
  * The sources of an answer (spec 015 AC3): the guidelines it cites, by source (a published one opens its
  * page, the app's rules open "¿Cómo se calcula?"), and the parts of the user's data it used, as chips
- * that open their screen.
+ * that open their screen. The coach's answers also show a chip per food and exercise they name, which
+ * opens its page (spec 033 AC16).
  */
 export function AnswerSources({
   citations,
   contextRefs,
+  coach,
 }: {
   citations: readonly AssistantCitation[];
   contextRefs: readonly AssistantContextRef[];
+  coach?: CoachReply | undefined;
 }) {
-  const { t } = useI18n();
+  const { t, format } = useI18n();
   const nav = useAssistantNavigation();
   const a = t.assistant;
   const sources = [...new Set(citations.map((c) => c.sourceId))];
-  if (sources.length === 0 && contextRefs.length === 0) return null;
+  const foods = coach?.foods ?? [];
+  const exercises = coach?.exercises ?? [];
+  if (sources.length + contextRefs.length + foods.length + exercises.length === 0) return null;
   return (
     <View style={styles.group} testID="ask-sources">
+      {foods.length > 0 ? (
+        <View style={styles.list}>
+          <AppText variant="caption" weight="semibold" tone="muted">
+            {a.coach.foods}
+          </AppText>
+          <View style={styles.chips}>
+            {foods.map(({ id, name }) => (
+              <Chip
+                key={id}
+                role="link"
+                label={name}
+                accessibilityLabel={format(a.coach.openFoodA11y, { name })}
+                onPress={() => nav.openFood(id)}
+                testID={`ask-food-${id}`}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {exercises.length > 0 ? (
+        <View style={styles.list}>
+          <AppText variant="caption" weight="semibold" tone="muted">
+            {a.coach.exercises}
+          </AppText>
+          <View style={styles.chips}>
+            {exercises.map(({ id, name }) => (
+              <Chip
+                key={id}
+                role="link"
+                label={name}
+                accessibilityLabel={format(a.coach.openExerciseA11y, { name })}
+                onPress={() => nav.openExercise(id)}
+                testID={`ask-exercise-${id}`}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
       {sources.length > 0 ? (
         <View style={styles.list}>
           <AppText variant="caption" weight="semibold" tone="muted">

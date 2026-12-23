@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suggestedQuestions, type SuggestionInput } from './suggestions';
+import { coachSuggestionData, suggestedQuestions, type SuggestionInput } from './suggestions';
 
 const input = (over: Partial<SuggestionInput> = {}): SuggestionInput => ({
   goalApplied: 'lose',
@@ -64,5 +64,45 @@ describe('suggestedQuestions (AC1, AC2, AC14)', () => {
         ),
       ).toEqual(['why_session_changed', 'rest_between_sets', 'sleep_training']);
     }
+  });
+});
+
+describe('coach suggestions (spec 033 AC17)', () => {
+  const TODAY = '2026-12-23';
+  const gym = { exercises: [{}] as never };
+  const run = { exercises: [] };
+
+  it('come after the entry point and before the rest, each only with data', () => {
+    const coach = { progress: true, protein: true, muscles: true };
+    expect(suggestedQuestions(input({ coach }), 'targets')).toEqual([
+      'why_target',
+      'coach_progress',
+      'coach_protein_foods',
+      'coach_muscles',
+    ]);
+    expect(
+      suggestedQuestions(
+        input({ coach: { progress: false, protein: true, muscles: false } }),
+        null,
+      ),
+    ).toEqual(['coach_protein_foods', 'why_target', 'protein_need', 'loss_pace']);
+  });
+
+  it('never show without the coach', () => {
+    expect(suggestedQuestions(input({ coach: null }), null).join()).not.toContain('coach_');
+  });
+
+  it('need two finished weeks of workouts, and of sets for the muscles', () => {
+    const at = (localDate: string, w: typeof gym | typeof run) => ({ localDate, ...w });
+    // The week in course does not count.
+    expect(
+      coachSuggestionData([at('2026-12-15', gym), at('2026-12-22', gym)], false, TODAY),
+    ).toEqual({ progress: false, muscles: false, protein: false });
+    expect(
+      coachSuggestionData([at('2026-12-15', gym), at('2026-12-08', run)], true, TODAY),
+    ).toEqual({ progress: true, muscles: false, protein: true });
+    expect(
+      coachSuggestionData([at('2026-12-15', gym), at('2026-12-08', gym)], true, TODAY).muscles,
+    ).toBe(true);
   });
 });

@@ -261,7 +261,7 @@ RLS: unchanged.
 
 ## Progress
 
-- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [x] ai + eval (2026-12-23) · [x] api (2026-12-23) · [x] client (2026-12-23) · [ ] ui · [ ] e2e
+- [x] contracts · [x] db (none) · [x] core (2026-12-23) · [x] ai + eval (2026-12-23) · [x] api (2026-12-23) · [x] client (2026-12-23) · [x] ui (2026-12-23) · [ ] e2e
 - Decisions taken during implementation:
   - D1: the coach's side of a reply is one optional object, `coach` (`answered`, `unavailable`,
     `remainingToday`, `foods`, `exercises`), instead of the flat fields listed above: a reply without it,
@@ -359,5 +359,17 @@ RLS: unchanged.
     - The mock scripts the coach in `mock/coach.ts` with the real tools and checks of core: "[coach 503]",
       "[presupuesto]", "[lento]" (each step 1.5 s). Its foods have no curated tags, so a mock user with an
       allergy or a diet gets no food.
+  - UI (2026-12-23):
+    - D32: a food has no page of its own, so its chip opens the add screen on its portion (`via=coach`): the
+      values show, "Cancelar" comes back to the chat, and nothing is logged until "Añadir".
+    - D33: the notice of AC2 shows once a day for each reason, under the first answer of the assistant; the
+      line above the field says that none is left.
+    - D34: `out_of_scope` has its own texts when the coach answers: where a menu, a program or a change is
+      made, or what the coach can be asked.
+    - D35: the label shows from the first sentence, because only the coach sends `writing` before its text
+      (`coachWriting` on the entry).
+    - D36: the suggestions on progress and muscles need two finished weeks with workouts (with sets, for the
+      muscles), and the one on protein needs targets.
+    - "Fuentes de datos" lists the 32 sources of v2 for everyone, under "Guías y estudios".
   - For the professional: the word lists of `coach/text.ts`, the passages of D16, 4 or 5 days for a complete week, blocks of one week, the fibre ranking with a
     low BMI, coffee and tea for minors.

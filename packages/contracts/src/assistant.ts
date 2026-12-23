@@ -60,6 +60,10 @@ export const AssistantSuggestionSchema = z.enum([
   'loss_pace',
   'rest_between_sets',
   'sleep_training',
+  // Only the coach answers these well, from the last weeks and the catalog (spec 033 AC17).
+  'coach_progress',
+  'coach_protein_foods',
+  'coach_muscles',
 ]);
 export type AssistantSuggestion = z.infer<typeof AssistantSuggestionSchema>;
 

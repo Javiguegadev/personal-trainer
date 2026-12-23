@@ -5,7 +5,9 @@ import {
   type AssistantTopic,
   type Goal,
   type SafetyFlag,
+  type Workout,
 } from '@pt/contracts';
+import { weekStartOf } from '../dates';
 
 /**
  * The suggested questions of the empty screen (spec 015 AC1, AC2, AC14): a fixed list, filtered by what
@@ -19,7 +21,42 @@ export interface SuggestionInput {
   hasReview: boolean;
   /** Today's readiness is reduced or low, so it changes today's training (spec 011). */
   readinessChanged: boolean;
+  /** What the coach could answer from (spec 033 AC17); null when the coach does not answer this person. */
+  coach?: CoachSuggestionData | null;
 }
+
+export interface CoachSuggestionData {
+  /** Two finished weeks with a workout: fewer compare nothing. */
+  progress: boolean;
+  /** The same, with sets of strength exercises. */
+  muscles: boolean;
+  /** There is a protein target to reach. */
+  protein: boolean;
+}
+
+const WEEKS_TO_COMPARE = 2;
+
+/** What the coach has to answer its suggested questions (spec 033 AC17). */
+export function coachSuggestionData(
+  workouts: readonly Pick<Workout, 'localDate' | 'exercises'>[],
+  hasProteinTarget: boolean,
+  today: string,
+): CoachSuggestionData {
+  const thisWeek = weekStartOf(today);
+  const weeks = (list: readonly Pick<Workout, 'localDate'>[]) =>
+    new Set(list.map((w) => weekStartOf(w.localDate)).filter((week) => week < thisWeek)).size;
+  return {
+    progress: weeks(workouts) >= WEEKS_TO_COMPARE,
+    muscles: weeks(workouts.filter((w) => w.exercises.length > 0)) >= WEEKS_TO_COMPARE,
+    protein: hasProteinTarget,
+  };
+}
+
+const COACH_QUESTIONS: readonly AssistantSuggestion[] = [
+  'coach_progress',
+  'coach_protein_foods',
+  'coach_muscles',
+];
 
 /** Suggestions about numbers: none with an eating-disorder signal or pregnancy (AC14). */
 const NUMERIC: readonly AssistantSuggestion[] = [
@@ -27,6 +64,7 @@ const NUMERIC: readonly AssistantSuggestion[] = [
   'protein_need',
   'why_review',
   'loss_pace',
+  'coach_protein_foods',
 ];
 
 /** No weight-loss talk for these profiles (AC14, "Safety & edge cases"). */
@@ -58,14 +96,22 @@ export function suggestedQuestions(
         return input.hasReview;
       case 'loss_pace':
         return input.goalApplied === 'lose' && !input.flags.some((f) => NO_LOSS_TALK.includes(f));
+      case 'coach_progress':
+        return input.coach?.progress === true;
+      case 'coach_protein_foods':
+        return input.coach?.protein === true;
+      case 'coach_muscles':
+        return input.coach?.muscles === true;
       default:
         return true;
     }
   };
   // The entry point's question comes first: its card or line exists, so it is available (AC1).
   const first = topic === null ? [] : [TOPIC_QUESTION[topic]].filter(allowed);
-  const rest = AssistantSuggestionSchema.options.filter(
-    (s) => !first.includes(s) && allowed(s) && available(s),
-  );
+  // Then what only the coach answers (spec 033 AC17), and the rest of the list.
+  const rest = [
+    ...COACH_QUESTIONS,
+    ...AssistantSuggestionSchema.options.filter((s) => !COACH_QUESTIONS.includes(s)),
+  ].filter((s) => !first.includes(s) && allowed(s) && available(s));
   return [...first, ...rest].slice(0, ASSISTANT_LIMITS.suggestionsMax);
 }

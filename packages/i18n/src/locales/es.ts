@@ -1396,6 +1396,9 @@ export const es = {
       loss_pace: '¿A qué ritmo es razonable perder peso?',
       rest_between_sets: '¿Cuánto descanso entre series?',
       sleep_training: '¿Cómo afecta el sueño a mi entreno?',
+      coach_progress: '¿Cómo he progresado estas semanas?',
+      coach_protein_foods: '¿Qué alimentos me ayudan a llegar a la proteína?',
+      coach_muscles: '¿Entreno bastante cada músculo?',
     },
     field: 'Tu pregunta',
     placeholder: 'Escribe o dicta tu pregunta',
@@ -1407,6 +1410,40 @@ export const es = {
       reading: 'Leyendo tus datos…',
       guidelines: 'Consultando las guías…',
       preparing: 'Preparando la respuesta…',
+    },
+    steps: {
+      reading: 'Leyendo tus datos…',
+      stats: 'Mirando tus últimas semanas…',
+      guidelines: 'Consultando las guías…',
+      foods: 'Buscando alimentos…',
+      exercises: 'Buscando ejercicios…',
+      writing: 'Preparando la respuesta…',
+    },
+    coach: {
+      label: 'Coach',
+      intro:
+        'El coach mira también tus últimas 12 semanas, y te nombra alimentos y ejercicios que encajan contigo.',
+      capSpent: 'Has usado tus {max} respuestas del coach de hoy. Sigue el asistente.',
+      budgetSpent: 'El coach descansa hasta mañana. Sigue el asistente.',
+      remaining: 'Te quedan {count} respuestas del coach hoy.',
+      remainingOne: 'Te queda 1 respuesta del coach hoy.',
+      remainingNone: 'Hoy no te quedan respuestas del coach. Contesta el asistente.',
+      foods: 'Alimentos',
+      exercises: 'Ejercicios',
+      openFoodA11y: 'Ver el alimento: {name}',
+      openExerciseA11y: 'Ver el ejercicio: {name}',
+      outOfScope:
+        'Eso queda fuera de lo que puedo responder. Pregúntame por tus objetivos, tu comida, tus entrenos o tu progreso de las últimas semanas, y por lo que dicen las guías de nutrición y entrenamiento.',
+      goTo: {
+        open_menu:
+          'Los menús no se hacen en el chat: se preparan en «Proponer menú», con tus objetivos y tus gustos, y tú decides qué añadir a tu plan.',
+        open_program:
+          'Los programas no se hacen en el chat: se preparan en «Programa con IA», y los revisas antes de guardarlos.',
+        open_routine: 'Los cambios de tu rutina los haces tú en «Mi rutina».',
+        open_adaptation:
+          'Los ajustes de esta semana están en «Tu entreno de esta semana», y tú eliges cuáles aceptar.',
+        open_profile: 'Eso se cambia en «Tus datos».',
+      },
     },
     question: 'Tu pregunta: {text}',
     disclaimer: 'No es consejo médico.',
@@ -1685,9 +1722,9 @@ export const es = {
     },
   },
   guidelines: {
-    title: 'Guías del asistente',
+    title: 'Guías y estudios',
     intro:
-      'El asistente responde con resúmenes de estas guías publicadas, escritos con nuestras palabras, y con las reglas con las que la app calcula tus objetivos.',
+      'Las respuestas y las propuestas de la app se apoyan en resúmenes de estas guías y estudios publicados, escritos con nuestras palabras, y en las reglas con las que la app calcula tus objetivos.',
     open: 'Abrir la publicación',
     openA11y: 'Abrir la publicación: {name}',
     openRules: 'Ver «¿Cómo se calcula?»',

@@ -1382,6 +1382,9 @@ export const en: DeepStringRecord<typeof es> = {
       loss_pace: 'How fast is it reasonable to lose weight?',
       rest_between_sets: 'How long should I rest between sets?',
       sleep_training: 'How does sleep affect my training?',
+      coach_progress: 'How have I progressed these weeks?',
+      coach_protein_foods: 'Which foods help me reach my protein?',
+      coach_muscles: 'Do I train each muscle enough?',
     },
     field: 'Your question',
     placeholder: 'Type or dictate your question',
@@ -1393,6 +1396,40 @@ export const en: DeepStringRecord<typeof es> = {
       reading: 'Reading your data…',
       guidelines: 'Checking the guidelines…',
       preparing: 'Preparing the answer…',
+    },
+    steps: {
+      reading: 'Reading your data…',
+      stats: 'Looking at your last weeks…',
+      guidelines: 'Checking the guidelines…',
+      foods: 'Looking for foods…',
+      exercises: 'Looking for exercises…',
+      writing: 'Preparing the answer…',
+    },
+    coach: {
+      label: 'Coach',
+      intro:
+        'The coach also looks at your last 12 weeks, and names foods and exercises that fit you.',
+      capSpent: 'You have used your {max} coach answers for today. The assistant goes on.',
+      budgetSpent: 'The coach rests until tomorrow. The assistant goes on.',
+      remaining: 'You have {count} coach answers left today.',
+      remainingOne: 'You have 1 coach answer left today.',
+      remainingNone: 'You have no coach answers left today. The assistant answers.',
+      foods: 'Foods',
+      exercises: 'Exercises',
+      openFoodA11y: 'See the food: {name}',
+      openExerciseA11y: 'See the exercise: {name}',
+      outOfScope:
+        'That is outside what I can answer. Ask me about your targets, your food, your training or your progress over the last weeks, and about what nutrition and training guidelines say.',
+      goTo: {
+        open_menu:
+          'Menus are not made in the chat: “Suggest a menu” prepares them from your targets and tastes, and you decide what to add to your plan.',
+        open_program:
+          'Programs are not made in the chat: “AI program” prepares them, and you check them before saving.',
+        open_routine: 'You make changes to your routine in “My routine”.',
+        open_adaptation:
+          'This week’s adjustments are in “Your training this week”, and you choose which ones to accept.',
+        open_profile: 'You can change that in “Your details”.',
+      },
     },
     question: 'Your question: {text}',
     disclaimer: 'Not medical advice.',
@@ -1670,9 +1707,9 @@ export const en: DeepStringRecord<typeof es> = {
     },
   },
   guidelines: {
-    title: 'Assistant guidelines',
+    title: 'Guidelines and studies',
     intro:
-      'The assistant answers with summaries of these published guidelines, written in our own words, and with the rules the app uses to compute your targets.',
+      'The app’s answers and proposals rest on summaries of these published guidelines and studies, written in our own words, and on the rules the app uses to compute your targets.',
     open: 'Open the publication',
     openA11y: 'Open the publication: {name}',
     openRules: 'See “How is this calculated?”',

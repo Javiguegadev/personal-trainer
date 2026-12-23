@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   askAssistantMutationOptions,
   assistantKeys,
+  coachNotice,
   coachRemainingToday,
   readConversation,
   withReply,
@@ -189,6 +190,46 @@ describe('the coach on the device (spec 033 AC15, AC18)', () => {
     // A later reply without the coach's side keeps it.
     const plain = { ...response, coach: undefined };
     expect(coachRemainingToday(withReply(replied, 'q', plain, NOW), NOW)).toBe(2);
+  });
+
+  it('knows from the first sentence that the coach is writing (AC1)', () => {
+    const writing = withSentence(withStep(asked, 'q', 'writing'), 'q', 'Hola.');
+    expect(writing.entries[0]?.coachWriting).toBe(true);
+    // The assistant after a failed coach: a `reading` step, then its text.
+    const reading = withSentence(withStep(asked, 'q', 'reading'), 'q', 'Hola.');
+    expect(reading.entries[0]?.coachWriting).toBeUndefined();
+  });
+
+  it('says once a day why the assistant goes on, never under support (AC2)', () => {
+    const entry = (
+      askedAt: string,
+      unavailable: 'cap' | 'budget' | null,
+      kind: 'answer' | 'support' = 'answer',
+    ) => ({
+      ...asked.entries[0]!,
+      askedAt,
+      reply: {
+        ...response,
+        kind,
+        coach: { ...response.coach!, answered: false, unavailable },
+      },
+    });
+    const entries = [
+      entry('2026-11-11T09:00:00.000Z', null),
+      entry('2026-11-11T09:01:00.000Z', 'cap', 'support'),
+      entry('2026-11-11T09:02:00.000Z', 'cap'),
+      entry('2026-11-11T09:03:00.000Z', 'cap'),
+      entry('2026-11-11T09:04:00.000Z', 'budget'),
+      entry('2026-11-12T09:00:00.000Z', 'cap'),
+    ];
+    expect(entries.map((_, i) => coachNotice(entries, i))).toEqual([
+      null,
+      null,
+      'cap',
+      null,
+      'budget',
+      'cap',
+    ]);
   });
 
   it('asks with `coach: true` and reports the steps', async () => {

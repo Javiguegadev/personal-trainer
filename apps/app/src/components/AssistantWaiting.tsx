@@ -1,3 +1,4 @@
+import type { CoachStep } from '@pt/contracts';
 import { useI18n } from '@/hooks/useI18n';
 import { WaitingSteps } from './WaitingSteps';
 
@@ -12,9 +13,22 @@ export const WAITING_STEPS = [
   { key: 'preparing', afterMs: 5000 },
 ] as const;
 
-/** The reply while the question is answered (spec 019 AC1, AC2): screen readers hear "Pensando…". */
-export function AssistantWaiting() {
+/**
+ * The reply while the question is answered (spec 019 AC1, AC2): screen readers hear "Pensando…" once.
+ * With the coach, the line is what it is really doing (`step`, spec 033 AC15), not a timed one.
+ */
+export function AssistantWaiting({ step }: { step?: CoachStep | undefined }) {
   const { t } = useI18n();
+  if (step) {
+    return (
+      <WaitingSteps
+        steps={[{ key: step, afterMs: 0, label: t.assistant.steps[step] }]}
+        label={t.assistant.sending}
+        testID="ask-sending"
+        stepTestID={(key) => `ask-step-${key}`}
+      />
+    );
+  }
   return (
     <WaitingSteps
       steps={WAITING_STEPS.map((s) => ({ ...s, label: t.assistant.waiting[s.key] }))}

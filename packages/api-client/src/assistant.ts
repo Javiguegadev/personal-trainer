@@ -14,6 +14,7 @@ import {
   type AssistantThinking,
   type AssistantTopic,
   type CoachStep,
+  type CoachUnavailable,
   type Locale,
 } from '@pt/contracts';
 import type { QueryClient } from '@tanstack/react-query';
@@ -57,6 +58,8 @@ export interface AssistantConversationEntry {
   partial?: string;
   /** What the coach is doing (spec 033 AC15), until its first sentence; absent when it does not answer. */
   step?: CoachStep;
+  /** The sentences arriving are the coach's (spec 033 AC1), so the label shows from the first one. */
+  coachWriting?: boolean;
 }
 
 export interface AssistantConversation {
@@ -200,7 +203,12 @@ export function withSentence(
     ...conversation,
     entries: conversation.entries.map((entry) =>
       entry.id === id
-        ? { ...withoutStep(entry), partial: (entry.partial ?? '') + sentence }
+        ? {
+            ...withoutStep(entry),
+            // The coach says `writing` before its text; the assistant, asked after it, never does.
+            ...(entry.step === 'writing' ? { coachWriting: true } : {}),
+            partial: (entry.partial ?? '') + sentence,
+          }
         : entry,
     ),
   };
@@ -238,6 +246,26 @@ export function remainingToday(conversation: AssistantConversation, now: Date): 
 export function coachRemainingToday(conversation: AssistantConversation, now: Date): number | null {
   const { coachRemaining } = conversation;
   return coachRemaining && coachRemaining.utcDay === utcDay(now) ? coachRemaining.count : null;
+}
+
+/**
+ * Why the assistant goes on in the coach's place, for the notice under a reply (spec 033 AC2). Said once
+ * a day for each reason: the next replies do not repeat it. Never under a support or crisis reply.
+ */
+export function coachNotice(
+  entries: readonly AssistantConversationEntry[],
+  index: number,
+): CoachUnavailable | null {
+  const said = (entry: AssistantConversationEntry | undefined): CoachUnavailable | null =>
+    entry?.reply && entry.reply.kind !== 'support' && entry.reply.kind !== 'crisis'
+      ? (entry.reply.coach?.unavailable ?? null)
+      : null;
+  const entry = entries[index];
+  const reason = said(entry);
+  if (!entry || !reason) return null;
+  const day = entry.askedAt.slice(0, 10);
+  const before = entries.slice(0, index);
+  return before.some((e) => e.askedAt.slice(0, 10) === day && said(e) === reason) ? null : reason;
 }
 
 /** The failure of an ask error. A `TypeError` is what `fetch` throws offline, and a time-out too. */
