@@ -78,7 +78,8 @@ const TYPED: Record<(typeof EU_ALLERGENS)[number], string> = {
   'en:molluscs': 'moluscos',
 };
 
-describe('coach food search over the catalog (AC8)', () => {
+// Every food, one search each: about a second here, over ten on the shared CI machine.
+describe('coach food search over the catalog (AC8)', { timeout: 60_000 }, () => {
   it.each(EU_ALLERGENS)('never gives a food with %s', (allergen) => {
     for (const prefs of [{ allergies: [TYPED[allergen]] }, { restrictions: [TYPED[allergen]] }]) {
       const foods = reachable(prefs);
