@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   allergyTags,
+  allergyGroups,
+  dislikedGroup,
   euAllergensOf,
   mentionsAllergy,
   mentionsDislike,
@@ -79,6 +81,40 @@ describe('allergyTags (spec 025 Assumptions, AC9)', () => {
 
   it('ignores an allergy with no word to check', () => {
     expect(allergyTags(['alergia', 'y'])).toEqual({ tags: [], byName: [] });
+  });
+});
+
+describe('allergyGroups (spec 033 review)', () => {
+  it('reads a group anywhere in an allergy, and pork as all meat', () => {
+    expect(allergyGroups('alergia a las legumbres y al kiwi')[0]?.tags).toContain('en:soybeans');
+    expect(allergyGroups('carne')[0]?.diet).toBe('pescatarian');
+    expect(allergyGroups('cerdo')[0]?.diet).toBe('pescatarian');
+    expect(allergyGroups('kiwi')).toEqual([]);
+  });
+});
+
+describe('dislikedGroup (spec 025 D50)', () => {
+  it('reads a dislike that names a whole group as that group', () => {
+    expect(dislikedGroup('pescado')).toEqual({ tags: ['en:fish'], diet: null, names: [] });
+    expect(dislikedGroup('El pescado')?.tags).toEqual(['en:fish']);
+    expect(dislikedGroup('Fish')?.tags).toEqual(['en:fish']);
+    expect(dislikedGroup('mariscos')?.tags).toEqual(['en:crustaceans', 'en:molluscs']);
+    expect(dislikedGroup('seafood')?.tags).toEqual(['en:crustaceans', 'en:molluscs']);
+    expect(dislikedGroup('frutos secos')?.tags).toContain('en:nuts');
+    expect(dislikedGroup('lácteos')?.tags).toEqual(['en:milk']);
+    expect(dislikedGroup('dairy')?.tags).toEqual(['en:milk']);
+    expect(dislikedGroup('la carne')).toEqual({ tags: [], diet: 'pescatarian', names: [] });
+    expect(dislikedGroup('meat')?.diet).toBe('pescatarian');
+    expect(dislikedGroup('legumbres')?.names).toEqual(
+      expect.arrayContaining(['lentejas', 'garbanzos', 'alubias', 'lentils', 'chickpeas']),
+    );
+    expect(dislikedGroup('pulses')?.names).toContain('lentejas');
+  });
+
+  it('keeps a single food or a part of a group as a dislike by name', () => {
+    for (const dislike of ['merluza', 'leche', 'huevo', 'pescado azul', 'carne picada', 'gambas']) {
+      expect(dislikedGroup(dislike)).toBeNull();
+    }
   });
 });
 

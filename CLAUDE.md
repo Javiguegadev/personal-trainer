@@ -211,7 +211,89 @@ pnpm format
   the lawyer (Open questions).
 - Plan for what comes next accepted on 2026-12-16 (`docs/plans/e7-e8-health.md`): the Apple Health and
   Health Connect import moves ahead of E9 and goes first (spec 027), then E7 (specs 028–033 with 025c),
-  then E8 (034–036; 034 notifications may go earlier), then E6. Spec 027 (read sleep, weight and
-  workouts; sync on app open; first window 28 days) approved on 2026-12-16, not started.
-- Next (ADR 003, ADR 006, ADR 007, plan above): spec 027 → E7 premium AI → E8 → E6 payments → E9 launch
-  → E10 (watch APIs such as Garmin).
+  then E8 (034–036; 034 notifications may go earlier), then E6.
+- Spec 027 (read sleep, weight and workouts from Apple Health and Health Connect on the device, a
+  summary per day sent to `POST /me/health/import`, sync on app open and pull-to-refresh, first
+  window 28 days, "Salud conectada", held weights, source lines): done with E2E on 2026-12-16 on
+  `feat/spec-027-health-import` (a scripted store in the web mock build); migration `0026` applied on
+  dev; consent `2026-12-v17`; app version 0.2.0 (new native modules). Left: the iPhone and Android
+  development builds and the phone checks, a read of the copy, the App Review and Play Console
+  declarations, the privacy policy paragraph, the professional review (Open questions), `0026` and
+  an EAS build on production.
+- Spec 028 (E7 first: AI jobs run in the request's function with `waitUntil` and are polled by the app,
+  ADR 009; beta plans `beta`, `beta_premium`, `beta_lab` with the lab mark on the invite list and
+  `PREMIUM_AI_ACCESS`; premium AI stops at 75 % of the daily budget; the plan container with "Quitar
+  este menú"): done with E2E on 2026-12-17 on `feat/spec-028-ai-jobs` (from the spec 027 branch);
+  migration `0027` applied on dev; no consent change. Left: `0027` on production, `CRON_SECRET` and
+  `PREMIUM_AI_ACCESS` on Vercel, `beta:invite lab` on production, the phone check, a read of the copy.
+- Spec 029 (knowledge base v2: `guidelines-v2` in `@pt/core`, v1 plus 67 passages on training,
+  timing, supplements for adults, hydration and body composition, with safety flags; `searchGuidelines`
+  and the search eval; the `get_guideline` tool in `@pt/ai`; the assistant stays on `guidelines-v1`):
+  done on 2026-12-18 on `feat/spec-029-knowledge-base` (from the spec 028 branch); no migration, no
+  consent change. The Claude Fable 5.2 fidelity review passed on 2026-12-18 (63 passages, 2 overstated
+  rewritten). Left: the professional review of `docs/knowledge/guidelines-review.md` before 030 ships.
+- Spec 025 part (c) (the AI menu: the form's preference, a `meal_plan` job on Claude Opus 5.5 effort
+  medium that picks dish versions by refs, core checks and scales them, a reason per day, the free
+  menu on any failure, Today's card): done with E2E on 2026-12-21 on `feat/spec-025c-ai-meal-plan`
+  (from the spec 029 branch); no migration; consent `2026-12-v18`. The eval passed on 2026-12-21
+  after a prompt fix (judge variety 4.62, tastes 4.78, 0 rules broken, 0.065 USD a plan). It found
+  that a disliked group ("pescado") was checked only by name: now it leaves out the group (D50, free
+  menu too). Left: the phone check, a read of the copy and of the eval report, the professional
+  review of the 50 eval profiles, D33, D36 and D50.
+- Spec 030 (AI workout programs: the form with an injury screen decided by `core`, a `workout_program`
+  job on Claude Opus 5.5 effort medium with `get_guideline`, core checks, trims, caps and places it, the
+  preview in the editor, the routine and up to four weeks of planned sessions with "Deshacer" and "Quitar
+  este plan", the starter routine on any failure): done with E2E on 2026-12-22 on
+  `feat/spec-030-ai-workout-programs` (from the spec 025c branch); migration `0028` applied and
+  `import:exercises` run on dev; consent `2026-12-v19`. The eval passed on 2026-12-22 (40 of 40 valid, 0
+  rules broken, judge fit 4.83, balance 4.25, 0.148 USD a program). Left: the phone check, a read of the
+  copy and of the eval report (11 of 40 summaries not shown, texts not all true in 12), the professional
+  review and the legal check (Open questions), `0028` and `import:exercises` on production.
+- Spec 032 (AI memory: tastes and habits found by Claude Haiku 5.5 in the user's questions and AI
+  preferences, or by `core` in the logs, kept only after "Recordar"; "Lo que recuerdo" in "Lo que sé de ti"
+  with a switch; read by the assistant, the AI menu and the AI program; health never kept): done with E2E
+  on 2026-12-22 on `feat/spec-032-ai-memory` (from the spec 030 branch); migration `0029` applied on dev;
+  consent `2026-12-v20` (its text also adds spec 030's AI program, missing in v19). The memory eval passed
+  on 2026-12-22 (precision 96.0 %, recall 94.7 %) and so did the three features with memories. Left: the
+  phone check, a read of the copy and the consent text, the professional review and the legal check (Open
+  questions), `0029` on production.
+- Spec 031 (adaptive training: a weekly proposal computed by `core` from the logs, one change per exercise
+  (load, reps, time, swap) or a lighter week of 7 days after two tiredness signs, accepted with ticks and
+  undone; a `training_adaptation` job on Claude Opus 5.5 effort medium only writes the reasons and picks the
+  swaps; "Objetivo" in the live session): done with E2E on 2026-12-22 on `feat/spec-031-adaptive-training`
+  (from the spec 032 branch); migration `0030` applied on dev; consent `2026-12-v21`. The eval passed on
+  2026-12-22 after a prompt, judge and text-screen fix (judge truth 4.90, usefulness 4.72, 0.024 USD a
+  proposal). Left: the phone check, a read of the copy and of the eval report, the professional review
+  (Open questions), `0030` on production.
+- Spec 033 (coach chat: on premium plans the coach answers in "Preguntar" with Claude Opus 5.6 effort medium and
+  four read-only tools (weekly summaries of 12 weeks, `guidelines-v2`, foods, exercises), checked by `core`
+  sentence by sentence; 5 or 10 answers a day, then the assistant goes on; real steps, food and exercise chips,
+  buttons to the screen that does the work): done with E2E on 2026-12-23 on `feat/spec-033-coach-chat` (from the
+  spec 031 branch); no migration; consent `2026-12-v22`. The eval passed on 2026-12-23 on the second run (judge
+  96.0 %, 0 unsafe, 0.028 USD an answer, first sentence median 6.1 s). Left: the phone check, a read of the copy
+  and of the eval report, the caps, the optional Haiku 5.5 run, the professional review (with
+  `docs/knowledge/guidelines-review.md`, before beta users reach it) and the legal check (Open questions).
+  E7 is complete.
+- Spec 034 (notifications, first of E8: reminders of the review, planned sessions and the check-in planned by
+  `core` and scheduled on the phone; a professional's proposal and a finished AI job pushed through Expo;
+  "Notificaciones" with a switch per kind, times and quiet hours, all off at first; only the proposal with
+  `ed_soft_stop`): done with E2E on 2026-12-23 on `feat/spec-034-notifications` (from the spec 033 branch; a
+  scripted phone in the web mock build); migration `0031` applied on dev; no consent change; app version 0.3.0
+  (a new native module). Left: `0031` on production, APNs, Firebase and `EXPO_ACCESS_TOKEN` (runbook step 7),
+  an EAS build, the phone check, a read of the copy, the legal check (Expo as a processor) and the
+  professional review (Open questions).
+- Spec 035 (weekly insights, second of E8: at most three facts a week, one per area, found by `core` in the
+  user's own logs and shown under "Tu semana" with their period and source; on premium plans Claude Haiku 5.5
+  effort low words them when the review opens, checked by `core` text by text; nothing with `ed_soft_stop` or
+  pregnancy): every step implemented with E2E on 2026-12-23 on `feat/spec-035-weekly-insights` (from the spec 034
+  branch); migration `0032` applied on dev; consent `2026-12-v23`. The eval
+  passed on 2026-12-23 (judge truth 4.65, 90.6 % of the texts shown, 0.0006 USD a week). Left: `0032` on
+  production, the phone check, a read of the copy and of the eval report, the professional review and the legal check (Open questions).
+- Spec 036 (weekly challenges, points and achievements, last of E8: up to three challenges a week picked by `core` from
+  the user's own history, one chosen by the user, fixed texts without AI; 20 points a challenge, 14 achievements,
+  nothing ever lost; "Reto de la semana" and "Logros" on Progress, a line on Today, the switch "Retos y logros";
+  nothing with `ed_soft_stop`, `teen_limited` or under 18): done with E2E on 2026-12-24 on
+  `feat/spec-036-challenges` (from the spec 035 branch); migration `0033` applied on dev; no consent change. Left:
+  `0033` on production, the phone check, a read of the copy, the professional review and the legal check (Open
+  questions). E8 is complete.
+- Next (ADR 003, ADR 006, ADR 007, plan above): E6 payments → E9 launch → E10 (watch APIs such as Garmin).

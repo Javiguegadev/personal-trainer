@@ -4,6 +4,8 @@
  */
 export * from './enums';
 export * from './profiles';
+export * from './challenges';
+export * from './insights';
 export * from './lifestyle';
 export * from './body';
 export * from './checkin';
@@ -15,8 +17,12 @@ export * from './food';
 export * from './dishes';
 export * from './community';
 export * from './training';
+export * from './training-adaptation';
 export * from './strength';
 export * from './privacy';
 export * from './ai';
+export * from './memory';
+export * from './plan';
 export * from './beta';
 export * from './professional';
+export * from './notifications';

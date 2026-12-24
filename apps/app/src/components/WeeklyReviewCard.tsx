@@ -1,11 +1,11 @@
 import type { Profile, WeeklyReview } from '@pt/contracts';
-import { reviewToShow } from '@pt/core';
+import { insightsOffered, reviewToShow } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { useReviewText } from '@/hooks/useReviewText';
-import { useReview } from '@/lib/api';
+import { useInsights, useReview } from '@/lib/api';
 import { useDismissedReviewWeek } from '@/lib/reviewPrefs';
 import { AppText } from './AppText';
 import { Button } from './Button';
@@ -34,9 +34,12 @@ export function WeeklyReviewCard({
   profile: Profile;
   today: string;
 }) {
-  const { t } = useI18n();
+  const { t, format } = useI18n();
   const router = useRouter();
   const text = useReviewText(profile.units);
+  const offered = insightsOffered(profile.safetyFlags);
+  const insights = useInsights(today, { enabled: offered }).data?.insights;
+  const facts = offered && insights?.weekStart === review.weekStart ? insights.patterns.length : 0;
   const [first, second] = text.cardLines(review.summary);
   return (
     <Card
@@ -55,6 +58,13 @@ export function WeeklyReviewCard({
         <AppText variant="label" weight="regular">
           {second}
         </AppText>
+        {facts > 0 ? (
+          <AppText variant="label" weight="regular" testID="review-card-insights">
+            {facts === 1
+              ? t.insights.card.one
+              : format(t.insights.card.other, { count: String(facts) })}
+          </AppText>
+        ) : null}
       </View>
       <ReviewDecision review={review} today={today} units={profile.units} dismissible />
       <View style={styles.link}>

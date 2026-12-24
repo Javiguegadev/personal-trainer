@@ -23,7 +23,7 @@ const TUESDAY = new Date('2026-11-24T12:00:00+01:00');
 const REVIEWED_WEEK = '2026-11-16';
 
 /** Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts. */
-const MOCK_DB_KEY = 'pt.mock-db.v18';
+const MOCK_DB_KEY = 'pt.mock-db.v26';
 
 interface StoredReview {
   weekStart: string;
@@ -423,7 +423,7 @@ test.describe('weekly review, streak and "Lo que sé de ti" (spec 014)', () => {
 
     // AC13, AC11, AC12.
     await expect(about.getByTestId('about-me-intro')).toContainText(
-      'La app solo sabe lo que has introducido y lo que calcula a partir de tus registros.',
+      'Lo que has introducido, lo que la app calcula a partir de tus registros y lo que me has pedido recordar.',
     );
     await expect(about.getByTestId('about-me-download')).toBeVisible();
     await expect(about.getByTestId('about-sex')).toContainText(

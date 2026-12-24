@@ -368,7 +368,8 @@ newIds)`, `programToRequest`; `context`: `context-v4`.
     120 s (compound), 90 s (rest), 60 s (plank). The gym days are the sum of the strength activities
     (max 7) and the minutes the shortest one. Session and routine names come from the caller (i18n).
     The "every key exists" test is `packages/db/src/knowledge/exercises/routine-templates.test.ts`.
-  - Domain review (2026-11-20), applied: every bodyweight session keeps the inverted row as its pull;
+  - Domain review (2026-11-20), applied: every bodyweight session keeps the inverted row as its pull
+    (pull-ups since 2026-12-22, except for beginners: spec 030 D14);
     no bench dips or close push-ups; beginners get incline push-ups instead of feet-elevated ones.
     With the human: AC15 now trims by 45 s of work (or the exercise's time) plus rest per set and 5 min
     of warm-up, instead of 2.5 min per set (a 45-min strength session came out at about 60 min, against

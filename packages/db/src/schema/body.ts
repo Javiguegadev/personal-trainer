@@ -10,6 +10,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { authenticatedRole, authUid } from 'drizzle-orm/supabase';
+import { checkinSourceEnum } from './enums';
 import { profiles } from './profiles';
 
 /**
@@ -26,6 +27,8 @@ export const bodyMeasurements = pgTable(
     /** The user's day. */
     localDate: date('local_date', { mode: 'string' }).notNull(),
     weightKg: numeric('weight_kg', { precision: 5, scale: 2, mode: 'number' }).notNull(),
+    /** `health_import`: read from a scale through Apple Health or Health Connect (spec 027). */
+    source: checkinSourceEnum('source').notNull().default('manual'),
     /** Device time of the write: the later one wins when two devices write the same day. */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

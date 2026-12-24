@@ -9,13 +9,23 @@ import {
 } from '@pt/contracts';
 import { addDays, evaluateProfileInput } from '@pt/core';
 import type { Deps } from '../../deps';
+import { aiJobRoutes } from './ai-jobs';
 import { appleRoutes } from './apple';
+import { entitlementsRoutes } from './entitlements';
 import { assistantRoutes } from './assistant';
 import { voiceRoutes } from './voice';
+import { mealPlanRoutes } from './meal-plans';
+import { workoutProgramRoutes } from './workout-programs';
+import { trainingAdaptationRoutes } from './training-adaptation';
+import { challengeRoutes } from './challenges';
+import { insightRoutes } from './insights';
 import { professionalRoutes } from './professional';
 import { proposalRoutes } from './proposals';
 import { checkinRoutes } from './checkins';
+import { healthImportRoutes } from './health-import';
 import { strengthRoutes } from './strength';
+import { memoryRoutes } from './memories';
+import { pushDeviceRoutes } from './push-device';
 import { waterRoutes } from './water';
 import { reviewRoutes } from './review';
 import { safetyRoutes } from './safety';
@@ -164,13 +174,23 @@ export function meRoutes(deps: Deps) {
     .route('/', weightRoutes(deps))
     .route('/', weekRoutes(deps))
     .route('/', checkinRoutes(deps))
+    .route('/', healthImportRoutes(deps))
     .route('/', waterRoutes(deps))
     .route('/', strengthRoutes(deps))
     .route('/', reviewRoutes(deps))
+    .route('/', insightRoutes(deps))
+    .route('/', challengeRoutes(deps))
     .route('/', assistantRoutes(deps))
     .route('/', voiceRoutes(deps))
+    .route('/', memoryRoutes(deps))
+    .route('/', pushDeviceRoutes(deps))
+    .route('/', mealPlanRoutes(deps))
+    .route('/', workoutProgramRoutes(deps))
+    .route('/', trainingAdaptationRoutes(deps))
     .route('/', safetyRoutes(deps))
     .route('/', appleRoutes(deps))
     .route('/', professionalRoutes(deps))
-    .route('/', proposalRoutes(deps));
+    .route('/', proposalRoutes(deps))
+    .route('/', entitlementsRoutes(deps))
+    .route('/', aiJobRoutes(deps));
 }

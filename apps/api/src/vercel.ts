@@ -6,7 +6,8 @@ import { appFromEnv } from './runtime';
  * The Vercel function (Node, `dub1`, next to the database; spec 018 AC2): the same app and
  * dependencies as the local server. Vercel calls the default export's `fetch` with a Web `Request`.
  */
-const { app } = appFromEnv(process.env);
+// AI jobs run after their 202 (spec 028, ADR 009): `waitUntil` keeps the function alive until they end.
+const { app } = appFromEnv(process.env, waitUntil);
 
 /** A little longer than the database's idle timeout. */
 const KEEP_AWAKE_MS = (DB_IDLE_TIMEOUT_SECONDS + 1) * 1000;

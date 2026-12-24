@@ -390,7 +390,7 @@ describe('mock backend: weight log (spec 003)', () => {
     const { api } = await consented();
     await api.updateProfile(input());
     expect((await api.listWeights(all)).entries).toEqual([
-      { localDate: TODAY, weightKg: 60, recordedAt: NOW.toISOString() },
+      { localDate: TODAY, weightKg: 60, source: 'manual', recordedAt: NOW.toISOString() },
     ]);
   });
 

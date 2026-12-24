@@ -1,8 +1,8 @@
 import type { AssistantConversationEntry, AssistantReply } from '@pt/api-client';
-import { ASSISTANT_LIMITS } from '@pt/contracts';
+import { ASSISTANT_LIMITS, type CoachUnavailable } from '@pt/contracts';
 import { maskAnswerNumbers } from '@pt/core';
 import { tokens } from '@pt/ui';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useScreenReader } from '@/hooks/useAccessibilityPrefs';
 import { useAssistantNavigation } from '@/hooks/useAssistant';
@@ -23,7 +23,8 @@ import { SupportReply } from './SupportReply';
  * the wait's status lines until the first sentence, then the answer growing sentence by sentence; a
  * connection lost after some sentences keeps them above "Reintentar" (spec 019 AC7–AC9). Text is plain
  * (AC21). With `hideNumbers` (`ed_soft_stop`), an older answer shows its numbers hidden (decided
- * 2026-11-30). `onUndo`: "No me refería a eso" under a support or crisis reply (spec 017 AC3).
+ * 2026-11-30). The coach's replies carry its label, and `coachNotice` says why the assistant goes on in
+ * its place (spec 033 AC1, AC2). `onUndo`: "No me refería a eso" under a support or crisis reply (spec 017 AC3).
  */
 export function AssistantMessage({
   entry,
@@ -32,6 +33,9 @@ export function AssistantMessage({
   onRetry,
   announce,
   onUndo,
+  coachNotice,
+  coachCap,
+  children,
 }: {
   entry: AssistantConversationEntry;
   hideNumbers: boolean;
@@ -40,6 +44,11 @@ export function AssistantMessage({
   /** The latest reply is announced to screen readers. */
   announce: boolean;
   onUndo?: (() => void) | undefined;
+  coachNotice: CoachUnavailable | null;
+  /** The coach answers of a day on the plan. */
+  coachCap: number;
+  /** Under the reply: what the question gave to remember (spec 032 AC1). */
+  children?: ReactNode;
 }) {
   const { t, format } = useI18n();
   const { colors } = useTheme();
@@ -64,6 +73,17 @@ export function AssistantMessage({
         <AppText selectable>{entry.question}</AppText>
       </View>
       <View accessibilityLiveRegion={announce ? 'polite' : 'none'} style={styles.replyWrap}>
+        {coachNotice ? (
+          <Notice
+            tone="info"
+            message={
+              coachNotice === 'cap'
+                ? format(a.coach.capSpent, { max: String(coachCap) })
+                : a.coach.budgetSpent
+            }
+            testID={`ask-coach-${coachNotice}`}
+          />
+        ) : null}
         {/* One card from the first sentence to the end, so the reveal goes on where it was. */}
         {entry.reply || streamed ? (
           <ReplyCard
@@ -72,6 +92,7 @@ export function AssistantMessage({
             hideNumbers={hideNumbers}
             onUndo={onUndo}
             reveal={live}
+            coach={entry.reply ? entry.reply.coach?.answered === true : entry.coachWriting === true}
           />
         ) : null}
         {entry.reply ? null : entry.failure === 'ai_cap_reached' ? (
@@ -97,9 +118,10 @@ export function AssistantMessage({
             </View>
           </Notice>
         ) : streamed ? null : (
-          <AssistantWaiting />
+          <AssistantWaiting step={entry.step} />
         )}
       </View>
+      {children}
     </View>
   );
 }
@@ -110,6 +132,7 @@ function ReplyCard({
   hideNumbers,
   onUndo,
   reveal,
+  coach,
 }: {
   /** Null while the answer streams in (spec 019 AC7). */
   reply: AssistantReply | null;
@@ -119,6 +142,8 @@ function ReplyCard({
   onUndo: (() => void) | undefined;
   /** Reveal the answer sentence by sentence; its sources and buttons follow it (spec 019 AC3). */
   reveal: boolean;
+  /** The coach wrote it (spec 033 AC1). */
+  coach: boolean;
 }) {
   const { t } = useI18n();
   const { colors } = useTheme();
@@ -136,6 +161,11 @@ function ReplyCard({
       style={[styles.reply, { backgroundColor: colors.surface, borderColor: colors.border }]}
       testID={`ask-reply-card-${reply?.kind ?? 'streaming'}`}
     >
+      {coach && reply?.kind !== 'support' && reply?.kind !== 'crisis' ? (
+        <AppText variant="caption" weight="semibold" tone="primary" testID="ask-coach-label">
+          {a.coach.label}
+        </AppText>
+      ) : null}
       {reply === null || reply.kind === 'answer' ? (
         <>
           <RevealedAnswer
@@ -153,7 +183,7 @@ function ReplyCard({
       ) : reply.kind === 'support' || reply.kind === 'crisis' ? (
         <SupportReply kind={reply.kind} onUndo={onUndo} />
       ) : (
-        <FixedReply kind={reply.kind} />
+        <FixedReply kind={reply.kind} coach={coach} actions={reply.actions} />
       )}
       {done
         ? done.notices.map((notice) => (
@@ -166,7 +196,11 @@ function ReplyCard({
           ))
         : null}
       {done?.kind === 'answer' ? (
-        <AnswerSources citations={done.citations} contextRefs={done.contextRefs} />
+        <AnswerSources
+          citations={done.citations}
+          contextRefs={done.contextRefs}
+          coach={done.coach}
+        />
       ) : null}
       {done && done.actions.length > 0 ? (
         <View style={styles.actions}>

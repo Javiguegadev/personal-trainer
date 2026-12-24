@@ -26,6 +26,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   product_incomplete: 'The product has no usable nutrition values',
   lookup_unavailable: 'The product database did not answer, try again',
   ai_cap_reached: 'Daily limit of label photos reached, fill in the form instead',
+  challenge_not_available: 'This challenge can no longer be chosen',
   image_too_large: 'The image is too large',
   food_limit_reached: 'Too many foods of your own',
   feedback_unavailable: 'The daily feedback is not available for this profile',
@@ -61,6 +62,16 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   own_recipe: 'You cannot rate or report your own recipe',
   already_reported: 'You already reported this recipe',
   daily_limit: 'The daily limit is reached, try again tomorrow',
+  not_entitled: 'This feature is not on your plan',
+  job_running: 'A job of this kind is already running',
+  job_finished: 'The job already finished',
+  menus_unavailable: 'Proposed menus are not available for this profile',
+  programs_unavailable: 'AI workout programs are not available for this profile',
+  injury_screen_required: 'The injury screen must be answered first',
+  memory_limit: 'There are already 30 active memories',
+  memory_not_allowed: 'This text cannot be remembered',
+  adaptation_decided: 'This training proposal is already decided',
+  adaptation_stale: 'The proposal is not the latest, or the routine changed since',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {

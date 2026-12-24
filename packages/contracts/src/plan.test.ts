@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MealItemUpsertRequestSchema } from './food';
 import {
   PLAN_LIMITS,
+  PlanContainerSchema,
+  PlannedMealItemSchema,
   PlanMealChangesRequestSchema,
   PlanWorkoutChangesRequestSchema,
   PlannedMealItemUpsertSchema,
@@ -126,6 +128,8 @@ describe('bulk plan writes (spec 013 AC23)', () => {
       locale: 'es',
       upserts: [],
       deletes: [],
+      containers: [],
+      containerDeletes: [],
     });
   });
 
@@ -196,5 +200,84 @@ describe('links from the log to the plan (spec 013 AC8, AC15)', () => {
     expect(
       WorkoutUpsertRequestSchema.parse({ ...activity, plannedWorkoutId: id(5) }).plannedWorkoutId,
     ).toBe(id(5));
+  });
+});
+
+describe('plan containers and origin (spec 028 AC14, AC17)', () => {
+  const menu = {
+    id: id(20),
+    kind: 'meal' as const,
+    origin: 'menu' as const,
+    aiJobId: null,
+    fromDate: '2026-12-15',
+    toDate: '2026-12-21',
+    recordedAt,
+  };
+
+  it('covers one to 28 days, first day not after the last', () => {
+    expect(PlanContainerSchema.safeParse(menu).success).toBe(true);
+    expect(PlanContainerSchema.safeParse({ ...menu, toDate: menu.fromDate }).success).toBe(true);
+    expect(PlanContainerSchema.safeParse({ ...menu, toDate: '2027-01-11' }).success).toBe(true);
+    expect(PlanContainerSchema.safeParse({ ...menu, toDate: '2027-01-12' }).success).toBe(false);
+    expect(PlanContainerSchema.safeParse({ ...menu, toDate: '2026-12-14' }).success).toBe(false);
+    expect(PLAN_LIMITS.containerDaysMax).toBe(28);
+  });
+
+  it('only a menu or an AI plan is a container', () => {
+    expect(PlanContainerSchema.safeParse({ ...menu, origin: 'manual' }).success).toBe(false);
+    expect(PlanContainerSchema.safeParse({ ...menu, origin: 'professional' }).success).toBe(false);
+    expect(PlanContainerSchema.safeParse({ ...menu, origin: 'ai', aiJobId: id(21) }).success).toBe(
+      true,
+    );
+  });
+
+  it('a bulk write carries containers and their removals, counted in the limit', () => {
+    const request = PlanMealChangesRequestSchema.parse({
+      upserts: [{ ...plannedFood, containerId: menu.id }],
+      containers: [menu],
+    });
+    expect(request.containers).toHaveLength(1);
+    expect(request.containerDeletes).toEqual([]);
+    expect(PlanMealChangesRequestSchema.parse({}).containers).toEqual([]);
+    const many = Array.from({ length: PLAN_LIMITS.changesMax }, (_, i) => ({
+      id: id(100 + i),
+      recordedAt,
+    }));
+    expect(
+      PlanMealChangesRequestSchema.safeParse({
+        deletes: many,
+        containerDeletes: [{ id: id(1), recordedAt }],
+      }).success,
+    ).toBe(false);
+    expect(
+      PlanMealChangesRequestSchema.safeParse({
+        containers: [menu],
+        containerDeletes: [{ id: menu.id, recordedAt }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('a stored row reads its container and origin, absent in an older cache', () => {
+    const stored = {
+      id: id(1),
+      localDate: '2026-12-15',
+      mealType: 'lunch',
+      foodId: id(2),
+      servingId: null,
+      servings: null,
+      servingLabel: null,
+      grams: 300,
+      unit: 'g',
+      label: 'Lentejas',
+      nutrients: { kcal: 350, proteinG: 20, carbsG: 50, fatG: 5, fiberG: 10 },
+      recordedAt,
+    };
+    const parsed = PlannedMealItemSchema.safeParse({
+      ...stored,
+      containerId: menu.id,
+      origin: 'menu',
+    });
+    expect(parsed.success).toBe(true);
+    expect(PlannedMealItemSchema.safeParse(stored).success).toBe(true);
   });
 });

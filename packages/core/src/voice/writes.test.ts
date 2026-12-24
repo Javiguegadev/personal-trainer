@@ -74,6 +74,7 @@ const BENCH: Exercise = {
   primaryMuscles: [],
   secondaryMuscles: [],
   equipment: [],
+  loadAreas: [],
   popularity: 0,
   source: null,
 };

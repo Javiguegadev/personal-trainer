@@ -1,6 +1,8 @@
 import {
   PLAN_LIMITS,
   type Locale,
+  type PlanContainer,
+  type PlanContainerKind,
   type PlanDelete,
   type PlannedMealItem,
   type PlannedMealItemUpsert,
@@ -8,7 +10,7 @@ import {
   type PlannedWorkoutUpsert,
 } from '@pt/contracts';
 import { checkPlanWrite, plannedMealItemFromUpsert, plannedWorkoutFromUpsert } from '@pt/core';
-import type { Deps, Ownership } from '../deps';
+import type { Deps, Ownership, PlanContainerWrites, PlanWriteResult } from '../deps';
 import { resolveFoods, toFood, type Catalog } from './foods';
 
 /**
@@ -39,7 +41,13 @@ interface Changes<U> {
   locale: Locale;
   upserts: U[];
   deletes: PlanDelete[];
+  /** Spec 028: absent in a request of an older app (the defaults of the schema). */
+  containers?: PlanContainer[];
+  containerDeletes?: PlanDelete[];
 }
+
+/** A device time more than a day ahead of the server. */
+const inFuture = (recordedAt: string, now: Date) => Date.parse(recordedAt) > now.getTime() + DAY_MS;
 
 /** The date and clock checks of every change (AC23): upsert dates in range, no device time far ahead. */
 function checkDates(
@@ -58,7 +66,7 @@ function checkDates(
     }
   }
   for (const [i, del] of changes.deletes.entries()) {
-    if (Date.parse(del.recordedAt) > now.getTime() + DAY_MS) {
+    if (inFuture(del.recordedAt, now)) {
       return {
         status: 400,
         code: 'validation_error',
@@ -67,6 +75,51 @@ function checkDates(
     }
   }
   return null;
+}
+
+/**
+ * The containers of a write (spec 028 AC14, AC16): `meal` ones with the planned items, `training`
+ * ones with the sessions, no device time far ahead. An AI plan's job that is not the user's (or expired)
+ * leaves the container without it.
+ */
+async function containerWrites(
+  deps: Deps,
+  userId: string,
+  changes: Changes<unknown>,
+  kind: PlanContainerKind,
+): Promise<Result<PlanContainerWrites>> {
+  const now = deps.now();
+  const upserts: PlanContainer[] = [];
+  for (const [i, container] of (changes.containers ?? []).entries()) {
+    if (container.kind !== kind) {
+      return fail(400, 'validation_error', { [`containers.${i}.kind`]: 'invalid' });
+    }
+    if (inFuture(container.recordedAt, now)) {
+      return fail(400, 'validation_error', { [`containers.${i}.recordedAt`]: 'in_future' });
+    }
+    const jobId = container.aiJobId;
+    const ownJob = jobId !== null && (await deps.store.getAiJob(userId, jobId)) !== null;
+    upserts.push({ ...container, aiJobId: ownJob ? jobId : null });
+  }
+  const deletes = changes.containerDeletes ?? [];
+  for (const [i, del] of deletes.entries()) {
+    if (inFuture(del.recordedAt, now)) {
+      return fail(400, 'validation_error', { [`containerDeletes.${i}.recordedAt`]: 'in_future' });
+    }
+  }
+  return { ok: true, value: { upserts, deletes } };
+}
+
+/** The result of the store's write as the route answers it. */
+function written<R>(stored: PlanWriteResult<R>): Result<R[]> {
+  if (stored === 'id_taken') return fail(409, 'id_taken', { id: 'taken' });
+  if (!Array.isArray(stored)) {
+    // AC17: a container id that is not the user's.
+    return fail(400, 'validation_error', {
+      [`upserts.${stored.unknownContainer}.containerId`]: 'not_found',
+    });
+  }
+  return { ok: true, value: stored };
 }
 
 /**
@@ -140,6 +193,8 @@ export async function savePlanMealChanges(
 ): Promise<Result<PlannedMealItem[]>> {
   const invalid = checkDates(changes, deps.now());
   if (invalid) return { ok: false, failure: invalid };
+  const containers = await containerWrites(deps, userId, changes, 'meal');
+  if (!containers.ok) return containers;
 
   const prepared = await plannedMealRows(
     deps,
@@ -165,9 +220,9 @@ export async function savePlanMealChanges(
     }
   }
 
-  const stored = await deps.store.writePlannedMealItems(userId, rows, changes.deletes);
-  if (stored === 'id_taken') return fail(409, 'id_taken', { id: 'taken' });
-  return { ok: true, value: stored };
+  return written(
+    await deps.store.writePlannedMealItems(userId, rows, changes.deletes, containers.value),
+  );
 }
 
 /**
@@ -219,6 +274,8 @@ export async function savePlanWorkoutChanges(
 ): Promise<Result<PlannedWorkout[]>> {
   const invalid = checkDates(changes, deps.now());
   if (invalid) return { ok: false, failure: invalid };
+  const containers = await containerWrites(deps, userId, changes, 'training');
+  if (!containers.ok) return containers;
 
   const linked = await linkPlannedWorkouts(
     deps,
@@ -242,7 +299,7 @@ export async function savePlanWorkoutChanges(
     }
   }
 
-  const stored = await deps.store.writePlannedWorkouts(userId, rows, changes.deletes);
-  if (stored === 'id_taken') return fail(409, 'id_taken', { id: 'taken' });
-  return { ok: true, value: stored };
+  return written(
+    await deps.store.writePlannedWorkouts(userId, rows, changes.deletes, containers.value),
+  );
 }

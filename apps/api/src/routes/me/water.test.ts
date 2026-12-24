@@ -151,6 +151,8 @@ describe('GET /me/water (spec 023 AC1, AC3, AC7)', () => {
       inputMethod: 'activity',
       programSessionId: null,
       plannedWorkoutId: null,
+      importPlatform: null,
+      originName: null,
       exercises: [],
       recordedAt: at(-3600),
       deleted: false,

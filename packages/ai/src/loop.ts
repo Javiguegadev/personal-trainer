@@ -30,6 +30,13 @@ export interface StructuredToolLoop<T> {
   handleTool: ToolHandler;
   /** The whole loop, every call included. */
   timeoutMs: number;
+  /**
+   * One call's own time limit, when longer than the client's 30 s (spec 025c: Opus writing a week's
+   * menu). The SDK retries a call that timed out; `timeoutMs` still ends the loop.
+   */
+  callTimeoutMs?: number;
+  /** Aborts the loop from outside (an AI job's time is up, spec 028). */
+  signal?: AbortSignal;
   /** Disables the thinking (spec 019 AC14, the assistant's switch); absent: the feature's default. */
   thinkingOff?: boolean;
 }
@@ -94,6 +101,9 @@ export async function runStructuredToolLoop<T>(
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), loop.timeoutMs);
+  const abort = () => controller.abort();
+  if (loop.signal?.aborted) controller.abort();
+  loop.signal?.addEventListener('abort', abort, { once: true });
   const tools = loop.answerTool
     ? [...loop.tools, answerToolFor(loop.schema, loop.answerTool.description)]
     : loop.tools;
@@ -121,7 +131,9 @@ export async function runStructuredToolLoop<T>(
             ...(tools.length ? { tools } : {}),
             messages,
           },
-          { signal: controller.signal },
+          loop.callTimeoutMs === undefined
+            ? { signal: controller.signal }
+            : { signal: controller.signal, timeout: loop.callTimeoutMs },
         );
       } catch (error) {
         if (controller.signal.aborted) return fail('error', 'time-out');
@@ -208,5 +220,6 @@ export async function runStructuredToolLoop<T>(
     }
   } finally {
     clearTimeout(timer);
+    loop.signal?.removeEventListener('abort', abort);
   }
 }

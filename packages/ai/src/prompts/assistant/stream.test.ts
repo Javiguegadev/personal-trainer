@@ -18,7 +18,7 @@ const reading: AssistantReading = {
 
 const INPUT: AssistantAskInput = {
   context: AssistantContextSchema.parse({
-    version: 'assistant-v1',
+    version: 'assistant-v2',
     locale: 'es',
     units: 'metric',
     today: '2026-12-02',
@@ -48,6 +48,7 @@ const INPUT: AssistantAskInput = {
     },
     review: null,
     weightTrend: null,
+    memories: [],
   }),
   history: [],
   topic: null,

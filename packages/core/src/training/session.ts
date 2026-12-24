@@ -11,8 +11,9 @@ import {
   type WorkoutDraftUnresolved,
 } from '@pt/contracts';
 import { NO_BESTS, addToBests, lastRest, newBests, type NewRecord } from './bests';
-import { restoreSessionVolume, type SessionReadiness } from '../checkin/adjust';
+import { restoreSessionVolume, type SessionDeload, type SessionReadiness } from '../checkin/adjust';
 import { EMPTY_SET, setForTracking, setMatchesTracking, withPlaceholder } from './sets';
+import { gymInputMethod } from './view';
 
 /**
  * The live session (spec 009 AC6–AC13): a pure reducer, persisted on the device by the app, so a
@@ -49,6 +50,8 @@ export interface LiveExercise {
   bestsBefore: PersonalBests;
   /** "Última vez" line (AC7). */
   last: { localDate: string; sets: SetValues[] } | null;
+  /** "Objetivo: 62,5 kg": the accepted weekly change it starts with (spec 031 AC11). */
+  target?: Pick<SetValues, 'weightKg' | 'reps' | 'durationS'> | null;
   sets: LiveSet[];
 }
 
@@ -97,6 +100,8 @@ export interface LiveSession {
   rest: RestTimer | null;
   /** The readiness adjustment made at start (spec 011 AC7); absent or null when there is none. */
   readiness?: SessionReadiness | null;
+  /** The lighter week it started in (spec 031 AC12); absent or null when there is none. */
+  deload?: SessionDeload | null;
   /** A draft of the sentence shortcut (spec 012); absent in every other session. */
   textDraft?: TextDraftState | null;
   /**
@@ -223,6 +228,7 @@ function replaceExercise(
   return {
     ...exercise,
     ...shell,
+    target: null,
     sets: exercise.sets.map((set, i) => {
       const values = setForTracking(set.values, to.tracking);
       const keep = set.completedAt !== null && setMatchesTracking(values, to.tracking);
@@ -615,7 +621,7 @@ export function editWorkout(
     version: 1,
     id: workout.id,
     mode: 'edit',
-    inputMethod: workout.inputMethod === 'activity' ? 'manual' : workout.inputMethod,
+    inputMethod: gymInputMethod(workout.inputMethod),
     programSessionId: workout.programSessionId,
     plannedWorkoutId: workout.plannedWorkoutId,
     localDate: workout.localDate,

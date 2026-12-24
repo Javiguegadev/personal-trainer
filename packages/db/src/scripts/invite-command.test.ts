@@ -23,6 +23,19 @@ describe('beta:invite arguments (spec 018 AC9)', () => {
     expect(parseInviteCommand(['list'])).toEqual({ action: 'list' });
   });
 
+  it('marks and unmarks a lab account (spec 028 AC11)', () => {
+    expect(parseInviteCommand(['lab', 'Ana@Example.com'])).toEqual({
+      action: 'lab',
+      email: 'ana@example.com',
+    });
+    expect(parseInviteCommand(['unlab', 'ana@example.com'])).toEqual({
+      action: 'unlab',
+      email: 'ana@example.com',
+    });
+    expect(parseInviteCommand(['lab', 'ana@example.com', 'x'])).toHaveProperty('error');
+    expect(parseInviteCommand(['lab', 'ana'])).toHaveProperty('error');
+  });
+
   it('refuses a wrong command, a wrong email, extra arguments and a long note', () => {
     expect(parseInviteCommand([])).toHaveProperty('error');
     expect(parseInviteCommand(['invite', 'ana@example.com'])).toHaveProperty('error');

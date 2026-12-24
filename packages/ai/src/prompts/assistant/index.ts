@@ -18,6 +18,7 @@ import {
 } from '@pt/core';
 import type { AiUsage, CreateMessage } from '../../client';
 import { runStructuredToolLoop } from '../../loop';
+import { memoriesBlock } from '../memory/notes';
 
 /**
  * What each safety signal is (spec 015), shared with the voice commands (spec 021) so both read the
@@ -153,10 +154,14 @@ export interface AssistantAskInput {
 
 /** Only the request's facts, after the cached prefix: the language, the slice, the history, the question. */
 export function assistantUserText(input: AssistantAskInput): string {
+  // The memories have their own block, only when there are some (spec 032 AC14).
+  const { memories, ...context } = input.context;
+  const notes = memoriesBlock('assistant', memories);
   const history = input.history.length ? JSON.stringify(input.history) : '(none)';
   return [
     `Answer in ${LANGUAGE[input.context.locale]}.`,
-    `<context>\n${JSON.stringify(input.context)}\n</context>`,
+    `<context>\n${JSON.stringify(context)}\n</context>`,
+    ...(notes ? [notes] : []),
     ...(input.topic ? [`Asked from the screen: ${input.topic}`] : []),
     `<history>\n${history}\n</history>`,
     `<question>\n${input.question}\n</question>`,

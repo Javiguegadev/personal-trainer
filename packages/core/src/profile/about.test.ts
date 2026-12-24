@@ -34,6 +34,7 @@ const profile: Profile = {
   week: EMPTY_WEEK,
   trainingExperience: null,
   equipmentAccess: null,
+  injuryAreas: [],
   energyCalibrationKcal: -100,
 };
 

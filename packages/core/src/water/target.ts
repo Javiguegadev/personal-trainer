@@ -49,9 +49,10 @@ export type WaterLoggedSession = Pick<Workout, 'localDate' | 'kind' | 'minutes' 
 export type WaterPlannedSession = Pick<PlannedWorkout, 'localDate' | 'kind' | 'minutes'>;
 
 /**
- * The sessions and activities of a day as the formula reads them (AC2): the logged ones when the day
- * has any, otherwise the planned ones (spec 013), so a session never counts twice. On a past day only
- * the logged ones count: a plan not done was not trained (D5).
+ * The sessions and activities of a day as the formula reads them (AC2): the logged ones, and the planned
+ * ones (spec 013) of a kind the day has nothing logged of, so a session never counts twice and an
+ * imported walk does not hide tonight's football (spec 027 D19). On a past day only the logged ones
+ * count: a plan not done was not trained (D5).
  */
 export function waterTrainingItems(input: {
   date: string;
@@ -61,18 +62,17 @@ export function waterTrainingItems(input: {
   activities: readonly PlannedActivity[];
 }): WaterTrainingItem[] {
   const logged = input.logged.filter((w) => w.localDate === input.date);
-  if (logged.length > 0) {
-    return logged.map((w) => ({
-      minutes: w.minutes,
-      intensity:
-        w.sessionRpe !== null
-          ? intensityOfRpe(w.sessionRpe)
-          : (profileActivity(input.activities, w.kind)?.intensity ?? 'moderate'),
-    }));
-  }
-  if (input.date < input.today) return [];
-  return input.planned
-    .filter((p) => p.localDate === input.date)
+  const done = logged.map((w) => ({
+    minutes: w.minutes,
+    intensity:
+      w.sessionRpe !== null
+        ? intensityOfRpe(w.sessionRpe)
+        : (profileActivity(input.activities, w.kind)?.intensity ?? 'moderate'),
+  }));
+  if (input.date < input.today) return done;
+  const loggedKinds = new Set(logged.map((w) => w.kind));
+  const planned = input.planned
+    .filter((p) => p.localDate === input.date && !loggedKinds.has(p.kind))
     .map((p) => {
       const activity = profileActivity(input.activities, p.kind);
       return {
@@ -80,6 +80,7 @@ export function waterTrainingItems(input: {
         intensity: activity?.intensity ?? 'moderate',
       };
     });
+  return [...done, ...planned];
 }
 
 /** Why the user gets no computed target (AC3); `pregnancy` first, its line names the midwife. */

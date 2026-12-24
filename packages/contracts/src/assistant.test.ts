@@ -6,9 +6,10 @@ import {
   AssistantLabsResponseSchema,
   AssistantReadingSchema,
   AssistantStreamEventSchema,
-  GuidelinePassageIdSchema,
+  COACH_LIMITS,
 } from './assistant';
 import { CappedFeatureSchema } from './entitlements';
+import { GuidelinePassageIdSchema } from './knowledge';
 
 const request = { question: '¿Por qué tengo este objetivo?', today: '2026-11-26' };
 
@@ -20,6 +21,7 @@ describe('AssistantAskRequestSchema (spec 015 AC2, AC4)', () => {
       topic: null,
       locale: 'es',
       thinking: 'adaptive',
+      coach: false,
     });
   });
 
@@ -132,8 +134,8 @@ describe('AssistantAskResponseSchema (spec 015 AC3, AC11, AC15)', () => {
     expect(AssistantAskResponseSchema.parse(support)).toEqual(support);
   });
 
-  it('refuses an answer over 700 characters and an unknown source', () => {
-    const long = { ...reply, text: 'x'.repeat(ASSISTANT_LIMITS.answerMax + 1) };
+  it('refuses an answer over the longest one (of the coach, spec 033) and an unknown source', () => {
+    const long = { ...reply, text: 'x'.repeat(COACH_LIMITS.answerMax + 1) };
     expect(AssistantAskResponseSchema.safeParse(long).success).toBe(false);
     const unknown = { ...reply, citations: [{ passageId: 'g-energy-01', sourceId: 'blog' }] };
     expect(AssistantAskResponseSchema.safeParse(unknown).success).toBe(false);
@@ -179,7 +181,7 @@ describe('AssistantStreamEventSchema (spec 019 AC1, AC5)', () => {
     expect(AssistantStreamEventSchema.safeParse({ type: 'sentence', text: '' }).success).toBe(
       false,
     );
-    const long = { type: 'sentence', text: 'x'.repeat(ASSISTANT_LIMITS.answerMax + 1) };
+    const long = { type: 'sentence', text: 'x'.repeat(COACH_LIMITS.answerMax + 1) };
     expect(AssistantStreamEventSchema.safeParse(long).success).toBe(false);
     expect(AssistantStreamEventSchema.safeParse({ type: 'token', text: 'Tu' }).success).toBe(false);
   });

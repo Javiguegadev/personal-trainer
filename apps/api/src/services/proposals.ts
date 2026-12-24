@@ -41,6 +41,7 @@ import type {
 } from '../deps';
 import { resolveFoods, type Catalog } from './foods';
 import { linkPlannedWorkouts, overDayLimit, plannedMealRows } from './plan';
+import { pushNotice } from './push';
 import { loggableExercises } from './training';
 
 /**
@@ -174,7 +175,11 @@ async function routineContent(
     });
   }
   const { name, origin, templateKey, sessions } = program;
-  return { kind: 'routine', program: { name, origin, templateKey, sessions }, base: payload.base };
+  return {
+    kind: 'routine',
+    program: { name, origin, templateKey, aiJobId: null, sessions },
+    base: payload.base,
+  };
 }
 
 /** `POST /pro/clients/{clientId}/proposals` (AC11–AC13, AC18 limit, AC21). */
@@ -228,6 +233,7 @@ export async function createProposal(
   );
   if (stored === 'not_found') return NOT_FOUND;
   if (stored === 'proposals_limit') return failure(409, 'proposals_limit');
+  deps.background(pushNotice(deps, clientId, { kind: 'proposal', id: stored.id }));
   return { proposal: toProProposal(stored) };
 }
 
@@ -379,6 +385,7 @@ async function routineApplication(
     name: program.name,
     origin: program.origin,
     templateKey: program.templateKey,
+    aiJobId: null,
     sessions: program.sessions.map((s) => ({
       id: s.id,
       name: s.name,

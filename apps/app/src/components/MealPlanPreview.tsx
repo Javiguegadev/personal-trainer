@@ -16,7 +16,7 @@ import {
 } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -43,6 +43,10 @@ interface MealPlanPreviewProps {
   onAnother: (date: string) => void;
   /** Shown above the buttons (why nothing can be added). */
   notice: string | null;
+  /** The AI menu's lines (spec 025 part c): why it is the free menu, "Orientativo", the preference. */
+  lines?: ReactNode;
+  /** The AI's reason per day (AC10), by date; a day changed on the device has none. */
+  reasons?: Readonly<Record<string, string>>;
   onAccept: () => void;
   onBack: () => void;
 }
@@ -62,6 +66,8 @@ export function MealPlanPreview({
   onRemove,
   onAnother,
   notice,
+  lines,
+  reasons,
   onAccept,
   onBack,
 }: MealPlanPreviewProps) {
@@ -88,6 +94,7 @@ export function MealPlanPreview({
         {p.title}
       </AppText>
       <AppText tone="muted">{p.intro}</AppText>
+      {lines}
       {plan.notes.map((note) => (
         <NoteLine key={noteKey(note)} note={note} />
       ))}
@@ -95,6 +102,7 @@ export function MealPlanPreview({
         <DayCard
           key={day.localDate}
           day={day}
+          reason={reasons?.[day.localDate] ?? null}
           changing={changing?.date === day.localDate ? changing : null}
           onChange={(mealType) => onChange(day.localDate, mealType)}
           onPickAlternative={onPickAlternative}
@@ -138,6 +146,7 @@ function NoteLine({ note }: { note: MealPlanNote }) {
 
 function DayCard({
   day,
+  reason,
   changing,
   onChange,
   onPickAlternative,
@@ -146,6 +155,7 @@ function DayCard({
   onAnother,
 }: {
   day: MealPlanDay;
+  reason: string | null;
   changing: OpenAlternatives | null;
   onChange: (mealType: MealType) => void;
   onPickAlternative: (alternative: MealPlanAlternative) => void;
@@ -158,6 +168,15 @@ function DayCard({
   const dayName = formatWeekdayLongDay(day.localDate, locale);
   return (
     <Card title={dayName} testID={`meal-plan-day-${day.localDate}`}>
+      {reason ? (
+        <AppText
+          tone="muted"
+          accessibilityLabel={format(t.mealPlan.ai.reasonLabel, { reason })}
+          testID={`meal-plan-reason-${day.localDate}`}
+        >
+          {reason}
+        </AppText>
+      ) : null}
       {day.keptMealTypes.length > 0 ? (
         <AppText tone="muted" testID="meal-plan-kept">
           {format(p.kept, {

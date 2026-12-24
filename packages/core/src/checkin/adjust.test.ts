@@ -9,7 +9,13 @@ import {
   type LiveSession,
 } from '../training/session';
 import { EMPTY_SET } from '../training/sets';
-import { adjustSessionForReadiness, canTrainNormally, restoreSessionVolume } from './adjust';
+import {
+  adjustSessionForReadiness,
+  canTrainNormally,
+  deloadWeight,
+  lightenSession,
+  restoreSessionVolume,
+} from './adjust';
 import { dayReadiness } from './readiness';
 
 const TODAY = '2026-11-23';
@@ -311,5 +317,70 @@ describe('the adjustment only ever removes (spec 011 Safety "Never more", "Minim
     expect(live.exercises).toHaveLength(4);
     // Four exercises left: a low day removes a set from each and keeps them all.
     expect(setCounts(adjustSessionForReadiness(live, LOW, TODAY))).toEqual([2, 2, 2, 2]);
+  });
+});
+
+describe('lightenSession (spec 031 AC12)', () => {
+  const week = { from: TODAY, to: '2026-11-29' };
+  const weights = (session: LiveSession) =>
+    session.exercises.map((e) => e.sets.map((s) => s.placeholder?.weightKg));
+
+  it('takes one set from the exercises with 3 or more, and 10 % of the weight', () => {
+    const light = lightenSession(routineSession([3, 2]), week, TODAY, 'metric');
+    // 40, 41, 42 → 36 → 35; 36.9 → 35
+    expect(weights(light)).toEqual([
+      [35, 35],
+      [35, 35],
+    ]);
+    expect(light.deload).toMatchObject({ to: '2026-11-29' });
+    expect(canTrainNormally(light)).toBe(true);
+  });
+
+  it('steps down in the unit of the user, and never to zero', () => {
+    expect(deloadWeight(60, 'metric')).toBe(52.5);
+    expect(deloadWeight(100, 'metric')).toBe(90);
+    expect(deloadWeight(2.5, 'metric')).toBe(2.5);
+    expect(deloadWeight(61.23, 'imperial')).toBe(54.43); // 135 lb → 121.5 → 120 lb
+  });
+
+  it('cuts once with a low readiness the same day', () => {
+    const light = lightenSession(routineSession([3, 3, 3, 3, 4]), week, TODAY, 'metric');
+    const adjusted = adjustSessionForReadiness(light, LOW, TODAY);
+    expect(setCounts(adjusted)).toEqual([2, 2, 2, 2]);
+    const reduced = adjustSessionForReadiness(light, REDUCED, TODAY);
+    expect(setCounts(reduced)).toEqual([2, 2, 2, 2, 3]);
+  });
+
+  it('gives everything back with "Entrenar normal"', () => {
+    const start = routineSession([3, 3, 3, 3, 4]);
+    const light = lightenSession(start, week, TODAY, 'metric');
+    const normal = restoreSessionVolume(adjustSessionForReadiness(light, LOW, TODAY));
+    expect(normal.exercises).toEqual(start.exercises);
+    expect(normal.deload).toBeNull();
+    expect(lightenSession(normal, week, TODAY, 'metric')).toBe(normal);
+  });
+
+  it('hides the target of each exercise until "Entrenar normal"', () => {
+    const routine = routineSession([3, 3]);
+    const target = { weightKg: 60, reps: 8, durationS: null };
+    const start = {
+      ...routine,
+      exercises: routine.exercises.map((e, i) => (i === 0 ? { ...e, target } : e)),
+    };
+    const light = lightenSession(start, week, TODAY, 'metric');
+    expect(light.exercises[0]!.target).toBeNull();
+    expect(restoreSessionVolume(light).exercises).toEqual(start.exercises);
+  });
+
+  it('leaves every other session as it is', () => {
+    const start = routineSession([3]);
+    for (const [session, deload] of [
+      [start, null],
+      [start, { from: '2026-11-10', to: '2026-11-16' }],
+      [{ ...start, mode: 'manual' as const }, week],
+      [{ ...start, inputMethod: 'repeat' as const }, week],
+    ] as const) {
+      expect(lightenSession(session, deload, TODAY, 'metric')).toBe(session);
+    }
   });
 });

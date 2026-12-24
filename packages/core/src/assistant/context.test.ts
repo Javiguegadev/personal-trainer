@@ -18,7 +18,7 @@ describe('assistantContext (AC5, AC20)', () => {
   it('builds a slice the contract accepts', () => {
     const slice = context();
     expect(AssistantContextSchema.parse(slice)).toEqual(slice);
-    expect(slice.version).toBe('assistant-v1');
+    expect(slice.version).toBe('assistant-v2');
     expect(slice.today).toBe(TODAY);
   });
 
@@ -42,6 +42,17 @@ describe('assistantContext (AC5, AC20)', () => {
       ['strength', 'moderate', [1, 3, 5]],
       ['sport', 'hard', [4, 7]],
     ]);
+  });
+
+  it('carries the confirmed memories, none about food with the numbers hidden (spec 032)', () => {
+    const memories = [
+      { category: 'food' as const, text: 'Le gusta el picante' },
+      { category: 'training' as const, text: 'Prefiere mancuernas' },
+    ];
+    expect(context().memories).toEqual([]);
+    expect(context({ memories }).memories).toEqual(memories);
+    const hidden = context({ memories, profile: profile({ safetyFlags: ['ed_soft_stop'] }) });
+    expect(hidden.memories).toEqual([memories[1]]);
   });
 
   it('leaves out the name, email, birth date and injury text (AC20)', () => {

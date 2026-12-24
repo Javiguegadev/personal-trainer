@@ -11,6 +11,9 @@ import {
   type AssistantAskResponse,
   type AssistantContext,
   type AssistantThinking,
+  type CoachReply,
+  type CoachUnavailable,
+  type PlanId,
   type Profile,
 } from '@pt/contracts';
 import {
@@ -22,6 +25,7 @@ import {
   assistantReply,
   assistantReplyStart,
   assistantStreamedReply,
+  coachOffered,
   createAnswerReleaser,
   assistantSafetySignals,
   latestPerDay,
@@ -36,9 +40,16 @@ import {
   type AssistantReplyResult,
 } from '@pt/core';
 import type { AiUsageRecord, AuthUser, Deps, MeRecord } from '../deps';
-import { recordAiCall, recordAiFailure } from './ai-budget';
+import { AiBudgetRefusal, budgetAllows, recordAiCall, recordAiFailure } from './ai-budget';
+import {
+  loadCoachPerson,
+  streamCoachQuestion,
+  type CoachCatalogSources,
+  type CoachEvents,
+} from './coach';
 import { raiseEdSoftStop } from './safety';
-import { dailyCap } from './entitlements';
+import { premiumUsageCap, dailyCap, planOf } from './entitlements';
+import { memoryNotes } from './memory';
 import { effectiveMe } from './targets';
 
 /** One question answered, before the API adds the flag change and the count (spec 015). */
@@ -219,17 +230,23 @@ async function buildContext(
   request: Pick<AssistantAskRequest, 'today' | 'locale'>,
 ) {
   const { today, locale } = request;
-  const [weights, mealItems, workouts, program, plan, checkins, reviews] = await Promise.all([
-    // Two windows of the trend; the first also holds the 7 days of the low-BMI recovery rule.
-    deps.store.listWeights(userId, addDays(today, -(2 * WEIGHT_TREND_RULES.windowDays - 1)), today),
-    deps.store.listMealItems(userId, today, today),
-    // The rotation reads the latest routine session, as the app's cached log (spec 010 AC19).
-    deps.store.listWorkouts(userId, addDays(today, -(WORKOUT_LIMITS.cacheDays - 1)), today),
-    deps.store.getProgram(userId),
-    deps.store.listPlan(userId, today, today),
-    deps.store.listCheckins(userId, addDays(today, -USUAL_SLEEP.days), today),
-    deps.store.listWeeklyReviews(userId, 1),
-  ]);
+  const [weights, mealItems, workouts, program, plan, checkins, reviews, memories] =
+    await Promise.all([
+      // Two windows of the trend; the first also holds the 7 days of the low-BMI recovery rule.
+      deps.store.listWeights(
+        userId,
+        addDays(today, -(2 * WEIGHT_TREND_RULES.windowDays - 1)),
+        today,
+      ),
+      deps.store.listMealItems(userId, today, today),
+      // The rotation reads the latest routine session, as the app's cached log (spec 010 AC19).
+      deps.store.listWorkouts(userId, addDays(today, -(WORKOUT_LIMITS.cacheDays - 1)), today),
+      deps.store.getProgram(userId),
+      deps.store.listPlan(userId, today, today),
+      deps.store.listCheckins(userId, addDays(today, -USUAL_SLEEP.days), today),
+      deps.store.listWeeklyReviews(userId, 1),
+      memoryNotes(deps, userId),
+    ]);
   const targets = me.targets ? targetsOnly(me.targets) : null;
   const daily = latestPerDay(checkins);
   const checkin = daily.find((c) => c.localDate === today) ?? null;
@@ -253,6 +270,7 @@ async function buildContext(
     usualSleepMinutes: usualSleep(daily, today),
     review: reviews[0] ?? null,
     weights,
+    memories,
   });
   return { context, weights };
 }
@@ -273,8 +291,45 @@ function usageRecord(answer: AssistantAnswer & { usage: AiUsage }): AiUsageRecor
   };
 }
 
+/** Whether the coach takes a question (spec 033 AC1, AC2, AC4). */
+interface CoachGate {
+  plan: PlanId;
+  /** The coach is asked first. */
+  open: boolean;
+  /** Said on the screen; null when the coach is not offered, without a reason (AC4). */
+  unavailable: CoachUnavailable | null;
+  remaining: number;
+}
+
+/** Null when the app did not ask for the coach or the plan has none: the reply never mentions it. */
+async function coachGate(
+  deps: Deps,
+  user: AuthUser,
+  request: AssistantAskRequest,
+  profile: Profile,
+): Promise<CoachGate | null> {
+  if (!request.coach) return null;
+  const plan = await planOf(deps, user);
+  const { cap, allowed, remaining } = await premiumUsageCap(deps, user.userId, plan, 'coach');
+  if (cap === 0) return null;
+  const closed = (unavailable: CoachUnavailable | null): CoachGate => ({
+    plan,
+    open: false,
+    unavailable,
+    remaining,
+  });
+  if (!coachOffered(profile.safetyFlags)) return closed(null);
+  if (skipsModel(assistantSafetySignals(request.question))) return closed(null);
+  if (!allowed) return closed('cap');
+  if (!(await budgetAllows(deps, 'premium'))) return closed('budget');
+  return { plan, open: true, unavailable: null, remaining };
+}
+
 /** A question ready for the model: the cap read and the slice built (AC5, AC15). */
 interface PreparedQuestion {
+  me: MeRecord;
+  profile: Profile;
+  coach: CoachGate | null;
   cap: Awaited<ReturnType<typeof dailyCap>>;
   context: AssistantContext;
   weights: Awaited<ReturnType<typeof buildContext>>['weights'];
@@ -282,23 +337,27 @@ interface PreparedQuestion {
 
 /**
  * Before the model (spec 015; spec 019 AC1): a profile is needed, and the cap stops a question only
- * when it needs the model, so a support or crisis reply is never stopped by it.
+ * when it needs the model, so a support or crisis reply is never stopped by it. A coach that can answer
+ * has its own cap (spec 033 AC2): only the streamed route asks for it.
  */
 async function prepareQuestion(
   deps: Deps,
-  userId: string,
+  user: AuthUser,
   request: AssistantAskRequest,
+  withCoach: boolean,
 ): Promise<PreparedQuestion | 'no_profile' | 'cap_reached'> {
+  const { userId } = user;
   const me = await effectiveMe(deps, userId);
   const profile = me.profile;
   if (!profile) return 'no_profile';
 
   const cap = await dailyCap(deps, userId, 'assistant', { answeredOnly: true });
   const needsModel = !skipsModel(assistantSafetySignals(request.question));
-  if (needsModel && !cap.allowed) return 'cap_reached';
+  const coach = withCoach ? await coachGate(deps, user, request, profile) : null;
+  if (needsModel && !cap.allowed && !coach?.open) return 'cap_reached';
 
   const { context, weights } = await buildContext(deps, userId, profile, me, request);
-  return { cap, context, weights };
+  return { me, profile, coach, cap, context, weights };
 }
 
 /**
@@ -312,6 +371,7 @@ async function finishQuestion(
   request: AssistantAskRequest,
   prepared: PreparedQuestion,
   answer: AssistantAnswer,
+  coach?: CoachReply,
 ): Promise<AssistantAskResponse> {
   if (answer.usage) {
     await recordAiCall(deps, userId, usageRecord({ ...answer, usage: answer.usage }));
@@ -324,7 +384,12 @@ async function finishQuestion(
   return {
     ...answer.reply,
     flagsChanged,
-    remainingToday: Math.max(0, prepared.cap.remaining - (answer.usage ? 1 : 0)),
+    // A coach answer counts against its own cap (spec 033 AC5).
+    remainingToday: Math.max(
+      0,
+      prepared.cap.remaining - (answer.usage && !coach?.answered ? 1 : 0),
+    ),
+    ...(coach ? { coach } : {}),
   };
 }
 
@@ -356,7 +421,7 @@ export async function askAssistant(
   user: AuthUser,
   request: AssistantAskRequest,
 ): Promise<AskAssistantResult> {
-  const prepared = await prepareQuestion(deps, user.userId, request);
+  const prepared = await prepareQuestion(deps, user, request, false);
   if (typeof prepared === 'string') return prepared;
   let answer: AssistantAnswer;
   try {
@@ -374,34 +439,90 @@ export async function askAssistant(
 }
 
 /**
- * The model's part of a streamed question: sends each checked sentence through `onSentence`, then
- * resolves with the whole response, or `ai_unavailable` when the model failed before any sentence
- * (recorded, not counted: spec 019 AC5).
+ * The model's part of a streamed question: sends each checked sentence through `onSentence` and what the
+ * coach is doing through `onStep` (spec 033 AC15), then resolves with the whole response, or
+ * `ai_unavailable` when the model failed before any sentence (recorded, not counted: spec 019 AC5).
  */
 export type AssistantStreamRun = (
-  onSentence: (sentence: string) => void,
+  events: CoachEvents,
 ) => Promise<AssistantAskResponse | 'ai_unavailable'>;
 
 /**
+ * The coach's part of a streamed question (spec 033): the whole response, or why it gave none. A failed
+ * call is recorded and does not use its cap (AC3); one the budget refused was never made.
+ */
+async function askCoach(
+  deps: Deps,
+  user: AuthUser,
+  request: AssistantAskRequest,
+  prepared: PreparedQuestion,
+  gate: CoachGate,
+  catalogs: CoachCatalogSources,
+  events: CoachEvents,
+): Promise<AssistantAskResponse | 'failed' | 'budget'> {
+  const { userId } = user;
+  const { me, profile, context } = prepared;
+  try {
+    const person = await loadCoachPerson(deps, catalogs, {
+      userId,
+      plan: gate.plan,
+      me,
+      profile,
+      context,
+      today: request.today,
+      locale: request.locale,
+    });
+    const answer = await streamCoachQuestion(deps.streamCoach, person, request, events, () =>
+      deps.now().getTime(),
+    );
+    const { foods, exercises } = answer;
+    return finishQuestion(deps, userId, request, prepared, answer, {
+      answered: true,
+      unavailable: null,
+      remainingToday: Math.max(0, gate.remaining - 1),
+      foods,
+      exercises,
+    });
+  } catch (failure) {
+    if (!(failure instanceof AiUnavailableError)) throw failure;
+    await recordAiFailure(deps, userId, failure);
+    return failure instanceof AiBudgetRefusal ? 'budget' : 'failed';
+  }
+}
+
+/**
  * `POST /me/assistant/ask/stream` (spec 019 AC1): the checks of `askAssistant` before the model, so a
- * refusal answers as JSON before any stream starts; then the run that streams the answer.
+ * refusal answers as JSON before any stream starts; then the run that streams the answer. On a premium
+ * plan the coach answers first (spec 033 AC1); when it fails with nothing shown, the assistant answers in
+ * the same request, if its own cap allows it (AC3).
  */
 export async function startAssistantStream(
   deps: Deps,
   user: AuthUser,
   request: AssistantAskRequest,
+  catalogs: CoachCatalogSources,
 ): Promise<'no_profile' | 'cap_reached' | AssistantStreamRun> {
-  const prepared = await prepareQuestion(deps, user.userId, request);
+  const prepared = await prepareQuestion(deps, user, request, true);
   if (typeof prepared === 'string') return prepared;
   const question = questionFor(deps, user, request);
-  return async (onSentence) => {
+  const { coach } = prepared;
+  return async (events) => {
+    let unavailable = coach?.unavailable ?? null;
+    if (coach?.open) {
+      const answered = await askCoach(deps, user, request, prepared, coach, catalogs, events);
+      if (typeof answered !== 'string') return answered;
+      if (answered === 'budget') unavailable = 'budget';
+      if (!prepared.cap.allowed) return 'ai_unavailable';
+      // The line on the screen must not stay on the coach's last tool (AC15).
+      events.onStep('reading');
+    }
     let answer: AssistantAnswer;
     try {
       answer = await streamAssistantQuestion(
         deps.streamAssistant,
         prepared.context,
         question,
-        onSentence,
+        events.onSentence,
         () => deps.now().getTime(),
       );
     } catch (failure) {
@@ -409,6 +530,21 @@ export async function startAssistantStream(
       await recordAiFailure(deps, user.userId, failure);
       return 'ai_unavailable';
     }
-    return finishQuestion(deps, user.userId, request, prepared, answer);
+    return finishQuestion(
+      deps,
+      user.userId,
+      request,
+      prepared,
+      answer,
+      coach
+        ? {
+            answered: false,
+            unavailable,
+            remainingToday: coach.remaining,
+            foods: [],
+            exercises: [],
+          }
+        : undefined,
+    );
   };
 }

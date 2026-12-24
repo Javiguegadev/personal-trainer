@@ -99,6 +99,7 @@ export const PROGRAM: Program = {
   name: 'Full body',
   origin: 'template',
   templateKey: 'full-body-abc',
+  aiJobId: null,
   sessions: [SESSION_A, SESSION_B, SESSION_C],
   recordedAt: '2026-11-01T09:00:00.000Z',
 };
@@ -148,6 +149,8 @@ export function workout(over: Partial<Workout> = {}): Workout {
     inputMethod: 'program',
     programSessionId: SESSION_A.id,
     plannedWorkoutId: null,
+    importPlatform: null,
+    originName: null,
     exercises: [],
     recordedAt: '2026-11-23T18:30:00.000Z',
     ...over,

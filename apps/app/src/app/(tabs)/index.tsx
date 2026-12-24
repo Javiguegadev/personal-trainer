@@ -1,13 +1,17 @@
 import { formatLongDate, profileNotices } from '@pt/core';
 import { tokens } from '@pt/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { CalibrationNotice } from '@/components/CalibrationNotice';
+import { ChallengeLine } from '@/components/ChallengeLine';
 import { CheckinRejectedNotice } from '@/components/CheckinRejectedNotice';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
+import { HealthTodayCard } from '@/components/HealthTodayCard';
+import { NotificationsTodayCard } from '@/components/NotificationsTodayCard';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
 import { SafetyNotices } from '@/components/SafetyNotices';
@@ -15,10 +19,13 @@ import { Screen } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { TodayCheckin } from '@/components/TodayCheckin';
 import { TodayFoodCard } from '@/components/TodayFoodCard';
+import { TodayMealPlanJob } from '@/components/TodayMealPlanJob';
 import { TodayProLinks } from '@/components/TodayProLinks';
+import { TodayProgramJob } from '@/components/TodayProgramJob';
 import { TodayProposals } from '@/components/TodayProposals';
 import { TodayWeek } from '@/components/TodayWeek';
 import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
+import { TrainingAdaptationCard } from '@/components/TrainingAdaptationCard';
 import { TrainingLine } from '@/components/TrainingLine';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
 import { UndoToast } from '@/components/UndoToast';
@@ -29,6 +36,7 @@ import { VoiceButton } from '@/components/VoiceButton';
 import { WaterCard } from '@/components/WaterCard';
 import { WaterRejectedNotice } from '@/components/WaterRejectedNotice';
 import { useTabToasts } from '@/components/VoiceUndoToast';
+import { requestHealthSync } from '@/hooks/useHealthSync';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { useToday } from '@/hooks/useToday';
@@ -42,7 +50,8 @@ import { setTodayView, useTodayView, type TodayView } from '@/lib/todayView';
  * data received. The daily check-in sits above the workouts (spec 011 AC1, AC4). "Día" / "Semana"
  * switches to the week view (spec 010 AC7), remembered on the device. The day view opens with the
  * weekly review while it waits for a decision (spec 014 AC1). The water card follows the targets (spec
- * 023 AC5).
+ * 023 AC5). Pulling down reads Apple Health or Health Connect and refetches what the screen shows
+ * (spec 027 AC4); the week's challenge shows once chosen (spec 036); a one-time card offers to connect them.
  */
 export default function TodayScreen() {
   const { t, locale } = useI18n();
@@ -51,8 +60,15 @@ export default function TodayScreen() {
   const view = useTodayView();
   const planActions = usePlanActions();
   const planUndo = usePlanUndo();
-  const tabToasts = useTabToasts();
+  // A voice command's undo and new records (spec 021 AC18, spec 024 AC4); "Planificar con mi rutina" and
+  // "Copiar semana" close onto the week view (spec 013 AC11, AC21).
+  const toasts = useTabToasts(
+    planUndo ? (
+      <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
+    ) : null,
+  );
   const router = useRouter();
+  const queryClient = useQueryClient();
   if (!me.data?.profile) return <BlockingState />;
 
   const { profile, targets } = me.data;
@@ -62,14 +78,13 @@ export default function TodayScreen() {
     <Screen
       testID="today-screen"
       floating={<VoiceButton />}
-      footer={
-        // A voice command's undo and new records (spec 021 AC18, spec 024 AC4); "Planificar con mi
-        // rutina" and "Copiar semana" close onto the week view (spec 013 AC11, AC21).
-        tabToasts ??
-        (planUndo ? (
-          <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
-        ) : undefined)
+      onRefresh={() =>
+        Promise.allSettled([
+          requestHealthSync('refresh'),
+          queryClient.refetchQueries({ type: 'active' }),
+        ])
       }
+      footer={toasts}
     >
       <View style={styles.header}>
         <View style={styles.headerText}>
@@ -112,7 +127,13 @@ export default function TodayScreen() {
         <>
           <TodayProLinks />
           <TodayProposals />
+          <TodayMealPlanJob profile={profile} hasTargets={targets !== null} />
+          <TodayProgramJob profile={profile} />
+          <HealthTodayCard profile={profile} />
+          <NotificationsTodayCard profile={profile} />
           <TodayReview profile={profile} today={today} />
+          <TrainingAdaptationCard profile={profile} />
+          <ChallengeLine />
           <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />
           <SafetyNotices
             notices={notices}

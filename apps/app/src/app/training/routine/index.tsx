@@ -23,6 +23,7 @@ import { Screen } from '@/components/Screen';
 import { SyncBadge } from '@/components/SyncBadge';
 import { EditFailure, VoiceEditorGone } from '@/components/VoiceEditors';
 import { useI18n } from '@/hooks/useI18n';
+import { useProgramAiEntry } from '@/hooks/useProgramAiEntry';
 import { useTheme } from '@/hooks/useTheme';
 import { useExerciseLookups } from '@/hooks/useTraining';
 import {
@@ -115,6 +116,7 @@ function RoutineScreen({
   const r = t.routine;
   const e = r.editor;
   const safety = routineSafety(profile.safetyFlags);
+  const programAi = useProgramAiEntry(profile);
 
   const close = () => {
     // A voice command's draft goes when the screen does (RoutineRoute), so it never shows "Ninguna".
@@ -271,6 +273,16 @@ function RoutineScreen({
             onPress={() => router.replace('/training/routine/new')}
             testID="routine-change"
           />
+          {/* Spec 030 AC1: an AI program in place of this routine, asked before it is replaced. */}
+          {programAi ? (
+            <Button
+              variant="ghost"
+              label={t.programAi.change}
+              accessibilityLabel={t.programAi.openLabel}
+              onPress={() => router.replace('/training/program-ai')}
+              testID="routine-change-ai"
+            />
+          ) : null}
           {confirm === 'delete' ? (
             <Notice tone="warning" message={e.deleteConfirm} testID="routine-delete-confirm">
               <View style={styles.confirm}>

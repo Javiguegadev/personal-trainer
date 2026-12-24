@@ -115,6 +115,8 @@ function workout(
     inputMethod: 'live',
     programSessionId: null,
     plannedWorkoutId: null,
+    importPlatform: null,
+    originName: null,
     exercises: [
       {
         exerciseId,

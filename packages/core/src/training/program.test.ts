@@ -208,6 +208,7 @@ const draft: ProgramDraft = {
   name: 'Rutina',
   origin: 'template',
   templateKey: 'full-body-ab',
+  aiJobId: null,
   sessions: [A, B],
 };
 
@@ -364,6 +365,7 @@ describe('programFromRequest (spec 010 AC16, AC22)', () => {
       name: 'Rutina',
       origin: 'template',
       templateKey: 'full-body-ab',
+      aiJobId: null,
       recordedAt: '2026-11-20T10:00:00.000Z',
       sessions: [
         {
@@ -429,5 +431,64 @@ describe('programFromRequest (spec 010 AC16, AC22)', () => {
     expect(programFromRequest(uuid(9), noTime, exercises)).toMatchObject({
       error: 'target_mismatch',
     });
+  });
+});
+
+describe('the next target of an exercise (spec 031 AC11)', () => {
+  const setAt = '2026-12-21T09:00:00.000Z';
+  const next = { weightKg: 62.5, reps: 8, durationS: null, setAt };
+  const withNext: ProgramSession = { ...A, exercises: [{ ...bench, next }, plank] };
+  const stats = (lastDoneAt: string): ExerciseStats => ({
+    exerciseId: bench.exerciseId!,
+    last: {
+      workoutId: uuid(50),
+      localDate: lastDoneAt.slice(0, 10),
+      sets: [{ ...EMPTY_SET, setNumber: 1, reps: 12, weightKg: 60, restS: null }],
+    },
+    bests: NO_BESTS,
+    lastDoneAt,
+  });
+  const start = (lastDoneAt: string, mode: 'live' | 'manual' = 'live') =>
+    sessionFromProgram(withNext, {
+      id: uuid(70),
+      localDate: '2026-12-22',
+      startedAt: '2026-12-22T17:00:00.000Z',
+      stats: new Map([[bench.exerciseId!, stats(lastDoneAt)]]),
+      newId: ids(),
+      mode,
+    }).exercises[0]!;
+
+  it('prefills every set until the exercise is logged after it', () => {
+    const before = start('2026-12-18T17:00:00.000Z');
+    expect(before.target).toEqual({ weightKg: 62.5, reps: 8, durationS: null });
+    expect(before.sets.map((s) => [s.placeholder?.weightKg, s.placeholder?.reps])).toEqual([
+      [62.5, 8],
+      [62.5, 8],
+      [62.5, 8],
+    ]);
+    const after = start('2026-12-21T17:00:00.000Z');
+    expect(after.target).toBeUndefined();
+    expect(after.sets[0]!.placeholder).toMatchObject({ weightKg: 60, reps: 12 });
+  });
+
+  it('does not reach a past session', () => {
+    expect(start('2026-12-18T17:00:00.000Z', 'manual').sets[0]!.placeholder?.weightKg).toBe(60);
+  });
+
+  it('survives an edit elsewhere, and goes with a new range', () => {
+    const draft: ProgramDraft = {
+      id: uuid(1),
+      name: 'R',
+      origin: 'user',
+      templateKey: null,
+      aiJobId: null,
+      sessions: [withNext],
+    };
+    const nextOf = (d: ProgramDraft) =>
+      programToRequest(d, { recordedAt: setAt, locale: 'es' }).sessions[0]!.exercises[0]!.next;
+    const patch = (p: { sets?: number; repsMax?: number }) =>
+      programReducer(draft, { type: 'updateExercise', sessionId: A.id, index: 0, patch: p });
+    expect(nextOf(patch({ sets: 4 }))).toEqual(next);
+    expect(nextOf(patch({ repsMax: 10 }))).toBeUndefined();
   });
 });

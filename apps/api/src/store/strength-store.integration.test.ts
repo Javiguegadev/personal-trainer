@@ -140,6 +140,8 @@ describe.skipIf(!enabled)('strength standing on the dev database (spec 024 AC8, 
         inputMethod: 'live',
         programSessionId: null,
         plannedWorkoutId: null,
+        importPlatform: null,
+        originName: null,
         exercises: [
           {
             exerciseId,

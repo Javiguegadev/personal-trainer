@@ -17,17 +17,22 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { authenticatedRole, authUid } from 'drizzle-orm/supabase';
+import { aiJobs } from './ai';
 import {
   activityTypeEnum,
+  bodyAreaEnum,
   equipmentEnum,
   exerciseCategoryEnum,
   exerciseOriginEnum,
   exerciseTrackingEnum,
+  healthPlatformEnum,
   muscleGroupEnum,
   programOriginEnum,
   workoutInputMethodEnum,
   workoutKindEnum,
+  plannedOriginEnum,
 } from './enums';
+import { planContainers } from './plan';
 import { proProposals } from './professional';
 import { knowledgeSources } from './food';
 import { profiles } from './profiles';
@@ -70,6 +75,11 @@ export const exercises = pgTable(
       .notNull()
       .default(sql`'{}'`),
     equipment: equipmentEnum('equipment')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    /** The body areas it loads (spec 030, curated in the catalog); empty for custom exercises. */
+    loadAreas: bodyAreaEnum('load_areas')
       .array()
       .notNull()
       .default(sql`'{}'`),
@@ -134,6 +144,13 @@ export const workouts = pgTable(
     plannedWorkoutId: uuid('planned_workout_id').references((): AnyPgColumn => plannedWorkouts.id, {
       onDelete: 'set null',
     }),
+    /**
+     * The health import (spec 027): the store it came from, its id there and the app that recorded it.
+     * Set on import and kept after an edit or a delete, so a store id is never imported twice (AC14).
+     */
+    importPlatform: healthPlatformEnum('import_platform'),
+    externalId: text('external_id'),
+    originName: text('origin_name'),
     /** Device time of the write: the later one wins, also against a delete (AC23). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -147,9 +164,25 @@ export const workouts = pgTable(
     index('workouts_user_date_idx').on(t.userId, t.localDate),
     index('workouts_user_program_session_idx').on(t.userId, t.programSessionId),
     index('workouts_user_planned_workout_idx').on(t.userId, t.plannedWorkoutId),
+    uniqueIndex('workouts_user_import_external_idx')
+      .on(t.userId, t.importPlatform, t.externalId)
+      .where(sql`${t.externalId} is not null`),
     check('workouts_minutes_range', sql`${t.minutes} between 1 and 600`),
     check('workouts_rpe_range', sql`${t.sessionRpe} is null or ${t.sessionRpe} between 1 and 10`),
     check('workouts_name_length', sql`${t.name} is null or length(${t.name}) between 1 and 60`),
+    // `::text`: the enum value is added in the same migration, which cannot use it yet
+    check(
+      'workouts_import_fields',
+      sql`(${t.externalId} is null) = (${t.importPlatform} is null) and (${t.inputMethod}::text <> 'health_import' or ${t.externalId} is not null)`,
+    ),
+    check(
+      'workouts_external_id_length',
+      sql`${t.externalId} is null or length(${t.externalId}) between 1 and 128`,
+    ),
+    check(
+      'workouts_origin_name_length',
+      sql`${t.originName} is null or length(${t.originName}) between 1 and 60`,
+    ),
     pgPolicy('workouts_select_own', {
       for: 'select',
       to: authenticatedRole,
@@ -231,6 +264,8 @@ export const workoutPrograms = pgTable(
     origin: programOriginEnum('origin').notNull(),
     /** The template it came from (`full-body-ab`); null when built by hand. */
     templateKey: text('template_key'),
+    /** The AI job that wrote it (spec 030, origin `ai`); null for any other routine. */
+    aiJobId: uuid('ai_job_id').references(() => aiJobs.id, { onDelete: 'set null' }),
     /** Device time of the write: the later one wins, also against a delete (AC22). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -307,6 +342,14 @@ export const programExercises = pgTable(
     repsMax: smallint('reps_max'),
     durationS: integer('duration_s'),
     restS: smallint('rest_s'),
+    /**
+     * An accepted weekly change (spec 031): what the next session starts with, until the exercise is
+     * logged after `next_set_at`.
+     */
+    nextWeightKg: numeric('next_weight_kg', { precision: 5, scale: 2, mode: 'number' }),
+    nextReps: smallint('next_reps'),
+    nextDurationS: integer('next_duration_s'),
+    nextSetAt: timestamp('next_set_at', { withTimezone: true }),
   },
   (t) => [
     index('program_exercises_session_id_idx').on(t.sessionId),
@@ -321,6 +364,14 @@ export const programExercises = pgTable(
       sql`${t.durationS} is null or ${t.durationS} between 1 and 10800`,
     ),
     check('program_exercises_rest_range', sql`${t.restS} is null or ${t.restS} between 0 and 900`),
+    check(
+      'program_exercises_next_range',
+      sql`(${t.nextWeightKg} is null or ${t.nextWeightKg} between 0 and 500) and (${t.nextReps} is null or ${t.nextReps} between 1 and 100) and (${t.nextDurationS} is null or ${t.nextDurationS} between 1 and 10800)`,
+    ),
+    check(
+      'program_exercises_next_set_at',
+      sql`(${t.nextSetAt} is null) = (${t.nextWeightKg} is null and ${t.nextReps} is null and ${t.nextDurationS} is null)`,
+    ),
     pgPolicy('program_exercises_select_own', {
       for: 'select',
       to: authenticatedRole,
@@ -362,6 +413,12 @@ export const plannedWorkouts = pgTable(
     proposalId: uuid('proposal_id').references((): AnyPgColumn => proProposals.id, {
       onDelete: 'set null',
     }),
+    /** The plan container it belongs to (spec 028); a write of the client keeps it. */
+    containerId: uuid('container_id').references((): AnyPgColumn => planContainers.id, {
+      onDelete: 'set null',
+    }),
+    /** Where it came from (spec 028 AC17), set by the API: by hand, an AI plan, a proposal. */
+    origin: plannedOriginEnum('origin').notNull().default('manual'),
     /** Device time of the write: the later one wins, also against a delete (AC23). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -373,6 +430,9 @@ export const plannedWorkouts = pgTable(
   },
   (t) => [
     index('planned_workouts_user_date_idx').on(t.userId, t.localDate),
+    index('planned_workouts_container_idx')
+      .on(t.containerId)
+      .where(sql`${t.containerId} is not null`),
     // The proposal's `on delete set null` finds its rows without scanning the table.
     index('planned_workouts_proposal_idx')
       .on(t.proposalId)

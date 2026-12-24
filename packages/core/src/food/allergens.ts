@@ -620,6 +620,103 @@ export function mentionsDislike(name: string, dislike: string): boolean {
   return words.length > 0 && words.every((word) => wordIn(tokens, word));
 }
 
+/**
+ * A dislike that names a whole food group (spec 025 D50): the menus leave out the group, not only the
+ * dishes whose names say the word, since no fish dish is called "pescado". A single food ("merluza",
+ * "leche") or a part of a group ("pescado azul", "carne picada") stays a dislike by name.
+ */
+export interface DislikedGroup {
+  /** The EU allergens that mark the group's dishes. */
+  tags: readonly EuAllergen[];
+  /** The diet a dish must suit: "carne" leaves the pescatarian dishes. */
+  diet: 'pescatarian' | null;
+  /** The group's foods by name, where no allergen marks it (pulses). */
+  names: readonly string[];
+}
+
+const DISLIKED_GROUPS: readonly (DislikedGroup & { words: readonly string[] })[] = [
+  { words: ['pescado', 'pescados', 'fish'], tags: ['en:fish'], diet: null, names: [] },
+  {
+    words: ['marisco', 'mariscos', 'seafood', 'shellfish'],
+    tags: ['en:crustaceans', 'en:molluscs'],
+    diet: null,
+    names: [],
+  },
+  {
+    words: ['frutos secos', 'fruto seco', 'nuts', 'tree nuts'],
+    tags: ['en:peanuts', 'en:nuts'],
+    diet: null,
+    names: [],
+  },
+  {
+    words: ['lacteos', 'lacteo', 'productos lacteos', 'dairy'],
+    tags: ['en:milk'],
+    diet: null,
+    names: [],
+  },
+  { words: ['carne', 'carnes', 'meat'], tags: [], diet: 'pescatarian', names: [] },
+  {
+    words: ['legumbres', 'legumbre', 'legumes', 'pulses'],
+    tags: [],
+    diet: null,
+    names: [
+      'lentejas',
+      'garbanzos',
+      'alubias',
+      'judias blancas',
+      'judias pintas',
+      'judias rojas',
+      'habas',
+      'frijoles',
+      'hummus',
+      'lentils',
+      'chickpeas',
+      'white beans',
+      'kidney beans',
+      'black beans',
+      'butter beans',
+      'broad beans',
+      'baked beans',
+      'houmous',
+    ],
+  },
+];
+
+/** The group a dislike names as a whole ("pescado", "la carne", "legumbres"), or null. */
+export function dislikedGroup(dislike: string): DislikedGroup | null {
+  const plain = normalizeSearchText(dislike)
+    .trim()
+    .replace(/^(el|la|los|las|the)\s+/, '');
+  const group = DISLIKED_GROUPS.find((g) => g.words.includes(plain));
+  return group ? { tags: group.tags, diet: group.diet, names: group.names } : null;
+}
+
+/** Words of an allergy that mean all meat: the catalog does not say which foods have pork or alpha-gal. */
+const MEAT_ALLERGY: readonly string[] = ['cerdo', 'porcino', 'pork', 'alfa gal', 'alpha gal'];
+
+/** A pulse allergy also covers the pulses nobody calls by that word at the table. */
+const PULSE_ALLERGY: Pick<DislikedGroup, 'tags' | 'names'> = {
+  tags: ['en:peanuts', 'en:soybeans', 'en:lupin'],
+  names: ['guisantes', 'peas', 'judias verdes', 'green beans', 'tofu', 'tempeh', 'edamame'],
+};
+
+/**
+ * The food groups an allergy names (spec 033 review): "alergia a las legumbres", "carne", "cerdo". Unlike a
+ * dislike, a group word anywhere in the phrase counts: over-excluding is the safe side.
+ */
+export function allergyGroups(allergy: string): DislikedGroup[] {
+  const tokens = tokensOf(allergy);
+  const says = (words: readonly string[]) =>
+    words.some((term) => phraseStarts(tokens, tokensOf(term)).length > 0);
+  return DISLIKED_GROUPS.filter(
+    (g) => says(g.words) || (g.words.includes('carne') && says(MEAT_ALLERGY)),
+  ).map((g) =>
+    g.words.includes('legumbre')
+      ? { ...PULSE_ALLERGY, diet: g.diet, names: [...g.names, ...PULSE_ALLERGY.names] }
+      : { tags: g.tags, diet: g.diet, names: g.names },
+  );
+}
+
 /** Curated tags of a food (allergens and traces, as Open Food Facts tags) kept to the EU 14. */
 export function euAllergensOf(tags: readonly string[]): EuAllergen[] {
   return EU_ALLERGENS.filter((allergen) => tags.includes(allergen));

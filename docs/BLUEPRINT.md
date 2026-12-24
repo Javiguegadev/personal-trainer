@@ -114,9 +114,9 @@ Dependency rules are unchanged and enforced by ESLint: `core` is pure, `contract
 | **Professionals**       | Nutritionists and trainers propose plans, routines and targets; the client accepts each (spec 022)  | none            | Beta         | Paid plan for professionals (E6) |
 | **Questions assistant** | Chat about your targets, today's session and adjustments, by text or voice message, with citations  | Eval decides    | §10          | §10                              |
 | AI memory               | The AI proposes facts worth remembering; the user confirms, edits or deletes them                   | Calling feature | §10          | §10                              |
-| **Adaptive training**   | Weekly adjustment from adherence, RPE and PRs (accept/reject)                                       | Opus (Batch)    | –            | ✅                               |
+| **Adaptive training**   | Weekly adjustment from adherence, RPE and PRs (accept/reject)                                       | Opus            | –            | ✅                               |
 | **AI coach chat**       | Open coaching on your data, plans and programs, answered with citations                             | Opus + tools    | –            | ✅                               |
-| Personal challenges     | Weekly challenges generated from your history                                                       | Haiku           | ✅           | ✅                               |
+| Personal challenges     | Weekly challenges generated from your history                                                       | none            | ✅           | ✅                               |
 
 **Voice:** Claude takes text, images and PDFs, not audio (checked 2026-11-12). A voice message in the chat
 is transcribed on the device (ADR 004) and shown to the user, and only the text reaches Claude: no new
@@ -420,6 +420,6 @@ project skills, agents and hooks in `.claude/`. See `CLAUDE.md`.
   in Spanish (E5b spec). A speech-to-text provider is the fallback and would need an ADR.
 - Which model answers the questions assistant (an eval decides between Haiku 5.5 and Opus 5.5).
 - Accuracy thresholds for plate photos (E4 spec, from a weighed reference set).
-- Where long AI jobs run. Recommended: an internal route of the API triggered by Supabase Cron / Queues.
-  Decide in the E7 spec.
+- ~~Where long AI jobs run.~~ Decided in ADR 009 (spec 028): jobs in the request's function with
+  `waitUntil`, polled by the app; scheduled work on a daily Vercel cron route.
 - App name, bundle identifiers and store accounts (Apple Developer: paid yearly; Google Play: one-time fee).

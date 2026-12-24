@@ -53,6 +53,7 @@ const routine = (over: Partial<ProgramUpsertRequest> = {}): ProgramUpsertRequest
   name: 'Rutina de inicio',
   origin: 'template',
   templateKey: 'full-body-ab',
+  aiJobId: null,
   sessions: [
     {
       id: SESSION_A,
@@ -344,6 +345,62 @@ describe('PUT /me/program/:id (spec 010 AC16, AC22)', () => {
     });
     const saved = await programOf(await put(PROGRAM, body));
     expect(saved?.sessions).toEqual([{ id: SESSION_A, name: 'A', exercises: [] }]);
+  });
+});
+
+describe('a routine from an AI program (spec 030 AC11)', () => {
+  const JOB = 'a0000000-0000-4000-8000-000000000001';
+  function job(over: Partial<(typeof t.store.aiJobs.jobs)[number]> = {}) {
+    t.store.aiJobs.jobs.push({
+      id: JOB,
+      userId: over.userId ?? 'x',
+      clientRequestId: 'c0000000-0000-4000-8000-000000000001',
+      kind: 'workout_program',
+      status: 'succeeded',
+      step: null,
+      failure: null,
+      result: null,
+      input: {},
+      snapshot: {},
+      startedAt: NOW.toISOString(),
+      finishedAt: NOW.toISOString(),
+      seenAt: null,
+      createdAt: NOW.toISOString(),
+      ...over,
+    });
+  }
+
+  it("keeps the job and the origin ai for the user's own succeeded program job", async () => {
+    job({ userId: USER_ID });
+    const saved = await programOf(
+      await put(PROGRAM, routine({ origin: 'ai', templateKey: null, aiJobId: JOB })),
+    );
+    expect(saved).toMatchObject({ origin: 'ai', aiJobId: JOB });
+    expect(await current()).toMatchObject({ origin: 'ai', aiJobId: JOB });
+  });
+
+  it("stores origin user and no job for another user's, a running or a menu job", async () => {
+    for (const [i, over] of [
+      { userId: OTHER_USER_ID },
+      { userId: USER_ID, status: 'running' as const },
+      { userId: USER_ID, kind: 'meal_plan' as const },
+    ].entries()) {
+      t.store.aiJobs.jobs = [];
+      job(over);
+      const saved = await programOf(
+        await put(
+          PROGRAM,
+          routine({ origin: 'ai', templateKey: null, aiJobId: JOB, recordedAt: at(20 + i) }),
+        ),
+      );
+      expect(saved).toMatchObject({ origin: 'user', aiJobId: null });
+    }
+  });
+
+  it('drops a job sent with another origin', async () => {
+    job({ userId: USER_ID });
+    const saved = await programOf(await put(PROGRAM, routine({ aiJobId: JOB })));
+    expect(saved).toMatchObject({ origin: 'template', aiJobId: null });
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   ActivityKindSchema,
+  BodyAreaSchema,
   CheckinSourceSchema,
   CommunityStatusSchema,
   ConsentKindSchema,
@@ -18,6 +19,9 @@ import {
   JobActivitySchema,
   LocaleSchema,
   MealTypeSchema,
+  MemoryCategorySchema,
+  MemorySourceSchema,
+  MemoryStatusSchema,
   MuscleGroupSchema,
   ProgramOriginSchema,
   QuantityUnitSchema,
@@ -36,8 +40,13 @@ import {
   ProposalKindSchema,
   ProposalStatusSchema,
   ProStatusSchema,
+  PushPlatformSchema,
   ReportReasonSchema,
   ReportResolutionSchema,
+  HealthPlatformSchema,
+  AiJobStatusSchema,
+  PlanContainerKindSchema,
+  PlannedOriginSchema,
 } from '@pt/contracts';
 import { pgEnum } from 'drizzle-orm/pg-core';
 
@@ -79,6 +88,8 @@ export const trainingExperienceEnum = pgEnum(
 );
 export const equipmentAccessEnum = pgEnum('equipment_access', values(EquipmentAccessSchema));
 export const programOriginEnum = pgEnum('program_origin', values(ProgramOriginSchema));
+/** The body areas an exercise loads and an injury screen names (spec 030). */
+export const bodyAreaEnum = pgEnum('body_area', values(BodyAreaSchema));
 export const stressLevelEnum = pgEnum('stress_level', values(StressLevelSchema));
 export const workShiftEnum = pgEnum('work_shift', values(WorkShiftSchema));
 export const checkinSourceEnum = pgEnum('checkin_source', values(CheckinSourceSchema));
@@ -96,3 +107,16 @@ export const dietOriginEnum = pgEnum('diet_origin', values(DietOriginSchema));
 export const communityStatusEnum = pgEnum('community_status', values(CommunityStatusSchema));
 export const reportReasonEnum = pgEnum('report_reason', values(ReportReasonSchema));
 export const reportResolutionEnum = pgEnum('report_resolution', values(ReportResolutionSchema));
+/** The health import (spec 027): the platform store an imported workout was read from. */
+export const healthPlatformEnum = pgEnum('health_platform', values(HealthPlatformSchema));
+/** AI jobs (spec 028, ADR 009): where a job is. */
+export const aiJobStatusEnum = pgEnum('ai_job_status', values(AiJobStatusSchema));
+/** The AI's memory (spec 032): what a memory is about, where it came from and its state. */
+export const memoryCategoryEnum = pgEnum('memory_category', values(MemoryCategorySchema));
+export const memorySourceEnum = pgEnum('memory_source', values(MemorySourceSchema));
+export const memoryStatusEnum = pgEnum('memory_status', values(MemoryStatusSchema));
+/** The plan container (spec 028): what it holds, and where a planned row came from. */
+export const planContainerKindEnum = pgEnum('plan_kind', values(PlanContainerKindSchema));
+export const plannedOriginEnum = pgEnum('planned_origin', values(PlannedOriginSchema));
+/** Notifications (spec 034): the phone a push goes to. */
+export const pushPlatformEnum = pgEnum('push_platform', values(PushPlatformSchema));

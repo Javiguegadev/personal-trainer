@@ -3,6 +3,7 @@ import {
   type ExerciseStats,
   type ExerciseTracking,
   type Locale,
+  type NextTarget,
   type Program,
   type ProgramExercise,
   type ProgramSession,
@@ -66,6 +67,7 @@ export function programFromRequest(
         sets: entry.sets,
         ...target,
         restS: entry.restS,
+        ...(entry.next ? { next: entry.next } : {}),
       });
     }
     sessions.push({ id: session.id, name: session.name, exercises: out });
@@ -75,6 +77,7 @@ export function programFromRequest(
     name: request.name,
     origin: request.origin,
     templateKey: request.templateKey,
+    aiJobId: request.aiJobId,
     sessions,
     recordedAt: request.recordedAt,
   };
@@ -96,6 +99,7 @@ export function programRequestBody(
     name: draft.name.trim(),
     origin: draft.origin,
     templateKey: draft.templateKey,
+    aiJobId: draft.aiJobId,
     sessions: draft.sessions.map((session) => ({
       id: session.id,
       name: session.name.trim(),
@@ -110,6 +114,7 @@ export function programRequestBody(
                 repsMax: e.repsMax,
                 durationS: e.durationS,
                 restS: e.restS,
+                ...(e.next ? { next: e.next } : {}),
               },
             ],
       ),
@@ -124,6 +129,7 @@ export function programToDraft(program: Program): ProgramDraft {
     name: program.name,
     origin: program.origin,
     templateKey: program.templateKey,
+    aiJobId: program.aiJobId,
     sessions: program.sessions.map((s) => ({
       ...s,
       exercises: s.exercises.map((e) => ({ ...e })),
@@ -169,9 +175,23 @@ function routinePlaceholder(exercise: ProgramExercise): SetValues {
 }
 
 /**
+ * The accepted weekly change the next session of an exercise starts with (spec 031 AC11), or null once
+ * the exercise was logged after it.
+ */
+export function pendingNext(
+  exercise: Pick<ProgramExercise, 'next'>,
+  stats: Pick<ExerciseStats, 'lastDoneAt'> | null,
+): NextTarget | null {
+  const next = exercise.next ?? null;
+  if (!next || (stats && Date.parse(stats.lastDoneAt) > Date.parse(next.setAt))) return null;
+  return next;
+}
+
+/**
  * "Empezar" on a routine session (AC18): a live session with its exercises in order and its number of
  * sets. Each set starts with last time's values for that exercise (set by set, the last one repeated),
- * or with the top of the rep range and no weight (the routine's time for time exercises). The workout
+ * or with the top of the rep range and no weight (the routine's time for time exercises). In a live
+ * session a pending weekly change (spec 031) replaces its weight, reps or time in every set. The workout
  * stores the session's id and the input method `program`.
  */
 export function sessionFromProgram(
@@ -185,7 +205,8 @@ export function sessionFromProgram(
     mode?: 'live' | 'manual';
   },
 ): LiveSession {
-  const base = startSession({ ...input, mode: input.mode ?? 'live' });
+  const mode = input.mode ?? 'live';
+  const base = startSession({ ...input, mode });
   return {
     ...base,
     inputMethod: 'program',
@@ -194,10 +215,23 @@ export function sessionFromProgram(
     exercises: session.exercises.flatMap((e) => {
       if (e.exerciseId === null) return [];
       const stats = input.stats.get(e.exerciseId) ?? null;
+      const next = mode === 'live' ? pendingNext(e, stats) : null;
       const lastSets = (stats?.last.sets ?? []).map((s) => setForTracking(s, e.tracking));
       const placeholders = Array.from(
         { length: e.sets },
         (_, i) => lastSets[i] ?? lastSets.at(-1) ?? routinePlaceholder(e),
+      ).map((values) =>
+        next
+          ? setForTracking(
+              {
+                ...values,
+                weightKg: next.weightKg ?? values.weightKg,
+                reps: next.reps ?? values.reps,
+                durationS: next.durationS ?? values.durationS,
+              },
+              e.tracking,
+            )
+          : values,
       );
       const live = newLiveExercise({
         exercise: { id: e.exerciseId, label: e.label, tracking: e.tracking },
@@ -205,7 +239,18 @@ export function sessionFromProgram(
         newId: input.newId,
         placeholders,
       });
-      return [e.restS === null ? live : { ...live, restS: e.restS }];
+      const target = next && {
+        weightKg: next.weightKg,
+        reps: next.reps,
+        durationS: next.durationS,
+      };
+      return [
+        {
+          ...live,
+          ...(e.restS === null ? {} : { restS: e.restS }),
+          ...(target ? { target } : {}),
+        },
+      ];
     }),
   };
 }
@@ -248,13 +293,24 @@ export type ProgramAction =
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
-/** Sets 1–10 and a valid rep range: a min above the max moves the max up, and the other way round. */
+/**
+ * Sets 1–10 and a valid rep range: a min above the max moves the max up, and the other way round. A new
+ * range or time drops the weekly change waiting for the old one (spec 031).
+ */
 function applyPatch(exercise: ProgramExercise, patch: ProgramTargetPatch): ProgramExercise {
   const next = { ...exercise, ...patch };
   next.sets = clamp(Math.round(next.sets), PROGRAM_LIMITS.setsMin, PROGRAM_LIMITS.setsMax);
   if (next.repsMin !== null && next.repsMax !== null && next.repsMin > next.repsMax) {
     if (patch.repsMin !== undefined) next.repsMax = next.repsMin;
     else next.repsMin = next.repsMax;
+  }
+  if (
+    next.next &&
+    (next.repsMin !== exercise.repsMin ||
+      next.repsMax !== exercise.repsMax ||
+      next.durationS !== exercise.durationS)
+  ) {
+    next.next = null;
   }
   return next;
 }

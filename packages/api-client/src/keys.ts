@@ -10,6 +10,12 @@ export const meKey = ['me'] as const;
 export const reviewKey = ['review'] as const;
 
 /**
+ * `GET /me/challenges` (spec 036): under the review's key, so those writes refetch it. What only the
+ * challenges count (water, check-ins, the plan, a recipe) refetches this one.
+ */
+export const challengesKey = [...reviewKey, 'challenges'] as const;
+
+/**
  * `GET /me/proposals`: the proposals the user received as a client (spec 022 part b). Ending a link
  * or narrowing its scopes withdraws some, so those writes refetch it.
  */

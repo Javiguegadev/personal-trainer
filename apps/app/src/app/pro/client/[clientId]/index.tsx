@@ -387,7 +387,7 @@ function Weight({ data, units }: { data: ProClientOverview; units: Units }) {
  */
 function Checkins({ data, weekStart }: { data: ProClientOverview; weekStart: string }) {
   const { t, locale } = useI18n();
-  const checkinText = useCheckinText();
+  const checkinText = useCheckinText({ onThisDevice: false });
   const k = t.pro.client;
   const end = addDays(weekStart, 6);
   const checkins = (data.training?.checkins ?? data.nutrition?.checkins ?? [])

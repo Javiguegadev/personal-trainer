@@ -9,6 +9,8 @@
  */
 import type {
   Locale,
+  PlanContainer,
+  PlanDelete,
   PlanMealChangesResponse,
   PlannedMealItem,
   PlannedWorkout,
@@ -25,6 +27,7 @@ import {
 } from '@pt/core';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
+import { challengesKey } from './keys';
 import { isRejected } from './weights';
 
 export const planKeys = {
@@ -112,7 +115,32 @@ export function withPlanRows<S extends Side>(
     : { ...plan, workouts: (next as PlannedWorkout[]).sort(sessionOrder) };
 }
 
-const EMPTY_PLAN: PlanResponse = { mealItems: [], workouts: [] };
+const containerOrder = (a: PlanContainer, b: PlanContainer) =>
+  a.fromDate.localeCompare(b.fromDate) || a.recordedAt.localeCompare(b.recordedAt);
+
+/**
+ * The plan with the containers of a write (spec 028): `upserts` stored, `removed` (ids) taken out. A plan
+ * cached by an older app has no `containers`.
+ */
+export function withPlanContainers(
+  plan: PlanResponse,
+  upserts: readonly PlanContainer[],
+  removed: ReadonlySet<string>,
+): PlanResponse {
+  if (upserts.length === 0 && removed.size === 0) return plan;
+  const written = new Set(upserts.map((c) => c.id));
+  const kept = (plan.containers ?? []).filter((c) => !written.has(c.id) && !removed.has(c.id));
+  return { ...plan, containers: [...kept, ...upserts].sort(containerOrder) };
+}
+
+const EMPTY_PLAN: PlanResponse = { mealItems: [], workouts: [], containers: [] };
+
+/** The ids of the containers a batch stores or removes. */
+const containerIds = (batch: { containers?: PlanContainer[]; containerDeletes?: PlanDelete[] }) =>
+  new Set([
+    ...(batch.containers ?? []).map((c) => c.id),
+    ...(batch.containerDeletes ?? []).map((d) => d.id),
+  ]);
 
 const touchedIds = (batch: PlanBatch<{ id: string }>) =>
   new Set([...batch.upserts.map((r) => r.id), ...batch.deletes.map((d) => d.id)]);
@@ -151,7 +179,7 @@ export function registerPlanMutations(queryClient: QueryClient, api: ApiClient):
     stored: (response: R) => RowOf<S>[],
   ) {
     type Variables = { locale: Locale; batch: PlanBatch<RowOf<S>> };
-    type Context = { previous: RowOf<S>[] };
+    type Context = { previous: RowOf<S>[]; previousContainers: PlanContainer[] };
     return {
       ...shared,
       // One write at a time with the logs of the same kind, in the order they were made.
@@ -163,13 +191,26 @@ export function registerPlanMutations(queryClient: QueryClient, api: ApiClient):
         const ids = touchedIds(batch);
         const plan = queryClient.getQueryData<PlanResponse>(planKeys.plan);
         const previous = ((plan?.[side] ?? []) as RowOf<S>[]).filter((row) => ids.has(row.id));
+        // Spec 028: the containers of the write go with its rows (a menu and its items, AC14, AC16).
+        const touched = containerIds(batch);
+        const previousContainers = (plan?.containers ?? []).filter((c) => touched.has(c.id));
         setRows(side, ids, batch.upserts);
+        queryClient.setQueryData<PlanResponse>(planKeys.plan, (current = EMPTY_PLAN) =>
+          withPlanContainers(
+            current,
+            batch.containers ?? [],
+            new Set((batch.containerDeletes ?? []).map((d) => d.id)),
+          ),
+        );
         queryClient.setQueryData(planKeys.rejected, null);
-        return { previous };
+        return { previous, previousContainers };
       },
       onError: (error: unknown, { batch }: Variables, context: Context | undefined) => {
         // Only a refusal gets here (the rest is retried): undo the whole write and say why.
         setRows(side, touchedIds(batch), context?.previous ?? []);
+        queryClient.setQueryData<PlanResponse>(planKeys.plan, (current = EMPTY_PLAN) =>
+          withPlanContainers(current, context?.previousContainers ?? [], containerIds(batch)),
+        );
         queryClient.setQueryData(planKeys.rejected, rejection(kind, error));
       },
       onSuccess: (response: R, { batch }: Variables) => {
@@ -179,7 +220,10 @@ export function registerPlanMutations(queryClient: QueryClient, api: ApiClient):
       },
       onSettled: async () => {
         if (!lastInQueue()) return;
-        await queryClient.invalidateQueries({ queryKey: planKeys.plan });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: planKeys.plan }),
+          queryClient.invalidateQueries({ queryKey: challengesKey }),
+        ]);
       },
     };
   }

@@ -1,5 +1,6 @@
 import type { DailyCheckin, Profile, Readiness } from '@pt/contracts';
 import {
+  checkinSleepSource,
   checkinToRequest,
   dayReadiness,
   latestPerDay,
@@ -70,6 +71,14 @@ export function useTodayPlan(profile: Profile): ReadinessPlan {
   }).readinessPlan;
 }
 
+/**
+ * The day's sleep as imported from Apple Health or Health Connect and not changed since (spec 027
+ * AC9): the form shows it under its chip and saves it with its source while the minutes stay.
+ */
+export function importedSleepOf(own: DailyCheckin | null | undefined): number | null {
+  return own?.source === 'health_import' ? own.sleepMinutes : null;
+}
+
 /** Saving and deleting a check-in: optimistic, queued offline in its own scope (AC14). */
 export function useCheckinActions() {
   const today = useToday();
@@ -77,7 +86,8 @@ export function useCheckinActions() {
   const remove = useDeleteCheckin();
   const now = () => new Date().toISOString();
   return {
-    save(localDate: string, answers: CheckinAnswers) {
+    /** `own` is the day's stored check-in: an imported sleep the user left as it was stays imported. */
+    save(localDate: string, answers: CheckinAnswers, own?: DailyCheckin | null) {
       const { workShift, shiftStartMinute, shiftEndMinute } = answers;
       if (
         workShift !== null &&
@@ -88,7 +98,11 @@ export function useCheckinActions() {
         // The hours chosen for a shift kind prefill it next time (AC3).
         rememberShiftHours(workShift, { startMinute: shiftStartMinute, endMinute: shiftEndMinute });
       }
-      save.mutate({ localDate, ...checkinToRequest(answers, { recordedAt: now(), today }) });
+      const sleepSource = checkinSleepSource(own ?? undefined, answers);
+      save.mutate({
+        localDate,
+        ...checkinToRequest(answers, { recordedAt: now(), today, sleepSource }),
+      });
     },
     remove(localDate: string) {
       remove.mutate({ localDate, recordedAt: now(), today });

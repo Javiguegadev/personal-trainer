@@ -15,6 +15,7 @@ const request: CheckinUpsertRequest = {
   workShift: null,
   shiftStartMinute: null,
   shiftEndMinute: null,
+  sleepSource: 'manual',
   recordedAt: '2026-11-23T07:30:00.000+01:00',
   today: '2026-11-23',
 };

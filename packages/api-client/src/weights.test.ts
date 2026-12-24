@@ -60,14 +60,15 @@ afterEach(() => onlineManager.setOnline(true));
 
 describe('withWeightDay', () => {
   const entries = [
-    { localDate: '2026-11-09', weightKg: 61, recordedAt: at(0) },
-    { localDate: '2026-11-11', weightKg: 60, recordedAt: at(0) },
+    { localDate: '2026-11-09', weightKg: 61, source: 'manual' as const, recordedAt: at(0) },
+    { localDate: '2026-11-11', weightKg: 60, source: 'manual' as const, recordedAt: at(0) },
   ];
 
   it('replaces, adds in date order and removes', () => {
     const added = withWeightDay(entries, '2026-11-10', {
       localDate: '2026-11-10',
       weightKg: 60.5,
+      source: 'manual',
       recordedAt: at(1),
     });
     expect(added.map((e) => e.localDate)).toEqual(['2026-11-09', '2026-11-10', '2026-11-11']);

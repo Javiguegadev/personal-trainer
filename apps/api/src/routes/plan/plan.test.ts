@@ -8,6 +8,7 @@ import {
   PlanResponseSchema,
   PlanWorkoutChangesResponseSchema,
   WorkoutLogResponseSchema,
+  type PlanContainer,
   type PlanDelete,
   type PlannedMealItemUpsert,
   type PlannedWorkoutUpsert,
@@ -124,6 +125,22 @@ async function postSessions(upserts: unknown[], deletes: PlanDelete[] = [], stat
   return res;
 }
 
+/** A write of the planner with its containers (spec 028). */
+async function postWithContainers(
+  path: '/me/plan/meal-items' | '/me/plan/workouts',
+  body: {
+    upserts?: unknown[];
+    deletes?: PlanDelete[];
+    containers?: PlanContainer[];
+    containerDeletes?: PlanDelete[];
+  },
+  status = 200,
+) {
+  const res = await t.call('POST', path, { upserts: [], deletes: [], ...body });
+  expect(res.status).toBe(status);
+  return res;
+}
+
 async function plan(from = addDays(TODAY, -1), to = addDays(TODAY, 28)) {
   const res = await t.call('GET', `/me/plan?from=${from}&to=${to}`);
   expect(res.status).toBe(200);
@@ -137,6 +154,7 @@ function seedRoutines() {
     name: 'Rutina',
     origin: 'user',
     templateKey: null,
+    aiJobId: null,
     sessions: [{ id: sessionId, name: 'Rutina A', exercises: [] }],
     recordedAt: at(0),
     deletedAt: null,
@@ -159,6 +177,8 @@ function seedWorkouts() {
     inputMethod: 'live',
     programSessionId: null,
     plannedWorkoutId: null,
+    importPlatform: null,
+    originName: null,
     exercises: [],
     recordedAt: '2026-11-09T19:00:00.000Z',
     deleted: false,
@@ -187,7 +207,7 @@ describe('plan routes: auth and consent (spec 013 AC24)', () => {
   });
 
   it('asks again a user who accepted the text before plans (2026-11-v9)', async () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v16');
+    expect(CONSENT_VERSION).toBe('2026-12-v23');
     await t.store.grantConsent(USER_ID, 'health_data', '2026-11-v9', NOW);
     const res = await t.call('GET', `/me/plan?from=${TODAY}&to=${TODAY}`);
     expect(res.status).toBe(403);
@@ -199,7 +219,7 @@ describe('GET /me/plan (spec 013 AC22)', () => {
   beforeEach(consent);
 
   it('is empty without a plan, and reads at most 63 days in order', async () => {
-    expect(await plan()).toEqual({ mealItems: [], workouts: [] });
+    expect(await plan()).toEqual({ mealItems: [], workouts: [], containers: [] });
     const tooBig = await t.call('GET', `/me/plan?from=${TODAY}&to=${addDays(TODAY, 64)}`);
     expect(tooBig.status).toBe(400);
     expect((await errorOf(tooBig)).fields).toEqual({ to: 'too_big' });
@@ -229,6 +249,8 @@ describe('POST /me/plan/meal-items (AC5, AC6, AC23)', () => {
         nutrients: { kcal: 154, proteinG: 13.97, carbsG: 0.33, fatG: 10.81, fiberG: 0 },
         recordedAt: at(60),
         proposalId: null,
+        containerId: null,
+        origin: 'manual',
       },
       expect.objectContaining({
         id: id(2),
@@ -406,6 +428,8 @@ describe('POST /me/plan/workouts (AC10–AC12, AC23)', () => {
       repeatWorkoutId: null,
       recordedAt: at(60),
       proposalId: null,
+      containerId: null,
+      origin: 'manual',
     });
     // The read sorts by day and start time, untimed last.
     expect((await plan()).workouts.map((w) => w.id)).toEqual([id(102), id(101), id(103), id(104)]);
@@ -592,5 +616,178 @@ describe('GET /me/export with the plan (AC25)', () => {
     ]);
     expect(exported.plan.workouts.map((w) => [w.id, w.deletedAt])).toEqual([[id(101), null]]);
     expect(exported.mealItems.map((i) => i.plannedItemId)).toEqual([id(1)]);
+  });
+});
+
+describe('plan containers and origin (spec 028 AC14–AC18)', () => {
+  beforeEach(async () => {
+    await consent();
+    seedRoutines();
+  });
+
+  const MENU = id(500);
+  const menu = (over: Partial<PlanContainer> = {}): PlanContainer => ({
+    id: MENU,
+    kind: 'meal',
+    origin: 'menu',
+    aiJobId: null,
+    fromDate: THURSDAY,
+    toDate: addDays(THURSDAY, 1),
+    recordedAt: at(60),
+    ...over,
+  });
+  const menuItems = () => [
+    eggs({ containerId: MENU }),
+    quick({ containerId: MENU, localDate: addDays(THURSDAY, 1) }),
+  ];
+
+  it('stores a menu and its items in one write; the API sets their origin; the undo removes both', async () => {
+    const res = await postWithContainers('/me/plan/meal-items', {
+      upserts: menuItems(),
+      containers: [menu()],
+    });
+    const stored = PlanMealChangesResponseSchema.parse(await res.json()).mealItems;
+    expect(stored.map((i) => [i.containerId, i.origin])).toEqual([
+      [MENU, 'menu'],
+      [MENU, 'menu'],
+    ]);
+    const read = await plan();
+    expect(read.containers).toEqual([menu()]);
+    expect(read.mealItems.map((i) => i.origin)).toEqual(['menu', 'menu']);
+    // A range that does not reach the menu's days has no container.
+    expect((await plan(addDays(TODAY, -1), TODAY)).containers).toEqual([]);
+
+    await postWithContainers('/me/plan/meal-items', {
+      deletes: [id(1), id(2)].map((i) => ({ id: i, recordedAt: at(120) })),
+      containerDeletes: [{ id: MENU, recordedAt: at(120) }],
+    });
+    expect(await plan()).toEqual({ mealItems: [], workouts: [], containers: [] });
+  });
+
+  it('ignores an origin sent by the app: a hand-made item is manual', async () => {
+    const res = await postMeals([{ ...eggs(), origin: 'professional', proposalId: id(77) }]);
+    const [item] = PlanMealChangesResponseSchema.parse(await res.json()).mealItems;
+    expect(item).toMatchObject({ containerId: null, origin: 'manual', proposalId: null });
+  });
+
+  it("refuses a container that is not one of the user's (400), and writes nothing", async () => {
+    const res = await postWithContainers(
+      '/me/plan/meal-items',
+      { upserts: [quick(), eggs({ containerId: id(501) })] },
+      400,
+    );
+    expect((await errorOf(res)).fields).toEqual({ 'upserts.1.containerId': 'not_found' });
+    // Another user's menu.
+    t.store.rows(OTHER_USER_ID).planContainers.push({ ...menu({ id: id(502) }), deletedAt: null });
+    const other = await postWithContainers(
+      '/me/plan/meal-items',
+      { upserts: [eggs({ containerId: id(502) })] },
+      400,
+    );
+    expect((await errorOf(other)).fields).toEqual({ 'upserts.0.containerId': 'not_found' });
+    // A removed menu takes no new item.
+    await postWithContainers('/me/plan/meal-items', { containers: [menu()] });
+    await postWithContainers('/me/plan/meal-items', {
+      containerDeletes: [{ id: MENU, recordedAt: at(90) }],
+    });
+    await postWithContainers(
+      '/me/plan/meal-items',
+      { upserts: [eggs({ containerId: MENU })] },
+      400,
+    );
+    expect((await plan()).mealItems).toEqual([]);
+  });
+
+  it("answers 409 for a container id of another user's container", async () => {
+    t.store.rows(OTHER_USER_ID).planContainers.push({ ...menu(), deletedAt: null });
+    await postWithContainers('/me/plan/meal-items', { containers: [menu()] }, 409);
+  });
+
+  it('refuses a container of the other kind, and a device time far ahead', async () => {
+    const res = await postWithContainers(
+      '/me/plan/meal-items',
+      { containers: [menu({ kind: 'training' })] },
+      400,
+    );
+    expect((await errorOf(res)).fields).toEqual({ 'containers.0.kind': 'invalid' });
+    const ahead = await postWithContainers(
+      '/me/plan/meal-items',
+      { containers: [menu({ recordedAt: at(3 * 86_400) })] },
+      400,
+    );
+    expect((await errorOf(ahead)).fields).toEqual({ 'containers.0.recordedAt': 'in_future' });
+  });
+
+  it('keeps the container and origin of an edited item, and a copy is hand-made', async () => {
+    await postWithContainers('/me/plan/meal-items', { upserts: menuItems(), containers: [menu()] });
+    // Edited from its sheet: the app sends the row again, here without its container.
+    await postMeals([eggs({ recordedAt: at(120), mealType: 'lunch' })]);
+    // Copied to another day: a new id, no container.
+    await postMeals([eggs({ id: id(3), localDate: addDays(THURSDAY, 2), recordedAt: at(120) })]);
+    const items = (await plan()).mealItems;
+    expect(items.map((i) => [i.id, i.mealType, i.containerId ?? null, i.origin])).toEqual([
+      [id(1), 'lunch', MENU, 'menu'],
+      [id(2), 'lunch', MENU, 'menu'],
+      [id(3), 'dinner', null, 'manual'],
+    ]);
+  });
+
+  it('removes what is pending of a menu, keeps the rest, and the undo brings back exactly it', async () => {
+    await postWithContainers('/me/plan/meal-items', {
+      upserts: [...menuItems(), quick({ id: id(4), localDate: THURSDAY, mealType: 'breakfast' })],
+      containers: [menu()],
+    });
+    // "Quitar este menú": the pending items of the menu (the app's core lists them) and the menu.
+    const removal = { recordedAt: at(120) };
+    await postWithContainers('/me/plan/meal-items', {
+      deletes: [id(1), id(2)].map((i) => ({ id: i, ...removal })),
+      containerDeletes: [{ id: MENU, ...removal }],
+    });
+    const after = await plan();
+    expect(after.containers).toEqual([]);
+    expect(after.mealItems.map((i) => [i.id, i.origin])).toEqual([[id(4), 'manual']]);
+
+    // "Deshacer": the menu and its items again, with a later device time.
+    await postWithContainers('/me/plan/meal-items', {
+      upserts: menuItems().map((u) => ({ ...u, recordedAt: at(130) })),
+      containers: [menu({ recordedAt: at(130) })],
+    });
+    const undone = await plan();
+    expect(undone.containers).toEqual([menu({ recordedAt: at(130) })]);
+    expect(undone.mealItems.map((i) => [i.id, i.containerId ?? null])).toEqual([
+      [id(4), null],
+      [id(1), MENU],
+      [id(2), MENU],
+    ]);
+  });
+
+  it('stores a training container with the sessions; an unknown job is left out', async () => {
+    const program = menu({
+      id: id(510),
+      kind: 'training',
+      origin: 'ai',
+      aiJobId: id(511),
+    });
+    const res = await postWithContainers('/me/plan/workouts', {
+      upserts: [gymPlan({ containerId: id(510) })],
+      containers: [program],
+    });
+    const [session] = PlanWorkoutChangesResponseSchema.parse(await res.json()).workouts;
+    expect(session).toMatchObject({ containerId: id(510), origin: 'ai' });
+    expect((await plan()).containers).toEqual([{ ...program, aiJobId: null }]);
+    const wrongKind = await postWithContainers('/me/plan/workouts', { containers: [menu()] }, 400);
+    expect((await errorOf(wrongKind)).fields).toEqual({ 'containers.0.kind': 'invalid' });
+  });
+
+  it('exports the containers, removed ones with their date', async () => {
+    await postWithContainers('/me/plan/meal-items', { upserts: menuItems(), containers: [menu()] });
+    await postWithContainers('/me/plan/meal-items', {
+      containerDeletes: [{ id: MENU, recordedAt: at(120) }],
+    });
+    const exported = ExportResponseSchema.parse(await (await t.call('GET', '/me/export')).json());
+    expect(exported.plan.containers).toEqual([
+      { ...menu({ recordedAt: at(120) }), deletedAt: NOW.toISOString() },
+    ]);
+    expect(exported.plan.mealItems.map((i) => i.origin)).toEqual(['menu', 'menu']);
   });
 });

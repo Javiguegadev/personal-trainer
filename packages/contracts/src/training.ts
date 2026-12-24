@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { IsoDateSchema, LocaleSchema } from './profile';
+import { BodyAreasSchema, IsoDateSchema, LocaleSchema } from './profile';
+import { HealthPlatformSchema } from './record-source';
 
 /**
  * Limits of the exercise catalog and the workout log (spec 009). `TRAINING_LIMITS` in `profile.ts` is
@@ -147,6 +148,11 @@ export const ExerciseSchema = z.object({
   primaryMuscles: z.array(MuscleGroupSchema),
   secondaryMuscles: z.array(MuscleGroupSchema),
   equipment: z.array(EquipmentSchema),
+  /**
+   * The body areas it loads (spec 030, curated in the catalog): the AI program leaves it out when one of
+   * them is painful. Empty for custom exercises and for a catalog read before spec 030.
+   */
+  loadAreas: BodyAreasSchema.default([]),
   /** Tie-break in search; 0 for custom exercises. */
   popularity: z.number().int(),
   /** `knowledge_sources.id`; null for custom exercises. */
@@ -217,6 +223,8 @@ export type ActivityType = z.infer<typeof ActivityTypeSchema>;
 /**
  * How a workout reached the log. `program`: started from a routine session (spec 010 AC18). `text`:
  * a draft of the sentence shortcut (spec 012), typed or dictated: the app cannot tell them apart.
+ * `health_import`: read from Apple Health or Health Connect and not edited since (spec 027); an edit
+ * through `PUT /me/workouts/:id` writes `activity`, so the value means "as imported".
  */
 export const WorkoutInputMethodSchema = z.enum([
   'live',
@@ -225,6 +233,7 @@ export const WorkoutInputMethodSchema = z.enum([
   'activity',
   'program',
   'text',
+  'health_import',
 ]);
 export type WorkoutInputMethod = z.infer<typeof WorkoutInputMethodSchema>;
 
@@ -341,9 +350,17 @@ export const WorkoutSchema = z.object({
   plannedWorkoutId: z.uuid().nullable(),
   /** In session order; empty for an activity. */
   exercises: z.array(WorkoutExerciseSchema),
+  /** The store it was imported from (spec 027); kept after the user edits it. */
+  importPlatform: HealthPlatformSchema.nullable(),
+  /** The app that recorded it in the store ("Garmin Connect"), when the store names one. */
+  originName: z.string().nullable(),
   recordedAt: datetime,
 });
 export type Workout = z.infer<typeof WorkoutSchema>;
+
+/** A workout in "Descargar mis datos": an imported one carries its id in the store (spec 027 AC18). */
+export const ExportedWorkoutSchema = WorkoutSchema.extend({ externalId: z.string().nullable() });
+export type ExportedWorkout = z.infer<typeof ExportedWorkoutSchema>;
 
 export const WorkoutIdParamSchema = z.object({ id: z.uuid() });
 export const WorkoutDeleteQuerySchema = z.object({ recordedAt: datetime });
@@ -436,8 +453,8 @@ export const PROGRAM_LIMITS = {
   setsMax: 10,
 } as const;
 
-/** Where a routine comes from: a template of core, or built by hand. E7 adds `ai`. */
-export const ProgramOriginSchema = z.enum(['template', 'user']);
+/** Where a routine comes from: a template of core, built by hand, or an AI program (spec 030). */
+export const ProgramOriginSchema = z.enum(['template', 'user', 'ai']);
 export type ProgramOrigin = z.infer<typeof ProgramOriginSchema>;
 
 const programSets = z.number().int().min(PROGRAM_LIMITS.setsMin).max(PROGRAM_LIMITS.setsMax);
@@ -451,12 +468,29 @@ const programTarget = {
   restS: z.number().int().min(0).max(WORKOUT_LIMITS.restSMax).nullable(),
 };
 
+/**
+ * What the next session of an exercise starts with after an accepted weekly change (spec 031 AC11): used
+ * until the exercise is logged after `setAt`, then last time's values rule again. Null fields keep them.
+ */
+export const NextTargetSchema = z.object({
+  weightKg: weightKg.nullable(),
+  reps: reps.nullable(),
+  durationS: durationS.nullable(),
+  setAt: datetime,
+});
+export type NextTarget = z.infer<typeof NextTargetSchema>;
+
 const repRangeIsValid = (target: { repsMin: number | null; repsMax: number | null }) =>
   (target.repsMin === null) === (target.repsMax === null) &&
   (target.repsMin === null || target.repsMax === null || target.repsMin <= target.repsMax);
 
 export const ProgramExerciseInputSchema = z
-  .object({ exerciseId: z.uuid(), ...programTarget })
+  .object({
+    exerciseId: z.uuid(),
+    ...programTarget,
+    /** Kept by an edit that does not change the exercise's target; absent: none. */
+    next: NextTargetSchema.nullable().optional(),
+  })
   .refine(repRangeIsValid, { path: ['repsMax'], message: 'Invalid rep range' });
 export type ProgramExerciseInput = z.infer<typeof ProgramExerciseInputSchema>;
 
@@ -475,6 +509,11 @@ export const ProgramUpsertRequestSchema = z.object({
   origin: ProgramOriginSchema,
   /** The template it came from (`full-body-ab`); null when built by hand. */
   templateKey: z.string().max(40).nullable(),
+  /**
+   * The `workout_program` job it came from (spec 030 AC11). The API keeps it, and the origin `ai`, only
+   * for the user's own succeeded job; otherwise it stores null and the origin `user`.
+   */
+  aiJobId: z.uuid().nullable().default(null),
   sessions: z
     .array(ProgramSessionInputSchema)
     .min(PROGRAM_LIMITS.sessionsMin)
@@ -496,6 +535,8 @@ export const ProgramExerciseSchema = z.object({
   label: z.string(),
   tracking: ExerciseTrackingSchema,
   ...programTarget,
+  /** An accepted weekly change waiting for the next session (spec 031); absent or null: none. */
+  next: NextTargetSchema.nullable().optional(),
 });
 export type ProgramExercise = z.infer<typeof ProgramExerciseSchema>;
 
@@ -511,6 +552,8 @@ export const ProgramSchema = z.object({
   name: z.string(),
   origin: ProgramOriginSchema,
   templateKey: z.string().nullable(),
+  /** The AI job it came from (spec 030); null for any other routine, and for one read before. */
+  aiJobId: z.uuid().nullable().default(null),
   /** In rotation order (A, B, C…). */
   sessions: z.array(ProgramSessionSchema),
   recordedAt: datetime,

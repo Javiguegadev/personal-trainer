@@ -415,6 +415,7 @@ function voiceProgram(program: Program): VoiceProgram {
     name: program.name,
     origin: program.origin,
     templateKey: program.templateKey,
+    aiJobId: program.aiJobId,
     sessions: program.sessions,
   };
 }

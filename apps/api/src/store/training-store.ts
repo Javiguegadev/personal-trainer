@@ -42,6 +42,16 @@ const toProgramExercise = (row: ProgramExerciseRow): ProgramExercise => ({
   repsMax: row.repsMax,
   durationS: row.durationS,
   restS: row.restS,
+  ...(row.nextSetAt
+    ? {
+        next: {
+          weightKg: row.nextWeightKg,
+          reps: row.nextReps,
+          durationS: row.nextDurationS,
+          setAt: row.nextSetAt.toISOString(),
+        },
+      }
+    : {}),
 });
 
 /** Routines matching `where`, oldest first, with their sessions and exercises in order. */
@@ -80,6 +90,7 @@ async function loadPrograms(db: Reader, where: SQL | undefined): Promise<StoredP
     name: row.name,
     origin: row.origin,
     templateKey: row.templateKey,
+    aiJobId: row.aiJobId,
     sessions: sessions
       .filter((s) => s.programId === row.id)
       .map((s) => ({
@@ -90,6 +101,17 @@ async function loadPrograms(db: Reader, where: SQL | undefined): Promise<StoredP
     recordedAt: row.recordedAt.toISOString(),
     deletedAt: row.deletedAt?.toISOString() ?? null,
   }));
+}
+
+/** The pending weekly change of an exercise (spec 031); one without any value is none. */
+function nextColumns({ next }: ProgramExercise) {
+  const empty = !next || (next.weightKg === null && next.reps === null && next.durationS === null);
+  return {
+    nextWeightKg: next?.weightKg ?? null,
+    nextReps: next?.reps ?? null,
+    nextDurationS: next?.durationS ?? null,
+    nextSetAt: empty ? null : new Date(next.setAt),
+  };
 }
 
 const withoutTombstone = ({ deletedAt: _, ...program }: StoredProgram): Program => program;
@@ -136,6 +158,7 @@ export async function writeProgramIn(
     name: program.name,
     origin: program.origin,
     templateKey: program.templateKey,
+    aiJobId: program.aiJobId,
     recordedAt,
     deletedAt: null,
   };
@@ -175,6 +198,7 @@ export async function writeProgramIn(
       repsMax: exercise.repsMax,
       durationS: exercise.durationS,
       restS: exercise.restS,
+      ...nextColumns(exercise),
     })),
   );
   if (rows.length > 0) await tx.insert(programExercises).values(rows);
@@ -195,6 +219,7 @@ function toExercise(row: ExerciseRow): Exercise {
     primaryMuscles: row.primaryMuscles,
     secondaryMuscles: row.secondaryMuscles,
     equipment: row.equipment,
+    loadAreas: row.loadAreas,
     popularity: row.popularity,
     source: row.source,
   };
@@ -234,6 +259,8 @@ function toWorkout(row: WorkoutRow, sets: SetRow[]): Workout {
     inputMethod: row.inputMethod,
     programSessionId: row.programSessionId,
     plannedWorkoutId: row.plannedWorkoutId,
+    importPlatform: row.importPlatform,
+    originName: row.originName,
     exercises: [...byPosition.values()],
     recordedAt: row.recordedAt.toISOString(),
   };
@@ -382,7 +409,13 @@ export function createTrainingStore(db: Db): TrainingStore {
       const rows = await db
         .select({ id: workouts.id })
         .from(workouts)
-        .where(and(liveWorkouts(userId), eq(workouts.localDate, localDate)));
+        .where(
+          and(
+            liveWorkouts(userId),
+            eq(workouts.localDate, localDate),
+            ne(workouts.inputMethod, 'health_import'),
+          ),
+        );
       return rows.map((r) => r.id);
     },
 
@@ -526,8 +559,12 @@ export function createTrainingStore(db: Db): TrainingStore {
  * included (spec 010 AC24), for "Download my data".
  */
 export async function exportTrainingLog(db: Db, userId: string) {
-  const [log, custom, programs] = await Promise.all([
+  const [log, imported, custom, programs] = await Promise.all([
     loadWorkouts(db, liveWorkouts(userId)),
+    db
+      .select({ id: workouts.id, externalId: workouts.externalId })
+      .from(workouts)
+      .where(and(eq(workouts.userId, userId), isNotNull(workouts.externalId))),
     db
       .select()
       .from(exercises)
@@ -535,8 +572,10 @@ export async function exportTrainingLog(db: Db, userId: string) {
       .orderBy(asc(exercises.createdAt)),
     loadPrograms(db, eq(workoutPrograms.userId, userId)),
   ]);
+  const storeIds = new Map(imported.map((w) => [w.id, w.externalId]));
   return {
-    workouts: log.reverse(),
+    // The store's id of an imported workout (spec 027 AC18)
+    workouts: log.reverse().map((w) => ({ ...w, externalId: storeIds.get(w.id) ?? null })),
     programs,
     customExercises: custom.map((row) => ({
       ...toExercise(row),

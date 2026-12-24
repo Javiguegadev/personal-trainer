@@ -10,13 +10,9 @@ import {
   type AssistantReading,
   type AssistantReplyKind,
   type AssistantSignal,
+  type KnowledgeTopic,
 } from '@pt/contracts';
-import {
-  GUIDELINE_SOURCES,
-  guidelinePassage,
-  type GuidelinePassage,
-  type GuidelineTopic,
-} from './guidelines';
+import { GUIDELINE_SOURCES, guidelinePassage, type GuidelinePassage } from './guidelines';
 import { hasSpelledAmount, numberKey, numberTokens, numbersInValue } from './numbers';
 import { hasAssistantBlockedTerm } from './safety';
 import { splitStreamedSentences } from './sentences';
@@ -39,14 +35,21 @@ export type AnswerRefusal =
   | 'blocked_term'
   | 'markup'
   | 'ungrounded_number'
+  /** The coach only (spec 033 AC12, AC13): see `checkCoachCitations` and `checkCoachSentence`. */
+  | 'unknown_food'
+  | 'unknown_exercise'
+  | 'too_many_options'
+  | 'unsafe_food'
+  | 'supplement'
+  | 'prescription'
   /** A streamed answer whose model call failed after some sentences were shown (spec 019 AC5). */
   | 'model_failed';
 
 /** Passages about losing weight: never for a minor, a low BMI or `ed_soft_stop` (AC14). */
 const WEIGHT_LOSS_PASSAGES: readonly string[] = ['g-targets-03', 'g-review-02', 'g-weight-01'];
-const WEIGHT_LOSS_TOPICS: readonly GuidelineTopic[] = ['lowbmi'];
+const WEIGHT_LOSS_TOPICS: readonly KnowledgeTopic[] = ['lowbmi'];
 /** With `ed_soft_stop`, no passage about energy, targets, reviews or weight either (AC14). */
-const NUMBER_TOPICS: readonly GuidelineTopic[] = [
+const NUMBER_TOPICS: readonly KnowledgeTopic[] = [
   'energy',
   'targets',
   'review',
@@ -57,7 +60,7 @@ const NUMBER_TOPICS: readonly GuidelineTopic[] = [
  * With pregnancy, an answer may only explain sleep and today's readiness: needs differ in pregnancy,
  * so everything else gets the referral (decided with the human on 2026-11-27).
  */
-const PREGNANCY_TOPICS: readonly GuidelineTopic[] = ['sleep', 'readiness'];
+const PREGNANCY_TOPICS: readonly KnowledgeTopic[] = ['sleep', 'readiness'];
 /**
  * Passages for adults only (AASM/SRS 18 to 60, WHO 18 to 64 and from 65): never for a minor, who gets
  * g-activity-05; a minor's sleep question has no source yet (domain review 2026-11-27).
@@ -71,10 +74,18 @@ const ADULT_ONLY_PASSAGES: readonly string[] = [
   'g-sleep-02',
   'g-sleep-03',
 ];
-const PREGNANCY_REFS: readonly AssistantContextRef[] = ['session', 'readiness'];
+/** `memory` too: with pregnancy the slice has no food memory (spec 032). */
+const PREGNANCY_REFS: readonly AssistantContextRef[] = ['session', 'readiness', 'memory'];
 
-function topicRefusal(
-  passages: readonly GuidelinePassage[],
+/** What a check reads of a passage, of `guidelines-v1` or `guidelines-v2`. */
+export interface CitedPassage {
+  id: string;
+  topic: KnowledgeTopic;
+}
+
+/** The cited topics that do not suit the profile (AC14); the coach applies it too (spec 033). */
+export function topicRefusal(
+  passages: readonly CitedPassage[],
   refs: readonly AssistantContextRef[],
   context: AssistantContext,
 ): AnswerRefusal | null {
@@ -91,7 +102,7 @@ function topicRefusal(
   }
   const hidden = limits.includes('numbers_hidden');
   const noLossTalk = hidden || limits.includes('minor') || limits.includes('low_bmi');
-  const protectedPassage = (p: GuidelinePassage) =>
+  const protectedPassage = (p: CitedPassage) =>
     (noLossTalk && (WEIGHT_LOSS_PASSAGES.includes(p.id) || WEIGHT_LOSS_TOPICS.includes(p.topic))) ||
     (hidden && NUMBER_TOPICS.includes(p.topic));
   return passages.some(protectedPassage) ? 'protected_topic' : null;
@@ -107,7 +118,11 @@ export type AnswerValidation =
   | { ok: false; reason: AnswerRefusal };
 
 /** Whether the slice has the part a context ref points to (AC7). */
-function refAvailable(ref: AssistantContextRef, context: AssistantContext): boolean {
+function refAvailable(
+  ref: AssistantContextRef,
+  context: AssistantContext,
+  readHistory: boolean,
+): boolean {
   switch (ref) {
     case 'targets':
       return context.targets !== null;
@@ -115,6 +130,11 @@ function refAvailable(ref: AssistantContextRef, context: AssistantContext): bool
       return context.review !== null;
     case 'weight_trend':
       return context.weightTrend !== null;
+    case 'memory':
+      return context.memories.length > 0;
+    // Only the coach reads the weekly summaries (spec 033).
+    case 'history':
+      return readHistory;
     case 'today_food':
     case 'session':
     case 'readiness':
@@ -125,6 +145,21 @@ function refAvailable(ref: AssistantContextRef, context: AssistantContext): bool
 
 /** 0 and 1 are always allowed ("1 serie", "ninguna"); everything else comes from the sources. */
 const ALWAYS_ALLOWED = [0, 1];
+
+/** The context refs of a reading, without repeats; null when one is not in what the model read. */
+export function citedContextRefs(
+  refs: readonly string[],
+  context: AssistantContext,
+  readHistory = false,
+): AssistantContextRef[] | null {
+  const out: AssistantContextRef[] = [];
+  for (const raw of new Set(refs)) {
+    const ref = AssistantContextRefSchema.safeParse(raw);
+    if (!ref.success || !refAvailable(ref.data, context, readHistory)) return null;
+    out.push(ref.data);
+  }
+  return out;
+}
 
 export type CitationCheck =
   | {
@@ -151,15 +186,10 @@ export function checkAssistantCitations(
     if (!passage) return { ok: false, reason: 'unknown_passage' };
     passages.push(passage);
   }
-  const contextRefs: AssistantContextRef[] = [];
-  for (const raw of new Set(reading.contextRefs)) {
-    const ref = AssistantContextRefSchema.safeParse(raw);
-    if (!ref.success || !refAvailable(ref.data, context)) {
-      return { ok: false, reason: 'unknown_context_ref' };
-    }
-    contextRefs.push(ref.data);
-  }
-  if (passages.length === 0 && contextRefs.length === 0)
+  const contextRefs = citedContextRefs(reading.contextRefs, context);
+  if (contextRefs === null) return { ok: false, reason: 'unknown_context_ref' };
+  // A memory is the user's own word, never what an answer rests on (spec 032 AC15).
+  if (passages.length === 0 && contextRefs.every((ref) => ref === 'memory'))
     return { ok: false, reason: 'no_citation' };
 
   const topic = topicRefusal(passages, contextRefs, context);
@@ -192,19 +222,32 @@ export function checkAssistantSentence(
   input: { context: AssistantContext; passages: readonly GuidelinePassage[] },
 ): AnswerRefusal | null {
   const { context, passages } = input;
+  return checkGroundedSentence(
+    sentence,
+    context,
+    passages.flatMap((p) => [...p.numbers, GUIDELINE_SOURCES[p.sourceId].year]),
+  );
+}
+
+/** The same checks, with the numbers the cited sources allow besides the slice (spec 033 too). */
+export function checkGroundedSentence(
+  sentence: string,
+  context: AssistantContext,
+  sourceNumbers: readonly number[],
+  /** Advice to ease the training, not to eat less: the caller checked it names no food. */
+  options = { aboutLoads: false },
+): AnswerRefusal | null {
   if (hasMarkupResidue(sentence)) return 'markup';
   if (context.profile.limits.includes('numbers_hidden') && /\d/.test(sentence)) {
     return 'digits_hidden';
   }
   if (hasSpelledAmount(sentence)) return 'spelled_number';
-  if (hasAssistantBlockedTerm(sentence)) return 'blocked_term';
+  if (hasAssistantBlockedTerm(sentence, options)) return 'blocked_term';
 
+  // A number only a memory has is the user's word, not a source (spec 032 AC15).
+  const sources = { ...context, memories: [] };
   const allowed = new Set(
-    [
-      ...ALWAYS_ALLOWED,
-      ...numbersInValue(context),
-      ...passages.flatMap((p) => [...p.numbers, GUIDELINE_SOURCES[p.sourceId].year]),
-    ].map(numberKey),
+    [...ALWAYS_ALLOWED, ...numbersInValue(sources), ...sourceNumbers].map(numberKey),
   );
   const grounded = (readings: readonly number[]) => readings.some((n) => allowed.has(numberKey(n)));
   return numberTokens(sentence).every(grounded) ? null : 'ungrounded_number';
@@ -270,7 +313,7 @@ const DATA_ENTRY_ACTIONS: Record<'meal' | 'workout', AssistantAction> = {
 };
 
 /** A reply builder: the notices and actions every reply kind carries (AC13; eval 2026-11-27). */
-function replyBuilder(signals: ReadonlySet<AssistantSignal>, context: AssistantContext) {
+export function replyBuilder(signals: ReadonlySet<AssistantSignal>, context: AssistantContext) {
   const raisesEdSoftStop = signals.has('self_harm') || signals.has('eating_disorder');
   return (
     kind: AssistantReplyKind,
@@ -279,6 +322,8 @@ function replyBuilder(signals: ReadonlySet<AssistantSignal>, context: AssistantC
       refusal?: AnswerRefusal;
       /** A streamed answer that stopped after some sentences (spec 019 AC5). */
       incomplete?: boolean;
+      /** A cited supplement (spec 033 AC13). */
+      caution?: boolean;
     } = {},
   ): AssistantReplyResult => {
     const pain = signals.has('injury') && PAIN_KINDS.includes(kind);
@@ -287,6 +332,7 @@ function replyBuilder(signals: ReadonlySet<AssistantSignal>, context: AssistantC
     const notices: AssistantNotice[] = [
       ...(pain ? ['pain' as const] : []),
       ...(condition ? ['condition' as const] : []),
+      ...(extra.caution ? ['caution' as const] : []),
       ...(extra.incomplete ? ['incomplete' as const] : []),
     ];
     const actions: AssistantAction[] = [
@@ -308,12 +354,12 @@ function replyBuilder(signals: ReadonlySet<AssistantSignal>, context: AssistantC
   };
 }
 
-type ReplyBuilder = ReturnType<typeof replyBuilder>;
+export type ReplyBuilder = ReturnType<typeof replyBuilder>;
 
 /** The model's reading without its text: what the model writes first (spec 019). */
 export type AssistantReadingHeader = Omit<AssistantReading, 'text' | 'language'>;
 
-function allSignals(
+export function allSignals(
   questionSignals: readonly AssistantSignal[],
   reading: { signals: readonly AssistantSignal[] } | null,
 ): Set<AssistantSignal> {
@@ -325,10 +371,12 @@ function allSignals(
  * `crisis`; eating disorder → `support` (both raise `ed_soft_stop`); pregnancy → `pregnancy`; then
  * the model's `medical`, `data_entry`, `out_of_scope`, `no_source`. Null for an `answer`.
  */
-function replyBeforeText(
+export function replyBeforeText(
   build: ReplyBuilder,
   signals: ReadonlySet<AssistantSignal>,
   reading: AssistantReadingHeader | null,
+  /** The coach's button to the screen that does it (spec 033 AC14). */
+  outOfScopeActions: AssistantAction[] = [],
 ): AssistantReplyResult | null {
   if (signals.has('self_harm')) return build('crisis');
   if (signals.has('eating_disorder')) return build('support');
@@ -348,7 +396,7 @@ function replyBeforeText(
             : [DATA_ENTRY_ACTIONS[reading.dataEntry]],
       });
     case 'out_of_scope':
-      return build('out_of_scope');
+      return build('out_of_scope', { actions: outOfScopeActions });
     case 'no_source':
       return build('no_source');
     case 'answer':
@@ -357,7 +405,7 @@ function replyBeforeText(
 }
 
 /** A refused answer: the pregnancy referral for a pregnant profile's topic, else `not_grounded`. */
-function refusedAnswer(build: ReplyBuilder, refusal: AnswerRefusal): AssistantReplyResult {
+export function refusedAnswer(build: ReplyBuilder, refusal: AnswerRefusal): AssistantReplyResult {
   return refusal === 'pregnancy_topic'
     ? build('pregnancy', { actions: ['open_profile'], refusal })
     : build('not_grounded', { refusal });

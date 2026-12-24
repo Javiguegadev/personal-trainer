@@ -2,6 +2,7 @@ import {
   CATALOG_FOOD_FIELDS,
   CONSENT_VERSION,
   type CustomExerciseUpsertRequest,
+  type HealthImportRequest,
   type MealItemUpsertRequest,
   type PlanMealChangesRequest,
   type PlanWorkoutChangesRequest,
@@ -85,6 +86,7 @@ const programBody: ProgramUpsertRequest = {
   name: 'Rutina',
   origin: 'user',
   templateKey: null,
+  aiJobId: null,
   sessions: [{ id: '91000000-0000-4000-8000-00000000000a', name: 'Rutina A', exercises: [] }],
   recordedAt: '2026-11-11T10:00:00.000Z',
   locale: 'es',
@@ -146,6 +148,16 @@ const reviewBody: WeeklyReview = {
   rulesVersion: 'review-v1',
   createdAt: '2026-11-23T08:00:00.000Z',
   decidedAt: null,
+};
+/** A sync of one night (spec 027). */
+const healthImport: HealthImportRequest = {
+  platform: 'health_connect',
+  sleep: [{ localDate: '2026-11-11', minutes: 402, endedAt: '2026-11-11T06:30:00.000Z' }],
+  weights: [],
+  workouts: [],
+  deletedWorkoutIds: [],
+  recordedAt: '2026-11-11T10:00:00.000Z',
+  today: '2026-11-11',
 };
 const healthBody = {
   status: 'ok',
@@ -261,8 +273,13 @@ describe('createApiClient', () => {
             customExercises: [],
             programs: [],
             checkins: [],
-            plan: { mealItems: [], workouts: [] },
+            plan: { mealItems: [], workouts: [], containers: [] },
             weeklyReviews: [],
+            trainingAdaptations: [],
+            weeklyInsights: [],
+            weeklyChallenges: [],
+            achievements: [],
+            challengesEnabled: true,
             safetyEvents: [],
             waterEntries: [],
             waterDays: [],
@@ -285,6 +302,10 @@ describe('createApiClient', () => {
               targetOverride: null,
             },
             consents: [],
+            pushDevices: [],
+            aiJobs: [],
+            memories: [],
+            memoryEnabled: true,
             aiUsage: [],
           }),
       },
@@ -309,6 +330,7 @@ describe('createApiClient', () => {
             entry: {
               localDate: '2026-11-11',
               weightKg: 70,
+              source: 'manual',
               recordedAt: '2026-11-11T10:00:00.000Z',
             },
             targetsChange: null,
@@ -319,6 +341,26 @@ describe('createApiClient', () => {
         method: 'DELETE',
         path: '/me/weights/2026-11-11?today=2026-11-11',
         res: () => Response.json({ entry: null, targetsChange: null }),
+      },
+      {
+        run: (a: Api) => a.importHealth(healthImport),
+        method: 'POST',
+        path: '/me/health/import',
+        body: healthImport,
+        res: () =>
+          Response.json({
+            sleep: { written: ['2026-11-11'], skipped: [] },
+            weights: { written: [], skipped: [], held: [] },
+            workouts: { written: [], skipped: [], deleted: [] },
+            weightsIgnored: false,
+            targetsChange: null,
+          }),
+      },
+      {
+        run: (a: Api) => a.deleteImportedHealth({ today: '2026-11-11' }),
+        method: 'DELETE',
+        path: '/me/health/imported?today=2026-11-11',
+        res: () => Response.json({ sleepDays: 1, weights: 0, workouts: 0, targetsChange: null }),
       },
       {
         run: (a: Api) => a.listCheckins({ from: '2026-08-17', to: '2026-11-11' }),
@@ -473,6 +515,43 @@ describe('createApiClient', () => {
             review: { ...reviewBody, status: 'accepted', decidedAt: '2026-11-25T08:00:00.000Z' },
             targets: null,
           }),
+      },
+      {
+        run: (a: Api) => a.listMemories({ today: '2026-12-22', timeZone: 'Europe/Madrid' }),
+        method: 'GET',
+        path: '/me/memories?today=2026-12-22&timeZone=Europe%2FMadrid',
+        res: () => Response.json({ enabled: true, proposals: [], patterns: [], active: [] }),
+      },
+      {
+        run: (a: Api) =>
+          a.proposeMemories({ text: 'No me gusta la prensa', source: 'assistant', locale: 'es' }),
+        method: 'POST',
+        path: '/me/memories/propose',
+        body: { text: 'No me gusta la prensa', source: 'assistant', locale: 'es' },
+        res: () => Response.json({ proposals: [], pointers: [{ target: 'dislikes' }] }),
+      },
+      {
+        run: (a: Api) =>
+          a.decideMemory('a2300000-0000-4000-8000-000000000001', { decision: 'dismiss' }),
+        method: 'POST',
+        path: '/me/memories/a2300000-0000-4000-8000-000000000001/decision',
+        body: { decision: 'dismiss' },
+        res: () => Response.json({ memory: null }),
+      },
+      {
+        run: (a: Api) =>
+          a.updateMemory('a2300000-0000-4000-8000-000000000001', { text: 'Prefieres sentadilla' }),
+        method: 'PATCH',
+        path: '/me/memories/a2300000-0000-4000-8000-000000000001',
+        body: { text: 'Prefieres sentadilla' },
+        res: () => Response.json({ memory: null }),
+      },
+      {
+        run: (a: Api) => a.setMemorySettings({ enabled: false }),
+        method: 'PUT',
+        path: '/me/memories/settings',
+        body: { enabled: false },
+        res: () => Response.json({ enabled: false }),
       },
       {
         run: (a: Api) => a.resetCalibration({ today: '2026-11-25' }),

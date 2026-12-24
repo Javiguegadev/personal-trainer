@@ -95,6 +95,7 @@ async function main() {
           primaryMuscles: entry.primaryMuscles,
           secondaryMuscles: entry.secondaryMuscles,
           equipment: entry.equipment,
+          loadAreas: entry.loadAreas,
           popularity: entry.popularity,
         };
         await tx

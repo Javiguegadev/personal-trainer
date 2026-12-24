@@ -4,6 +4,7 @@ import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useHealthCopy } from '@/hooks/useHealthCopy';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
@@ -12,7 +13,10 @@ import { useDeleteWeight, usePendingWeightDates } from '@/lib/api';
 import { AppText } from './AppText';
 import { SyncBadge } from './SyncBadge';
 
-/** Every entry, newest first, with edit and delete (spec 003 AC9, AC14). Also the chart's table view. */
+/**
+ * Every entry, newest first, with edit and delete (spec 003 AC9, AC14). Also the chart's table view.
+ * An imported entry is marked with its store ("Salud", spec 027 AC12).
+ */
 export function WeightList({ entries, units }: { entries: readonly WeightEntry[]; units: Units }) {
   const { t } = useI18n();
   const newestFirst = [...entries].reverse();
@@ -34,6 +38,7 @@ function WeightRow({ entry, units }: { entry: WeightEntry; units: Units }) {
   const router = useRouter();
   const today = useToday();
   const fmt = useWeightFormat(units);
+  const imported = useHealthCopy().importedWeight();
   const pending = usePendingWeightDates();
   const remove = useDeleteWeight();
   const [confirming, setConfirming] = useState(false);
@@ -54,6 +59,16 @@ function WeightRow({ entry, units }: { entry: WeightEntry; units: Units }) {
         <AppText weight="bold" testID={`weight-row-${entry.localDate}-value`}>
           {fmt.weight(entry.weightKg)}
         </AppText>
+        {entry.source === 'health_import' ? (
+          <AppText
+            variant="caption"
+            tone="muted"
+            accessibilityLabel={imported.a11y}
+            testID={`weight-row-${entry.localDate}-source`}
+          >
+            {imported.text}
+          </AppText>
+        ) : null}
         {pending.includes(entry.localDate) ? <SyncBadge /> : null}
       </View>
       {confirming ? (

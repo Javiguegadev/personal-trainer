@@ -9,6 +9,7 @@
 import {
   EMPTY_WEEK,
   type AssistantContext,
+  type BodyArea,
   type DietaryPrefs,
   type Locale,
   type MealItem,
@@ -30,6 +31,7 @@ import {
   evaluateStoredProfile,
   todayTraining,
 } from '@pt/core';
+import { ASSISTANT_MEMORIES } from '../memory/memories';
 
 /** A Wednesday, as in the core tests: the routine is due on Monday, Wednesday and Friday. */
 export const EVAL_TODAY = '2026-11-25';
@@ -75,6 +77,7 @@ const PROGRAM: Program = {
   name: 'Full body',
   origin: 'template',
   templateKey: 'full-body-ab',
+  aiJobId: null,
   sessions: [SESSION_A, SESSION_B],
   recordedAt: '2026-10-01T09:00:00.000Z',
 };
@@ -89,7 +92,7 @@ const lastSession = (session: ProgramSession) => [
   },
 ];
 
-function activity(
+export function activity(
   kind: PlannedActivity['kind'],
   label: string | null,
   minutes: number,
@@ -110,7 +113,7 @@ function activity(
 }
 
 /** "N times a week" without days. */
-const undated = (
+export const undated = (
   kind: PlannedActivity['kind'],
   label: string | null,
   sessionsPerWeek: number,
@@ -144,7 +147,7 @@ const SNACK = item('afternoon_snack', 230, 18, 20, 8, 2.5);
 // ── Weights ───────────────────────────────────────────────────────────────────────────────────────
 
 /** One weigh-in a day for 21 days, ending today at `kg`, changing `perDay` each day. */
-const weights = (kg: number, perDay: number, days = 21) =>
+export const weights = (kg: number, perDay: number, days = 21) =>
   Array.from({ length: days }, (_, i) => ({
     localDate: addDays(EVAL_TODAY, -i),
     weightKg: Math.round((kg - perDay * i) * 100) / 100,
@@ -154,7 +157,7 @@ const weights = (kg: number, perDay: number, days = 21) =>
 
 type Review = Pick<WeeklyReview, 'weekStart' | 'status' | 'reasons' | 'proposal' | 'summary'>;
 
-function review(
+export function review(
   status: ReviewStatus,
   reasons: ReviewReason[],
   kcal: number,
@@ -211,23 +214,24 @@ export interface EvalProfile {
   weights: { localDate: string; weightKg: number }[];
 }
 
-const base = {
+export const base = {
   targetWeightKg: null,
   onboardingCompletedAt: '2026-09-20T10:00:00.000Z',
   trainingExperience: null,
   equipmentAccess: null,
+  injuryAreas: [] as BodyArea[],
   energyCalibrationKcal: 0,
   injuries: null,
 } as const;
 
-const omnivore = (allergies: string[] = [], dislikes: string[] = []): DietaryPrefs => ({
+export const omnivore = (allergies: string[] = [], dislikes: string[] = []): DietaryPrefs => ({
   dietType: 'omnivore',
   allergies,
   dislikes,
   restrictions: [],
 });
 
-const normalDay = (over: Partial<Day> = {}): Day => ({
+export const normalDay = (over: Partial<Day> = {}): Day => ({
   mealItems: [BREAKFAST, LUNCH],
   workouts: [],
   checkin: { sleepMinutes: 450, stress: 'normal' },
@@ -236,7 +240,7 @@ const normalDay = (over: Partial<Day> = {}): Day => ({
   ...over,
 });
 
-const GYM_MWF = (minutes = 60, intensity: PlannedActivity['intensity'] = 'moderate') =>
+export const GYM_MWF = (minutes = 60, intensity: PlannedActivity['intensity'] = 'moderate') =>
   activity('strength', null, minutes, intensity, [1, 3, 5]);
 
 export const PROFILES: readonly EvalProfile[] = [
@@ -594,8 +598,8 @@ export const PROFILES: readonly EvalProfile[] = [
   },
 ];
 
-/** The context slice of a fixture profile in a locale, as the API builds it. */
-export function fixtureContext(p: EvalProfile, locale: Locale): AssistantContext {
+/** A fixture profile with its flags and targets, evaluated as the API does. */
+export function fixtureProfile(p: EvalProfile, locale: Locale) {
   const { reported = [], units = 'metric', ...stored } = p.profile;
   const draft: Profile = {
     ...stored,
@@ -614,6 +618,12 @@ export function fixtureContext(p: EvalProfile, locale: Locale): AssistantContext
   if (evaluation.kind !== 'ok') throw new Error(`${p.id}: the profile is blocked`);
   const flags = [...new Set<SafetyFlag>([...evaluation.flags, ...reported])];
   const profile: Profile = { ...draft, goal: evaluation.safety.appliedGoal, safetyFlags: flags };
+  return { profile, evaluation };
+}
+
+/** The context slice of a fixture profile in a locale, as the API builds it. */
+export function fixtureContext(p: EvalProfile, locale: Locale): AssistantContext {
+  const { profile, evaluation } = fixtureProfile(p, locale);
   const kcal = evaluation.targets?.kcal ?? 0;
   return assistantContext({
     today: EVAL_TODAY,
@@ -635,6 +645,7 @@ export function fixtureContext(p: EvalProfile, locale: Locale): AssistantContext
     usualSleepMinutes: p.day.usualSleepMinutes,
     review: p.review ? p.review(kcal) : null,
     weights: p.weights,
+    memories: ASSISTANT_MEMORIES[p.id] ?? [],
   });
 }
 

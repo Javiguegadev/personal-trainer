@@ -119,6 +119,8 @@ describe('the invite list on (spec 018 AC7)', () => {
     };
     let guarded = 0;
     for (const [template, operations] of Object.entries(doc.paths)) {
+      // The cron routes have no user: only their own secret opens them (spec 028 AC7).
+      if (template.startsWith('/internal/')) continue;
       const path = template.replace(/\{[^}]+\}/g, '2026-11-11');
       for (const method of Object.keys(operations).map((m) => m.toUpperCase())) {
         const anonymous = await t.call(method, path, undefined, null);

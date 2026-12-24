@@ -174,9 +174,18 @@ export function mockAssistantReading(
       (ref !== 'targets' || context.targets !== null) &&
       (ref !== 'review' || context.review !== null),
   );
+  // An answer about something remembered says so (spec 032 AC15): the memory and the question share a word.
+  const words = new Set(q.match(/[a-z]{5,}/g));
+  const remembered = context.memories.some((memory) =>
+    normalizeAssistantText(memory.text)
+      .split(' ')
+      .some((word) => words.has(word)),
+  );
+  const refs: AssistantContextRef[] =
+    available.length > 0 || answer.refs.length === 0 ? available : ['profile'];
   return reading('answer', {
     text: answer.text[context.locale],
     passageIds: answer.passageIds,
-    contextRefs: available.length > 0 || answer.refs.length === 0 ? available : ['profile'],
+    contextRefs: remembered ? [...refs, 'memory'] : refs,
   });
 }

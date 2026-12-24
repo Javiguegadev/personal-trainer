@@ -3,9 +3,11 @@ import type {
   ConsentKind,
   PlannedActivity,
   SafetyFlag,
+  StoredTargets,
   WorkBlock,
 } from '@pt/contracts';
 import { SafetyFlagSchema } from '@pt/contracts';
+import { areasAfterProfileSave } from '@pt/core';
 import {
   and,
   asc,
@@ -20,18 +22,25 @@ import {
   sql,
   type Db,
 } from '@pt/db';
-import { FAILED_AI_STATUSES, type Store } from '../deps';
+import { FAILED_AI_STATUSES, type LatestWeightFollow, type Store } from '../deps';
 import { SafetyEventActionSchema, SafetyEventSourceSchema, type SafetyEvent } from '@pt/contracts';
+import { createAiJobStore, exportAiJobs } from './ai-job-store';
 import { createBetaStore } from './beta-store';
 import { createCheckinStore, exportCheckins } from './checkin-store';
+import { createAdaptationStore, exportTrainingAdaptations } from './adaptation-store';
+import { createChallengeStore, exportChallenges } from './challenge-store';
+import { createInsightStore, exportWeeklyInsights } from './insight-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createCommunityStore, exportCommunity } from './community-store';
 import { createDishStore } from './dish-store';
+import { createHealthStore } from './health-store';
 import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
 import { createProStore, exportProfessionals } from './pro-store';
 import { createTrainingStore, exportTrainingLog } from './training-store';
 import { createStrengthStore, exportStrengthComparison } from './strength-store';
+import { createMemoryStore, exportMemories } from './memory-store';
+import { createPushStore, exportPushDevices } from './push-store';
 import { createWaterStore, exportWater } from './water-store';
 
 /** The user's raises and lifts of `ed_soft_stop`, oldest first (spec 017). */
@@ -192,6 +201,7 @@ function toProfile(
     },
     trainingExperience: training?.experience ?? null,
     equipmentAccess: training?.equipment ?? null,
+    injuryAreas: training?.injuryAreas ?? [],
     energyCalibrationKcal: row.energyCalibrationKcal,
   };
 }
@@ -222,8 +232,78 @@ function toWeight(row: WeightRow) {
   return {
     localDate: row.localDate,
     weightKg: row.weightKg,
+    source: row.source,
     recordedAt: row.recordedAt.toISOString(),
   };
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Inside a transaction that locked the profile row: the profile follows the user's most recent weight
+ * (spec 003 AC10–AC13), for a weight write, a health import or the deletion of imported data (spec 027).
+ */
+async function followLatestWeight(
+  tx: Tx,
+  userId: string,
+  profile: ProfileRow,
+  follow: LatestWeightFollow,
+  at: Date,
+): Promise<StoredTargets | null> {
+  const [[latest], recent, profileRows, [targets]] = await Promise.all([
+    tx
+      .select()
+      .from(bodyMeasurements)
+      .where(eq(bodyMeasurements.userId, userId))
+      .orderBy(desc(bodyMeasurements.localDate))
+      .limit(1),
+    tx
+      .select()
+      .from(bodyMeasurements)
+      .where(
+        and(
+          eq(bodyMeasurements.userId, userId),
+          gte(bodyMeasurements.localDate, follow.recentFrom),
+        ),
+      )
+      .orderBy(asc(bodyMeasurements.localDate)),
+    loadProfileRows(tx, userId),
+    tx
+      .select()
+      .from(nutritionTargets)
+      .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)))
+      .orderBy(desc(nutritionTargets.validFrom))
+      .limit(1),
+  ]);
+  const previousTargets = targets ? toTargets(targets) : null;
+
+  const decision = follow.decide({
+    profile: toProfile(profile, profileRows),
+    targets: previousTargets,
+    latest: latest ? toWeight(latest) : null,
+    recent: recent.map(toWeight),
+  });
+  if (decision) {
+    await tx
+      .update(profiles)
+      .set({
+        weightKg: decision.weightKg,
+        goal: decision.goal,
+        safetyFlags: decision.safetyFlags,
+        updatedAt: at,
+      })
+      .where(eq(profiles.id, userId));
+    if (decision.newTargets !== undefined) {
+      await tx
+        .update(nutritionTargets)
+        .set({ validTo: at })
+        .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)));
+      if (decision.newTargets) {
+        await tx.insert(nutritionTargets).values({ userId, ...decision.newTargets, validFrom: at });
+      }
+    }
+  }
+  return previousTargets;
 }
 
 export function createDrizzleStore(db: Db): Store {
@@ -241,11 +321,18 @@ export function createDrizzleStore(db: Db): Store {
     ...createCommunityStore(db),
     ...createTrainingStore(db),
     ...createCheckinStore(db),
+    ...createHealthStore(db, followLatestWeight),
     ...createWaterStore(db),
+    ...createMemoryStore(db),
+    ...createPushStore(db),
     ...createStrengthStore(db),
     ...createPlanStore(db),
     ...createReviewStore(db),
+    ...createAdaptationStore(db),
+    ...createInsightStore(db),
+    ...createChallengeStore(db),
     ...createBetaStore(db),
+    ...createAiJobStore(db),
     ...createProStore(db),
 
     async getMe(userId) {
@@ -316,7 +403,7 @@ export function createDrizzleStore(db: Db): Store {
         } = data.profile;
         const values = { id: userId, ...profile, updatedAt: at };
         const [stored] = await tx
-          .select({ weightKg: profiles.weightKg })
+          .select({ weightKg: profiles.weightKg, injuries: profiles.injuries })
           .from(profiles)
           .where(eq(profiles.id, userId));
         await tx
@@ -350,7 +437,20 @@ export function createDrizzleStore(db: Db): Store {
           .values(lifestyle)
           .onConflictDoUpdate({ target: lifestyleProfiles.userId, set: lifestyle });
 
-        const training = { userId, focus: trainingFocus, updatedAt: at };
+        const [screened] = await tx
+          .select({ injuryAreas: trainingProfiles.injuryAreas })
+          .from(trainingProfiles)
+          .where(eq(trainingProfiles.userId, userId));
+        const training = {
+          userId,
+          focus: trainingFocus,
+          // Another injury text: the areas of the last screen are no longer known (spec 033 D12).
+          injuryAreas: areasAfterProfileSave(
+            stored && screened ? { ...stored, ...screened } : null,
+            profile.injuries,
+          ),
+          updatedAt: at,
+        };
         await tx
           .insert(trainingProfiles)
           .values(training)
@@ -406,6 +506,7 @@ export function createDrizzleStore(db: Db): Store {
         if (write.entry) {
           const entry = {
             weightKg: write.entry.weightKg,
+            source: write.entry.source,
             recordedAt: new Date(write.entry.recordedAt),
             updatedAt: at,
           };
@@ -422,69 +523,22 @@ export function createDrizzleStore(db: Db): Store {
           await tx.delete(bodyMeasurements).where(day);
         }
 
-        const [[entry], [latest], recent, profileRows, [targets]] = await Promise.all([
-          tx.select().from(bodyMeasurements).where(day),
-          tx
-            .select()
-            .from(bodyMeasurements)
-            .where(eq(bodyMeasurements.userId, userId))
-            .orderBy(desc(bodyMeasurements.localDate))
-            .limit(1),
-          tx
-            .select()
-            .from(bodyMeasurements)
-            .where(
-              and(
-                eq(bodyMeasurements.userId, userId),
-                gte(bodyMeasurements.localDate, write.recentFrom),
-              ),
-            )
-            .orderBy(asc(bodyMeasurements.localDate)),
-          loadProfileRows(tx, userId),
-          tx
-            .select()
-            .from(nutritionTargets)
-            .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)))
-            .orderBy(desc(nutritionTargets.validFrom))
-            .limit(1),
-        ]);
-        const previousTargets = targets ? toTargets(targets) : null;
-
-        const decision = decide({
-          profile: toProfile(profile, profileRows),
-          targets: previousTargets,
-          latest: latest ? toWeight(latest) : null,
-          recent: recent.map(toWeight),
-        });
-        if (decision) {
-          await tx
-            .update(profiles)
-            .set({
-              weightKg: decision.weightKg,
-              goal: decision.goal,
-              safetyFlags: decision.safetyFlags,
-              updatedAt: at,
-            })
-            .where(eq(profiles.id, userId));
-          if (decision.newTargets !== undefined) {
-            await tx
-              .update(nutritionTargets)
-              .set({ validTo: at })
-              .where(and(eq(nutritionTargets.userId, userId), isNull(nutritionTargets.validTo)));
-            if (decision.newTargets) {
-              await tx
-                .insert(nutritionTargets)
-                .values({ userId, ...decision.newTargets, validFrom: at });
-            }
-          }
-        }
+        const previousTargets = await followLatestWeight(
+          tx,
+          userId,
+          profile,
+          { recentFrom: write.recentFrom, decide },
+          at,
+        );
+        const [entry] = await tx.select().from(bodyMeasurements).where(day);
         return { entry: entry ? toWeight(entry) : null, previousTargets };
       });
     },
 
-    async recordAiUsage(userId, usage, at) {
+    async recordAiUsage(userId, usage, at, jobId) {
       await db.insert(aiUsage).values({
         userId,
+        jobId: jobId ?? null,
         feature: usage.feature,
         model: usage.model,
         inputTokens: usage.inputTokens,
@@ -635,7 +689,13 @@ export function createDrizzleStore(db: Db): Store {
     async saveTrainingProfile(userId, update, at) {
       const updated = await db
         .update(trainingProfiles)
-        .set({ experience: update.experience, equipment: update.equipment, updatedAt: at })
+        .set({
+          experience: update.experience,
+          equipment: update.equipment,
+          // Spec 030 AC5: the areas of the injury screen; without them the stored ones stay.
+          ...(update.injuryAreas === undefined ? {} : { injuryAreas: update.injuryAreas }),
+          updatedAt: at,
+        })
         .where(eq(trainingProfiles.userId, userId))
         .returning({ userId: trainingProfiles.userId });
       return updated.length > 0;
@@ -684,6 +744,9 @@ export function createDrizzleStore(db: Db): Store {
         community: await exportCommunity(db, userId),
         plan: await exportPlan(db, userId),
         weeklyReviews: await exportWeeklyReviews(db, userId),
+        trainingAdaptations: await exportTrainingAdaptations(db, userId),
+        weeklyInsights: await exportWeeklyInsights(db, userId),
+        ...(await exportChallenges(db, userId)),
         safetyEvents: await loadSafetyEvents(db, userId),
         professionals: await exportProfessionals(db, userId),
         consents: consentRows.map((c) => ({
@@ -692,6 +755,9 @@ export function createDrizzleStore(db: Db): Store {
           grantedAt: c.grantedAt.toISOString(),
           revokedAt: c.revokedAt?.toISOString() ?? null,
         })),
+        ...(await exportMemories(createMemoryStore(db), userId)),
+        pushDevices: await exportPushDevices(db, userId),
+        aiJobs: await exportAiJobs(db, userId),
         aiUsage: usageRows.map((u) => ({
           feature: u.feature,
           model: u.model,

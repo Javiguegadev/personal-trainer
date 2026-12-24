@@ -3,19 +3,31 @@ import {
   FEATURES,
   createAssistantAsker,
   createAssistantStreamer,
+  createCoachStreamer,
   createStreamFn,
   createFeedbackWriter,
   createLabelReader,
+  createMemoryFinder,
   createMealReader,
   createVoiceCommandReader,
+  createMealPlanChooser,
+  createTrainingAdaptationExplainer,
+  createWorkoutProgramChooser,
+  type ChooseMealPlan,
+  type ChooseWorkoutProgram,
+  type ExplainTrainingAdaptation,
+  type FindMemories,
   createWorkoutReader,
   createMessageFn,
   type AiFeature,
   type AskAssistant,
   type StreamAssistant,
+  type StreamCoach,
   type ReadLabel,
   type ReadMeal,
   type WordFeedback,
+  type WordInsights,
+  createInsightsWriter,
   type ReadVoiceCommand,
   type ReadWorkout,
 } from '@pt/ai';
@@ -27,6 +39,7 @@ import { supabaseJwtVerifier } from './middleware/auth';
 import { createSentryMonitor, silentMonitor, type Monitor } from './monitor';
 import { createAppleClient } from './apple/client';
 import { createOffClient } from './off/client';
+import { createExpoPush } from './push/client';
 import { createDrizzleStore } from './store/drizzle-store';
 import { createSupabaseAuthAdmin } from './store/supabase-admin';
 
@@ -96,11 +109,55 @@ function createReadVoiceCommand(apiKey: string | null): ReadVoiceCommand {
   };
 }
 
+function createChooseMealPlan(apiKey: string | null): ChooseMealPlan {
+  if (apiKey) return createMealPlanChooser(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('meal_plan');
+  };
+}
+
+function createChooseWorkoutProgram(apiKey: string | null): ChooseWorkoutProgram {
+  if (apiKey) return createWorkoutProgramChooser(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('workout_program');
+  };
+}
+
+function createExplainAdaptation(apiKey: string | null): ExplainTrainingAdaptation {
+  if (apiKey) return createTrainingAdaptationExplainer(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('training_adaptation');
+  };
+}
+
+/** Without an API key the insights keep their fixed wording (spec 035 AC8). */
+function createWordInsights(apiKey: string | null): WordInsights {
+  if (apiKey) return createInsightsWriter(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('weekly_insights');
+  };
+}
+
+function createFindMemories(apiKey: string | null): FindMemories {
+  if (apiKey) return createMemoryFinder(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('memory');
+  };
+}
+
 /** The same, streamed (spec 019): without an API key it fails before any sentence (503). */
 function createStreamAssistant(apiKey: string | null): StreamAssistant {
   if (apiKey) return createAssistantStreamer(createStreamFn(apiKey));
   return async () => {
     throw noApiKey('assistant');
+  };
+}
+
+/** Without an API key the coach fails before any sentence, and the assistant is asked (spec 033 AC3). */
+function createStreamCoach(apiKey: string | null): StreamCoach {
+  if (apiKey) return createCoachStreamer(createStreamFn(apiKey));
+  return async () => {
+    throw noApiKey('coach');
   };
 }
 
@@ -114,7 +171,15 @@ function offUserAgent(config: ApiConfig): string {
   return `${app} (${config.offContactEmail})`;
 }
 
-function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
+/** How the host keeps work running after a response (spec 028, ADR 009). */
+export type Background = Deps['background'];
+
+/** The local server: the process stays up, so the promise just runs. */
+const runInProcess: Background = (task) => {
+  void task;
+};
+
+function createDeps(config: ApiConfig, monitor: Monitor, background: Background): Deps | undefined {
   const { supabase, anthropicApiKey } = config;
   if (!supabase) {
     console.warn(
@@ -143,12 +208,22 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
     readWorkout: createReadWorkout(anthropicApiKey),
     askAssistant: createAskAssistant(anthropicApiKey),
     readVoiceCommand: createReadVoiceCommand(anthropicApiKey),
+    chooseMealPlan: createChooseMealPlan(anthropicApiKey),
+    chooseWorkoutProgram: createChooseWorkoutProgram(anthropicApiKey),
+    explainTrainingAdaptation: createExplainAdaptation(anthropicApiKey),
+    wordInsights: createWordInsights(anthropicApiKey),
+    findMemories: createFindMemories(anthropicApiKey),
     streamAssistant: createStreamAssistant(anthropicApiKey),
+    streamCoach: createStreamCoach(anthropicApiKey),
+    push: config.expoAccessToken ? createExpoPush(config.expoAccessToken) : null,
     monitor,
     betaInviteOnly: config.betaInviteOnly,
     assistantLabEmails: config.assistantLabEmails,
     aiDailyBudgetUsd: config.aiDailyBudgetUsd,
     strengthCohortSynthetic: config.strengthCohortSynthetic,
+    premiumAiAccess: config.premiumAiAccess,
+    cronSecret: config.cronSecret,
+    background,
     apple: config.apple ? createAppleClient(config.apple) : null,
     now: () => new Date(),
   };
@@ -158,7 +233,10 @@ function createDeps(config: ApiConfig, monitor: Monitor): Deps | undefined {
  * The API as configured by the environment: the same app for the local server (`index.ts`) and for
  * Vercel (`vercel.ts`, spec 018 AC2).
  */
-export function appFromEnv(env: Record<string, string | undefined>) {
+export function appFromEnv(
+  env: Record<string, string | undefined>,
+  background: Background = runInProcess,
+) {
   const { config, problems } = readEnv(env);
   const monitor = config.sentryDsn
     ? createSentryMonitor({
@@ -177,7 +255,9 @@ export function appFromEnv(env: Record<string, string | undefined>) {
     webOrigins: config.webOrigins,
     version: config.version,
     monitor,
-    ...(missing.length > 0 ? { misconfigured: problems } : { deps: createDeps(config, monitor) }),
+    ...(missing.length > 0
+      ? { misconfigured: problems }
+      : { deps: createDeps(config, monitor, background) }),
   });
   return { app, config };
 }

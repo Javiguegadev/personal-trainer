@@ -5,6 +5,10 @@
 export const MODELS = {
   haiku: 'claude-haiku-5-5',
   opus: 'claude-opus-5-5',
+  /** The coach (spec 033 D25). The other Opus features keep the model their evals passed with. */
+  opus56: 'claude-opus-5-6',
+  /** Eval-only: the fidelity review of the knowledge base (spec 029 AC12). */
+  fable: 'claude-fable-5-2',
 } as const;
 export type ModelId = (typeof MODELS)[keyof typeof MODELS];
 
@@ -12,6 +16,8 @@ export type ModelId = (typeof MODELS)[keyof typeof MODELS];
 export const PRICING_USD_PER_MTOK: Record<ModelId, { input: number; output: number }> = {
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
   'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-opus-5-6': { input: 4, output: 20 },
+  'claude-fable-5-2': { input: 8, output: 40 },
 };
 
 /** Settings of one AI feature. */
@@ -67,9 +73,69 @@ export const FEATURES = {
    * with these settings on 2026-12-08 (248 of 259 cases, `apps/api/evals/voice-command/`).
    */
   voice_command: { model: MODELS.haiku, effort: 'low', maxTokens: 8192, maxToolRounds: 2 },
+  /**
+   * The AI meal plan (spec 025 part c, premium): the model picks a dish version for each meal of up to
+   * 7 days from the dishes the user may eat (a compact list in the user turn, D31: no tool), with a
+   * short reason per day; core checks every pick and scales the portions. Opus 5.5 (planning).
+   * Medium effort and 16000 tokens (thinking included) are provisional until the meal plan eval runs.
+   */
+  meal_plan: { model: MODELS.opus, effort: 'medium', maxTokens: 16_000, maxToolRounds: 0 },
+  /**
+   * The AI workout program (spec 030, premium): the model picks sessions and exercises by key from the
+   * allowed catalog list of the user turn, reads `guidelines-v2` with `get_guideline` (three rounds at
+   * most) and answers through a non-strict `answer` tool; core checks every pick and number (AC9). Opus
+   * 5.5 (planning). Medium effort and 16000 tokens are provisional until the program eval runs (AC14).
+   */
+  workout_program: { model: MODELS.opus, effort: 'medium', maxTokens: 16_000, maxToolRounds: 3 },
+  /**
+   * Explains the weekly training proposal and picks its swaps (spec 031, premium): one call, no tools; core
+   * computed the changes and checks every text and pick. Opus 5.5 (adaptation). Medium effort and 6000
+   * tokens (thinking included) passed the adaptation eval on 2026-12-22 (AC17).
+   */
+  training_adaptation: { model: MODELS.opus, effort: 'medium', maxTokens: 6000, maxToolRounds: 0 },
+  /**
+   * The coach (spec 033, premium): the assistant's slice plus four read-only tools, three rounds at most,
+   * streamed. Opus 5.6 (D25); its eval also runs Haiku 5.5 with the same tools (AC21). Medium
+   * effort and 8000 tokens (thinking included) are provisional until that eval runs.
+   */
+  coach: { model: MODELS.opus56, effort: 'medium', maxTokens: 8000, maxToolRounds: 3 },
+  /**
+   * Finds lasting facts in the user's own sentence (spec 032): one call, no tools; core screens every
+   * candidate and the user confirms it. Provisional until the memory eval runs (AC20).
+   */
+  memory: { model: MODELS.haiku, effort: 'low', maxTokens: 2048, maxToolRounds: 0 },
+  /**
+   * Words the patterns of the user's weeks (spec 035, premium): one call, no tools; core found the facts and
+   * checks every text. Haiku although it is premium: the numbers come done. Provisional until its eval runs
+   * (AC11).
+   */
+  weekly_insights: { model: MODELS.haiku, effort: 'low', maxTokens: 4096, maxToolRounds: 0 },
 } as const satisfies Record<string, FeatureConfig>;
 /** The name stored in `ai_usage.feature`. */
 export type AiFeature = keyof typeof FEATURES;
+
+/**
+ * A cached prefix against the input price: writing it (5 minutes) and reading it back. The other features
+ * count every input token at the full price, an upper bound; the coach sends its prefix again in every
+ * tool round, where that would count several times what is billed (spec 033).
+ */
+const CACHE_WRITE_RATE = 1.25;
+const CACHE_READ_RATE: Record<ModelId, number> = {
+  'claude-haiku-5-5': 0.1,
+  'claude-opus-5-5': 0.05,
+  'claude-opus-5-6': 0.05,
+  'claude-fable-5-2': 0.025,
+};
+
+/** The price of one call with its cache reads and writes at their own rates. */
+export function cachedCostUsd(
+  model: ModelId,
+  tokens: { input: number; cacheWrite: number; cacheRead: number; output: number },
+): number {
+  const input =
+    tokens.input + tokens.cacheWrite * CACHE_WRITE_RATE + tokens.cacheRead * CACHE_READ_RATE[model];
+  return costUsd(model, input, tokens.output);
+}
 
 export function costUsd(model: ModelId, inputTokens: number, outputTokens: number): number {
   const p = PRICING_USD_PER_MTOK[model];

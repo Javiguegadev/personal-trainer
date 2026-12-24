@@ -56,7 +56,7 @@ import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { usePlannedStart } from '@/hooks/usePlannedStart';
-import { useProposedBy } from '@/hooks/useProposedBy';
+import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useTrainingActions } from '@/hooks/useTraining';
@@ -134,7 +134,7 @@ function DayScreen({
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
   const router = useRouter();
-  const proposedBy = useProposedBy();
+  const plannedOrigin = usePlannedOrigin();
   const text = useWeekText();
   const actions = useTrainingActions();
   const foodActions = useFoodLogActions();
@@ -211,9 +211,10 @@ function DayScreen({
   const canDescribe = lastDays(today, WORKOUT_LIMITS.pastDaysUi).includes(date);
   const sessionAction = (planned: PlannedWorkout): PlannedSessionAction | null => {
     if (access === 'future') return null;
-    if (date < today) return 'log';
+    // A gym session waits for its routine to load (it would open empty).
+    if (date < today) return planned.kind !== 'gym' || startPlanned.ready ? 'log' : null;
     if (planned.kind !== 'gym') return 'done';
-    return live ? null : 'start';
+    return live || !startPlanned.ready ? null : 'start';
   };
   const openPlanned = (id: string) => router.push({ pathname: '/plan/item/[id]', params: { id } });
   /** "Planificar entreno" (spec 013 AC10) and a planned session to change (AC12). */
@@ -256,7 +257,7 @@ function DayScreen({
               <MealSection
                 key={meal.mealType}
                 meal={meal.mealType}
-                proposedBy={proposedBy}
+                originLine={plannedOrigin}
                 items={meal.items}
                 showNumbers={showNumbers}
                 pendingIds={[...pendingItems, ...pendingPlan]}
@@ -355,11 +356,11 @@ function DayScreen({
                 planned={planned}
                 action={action}
                 pending={pendingPlan.includes(planned.id)}
-                proposedBy={proposedBy(planned.proposalId)}
+                proposedBy={plannedOrigin(planned)}
                 onAction={() =>
                   action === 'log' && planned.kind === 'gym'
-                    ? draftGuard.guard(() => startPlanned(planned))
-                    : startPlanned(planned)
+                    ? draftGuard.guard(() => startPlanned.start(planned))
+                    : startPlanned.start(planned)
                 }
                 onOpen={plannable ? () => planSession(planned.id) : undefined}
               />
@@ -452,7 +453,12 @@ function DayScreen({
                 <Pressable
                   key={item.id}
                   role="button"
-                  accessibilityLabel={format(t.plan.openPlanned, { food: item.label })}
+                  accessibilityLabel={[
+                    format(t.plan.openPlanned, { food: item.label }),
+                    plannedOrigin(item),
+                  ]
+                    .filter(Boolean)
+                    .join('. ')}
                   onPress={() => openPlanned(item.id)}
                   style={({ pressed }) => [styles.planItem, { opacity: pressed ? 0.6 : 1 }]}
                   testID="day-plan-item"
@@ -461,9 +467,9 @@ function DayScreen({
                     <AppText>
                       {[item.label, formatPortion(item, locale)].filter(Boolean).join(' · ')}
                     </AppText>
-                    {item.proposalId ? (
-                      <AppText variant="caption" tone="muted" testID="day-plan-item-proposed-by">
-                        {proposedBy(item.proposalId)}
+                    {plannedOrigin(item) ? (
+                      <AppText variant="caption" tone="muted" testID="day-plan-item-origin">
+                        {plannedOrigin(item)}
                       </AppText>
                     ) : null}
                   </View>

@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 /**
  * TanStack Query bindings. Query options are plain factories (testable without React);
  * `createApiHooks(api)` binds them to one client so every screen and platform reuses them.
@@ -10,6 +11,8 @@ import type {
   DailyFeedbackRequest,
   DailyFeedbackResponse,
   Food,
+  HealthImportedDeleteResponse,
+  HealthImportResponse,
   LabelScanRequest,
   MealPhotoDraftRequest,
   MealTextDraftRequest,
@@ -99,6 +102,14 @@ import {
   type SaveRecipeVariables,
 } from './foods';
 import {
+  deleteImportedMutationOptions,
+  dismissHealthRejection,
+  healthKeys,
+  type DeleteImportedVariables,
+  type HealthImportVariables,
+  type RejectedHealthImport,
+} from './health';
+import {
   dismissRejectedTrainingWrite,
   exerciseCatalogQueryOptions,
   exerciseHistoryQueryOptions,
@@ -115,6 +126,20 @@ import {
   type SaveTrainingProfileVariables,
   type SaveWorkoutVariables,
 } from './training';
+import {
+  adaptationKeys,
+  decideAdaptationMutationOptions,
+  explainAdaptationMutationOptions,
+  trainingAdaptationQueryOptions,
+  undoAdaptationMutationOptions,
+} from './training-adaptation';
+import {
+  challengesQueryOptions,
+  challengesSeenMutationOptions,
+  challengesSettingsMutationOptions,
+  chooseChallengeMutationOptions,
+} from './challenges';
+import { insightsQueryOptions, insightTextsMutationOptions } from './insights';
 import { meKey, strengthKey } from './keys';
 import { mealPlanSourcesState, recipeIdsOf, type MealPlanSourcesState } from './meal-plan';
 import {
@@ -126,6 +151,16 @@ import {
   type SavePlanMealsVariables,
   type SavePlanWorkoutsVariables,
 } from './plan';
+import {
+  decideMemoryMutationOptions,
+  decideMemoryPatternMutationOptions,
+  deleteAllMemoriesMutationOptions,
+  deleteMemoryMutationOptions,
+  memoriesQueryOptions,
+  memorySettingsMutationOptions,
+  proposeMemoriesMutationOptions,
+  updateMemoryMutationOptions,
+} from './memory';
 import {
   decideReviewMutationOptions,
   deleteAllCheckinsMutationOptions,
@@ -196,6 +231,19 @@ import {
   type RejectedStrengthWrite,
   type SetStrengthComparisonVariables,
 } from './strength';
+import {
+  aiJobQueryOptions,
+  entitlementsQueryOptions,
+  setAiJob,
+  unseenAiJobsQueryOptions,
+  withoutSeenJob,
+} from './ai-jobs';
+import { mealPlanAiStartMutationOptions } from './meal-plan-ai';
+import {
+  workoutProgramAiStartMutationOptions,
+  type WorkoutProgramSave,
+  type WorkoutProgramUndo,
+} from './workout-program-ai';
 import type { DeviceContext } from '@pt/core';
 
 export const queryKeys = {
@@ -383,6 +431,43 @@ export function createApiHooks(api: ApiClient) {
         initialData: null,
       });
       return { rejected: data, dismiss: () => dismissCheckinRejection(queryClient) };
+    },
+
+    /**
+     * Sends what a sync read from Apple Health or Health Connect (spec 027 AC4). Offline-safe: the
+     * function comes from the defaults registered with `registerHealthMutations`, found by key, so a
+     * queued import survives a restart.
+     */
+    useHealthImport: () =>
+      useMutation<HealthImportResponse, unknown, HealthImportVariables>({
+        mutationKey: healthKeys.import,
+      }),
+
+    /** "Borrar los datos importados" (AC6). Needs a connection: never queued or retried. */
+    useDeleteImported: () => {
+      const queryClient = useQueryClient();
+      return useMutation<HealthImportedDeleteResponse, unknown, DeleteImportedVariables>(
+        deleteImportedMutationOptions(api, queryClient),
+      );
+    },
+
+    /** How many imports have not reached the server yet (AC4). */
+    usePendingHealthImports: (): number =>
+      useMutationState({
+        filters: { mutationKey: healthKeys.import, status: 'pending' },
+        select: (mutation) => mutation.mutationId,
+      }).length,
+
+    /** The last import the API refused, and how to dismiss it. */
+    useRejectedHealthImport: () => {
+      const queryClient = useQueryClient();
+      const { data } = useQuery<RejectedHealthImport | null>({
+        queryKey: healthKeys.rejected,
+        queryFn: () => null,
+        enabled: false,
+        initialData: null,
+      });
+      return { rejected: data, dismiss: () => dismissHealthRejection(queryClient) };
     },
 
     /** The water of a day: target, entries, food-log drinks and the 7 days (spec 023). Cached offline. */
@@ -859,6 +944,30 @@ export function createApiHooks(api: ApiClient) {
     useReview: (today: string, options: { enabled?: boolean } = {}) =>
       useQuery({ ...reviewQueryOptions(api, today), enabled: options.enabled ?? true }),
 
+    /** The weekly insights (spec 035): the facts of the reviewed week and the weeks before. */
+    useInsights: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...insightsQueryOptions(api, today), enabled: options.enabled ?? true }),
+
+    /** The week's challenges, the achievements and the points (spec 036). Kept offline (AC16). */
+    useChallenges: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...challengesQueryOptions(api, today), enabled: options.enabled ?? true }),
+
+    /** Choosing, telling and the switch of the challenges (spec 036). They need a connection. */
+    useChallengeActions: () => {
+      const queryClient = useQueryClient();
+      return {
+        choose: useMutation(chooseChallengeMutationOptions(api, queryClient)),
+        seen: useMutation(challengesSeenMutationOptions(api, queryClient)),
+        settings: useMutation(challengesSettingsMutationOptions(api, queryClient)),
+      };
+    },
+
+    /** The AI's text of the week (spec 035 AC7). Needs a connection. */
+    useInsightTexts: () => {
+      const queryClient = useQueryClient();
+      return useMutation(insightTextsMutationOptions(api, queryClient));
+    },
+
     /**
      * "Aplicar" or "Ahora no" (AC6). Needs a connection (AC15): never paused and replayed, never
      * retried. A 409 fetches the review and `/me` again; the screen says why.
@@ -1003,6 +1112,32 @@ export function createApiHooks(api: ApiClient) {
       };
     },
 
+    /** What the AI remembers and proposes to remember (spec 032). Cached offline. */
+    useMemories: (today: string, timeZone: string, options: { enabled?: boolean } = {}) =>
+      useQuery({
+        ...memoriesQueryOptions(api, today, timeZone),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** Looks for something to remember in the user's sentence; never fails (AC1, AC2). */
+    useProposeMemories: () => {
+      const queryClient = useQueryClient();
+      return useMutation(proposeMemoriesMutationOptions(api, queryClient));
+    },
+
+    /** The writes of the memory (AC8, AC9, AC12). They need a connection. */
+    useMemoryActions: () => {
+      const queryClient = useQueryClient();
+      return {
+        decide: useMutation(decideMemoryMutationOptions(api, queryClient)),
+        decidePattern: useMutation(decideMemoryPatternMutationOptions(api, queryClient)),
+        update: useMutation(updateMemoryMutationOptions(api, queryClient)),
+        remove: useMutation(deleteMemoryMutationOptions(api, queryClient)),
+        removeAll: useMutation(deleteAllMemoriesMutationOptions(api, queryClient)),
+        settings: useMutation(memorySettingsMutationOptions(api, queryClient)),
+      };
+    },
+
     /** "Borrar mis check-ins" (AC12): every check-in, after a confirmation. Needs a connection. */
     useDeleteAllCheckins: () => {
       const queryClient = useQueryClient();
@@ -1096,6 +1231,131 @@ export function createApiHooks(api: ApiClient) {
         ...proClientDayQueryOptions(api, clientId, date),
         enabled: options.enabled ?? true,
       }),
+
+    /**
+     * What the user's plan allows today (spec 028 AC10): kept offline; read again on app open and after
+     * a refusal of a capped route (`onCapRefusal` of the client).
+     */
+    useEntitlements: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...entitlementsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** An AI job, polled every 2 s while it runs (spec 028 AC3). `null` until there is one. */
+    useAiJob: (id: string | null) => useQuery(aiJobQueryOptions(api, id)),
+
+    /** The jobs that finished while the app was closed or elsewhere, not seen yet (spec 028 AC4). */
+    useUnseenAiJobs: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...unseenAiJobsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** "Cancelar" while a job runs (AC5): needs a connection; 409 `job_finished` once it ended. */
+    /**
+     * "Proponer menú con IA" (spec 025 part c): starts the job, needs a connection; the job is then
+     * followed with `useAiJob`. Rejects with `not_entitled`, `menus_unavailable` or `ai_cap_reached`.
+     */
+    useStartMealPlanAi: () => {
+      const queryClient = useQueryClient();
+      return useMutation(mealPlanAiStartMutationOptions(api, queryClient));
+    },
+
+    /**
+     * "Crear con IA" (spec 030 AC8): starts the AI program's job, needs a connection; the job is then
+     * followed with `useAiJob`. Rejects with `not_entitled`, `programs_unavailable`,
+     * `injury_screen_required` or `ai_cap_reached`.
+     */
+    useStartWorkoutProgramAi: () => {
+      const queryClient = useQueryClient();
+      return useMutation(workoutProgramAiStartMutationOptions(api, queryClient));
+    },
+
+    /**
+     * "Guardar programa" and "Deshacer" (spec 030 AC11, AC12): offline-safe writes of the `training`
+     * queue, in order. Build them with `workoutProgramSave` and `workoutProgramUndo`.
+     */
+    useSaveWorkoutProgram: () => {
+      const saveProgram = useMutation<ProgramResponse, unknown, SaveProgramVariables>({
+        mutationKey: trainingKeys.saveProgram,
+      });
+      const deleteProgram = useMutation<ProgramResponse, unknown, DeleteProgramVariables>({
+        mutationKey: trainingKeys.deleteProgram,
+      });
+      const planWorkouts = useMutation<
+        PlanWorkoutChangesResponse,
+        unknown,
+        SavePlanWorkoutsVariables
+      >({ mutationKey: planKeys.saveWorkouts });
+      const plan = (changes: PlanChanges, locale: Locale) => {
+        for (const variables of planWriteVariables(changes, locale).workouts) {
+          planWorkouts.mutate(variables);
+        }
+      };
+      return {
+        save: (saved: WorkoutProgramSave, locale: Locale): void => {
+          if (saved.deletePrevious) deleteProgram.mutate(saved.deletePrevious);
+          saveProgram.mutate(saved.save);
+          plan(saved.placements.changes, locale);
+        },
+        undo: (undo: WorkoutProgramUndo, locale: Locale): void => {
+          deleteProgram.mutate(undo.deleteNew);
+          if (undo.restorePrevious) saveProgram.mutate(undo.restorePrevious);
+          plan(undo.plan, locale);
+        },
+      };
+    },
+
+    /**
+     * The weekly training proposal and the lighter week (spec 031). Kept offline: the live session reads
+     * the lighter week without a connection (AC16).
+     */
+    useTrainingAdaptation: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({
+        ...trainingAdaptationQueryOptions(api, today),
+        enabled: options.enabled ?? true,
+      }),
+
+    /** Starts the week's explanation (AC7); the job is then followed with `useAiJob`. */
+    useExplainAdaptation: () => {
+      const queryClient = useQueryClient();
+      return useMutation(explainAdaptationMutationOptions(api, queryClient));
+    },
+
+    /** Reads the proposal again once its job ended: its texts are saved on it. */
+    useRefreshAdaptation: () => {
+      const queryClient = useQueryClient();
+      return useCallback(
+        () => queryClient.invalidateQueries({ queryKey: adaptationKeys.current, exact: true }),
+        [queryClient],
+      );
+    },
+
+    /** "Aplicar N cambios" or "Ahora no" (AC10). Needs a connection. */
+    useDecideAdaptation: () => {
+      const queryClient = useQueryClient();
+      return useMutation(decideAdaptationMutationOptions(api, queryClient));
+    },
+
+    /** "Deshacer" (AC13). Needs a connection. */
+    useUndoAdaptation: () => {
+      const queryClient = useQueryClient();
+      return useMutation(undoAdaptationMutationOptions(api, queryClient));
+    },
+
+    useCancelAiJob: () => {
+      const queryClient = useQueryClient();
+      return useMutation({
+        mutationFn: async (id: string) => (await api.cancelAiJob(id)).job,
+        networkMode: 'always',
+        retry: false,
+        onSuccess: (job) => setAiJob(queryClient, job),
+      });
+    },
+
+    /** Marks a finished job seen once its result is shown (AC4); it leaves the list at once. */
+    useMarkAiJobSeen: () => {
+      const queryClient = useQueryClient();
+      return useMutation({
+        mutationFn: (id: string) => api.markAiJobSeen(id),
+        onMutate: (id: string) => withoutSeenJob(queryClient, id),
+      });
+    },
 
     /** The proposals received as a client (spec 022 AC14): the Today card and the list. */
     useProposals: (options: { enabled?: boolean } = {}) =>

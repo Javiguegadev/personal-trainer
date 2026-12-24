@@ -13,6 +13,7 @@ import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
 import { SyncBadge } from '@/components/SyncBadge';
 import { TextField } from '@/components/TextField';
+import { useHealthCopy } from '@/hooks/useHealthCopy';
 import { useI18n } from '@/hooks/useI18n';
 import { useSetFormat } from '@/hooks/useSetFormat';
 import { useTheme } from '@/hooks/useTheme';
@@ -73,6 +74,8 @@ function WorkoutEditor({
   const pending = usePendingTrainingIds().includes(workout.id);
   const fmt = useSetFormat(profile.units);
   const text = useWorkoutText();
+  // Kept after an edit: where it was first imported from (spec 027 AC15).
+  const source = useHealthCopy().workoutSource(workout);
   const [day, setDay] = useState(workout.localDate);
   const [minutesText, setMinutesText] = useState(String(workout.minutes));
   const [rpe, setRpe] = useState<string | null>(
@@ -128,6 +131,11 @@ function WorkoutEditor({
       <View>
         <AppText variant="title">{text.label(workout)}</AppText>
         <AppText tone="muted">{formatLongDate(workout.localDate, locale)}</AppText>
+        {source ? (
+          <AppText variant="caption" tone="muted" testID="workout-source">
+            {source}
+          </AppText>
+        ) : null}
       </View>
       {pending ? <SyncBadge /> : null}
       {editable ? null : <Notice tone="info" message={w.locked} testID="workout-locked" />}

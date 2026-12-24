@@ -4,7 +4,7 @@ import {
   confirmSummary,
   emulateOnlineState,
   fillForm,
-  hasSavedWrites,
+  savedWrites,
   mockRecord,
   openTab,
   screen,
@@ -362,7 +362,8 @@ test.describe('recipes (spec 020)', () => {
     // The app is closed and opened again, still offline: the recipe and its item are still there.
     await add.getByTestId('food-add-done').click();
     await screen(page, 'food-screen');
-    await expect.poll(() => hasSavedWrites(page)).toBe(true);
+    // Both writes, the recipe and its item: the cache is saved at most once a second.
+    await expect.poll(() => savedWrites(page)).toBe(2);
     await page.reload();
     let food = await openTab(page, 'food');
     await expect(food.getByTestId('meal-breakfast')).toContainText('Batido de plátano');

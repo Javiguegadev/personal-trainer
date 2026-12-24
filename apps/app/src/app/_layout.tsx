@@ -4,6 +4,10 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { BlockingState } from '@/components/BlockingState';
+import { ChallengeEvents } from '@/components/ChallengeEvents';
+import { EntitlementsRefresh } from '@/components/EntitlementsRefresh';
+import { HealthSync } from '@/components/HealthSync';
+import { NotificationEvents, Notifications } from '@/components/Notifications';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -12,8 +16,10 @@ import { setAssistantPrefsUser } from '@/lib/assistantPrefs';
 import { setBetaAccessUser, useBetaRefusal } from '@/lib/betaAccess';
 import { setCheckinPrefsUser } from '@/lib/checkinPrefs';
 import { errorMessage } from '@/lib/errors';
+import { setHealthUser } from '@/lib/health/state';
 import { setSessionUser } from '@/lib/liveSession';
 import { setMonitorUser, withMonitor } from '@/lib/monitor';
+import { setNotificationUser } from '@/lib/notifications/state';
 import { startOfflineCache, useOfflineCacheRestored } from '@/lib/offline';
 import { queryClient } from '@/lib/query';
 import { setReviewPrefsUser } from '@/lib/reviewPrefs';
@@ -30,7 +36,9 @@ function RootLayout() {
     if (userId) startOfflineCache(userId);
     setSessionUser(userId);
     setCheckinPrefsUser(userId);
+    setHealthUser(userId);
     setReviewPrefsUser(userId);
+    setNotificationUser(userId);
     setAssistantPrefsUser(userId);
     setBetaAccessUser(userId);
     setMonitorUser(userId);
@@ -132,6 +140,7 @@ function RootNavigator() {
           <Stack.Screen name="training/routine/new" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="review" />
+          <Stack.Screen name="achievements" />
           <Stack.Screen name="ask" />
           <Stack.Screen name="voice" options={{ presentation: 'modal' }} />
           <Stack.Screen name="day/[date]" />
@@ -151,6 +160,15 @@ function RootNavigator() {
           <Stack.Screen name="pro/client/[clientId]/propose/routine" />
         </Stack.Protected>
       </Stack>
+      {/* Apple Health or Health Connect, once connected (spec 027 AC4). */}
+      {ready ? <HealthSync /> : null}
+      {/* What the beta plan allows today (spec 028 AC10). */}
+      {ready ? <EntitlementsRefresh /> : null}
+      {/* A completed challenge and the new achievements, told once (spec 036). */}
+      {ready ? <ChallengeEvents /> : null}
+      {/* The phone's notices and the one that was tapped (spec 034). */}
+      <NotificationEvents />
+      {ready ? <Notifications /> : null}
       {loading ? <BlockingState /> : null}
       {failed ? (
         <BlockingState

@@ -107,6 +107,9 @@ const plannedRun = (n: number, localDate = THURSDAY, recordedAt = at(60)) =>
     { id: id(n), localDate, startMinute: 420, recordedAt },
   );
 
+/** A row as the API stores it: made by hand (spec 028 AC17). */
+const asStored = <R extends object>(row: R) => ({ ...row, containerId: null, origin: 'manual' });
+
 const meals = (upserts: PlannedMealItem[], deletes: PlanChanges['mealItems']['deletes'] = []) => ({
   ...EMPTY_PLAN_CHANGES,
   mealItems: { upserts, deletes },
@@ -199,10 +202,15 @@ describe('plan mutations (AC5, AC6, AC20, AC22, AC23)', () => {
       workouts: { upserts: [plannedRun(2)], deletes: [] },
     });
     await tick();
-    expect(cached()).toEqual({ mealItems: [plannedEggs(1)], workouts: [plannedRun(2)] });
+    // The stored rows may already be back (no latency): they also carry their origin.
+    expect(cached()).toMatchObject({
+      containers: [],
+      mealItems: [plannedEggs(1)],
+      workouts: [plannedRun(2)],
+    });
     await pending;
     expect(cached()).toEqual(await stored(api));
-    expect((await stored(api)).mealItems).toEqual([plannedEggs(1)]);
+    expect((await stored(api)).mealItems).toEqual([asStored(plannedEggs(1))]);
   });
 
   it('removes at once, and an undo stamped later brings the rows back (AC20)', async () => {
@@ -250,13 +258,13 @@ describe('plan mutations (AC5, AC6, AC20, AC22, AC23)', () => {
     await expect(
       save(meals([plannedEggs(1, far, at(120)), plannedEggs(2, far)])),
     ).rejects.toSatisfy((error: unknown) => isApiError(error, 'validation_error'));
-    expect(cached()?.mealItems).toEqual([plannedEggs(1)]);
+    expect(cached()?.mealItems).toEqual([asStored(plannedEggs(1))]);
     expect(queryClient.getQueryData(planKeys.rejected)).toEqual({
       kind: 'meals',
       code: 'validation_error',
       fields: { 'upserts.0.localDate': 'too_far' },
     });
-    expect((await stored(api)).mealItems).toEqual([plannedEggs(1)]);
+    expect((await stored(api)).mealItems).toEqual([asStored(plannedEggs(1))]);
   });
 
   it('queues plan and logs offline, in order, and sends them once after a restart', async () => {
@@ -299,7 +307,7 @@ describe('plan mutations (AC5, AC6, AC20, AC22, AC23)', () => {
       ),
     );
     await tick();
-    expect(cached()).toEqual({ mealItems: [dinner], workouts: [run] });
+    expect(cached()).toEqual({ containers: [], mealItems: [dinner], workouts: [run] });
     expect(queryClient.isMutating()).toBe(4);
     expect((await stored(api)).mealItems).toEqual([]);
 
@@ -310,7 +318,11 @@ describe('plan mutations (AC5, AC6, AC20, AC22, AC23)', () => {
     expect(saved.mutations).toHaveLength(4);
     const restarted = client(api);
     hydrate(restarted.queryClient, saved);
-    expect(restarted.cached()).toEqual({ mealItems: [dinner], workouts: [run] });
+    expect(restarted.cached()).toEqual({
+      containers: [],
+      mealItems: [dinner],
+      workouts: [run],
+    });
 
     onlineManager.setOnline(true);
     await restarted.queryClient.resumePausedMutations();

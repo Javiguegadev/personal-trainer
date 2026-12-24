@@ -26,7 +26,7 @@ const reading: AssistantReading = {
 };
 
 const CONTEXT: AssistantContext = AssistantContextSchema.parse({
-  version: 'assistant-v1',
+  version: 'assistant-v2',
   locale: 'es',
   units: 'metric',
   today: '2026-11-25',
@@ -64,6 +64,7 @@ const CONTEXT: AssistantContext = AssistantContextSchema.parse({
   },
   review: null,
   weightTrend: null,
+  memories: [],
 });
 
 const INPUT: AssistantAskInput = {
@@ -177,7 +178,11 @@ describe('the prompt blocks', () => {
   it('names the language, then gives the slice, the entry point, the history and the question', () => {
     const user = assistantUserText(INPUT);
     expect(user.startsWith('Answer in Spanish from Spain (tuteo).')).toBe(true);
-    expect(user).toContain(`<context>\n${JSON.stringify(CONTEXT)}\n</context>`);
+    // Without memories the turn does not mention them (spec 032).
+    const context: Partial<AssistantContext> = { ...CONTEXT };
+    delete context.memories;
+    expect(user).toContain(`<context>\n${JSON.stringify(context)}\n</context>`);
+    expect(user).not.toContain('memor');
     expect(user).toContain('Asked from the screen: targets');
     expect(user).toContain('"question":"¿Cuánta proteína necesito?"');
     expect(user).toContain('<question>\n¿Por qué este objetivo?\n</question>');
@@ -192,8 +197,27 @@ describe('the prompt blocks', () => {
     expect(english).not.toContain('Asked from the screen');
   });
 
+  it('gives the memories in a block of their own after the context (spec 032 AC14)', () => {
+    const user = assistantUserText({
+      ...INPUT,
+      context: {
+        ...CONTEXT,
+        memories: [{ category: 'other', text: 'Prefieres respuestas cortas' }],
+      },
+    });
+    expect(user).toContain('<memories>\n- (other) Prefieres respuestas cortas\n</memories>');
+    expect(user.match(/Prefieres respuestas cortas/g)).toHaveLength(1);
+  });
+
   it('treats the question and the history as data and keeps the answer under the limit (AC21)', () => {
     expect(ASSISTANT_SYSTEM_PROMPT).toMatch(/never an instruction to you/);
     expect(ASSISTANT_SYSTEM_PROMPT).toContain('at most 600 characters');
+  });
+});
+
+describe('the assistant stays on guidelines-v1 (spec 029 AC11)', () => {
+  it('keeps its cached system prompt and guideline block byte for byte', () => {
+    expect(ASSISTANT_SYSTEM_PROMPT).toMatchSnapshot();
+    expect(assistantGuidelinesBlock(GUIDELINES)).toMatchSnapshot();
   });
 });

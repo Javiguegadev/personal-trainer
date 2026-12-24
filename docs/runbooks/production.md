@@ -43,6 +43,7 @@ Where each value lives. `EXPO_PUBLIC_*` values are inlined into the app bundles:
 | `APPLE_TEAM_ID`                 |     ✓      |            |                  | Apple Developer → Membership                                 |
 | `APPLE_KEY_ID`                  |     ✓      |            |                  | the Sign in with Apple key (step 6)                          |
 | `APPLE_PRIVATE_KEY`             | ✓ (secret) |            |                  | the `.p8` file's content (PEM, line breaks kept)             |
+| `EXPO_ACCESS_TOKEN`             | ✓ (secret) |            |                  | expo.dev → Access tokens, for the pushes (step 7, point 8)   |
 | `EXPO_PUBLIC_API_URL`           |            |     ✓      |   ✓ plain text   | `https://api.personal-trainer-app.es`                        |
 | `EXPO_PUBLIC_SUPABASE_URL`      |            |     ✓      |   ✓ plain text   | `https://<prod-ref>.supabase.co`                             |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` |            |     ✓      |   ✓ plain text   | Supabase → API keys → anon/publishable                       |
@@ -59,7 +60,8 @@ with the missing names when one of its required variables is missing (`apps/api/
 
 Add the new names (no values) to `.env.example` by hand (the file is hook-protected): `APP_ENV`,
 `SUPABASE_URL`, `SENTRY_DSN`, `AI_DAILY_BUDGET_USD`, `BETA_INVITE_ONLY`, `APP_VERSION`, `APPLE_CLIENT_ID`,
-`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, `EXPO_PUBLIC_LEGAL_URL`, `SENTRY_AUTH_TOKEN`,
+`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, `EXPO_ACCESS_TOKEN`, `EXPO_PUBLIC_LEGAL_URL`,
+`SENTRY_AUTH_TOKEN`,
 `SENTRY_ORG`, `SENTRY_PROJECT`.
 
 ## 0. Accounts to open first (some take days)
@@ -278,6 +280,17 @@ From `apps/app` (`cd apps/app`), with `npx eas-cli@latest login` done once.
    Installed builds of the same app version run it after one or two cold starts. A change of native
    code (a new native module, `app.json` plugins) or of `version` needs a new build. The command also
    uploads the update's source maps when `SENTRY_AUTH_TOKEN` is in your local `.env`.
+
+8. **Notifications** (spec 034), before building version 0.3.0. The reminders of the phone need nothing;
+   the pushes (a professional's proposal, a finished AI job) do:
+   - iOS: in `npx eas-cli@latest credentials` (iOS → Push Notifications) let EAS create the APNs key.
+   - Android: create a Firebase project with the Android app `com.javiguegadev.personaltrainer`, save its
+     `google-services.json` as `apps/app/google-services.json` (it holds no secret and is committed) and
+     add `"googleServicesFile": "./google-services.json"` under `android` in `app.json`. Then Firebase →
+     Project settings → Service accounts → new private key, uploaded with `eas credentials` (Android →
+     Google Service Account → Push Notifications FCM V1). Never commit that key.
+   - expo.dev → Access tokens: create a token, put it on the Vercel API as `EXPO_ACCESS_TOKEN`, redeploy,
+     and only then turn on "Enhanced security for push notifications" in the Expo project.
 
 ## 8. Legal pages
 

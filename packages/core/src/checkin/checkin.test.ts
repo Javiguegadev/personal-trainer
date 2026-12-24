@@ -6,9 +6,12 @@ import {
   SLEEP_CHIPS,
   asksShift,
   checkCheckinWrite,
+  checkinAnswered,
   checkinDue,
   checkinPrefill,
+  checkinSleepSource,
   checkinToRequest,
+  isImportOnlyCheckin,
   latestPerDay,
   recentStress,
   selectShift,
@@ -245,7 +248,12 @@ describe('checkinToRequest', () => {
     const answers = checkinPrefill({ checkins: [], today: TODAY, asksShift: false });
     expect(
       checkinToRequest(answers, { recordedAt: '2026-11-23T07:00:00.000Z', today: TODAY }),
-    ).toEqual({ ...answers, recordedAt: '2026-11-23T07:00:00.000Z', today: TODAY });
+    ).toEqual({
+      ...answers,
+      sleepSource: 'manual',
+      recordedAt: '2026-11-23T07:00:00.000Z',
+      today: TODAY,
+    });
   });
 });
 
@@ -280,6 +288,13 @@ describe('checkinDue (spec 011 AC1)', () => {
   it('is due every day for a gym activity without days (routineDueOn)', () => {
     const gymWithoutDays = { kind: 'strength' as const, days: [] };
     expect(checkinDue({ ...base, today: '2026-11-26', activities: [gymWithoutDays] })).toBe(true);
+  });
+
+  it('is due every day with its challenge chosen, until answered or skipped (spec 036)', () => {
+    const rest = { ...base, activities: [], challenge: true };
+    expect(checkinDue(rest)).toBe(true);
+    expect(checkinDue({ ...rest, hasCheckin: true })).toBe(false);
+    expect(checkinDue({ ...rest, skippedOn: TODAY })).toBe(false);
   });
 
   it('is not due once today has a check-in or "Hoy no" was tapped today', () => {
@@ -351,5 +366,52 @@ describe('latestPerDay (spec 011 AC15)', () => {
     const nights = [1, 2, 3, 4].map((d) => point(d, { sleepMinutes: 450 }));
     const duplicate = { ...point(4, { sleepMinutes: 450 }), recordedAt: '2026-11-19T09:00:00Z' };
     expect(usualSleep([...nights, duplicate], TODAY)).toBeNull();
+  });
+});
+
+describe('an imported sleep in the check-in (spec 027 AC9, D3)', () => {
+  const imported = point(0, { sleepMinutes: 402, source: 'health_import' });
+
+  it('keeps a check-in with only an imported sleep due on Today', () => {
+    expect(isImportOnlyCheckin(imported)).toBe(true);
+    expect(checkinAnswered(imported)).toBe(false);
+    expect(checkinAnswered(undefined)).toBe(false);
+    const answered = { ...imported, stress: 'normal' as const };
+    expect(isImportOnlyCheckin(answered)).toBe(false);
+    expect(checkinAnswered(answered)).toBe(true);
+    expect(checkinAnswered(point(0, { source: 'manual' }))).toBe(true);
+    expect(checkinAnswered(point(0))).toBe(true);
+  });
+
+  it('prefills the exact imported minutes and "Normal" stress, as a new check-in', () => {
+    const night = point(1, { workShift: 'night', shiftStartMinute: 1380, shiftEndMinute: 420 });
+    expect(checkinPrefill({ checkins: [night, imported], today: TODAY, asksShift: true })).toEqual({
+      sleepMinutes: 402,
+      stress: 'normal',
+      workShift: 'night',
+      shiftStartMinute: 1380,
+      shiftEndMinute: 420,
+    });
+    const answered = { ...imported, stress: 'high' as const };
+    expect(
+      checkinPrefill({ checkins: [answered], today: TODAY, asksShift: false }).sleepMinutes,
+    ).toBe(402);
+  });
+
+  it('keeps the import as the source while the minutes are the imported ones', () => {
+    const answers = { ...checkinPrefill({ checkins: [imported], today: TODAY, asksShift: false }) };
+    expect(checkinSleepSource(imported, answers)).toBe('health_import');
+    expect(checkinSleepSource(imported, { ...answers, sleepMinutes: 450 })).toBe('manual');
+    expect(checkinSleepSource(point(0, { sleepMinutes: 402 }), answers)).toBe('manual');
+    expect(checkinSleepSource(undefined, answers)).toBe('manual');
+  });
+
+  it('sends the sleep source with the answers', () => {
+    const answers = checkinPrefill({ checkins: [imported], today: TODAY, asksShift: false });
+    const placement = { recordedAt: '2026-11-23T07:00:00.000Z', today: TODAY };
+    expect(
+      checkinToRequest(answers, { ...placement, sleepSource: 'health_import' }).sleepSource,
+    ).toBe('health_import');
+    expect(checkinToRequest(answers, placement).sleepSource).toBe('manual');
   });
 });

@@ -7,10 +7,11 @@ interface CheckboxProps {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
   testID?: string;
 }
 
-export function Checkbox({ label, checked, onChange, testID }: CheckboxProps) {
+export function Checkbox({ label, checked, onChange, disabled = false, testID }: CheckboxProps) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -19,9 +20,11 @@ export function Checkbox({ label, checked, onChange, testID }: CheckboxProps) {
       role="checkbox"
       accessibilityLabel={label}
       aria-checked={checked}
+      aria-disabled={disabled}
+      disabled={disabled}
       onPress={() => onChange(!checked)}
       testID={testID}
-      style={styles.row}
+      style={[styles.row, disabled && styles.disabled]}
     >
       <View
         style={[
@@ -58,4 +61,5 @@ const styles = StyleSheet.create({
   },
   tick: { fontSize: 16, fontWeight: '800', lineHeight: 18 },
   label: { flex: 1 },
+  disabled: { opacity: 0.5 },
 });

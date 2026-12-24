@@ -1,5 +1,5 @@
 import { AiUnavailableError, FEATURES, type AiFeature } from '@pt/ai';
-import { aiBudget, budgetAlerts } from '@pt/core';
+import { aiBudget, budgetAlerts, isPremiumFeature, type AiBudgetTier } from '@pt/core';
 import type { AiUsageRecord, Deps } from '../deps';
 import { utcDayStart } from '../images';
 
@@ -29,6 +29,17 @@ export class AiBudgetRefusal extends AiUnavailableError {
 
 type BudgetDeps = Pick<Deps, 'store' | 'now' | 'aiDailyBudgetUsd'>;
 
+/** A premium feature stops at its share of the budget (spec 028 AC13, D1: from the contracts). */
+const tierOf = (feature: string): AiBudgetTier =>
+  isPremiumFeature(feature) ? 'premium' : 'standard';
+
+/** Whether the day's spend still leaves room for a call of this tier. */
+export async function budgetAllows(deps: BudgetDeps, tier: AiBudgetTier): Promise<boolean> {
+  if (deps.aiDailyBudgetUsd === null) return true;
+  const spent = await deps.store.sumAiCost(utcDayStart(deps.now()));
+  return aiBudget(spent, deps.aiDailyBudgetUsd, tier).allowed;
+}
+
 /**
  * Asks the budget before the call: the day's spend of every user is summed on each call (no cache, so
  * several serverless instances agree).
@@ -39,10 +50,8 @@ function guard<A extends unknown[], R>(
   feature: (...args: A) => AiFeature,
 ): (...args: A) => Promise<R> {
   return async (...args) => {
-    const spent = await deps.store.sumAiCost(utcDayStart(deps.now()));
-    if (!aiBudget(spent, deps.aiDailyBudgetUsd).allowed) {
-      throw new AiBudgetRefusal(feature(...args));
-    }
+    const name = feature(...args);
+    if (!(await budgetAllows(deps, tierOf(name)))) throw new AiBudgetRefusal(name);
     return call(...args);
   };
 }
@@ -64,21 +73,33 @@ export function withAiBudget(deps: Deps): Deps {
     readWorkout: guard(deps, deps.readWorkout, () => 'workout_text'),
     askAssistant: guard(deps, deps.askAssistant, () => 'assistant'),
     readVoiceCommand: guard(deps, deps.readVoiceCommand, () => 'voice_command'),
+    chooseMealPlan: guard(deps, deps.chooseMealPlan, () => 'meal_plan'),
+    chooseWorkoutProgram: guard(deps, deps.chooseWorkoutProgram, () => 'workout_program'),
+    explainTrainingAdaptation: guard(
+      deps,
+      deps.explainTrainingAdaptation,
+      () => 'training_adaptation',
+    ),
+    wordInsights: guard(deps, deps.wordInsights, () => 'weekly_insights'),
+    findMemories: guard(deps, deps.findMemories, () => 'memory'),
     streamAssistant: guard(deps, deps.streamAssistant, () => 'assistant'),
+    streamCoach: guard(deps, deps.streamCoach, () => 'coach'),
   };
 }
 
 /**
- * Records a model call in `ai_usage`, then warns once per threshold and UTC day when the call took the
- * day's spend past 80 % or 100 % of the budget (AC15; the fingerprint carries the date).
+ * Records a model call in `ai_usage` (with its AI job, spec 028 AC6), then warns once per threshold and
+ * UTC day when the call took the day's spend past 75 % (premium AI paused, spec 028 AC13), 80 % or
+ * 100 % of the budget (AC15; the fingerprint carries the date).
  */
 export async function recordAiCall(
   deps: BudgetDeps & Pick<Deps, 'monitor'>,
   userId: string,
   usage: AiUsageRecord,
+  jobId?: string,
 ): Promise<void> {
   const at = deps.now();
-  await deps.store.recordAiUsage(userId, usage, at);
+  await deps.store.recordAiUsage(userId, usage, at, jobId);
   const budget = deps.aiDailyBudgetUsd;
   if (budget === null || usage.costUsd <= 0) return;
 
@@ -88,8 +109,9 @@ export async function recordAiCall(
   if (alerts.length === 0) return;
   const day = at.toISOString().slice(0, 10);
   for (const percent of alerts) {
+    const paused = percent === 75 ? ', premium AI paused' : '';
     deps.monitor.warning(
-      `AI daily budget at ${percent} %: ${after.toFixed(2)} of ${budget} USD (${day})`,
+      `AI daily budget at ${percent} %${paused}: ${after.toFixed(2)} of ${budget} USD (${day})`,
       ['ai-budget', String(percent), day],
     );
   }
@@ -101,7 +123,8 @@ export async function recordAiFailure(
   deps: BudgetDeps & Pick<Deps, 'monitor'>,
   userId: string,
   failure: AiUnavailableError,
+  jobId?: string,
 ): Promise<void> {
   if (failure instanceof AiBudgetRefusal) return;
-  await recordAiCall(deps, userId, failure.usage);
+  await recordAiCall(deps, userId, failure.usage, jobId);
 }

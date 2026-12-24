@@ -7,6 +7,7 @@ import type { CheckinSaveResponse, CheckinUpsertRequest, DailyCheckin } from '@p
 import { WEEK_VIEW, addDays, weekStartOf } from '@pt/core';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
+import { challengesKey } from './keys';
 import { isRejected } from './weights';
 
 export const checkinKeys = {
@@ -71,7 +72,8 @@ export function optimisticCheckin(variables: SaveCheckinVariables): DailyCheckin
     workShift: variables.workShift,
     shiftStartMinute: variables.shiftStartMinute,
     shiftEndMinute: variables.shiftEndMinute,
-    source: 'manual',
+    // The form keeps `health_import` only for an imported sleep left as it was (spec 027 AC9).
+    source: variables.sleepSource ?? 'manual',
     recordedAt: variables.recordedAt,
   };
 }
@@ -135,7 +137,10 @@ export function registerCheckinMutations(queryClient: QueryClient, api: ApiClien
     onSettled: async () => {
       // With more writes queued, a refetch now would drop their optimistic check-ins for a moment.
       if (queryClient.isMutating({ mutationKey: checkinKeys.mutations }) > 1) return;
-      await queryClient.invalidateQueries({ queryKey: checkinKeys.list });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: checkinKeys.list }),
+        queryClient.invalidateQueries({ queryKey: challengesKey }),
+      ]);
     },
   };
 

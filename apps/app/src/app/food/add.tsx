@@ -156,7 +156,8 @@ export default function FoodAddRoute() {
     pick?: string;
     /**
      * `dish`: the food and portion come from a dish screen opened alone (spec 025 AC3); `community`:
-     * from a community recipe's screen (spec 026 AC8).
+     * from a community recipe's screen (spec 026 AC8); `coach`: a food the coach named, without a portion
+     * (spec 033 AC16).
      */
     via?: string;
   }>();
@@ -196,7 +197,9 @@ export default function FoodAddRoute() {
       suggested={
         pickMode || (planMode && !fromRecipeScreen)
           ? null
-          : suggestedFood(params.foodId, params.portion, fromRecipeScreen ? 'search' : 'recent')
+          : params.via === 'coach'
+            ? coachFood(params.foodId)
+            : suggestedFood(params.foodId, params.portion, fromRecipeScreen ? 'search' : 'recent')
       }
       planMode={planMode}
       pickMode={pickMode}
@@ -208,10 +211,16 @@ export default function FoodAddRoute() {
 /** A food and portion opened with the add screen, from the route params. */
 interface SuggestedFood {
   foodId: string;
-  portion: Portion;
+  /** Null: the last one the user logged, or the food's first serving. */
+  portion: Portion | null;
   /** `recent` for a suggestion of the daily feedback (spec 008 AC16), `search` for a dish's version. */
   inputMethod: 'recent' | 'search';
+  /** Cancelling goes back to the screen that opened it (the coach's answer), not to the search. */
+  peek?: boolean;
 }
+
+const coachFood = (foodId: string | undefined): SuggestedFood | null =>
+  foodId ? { foodId, portion: null, inputMethod: 'search', peek: true } : null;
 
 function suggestedFood(
   foodId: string | undefined,
@@ -287,7 +296,7 @@ function FoodAdd({
       kind: 'portion',
       food: suggestion.data,
       inputMethod: suggested.inputMethod,
-      portion: suggested.portion,
+      ...(suggested.portion ? { portion: suggested.portion } : {}),
     });
   }, [suggested, suggestion.data]);
   const [mealType, setMealType] = useState(initialMeal);
@@ -570,7 +579,7 @@ function FoodAdd({
           if (item) afterAdd(item.label, formatPortion(item, locale));
           else toSearch();
         }}
-        onCancel={toSearch}
+        onCancel={suggested?.peek && suggested.foodId === food.id ? close : toSearch}
       >
         {food.origin === 'dish' && !pickMode ? (
           <DishLink food={food} mode={planMode ? 'plan' : 'log'} />

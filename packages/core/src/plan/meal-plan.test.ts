@@ -138,6 +138,25 @@ describe('eligibleDishes (AC6)', () => {
     expect(kiwi).not.toContain('Kiwi con requesón');
     const disliked = names(planInput({ prefs: { dislikes: ['pimiento rojo'] } }));
     expect(disliked).not.toContain('Merluza con verduras y patata');
+    // A dislike that names a whole group leaves out the group (D50), a single food only its dishes.
+    const noFish = names(planInput({ prefs: { dislikes: ['pescado'] } }));
+    expect(noFish).not.toContain('Salmón al horno con patata');
+    expect(noFish).not.toContain('Pasta con atún y tomate');
+    expect(noFish).not.toContain('Merluza con verduras y patata');
+    expect(noFish).toContain('Pollo al curry con arroz');
+    const noHake = names(planInput({ prefs: { dislikes: ['merluza'] } }));
+    expect(noHake).not.toContain('Merluza con verduras y patata');
+    expect(noHake).toContain('Salmón al horno con patata');
+    const noMeat = names(planInput({ prefs: { dislikes: ['carne'] } }));
+    expect(noMeat).not.toContain('Pollo al curry con arroz');
+    expect(noMeat).not.toContain('Ternera salteada con arroz');
+    expect(noMeat).toContain('Salmón al horno con patata');
+    expect(noMeat).toContain('Lentejas estofadas');
+    const noPulses = names(planInput({ prefs: { dislikes: ['legumbres'] } }));
+    expect(noPulses).not.toContain('Lentejas estofadas');
+    expect(noPulses).not.toContain('Garbanzos con espinacas');
+    expect(noPulses).not.toContain('Hummus con zanahoria');
+    expect(noPulses).toContain('Tofu salteado con fideos de arroz');
     const quick = names(planInput({ request: { maxPrepMinutes: 15 } }));
     expect(quick).not.toContain('Lentejas estofadas');
     expect(quick).toContain('Ensalada de quinoa con feta');
@@ -473,11 +492,23 @@ describe('acceptMealPlan (AC8)', () => {
     const input = planInput({ request: { days: days(2) } });
     const plan = buildMealPlan(input);
     const recordedAt = '2026-12-11T10:00:00.000Z';
-    const { items, changes, undo } = acceptMealPlan(plan, input, idSequence(), recordedAt);
+    const { items, changes, undo, container } = acceptMealPlan(
+      plan,
+      input,
+      idSequence(),
+      recordedAt,
+    );
     expect(items).toHaveLength(slotsOf(plan).length);
     expect(changes.mealItems.upserts).toEqual(items);
     expect(changes.mealItems.deletes).toEqual([]);
     expect(undo.mealItems.deletes).toEqual(items.map((i) => ({ id: i.id, recordedAt })));
+    // Spec 028 AC14: one menu container over the plan's days, every item in it.
+    expect(container).toMatchObject({ kind: 'meal', origin: 'menu', aiJobId: null, recordedAt });
+    expect(container.fromDate).toBe(MONDAY);
+    expect(container.toDate).toBe(addDays(MONDAY, 1));
+    expect(changes.mealItems.containers).toEqual([container]);
+    expect(undo.mealItems.containerDeletes).toEqual([{ id: container.id, recordedAt }]);
+    expect(items.every((i) => i.containerId === container.id && i.origin === 'menu')).toBe(true);
     const first = plan.days[0]?.slots[0];
     expect(items[0]).toMatchObject({
       localDate: MONDAY,

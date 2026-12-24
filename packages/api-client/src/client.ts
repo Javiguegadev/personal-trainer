@@ -26,6 +26,19 @@ import {
   type StrengthComparisonRequest,
   type StrengthStandingQuery,
   type StrengthStandingResponse,
+  MemoryListResponseSchema,
+  MemoryProposeResponseSchema,
+  MemorySaveResponseSchema,
+  MemorySettingsSchema,
+  type MemoryDecision,
+  type MemoryListQuery,
+  type MemoryListResponse,
+  type MemoryPatternDecision,
+  type MemoryProposeRequest,
+  type MemoryProposeResponse,
+  type MemorySaveResponse,
+  type MemorySettings,
+  type MemoryUpdate,
   WaterDayResponseSchema,
   WaterEntrySaveResponseSchema,
   WaterHotDayResponseSchema,
@@ -41,6 +54,7 @@ import {
   type WaterOwnTargetResponse,
   ApiErrorSchema,
   AssistantAskResponseSchema,
+  COACH_LIMITS,
   AssistantLabsResponseSchema,
   AssistantStreamEventSchema,
   CalibrationResetResponseSchema,
@@ -57,10 +71,24 @@ import {
   ExerciseHistoryResponseSchema,
   ExerciseStatsResponseSchema,
   ExportResponseSchema,
+  AiJobListResponseSchema,
+  AiJobRunningResponseSchema,
+  AiJobStartResponseSchema,
+  MealPlanAiSafetyResponseSchema,
+  WorkoutProgramAiSafetyResponseSchema,
+  AdaptationDecisionResponseSchema,
+  TrainingAdaptationResponseSchema,
+  WeeklyInsightsResponseSchema,
+  ChallengesResponseSchema,
+  ChallengesSettingsSchema,
+  WeeklyInsightsSchema,
+  EntitlementsResponseSchema,
   FavouriteFoodsResponseSchema,
   FoodLogResponseSchema,
   FoodSchema,
   FoodSearchResponseSchema,
+  HealthImportedDeleteResponseSchema,
+  HealthImportResponseSchema,
   HealthResponseSchema,
   KnowledgeSourcesResponseSchema,
   LabelScanResponseSchema,
@@ -95,6 +123,7 @@ import {
   type AppleAuthorizationRequest,
   type AssistantAskRequestBody,
   type AssistantAskResponse,
+  type CoachStep,
   type AssistantLabsResponse,
   type CalibrationResetResponse,
   type CheckinDeleteQuery,
@@ -119,11 +148,39 @@ import {
   type ExerciseHistoryResponse,
   type ExerciseStatsResponse,
   type ExportResponse,
+  type PushDeviceDelete,
+  type PushDevicePut,
+  type AiJobListResponse,
+  type AiJob,
+  type AiJobStartResponse,
+  type MealPlanAiRequest,
+  type MealPlanAiSafetyResponse,
+  type WorkoutProgramAiRequest,
+  type AdaptationDecisionRequest,
+  type AdaptationDecisionResponse,
+  type AdaptationExplainRequest,
+  type TrainingAdaptationQuery,
+  type TrainingAdaptationResponse,
+  type InsightTextsRequest,
+  type WeeklyInsights,
+  type WeeklyInsightsQuery,
+  type ChallengesQuery,
+  type ChallengesResponse,
+  type ChallengesSeenRequest,
+  type ChallengesSettings,
+  type ChooseChallengeRequest,
+  type WeeklyInsightsResponse,
+  type WorkoutProgramAiSafetyResponse,
+  type EntitlementsResponse,
   type FavouriteFoodsResponse,
   type Food,
   type FoodLogQuery,
   type FoodLogResponse,
   type FoodSearchResponse,
+  type HealthImportedDeleteQuery,
+  type HealthImportedDeleteResponse,
+  type HealthImportRequest,
+  type HealthImportResponse,
   type HealthResponse,
   type KnowledgeSourcesResponse,
   type LabelScanRequest,
@@ -264,11 +321,24 @@ export function betaRefusal(error: unknown): BetaRefusal | null {
 }
 
 /**
+ * A capped feature refused the call (spec 028 AC10): its plan has no use of it (403 `not_entitled`) or
+ * the day's uses are spent (429 `ai_cap_reached`). The app refreshes the entitlements then.
+ */
+export function isCapRefusal(error: unknown): boolean {
+  return isApiError(error, 'not_entitled') || isApiError(error, 'ai_cap_reached');
+}
+
+/**
  * How long a request waits for the response. Without a limit, a request to an address that does not
  * answer (a stale LAN IP in Expo Go) hangs and the app spins forever. The AI calls get more: the API
  * itself gives the model up to 20 s, and a photo takes time to upload.
  */
-export const API_TIMEOUTS = { defaultMs: 15_000, aiMs: 45_000 } as const;
+export const API_TIMEOUTS = {
+  defaultMs: 15_000,
+  aiMs: 45_000,
+  /** The coach's whole call, then the assistant's when it gives nothing (spec 033 AC3). */
+  coachMs: COACH_LIMITS.timeoutMs + 45_000,
+} as const;
 
 /**
  * The response did not arrive in time. A `TypeError`, as `fetch` throws when the server is
@@ -291,12 +361,41 @@ export interface ApiClientOptions {
    * leaves its screens for the not-invited one even when the refusal comes from a write.
    */
   onAccessRefused?: (code: BetaRefusal) => void;
+  /** Called on every 403 `not_entitled` and 429 `ai_cap_reached` (spec 028 AC10). */
+  onCapRefusal?: () => void;
   fetchImpl?: typeof fetch;
   /** The time-out of every request but the AI ones (`API_TIMEOUTS.defaultMs` by default). */
   timeoutMs?: number;
 }
 
-type SendInit = RequestInit & { json?: unknown; timeoutMs?: number; accept?: string };
+type SendInit = RequestInit & {
+  json?: unknown;
+  timeoutMs?: number;
+  accept?: string;
+  /** Error statuses whose body the caller reads (a 409 with the running job). */
+  okStatuses?: readonly number[];
+};
+
+/**
+ * What `POST /me/meal-plans/ai` answers (spec 025 part c): the job it started or found by the request
+ * id (202), the running job of the kind (409, spec 028 AC2), or the safety reply (200).
+ */
+export type MealPlanAiStartResult =
+  | { status: 'started'; job: AiJob }
+  | { status: 'job_running'; job: AiJob }
+  | MealPlanAiSafetyResponse;
+
+/** The week's explanation job (spec 031 AC7): started or found (202), or another one running (409). */
+export interface AdaptationExplainResult {
+  status: 'started' | 'job_running';
+  job: AiJob;
+}
+
+/** What `POST /me/workout-programs/ai` answers (spec 030), as the AI menu's start. */
+export type WorkoutProgramAiStartResult =
+  | { status: 'started'; job: AiJob }
+  | { status: 'job_running'; job: AiJob }
+  | WorkoutProgramAiSafetyResponse;
 
 /** The time-out of the AI calls (drafts, label photo, daily feedback, the assistant). */
 const AI = { timeoutMs: API_TIMEOUTS.aiMs } as const;
@@ -316,6 +415,7 @@ export function createApiClient({
   getAccessToken,
   onUnauthorized,
   onAccessRefused,
+  onCapRefusal,
   fetchImpl = fetch,
   timeoutMs: defaultTimeoutMs = API_TIMEOUTS.defaultMs,
 }: ApiClientOptions) {
@@ -325,6 +425,7 @@ export function createApiClient({
       timeoutMs = defaultTimeoutMs,
       signal,
       accept = 'application/json',
+      okStatuses,
       ...rest
     } = init;
     const headers = new Headers(rest.headers);
@@ -349,7 +450,7 @@ export function createApiClient({
         signal: controller.signal,
         ...(json === undefined ? {} : { body: JSON.stringify(json) }),
       });
-      if (!res.ok) {
+      if (!res.ok && !okStatuses?.includes(res.status)) {
         if (res.status === 401) onUnauthorized?.();
         const error = await toApiError(
           res,
@@ -357,6 +458,7 @@ export function createApiClient({
         );
         const refusal = betaRefusal(error);
         if (refusal) onAccessRefused?.(refusal);
+        if (isCapRefusal(error)) onCapRefusal?.();
         throw error;
       }
       return res;
@@ -387,6 +489,16 @@ export function createApiClient({
     /** `POST /me/consent` (AC6). */
     grantConsent: async (body: ConsentRequest): Promise<void> => {
       await send('/me/consent', { method: 'POST', json: body });
+    },
+
+    /** `PUT /me/push-device`: this phone gets the pushed notices that are on (spec 034 AC9). */
+    savePushDevice: async (body: PushDevicePut): Promise<void> => {
+      await send('/me/push-device', { method: 'PUT', json: body });
+    },
+
+    /** `DELETE /me/push-device`: with no pushed kind on, on sign-out or without the permission. */
+    deletePushDevice: async (body: PushDeviceDelete): Promise<void> => {
+      await send('/me/push-device', { method: 'DELETE', json: body });
     },
 
     /** `PUT /me/profile`: stores profile + prefs + new targets (AC10, AC11, AC16). */
@@ -440,6 +552,64 @@ export function createApiClient({
     deleteAllCheckins: async (): Promise<void> => {
       await send('/me/checkins', { method: 'DELETE' });
     },
+
+    /**
+     * `POST /me/health/import`: the sleep, weights and workouts a sync read from Apple Health or Health
+     * Connect, summarised on the device (spec 027 AC17). The same request twice leaves the same rows.
+     */
+    importHealth: (body: HealthImportRequest): Promise<HealthImportResponse> =>
+      request('/me/health/import', HealthImportResponseSchema, { method: 'POST', json: body }),
+
+    /** `DELETE /me/health/imported`: "Borrar los datos importados" (spec 027 AC6, D7). */
+    deleteImportedHealth: ({
+      today,
+    }: HealthImportedDeleteQuery): Promise<HealthImportedDeleteResponse> =>
+      request(`/me/health/imported?today=${today}`, HealthImportedDeleteResponseSchema, {
+        method: 'DELETE',
+      }),
+
+    /** `GET /me/memories`: the switch, the proposals, the patterns and the active ones (spec 032). */
+    listMemories: ({ today, timeZone }: MemoryListQuery): Promise<MemoryListResponse> =>
+      request(
+        `/me/memories?today=${today}&timeZone=${encodeURIComponent(timeZone)}`,
+        MemoryListResponseSchema,
+      ),
+
+    /** `POST /me/memories/propose`: the user's own sentence; empty when there is nothing to keep. */
+    proposeMemories: (body: MemoryProposeRequest): Promise<MemoryProposeResponse> =>
+      request('/me/memories/propose', MemoryProposeResponseSchema, { method: 'POST', json: body }),
+
+    /** `POST /me/memories/:id/decision`: "Recordar" or "No recordar" (AC8). */
+    decideMemory: (id: string, body: MemoryDecision): Promise<MemorySaveResponse> =>
+      request(`/me/memories/${id}/decision`, MemorySaveResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `POST /me/memories/patterns/decision`: the same for a habit of the logs (AC5). */
+    decideMemoryPattern: (body: MemoryPatternDecision): Promise<MemorySaveResponse> =>
+      request('/me/memories/patterns/decision', MemorySaveResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `PATCH /me/memories/:id` (AC9). */
+    updateMemory: (id: string, body: MemoryUpdate): Promise<MemorySaveResponse> =>
+      request(`/me/memories/${id}`, MemorySaveResponseSchema, { method: 'PATCH', json: body }),
+
+    /** `DELETE /me/memories/:id` (AC9). */
+    deleteMemory: async (id: string): Promise<void> => {
+      await send(`/me/memories/${id}`, { method: 'DELETE' });
+    },
+
+    /** `DELETE /me/memories`: everything, with what was dismissed (AC9). */
+    deleteAllMemories: async (): Promise<void> => {
+      await send('/me/memories', { method: 'DELETE' });
+    },
+
+    /** `PUT /me/memories/settings`: "Usar lo que recuerdo" (AC12). */
+    setMemorySettings: (body: MemorySettings): Promise<MemorySettings> =>
+      request('/me/memories/settings', MemorySettingsSchema, { method: 'PUT', json: body }),
 
     /** `GET /me/water`: the day's target, entries, food-log drinks and the 7 days (spec 023). */
     getWaterDay: ({ date, today }: WaterDayQuery): Promise<WaterDayResponse> =>
@@ -719,19 +889,30 @@ export function createApiClient({
      * sentence as the API checks each one (`onSentence`), resolving with the whole response at
      * `done`. A refusal before the stream throws as `askAssistant` does; an `error` event throws
      * its `ApiError`; a stream that ends without `done` throws a `TypeError`, as a lost connection.
-     * The time-out of the AI calls covers the whole answer.
+     * `onStep` says what the coach is doing (spec 033 AC15), only when the request has `coach`. The
+     * time-out of the AI calls covers the whole answer; with `coach`, the coach's call and the
+     * assistant's after it.
      */
     askAssistantStream: async (
       body: AssistantAskRequestBody,
-      { onSentence, signal }: { onSentence: (text: string) => void; signal?: AbortSignal },
+      {
+        onSentence,
+        onStep,
+        signal,
+      }: {
+        onSentence: (text: string) => void;
+        onStep?: (step: CoachStep) => void;
+        signal?: AbortSignal;
+      },
     ): Promise<AssistantAskResponse> => {
       const path = '/me/assistant/ask/stream';
+      const timeoutMs = body.coach ? API_TIMEOUTS.coachMs : API_TIMEOUTS.aiMs;
       const controller = new AbortController();
       let timedOut = false;
       const timer = setTimeout(() => {
         timedOut = true;
         controller.abort();
-      }, AI.timeoutMs);
+      }, timeoutMs);
       const forward = () => controller.abort();
       signal?.addEventListener('abort', forward);
       try {
@@ -740,7 +921,7 @@ export function createApiClient({
           json: body,
           accept: 'text/event-stream',
           signal: controller.signal,
-          ...AI,
+          timeoutMs,
         });
         let done: AssistantAskResponse | null = null;
         let failed: ApiError | null = null;
@@ -749,6 +930,7 @@ export function createApiClient({
           const event = AssistantStreamEventSchema.parse(JSON.parse(data));
           if (event.type === 'sentence') onSentence(event.text);
           else if (event.type === 'done') done = event.response;
+          else if (event.type === 'step') onStep?.(event.step);
           else {
             const status = event.error.code === 'ai_unavailable' ? 503 : 500;
             failed = new ApiError(
@@ -763,7 +945,7 @@ export function createApiClient({
         if (!done) throw new TypeError(`${path} ended before its answer`);
         return done;
       } catch (error) {
-        if (timedOut) throw new ApiTimeoutError(path, AI.timeoutMs);
+        if (timedOut) throw new ApiTimeoutError(path, timeoutMs);
         throw error;
       } finally {
         clearTimeout(timer);
@@ -883,6 +1065,38 @@ export function createApiClient({
      * `GET /me/review`: the review of the last complete week (computed and stored on its first read),
      * the reviews before it and the logging streak (spec 014 AC1, AC9).
      */
+    getInsights: ({ today }: WeeklyInsightsQuery): Promise<WeeklyInsightsResponse> =>
+      request(`/me/insights?today=${today}`, WeeklyInsightsResponseSchema),
+
+    /** `GET /me/challenges` (spec 036): the first read of a week stores its challenges. */
+    getChallenges: ({ today }: ChallengesQuery): Promise<ChallengesResponse> =>
+      request(`/me/challenges?today=${today}`, ChallengesResponseSchema),
+
+    /** `PUT /me/challenges/:weekStart` (spec 036 AC3): null drops the choice. */
+    chooseChallenge: (
+      weekStart: string,
+      body: ChooseChallengeRequest,
+    ): Promise<ChallengesResponse> =>
+      request(`/me/challenges/${weekStart}`, ChallengesResponseSchema, {
+        method: 'PUT',
+        json: body,
+      }),
+
+    markChallengesSeen: async (body: ChallengesSeenRequest): Promise<void> => {
+      await send('/me/challenges/seen', { method: 'POST', json: body });
+    },
+
+    /** "Retos y logros" (spec 036 AC17). */
+    setChallengesSettings: (body: ChallengesSettings): Promise<ChallengesSettings> =>
+      request('/me/challenges/settings', ChallengesSettingsSchema, { method: 'PUT', json: body }),
+
+    /** `POST /me/insights/:weekStart/texts` (spec 035 AC7): without texts when the AI fails (AC8). */
+    writeInsightTexts: (weekStart: string, body: InsightTextsRequest): Promise<WeeklyInsights> =>
+      request(`/me/insights/${weekStart}/texts`, WeeklyInsightsSchema, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+
     getReview: ({ today }: ReviewQuery): Promise<ReviewResponse> =>
       request(`/me/review?today=${today}`, ReviewResponseSchema),
 
@@ -1048,6 +1262,106 @@ export function createApiClient({
       request(`/me/proposals/${id}/reject`, ClientProposalResponseSchema, {
         method: 'POST',
         json: body,
+      }),
+
+    /** `GET /me/entitlements`: the plan and what each capped feature has left today (spec 028 AC10). */
+    getEntitlements: (): Promise<EntitlementsResponse> =>
+      request('/me/entitlements', EntitlementsResponseSchema),
+
+    /** `GET /me/ai-jobs/{id}`: a job's status, step, result or failure, polled while it runs (AC3). */
+    getAiJob: (id: string): Promise<AiJobStartResponse> =>
+      request(`/me/ai-jobs/${id}`, AiJobStartResponseSchema),
+
+    /** `GET /me/ai-jobs?unseen=true`: the jobs that finished in the last 24 h, not seen yet (AC4). */
+    listUnseenAiJobs: (): Promise<AiJobListResponse> =>
+      request('/me/ai-jobs?unseen=true', AiJobListResponseSchema),
+
+    /** `POST /me/ai-jobs/{id}/seen` (AC4). */
+    markAiJobSeen: async (id: string): Promise<void> => {
+      await send(`/me/ai-jobs/${id}/seen`, { method: 'POST' });
+    },
+
+    /** `POST /me/ai-jobs/{id}/cancel`: 409 `job_finished` once it ended (AC5). */
+    cancelAiJob: (id: string): Promise<AiJobStartResponse> =>
+      request(`/me/ai-jobs/${id}/cancel`, AiJobStartResponseSchema, { method: 'POST' }),
+
+    /**
+     * `POST /me/meal-plans/ai` (spec 025 part c): starts the AI menu's job. Rejects with 403
+     * `not_entitled` or `menus_unavailable` and 429 `ai_cap_reached` (AC12).
+     */
+    startMealPlanAi: async (body: MealPlanAiRequest): Promise<MealPlanAiStartResult> => {
+      const res = await send('/me/meal-plans/ai', {
+        method: 'POST',
+        json: body,
+        okStatuses: [409],
+      });
+      const json: unknown = await res.json();
+      if (res.status === 200) return MealPlanAiSafetyResponseSchema.parse(json);
+      if (res.status === 409) {
+        return { status: 'job_running', job: AiJobRunningResponseSchema.parse(json).job };
+      }
+      return { status: 'started', job: AiJobStartResponseSchema.parse(json).job };
+    },
+
+    /**
+     * `POST /me/workout-programs/ai` (spec 030): starts the AI program's job. Rejects with 400
+     * `injury_screen_required`, 403 `not_entitled` or `programs_unavailable` and 429 `ai_cap_reached`.
+     */
+    startWorkoutProgramAi: async (
+      body: WorkoutProgramAiRequest,
+    ): Promise<WorkoutProgramAiStartResult> => {
+      const res = await send('/me/workout-programs/ai', {
+        method: 'POST',
+        json: body,
+        okStatuses: [409],
+      });
+      const json: unknown = await res.json();
+      if (res.status === 200) return WorkoutProgramAiSafetyResponseSchema.parse(json);
+      if (res.status === 409) {
+        return { status: 'job_running', job: AiJobRunningResponseSchema.parse(json).job };
+      }
+      return { status: 'started', job: AiJobStartResponseSchema.parse(json).job };
+    },
+
+    /**
+     * `GET /me/training-adaptation?today=` (spec 031): the week's proposal, computed on its first read,
+     * and the lighter week. Rejects with 403 `not_entitled` or `programs_unavailable`.
+     */
+    getTrainingAdaptation: ({
+      today,
+    }: TrainingAdaptationQuery): Promise<TrainingAdaptationResponse> =>
+      request(`/me/training-adaptation?today=${today}`, TrainingAdaptationResponseSchema),
+
+    /** `POST …/{weekStart}/explain` (AC7): one job a week; a repeat answers the same one. */
+    explainTrainingAdaptation: async (
+      weekStart: string,
+      body: AdaptationExplainRequest,
+    ): Promise<AdaptationExplainResult> => {
+      const res = await send(`/me/training-adaptation/${weekStart}/explain`, {
+        method: 'POST',
+        json: body,
+        okStatuses: [409],
+      });
+      const json: unknown = await res.json();
+      return res.status === 409
+        ? { status: 'job_running', job: AiJobRunningResponseSchema.parse(json).job }
+        : { status: 'started', job: AiJobStartResponseSchema.parse(json).job };
+    },
+
+    /** `POST …/{weekStart}/decision` (AC10): 409 `adaptation_decided` or `adaptation_stale`. */
+    decideTrainingAdaptation: (
+      weekStart: string,
+      body: AdaptationDecisionRequest,
+    ): Promise<AdaptationDecisionResponse> =>
+      request(`/me/training-adaptation/${weekStart}/decision`, AdaptationDecisionResponseSchema, {
+        method: 'POST',
+        json: body,
+      }),
+
+    /** `DELETE …/{weekStart}/decision`: "Deshacer" (AC13). */
+    undoTrainingAdaptation: (weekStart: string): Promise<AdaptationDecisionResponse> =>
+      request(`/me/training-adaptation/${weekStart}/decision`, AdaptationDecisionResponseSchema, {
+        method: 'DELETE',
       }),
 
     /** `DELETE /me/target-override`: "Volver a mis objetivos calculados" (spec 022 AC17). */

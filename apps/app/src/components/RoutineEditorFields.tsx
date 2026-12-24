@@ -1,4 +1,5 @@
 import { PROGRAM_LIMITS } from '@pt/contracts';
+import type { ProgramExercise } from '@pt/contracts';
 import type { ProgramAction, ProgramDraft } from '@pt/core';
 import { useState } from 'react';
 import { useI18n } from '@/hooks/useI18n';
@@ -18,11 +19,14 @@ export function RoutineEditorFields({
   draft,
   dispatch,
   onAddExercise,
+  exerciseNote,
 }: {
   draft: ProgramDraft;
   dispatch: (action: ProgramAction) => void;
   /** "Añadir ejercicio" of a session: the screen opens its picker. */
   onAddExercise: (sessionId: string) => void;
+  /** A line under an exercise (the AI program's "Carga tu rodilla", spec 030 AC7). */
+  exerciseNote?: (exercise: ProgramExercise) => string | null;
 }) {
   const { t, format } = useI18n();
   const [openRow, setOpenRow] = useState<string | null>(null);
@@ -72,6 +76,7 @@ export function RoutineEditorFields({
                     setOpenRow(null);
                     dispatch({ type: 'removeExercise', sessionId: session.id, index: i });
                   }}
+                  note={exerciseNote?.(exercise) ?? null}
                   testID={`routine-exercise-${s}-${i}`}
                 />
               );

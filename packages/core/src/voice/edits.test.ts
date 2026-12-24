@@ -624,6 +624,7 @@ describe('voiceWorkoutSession and voiceWorkoutFromSession: the session editor op
     primaryMuscles: [],
     secondaryMuscles: [],
     equipment: [],
+    loadAreas: [],
     popularity: 0,
     source: null,
   });

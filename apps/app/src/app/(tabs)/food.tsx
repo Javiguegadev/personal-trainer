@@ -38,7 +38,7 @@ import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
 import { usePlanActions } from '@/hooks/usePlanActions';
-import { useProposedBy } from '@/hooks/useProposedBy';
+import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useFoodLog, useMe, usePendingMealItemIds, usePendingPlanIds, usePlan } from '@/lib/api';
@@ -72,7 +72,7 @@ function FoodLog({
   override: TargetOverride | null;
 }) {
   const { t, format } = useI18n();
-  const proposedBy = useProposedBy();
+  const plannedOrigin = usePlannedOrigin();
   const { colors } = useTheme();
   const router = useRouter();
   const today = useToday();
@@ -83,9 +83,27 @@ function FoodLog({
   const planActions = usePlanActions();
   const undo = useFoodUndo();
   const planUndo = usePlanUndo();
-  const tabToasts = useTabToasts();
   const [day, setDay] = useState(today);
   const f = t.food;
+  const toasts = useTabToasts(
+    undo ? (
+      <UndoToast
+        message={
+          undo.kind === 'deleted'
+            ? format(f.item.deleted, { food: undo.item.label })
+            : format(undo.kind === 'added' ? f.item.added : f.item.repeated, {
+                count:
+                  undo.items.length === 1
+                    ? f.foodsOne
+                    : format(f.foodsOther, { count: String(undo.items.length) }),
+              })
+        }
+        onUndo={() => actions.undo(undo)}
+      />
+    ) : planUndo ? (
+      <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
+    ) : null,
+  );
 
   const showNumbers = showsFoodNumbers(profile.safetyFlags);
   const items = log.data ?? [];
@@ -156,7 +174,7 @@ function FoodLog({
             onRepeat={() => actions.repeatYesterday(items, meal, day)}
             onOpenItem={open}
             planned={plannedOf(meal)}
-            proposedBy={proposedBy}
+            originLine={plannedOrigin}
             onLogPlanned={() => planActions.logPlanned(plannedOf(meal))}
             onOpenPlanned={(item) =>
               router.push({ pathname: '/plan/item/[id]', params: { id: item.id } })
@@ -178,30 +196,7 @@ function FoodLog({
   }
 
   return (
-    <Screen
-      testID="food-screen"
-      floating={<VoiceButton />}
-      footer={
-        tabToasts ??
-        (undo ? (
-          <UndoToast
-            message={
-              undo.kind === 'deleted'
-                ? format(f.item.deleted, { food: undo.item.label })
-                : format(undo.kind === 'added' ? f.item.added : f.item.repeated, {
-                    count:
-                      undo.items.length === 1
-                        ? f.foodsOne
-                        : format(f.foodsOther, { count: String(undo.items.length) }),
-                  })
-            }
-            onUndo={() => actions.undo(undo)}
-          />
-        ) : planUndo ? (
-          <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
-        ) : undefined)
-      }
-    >
+    <Screen testID="food-screen" floating={<VoiceButton />} footer={toasts}>
       <View style={styles.titleRow}>
         <AppText variant="title" style={styles.title}>
           {f.title}

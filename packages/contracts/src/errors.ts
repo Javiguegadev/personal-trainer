@@ -19,6 +19,8 @@ export const ApiErrorCodeSchema = z.enum([
   'product_incomplete',
   'lookup_unavailable',
   'ai_cap_reached',
+  /** Completed, reached already, or without days left (spec 036 AC4). */
+  'challenge_not_available',
   'image_too_large',
   'food_limit_reached',
   // Daily feedback (spec 008)
@@ -69,6 +71,24 @@ export const ApiErrorCodeSchema = z.enum([
   'own_recipe',
   'already_reported',
   'daily_limit',
+  // AI jobs and premium access (spec 028): a premium feature off on the user's plan, a job of that
+  // kind already running, a job that finished before its cancel
+  'not_entitled',
+  'job_running',
+  'job_finished',
+  // The AI meal plan (spec 025 part c): menus are not offered (ed_soft_stop, pregnancy, no targets)
+  'menus_unavailable',
+  // The AI workout program (spec 030): not offered (pregnancy, ed_soft_stop, an injury screen that
+  // stops it), and a start without the injury screen while the profile declares an injury
+  'programs_unavailable',
+  'injury_screen_required',
+  // The AI's memory (spec 032): 30 active already, and a text it never keeps (health, body, amounts)
+  'memory_limit',
+  'memory_not_allowed',
+  // Adaptive training (spec 031): a proposal already decided, and one that is not the latest or whose
+  // routine changed since
+  'adaptation_decided',
+  'adaptation_stale',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

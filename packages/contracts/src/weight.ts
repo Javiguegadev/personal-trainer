@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDateSchema, SafetyEvaluationSchema, TargetsSchema, WeightKgSchema } from './profile';
+import { RecordSourceSchema } from './record-source';
 
 /** Limits of the weight log (spec 003 AC7, AC14). */
 export const WEIGHT_LIMITS = {
@@ -16,6 +17,8 @@ export const WeightEntrySchema = z.object({
   /** The user's day (YYYY-MM-DD). */
   localDate: IsoDateSchema,
   weightKg: WeightKgSchema,
+  /** `health_import` when it was read from a scale through Apple Health or Health Connect (spec 027). */
+  source: RecordSourceSchema,
   /** Device time of the write. The later one wins when two devices write the same day (AC20). */
   recordedAt: datetime,
 });
@@ -23,11 +26,14 @@ export type WeightEntry = z.infer<typeof WeightEntrySchema>;
 
 export const WeightUpsertRequestSchema = z.object({
   weightKg: WeightKgSchema,
+  /** `health_import` for a held imported weight the user confirmed with "Añadir" (spec 027 AC11). */
+  source: RecordSourceSchema.default('manual'),
   recordedAt: datetime,
   /** The user's local date. The API accepts it only within ±1 day of server UTC. */
   today: IsoDateSchema,
 });
-export type WeightUpsertRequest = z.infer<typeof WeightUpsertRequestSchema>;
+/** The body a client sends: `source` may be left out (an older app, a queued write), it means `manual`. */
+export type WeightUpsertRequest = z.input<typeof WeightUpsertRequestSchema>;
 
 /** Query of `DELETE /me/weights/:localDate`: the targets may be recomputed, which needs the user's day. */
 export const WeightDeleteQuerySchema = z.object({ today: IsoDateSchema });

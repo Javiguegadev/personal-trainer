@@ -1,5 +1,19 @@
-import type { WaterDayResponse, WaterEntry } from '@pt/contracts';
-import { waterDay, waterTotals, waterWeekStart } from '@pt/core';
+import type {
+  DailyCheckin,
+  PlannedWorkout,
+  Profile,
+  WaterDayResponse,
+  WaterEntry,
+  Workout,
+} from '@pt/contracts';
+import {
+  addDays,
+  waterCaution,
+  waterDay,
+  waterTotals,
+  waterWeekStart,
+  type ChallengeWaterDay,
+} from '@pt/core';
 import type { Deps } from '../deps';
 
 /**
@@ -38,6 +52,56 @@ export async function loadWaterDay(
     logged: workouts,
     planned: plan.workouts,
   });
+}
+
+/**
+ * What was drunk and the target of each day of whole weeks (spec 036), from a Monday to a Sunday. The
+ * caller already has the rest of the logs of those days.
+ */
+export async function loadWaterHistory(
+  { store }: Pick<Deps, 'store'>,
+  userId: string,
+  input: {
+    profile: Profile;
+    from: string;
+    to: string;
+    today: string;
+    workouts: readonly Workout[];
+    plannedWorkouts: readonly PlannedWorkout[];
+    checkins: readonly DailyCheckin[];
+  },
+): Promise<ChallengeWaterDay[]> {
+  const { profile, from, to, today, workouts, plannedWorkouts, checkins } = input;
+  const [entries, drinks, days, ownTargetMl] = await Promise.all([
+    store.listWaterEntries(userId, from, to),
+    store.listWaterFoodDrinks(userId, from, to),
+    store.listWaterDays(userId, from, to),
+    store.getWaterTarget(userId),
+  ]);
+  const history: ChallengeWaterDay[] = [];
+  for (let sunday = addDays(from, 6); sunday <= to; sunday = addDays(sunday, 7)) {
+    history.push(
+      ...waterDay({
+        date: sunday,
+        today,
+        profile,
+        ownTargetMl,
+        entries,
+        drinks,
+        days,
+        checkins,
+        logged: workouts,
+        planned: plannedWorkouts,
+      }).week.map((day) => ({
+        ...day,
+        caution: waterCaution(
+          entries.filter((e) => e.localDate === day.localDate),
+          day.totalMl,
+        ),
+      })),
+    );
+  }
+  return history;
 }
 
 /** What the day counts without the entry `id` (AC10): its other entries and the food log's drinks. */

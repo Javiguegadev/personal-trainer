@@ -1,9 +1,11 @@
 import {
+  afterCapRefusal,
   createApiClient,
   createApiHooks,
   registerCheckinMutations,
   registerCustomFoodMutations,
   registerFoodMutations,
+  registerHealthMutations,
   registerPlanMutations,
   registerStrengthMutations,
   registerTrainingMutations,
@@ -15,6 +17,8 @@ import { createMockApiClient } from '@pt/api-client/mock';
 import { auth } from './auth';
 import { MOCK_BACKEND } from './backend';
 import { refuseBetaAccess } from './betaAccess';
+import { onHealthImported, onHealthRejected } from './health/state';
+import { setPushApi } from './notifications/sync';
 import { setupOnlineManager } from './online';
 import { queryClient } from './query';
 import { signOut } from './session';
@@ -26,6 +30,8 @@ const session = {
   onUnauthorized: () => void signOut(),
   /** The closed beta refused the account, from any call: the root guard shows why (spec 018 AC8). */
   onAccessRefused: refuseBetaAccess,
+  /** A capped route refused the call: what the plan has left today changed (spec 028 AC10). */
+  onCapRefusal: () => void afterCapRefusal(queryClient),
 };
 
 /**
@@ -49,6 +55,13 @@ registerCheckinMutations(queryClient, api);
 registerPlanMutations(queryClient, api);
 registerWaterMutations(queryClient, api);
 registerStrengthMutations(queryClient, api);
+// Held weights and what a sync brought live on the device (spec 027 D4, D23).
+registerHealthMutations(queryClient, api, {
+  imported: onHealthImported,
+  rejected: () => onHealthRejected(),
+});
+// `signOut` takes this phone off the notices (spec 034 AC17).
+setPushApi(api);
 setupOnlineManager();
 
 export const {
@@ -120,6 +133,10 @@ export const {
   usePendingStrengthWrites,
   useRejectedStrengthWrite,
   useApplySetToStanding,
+  useHealthImport,
+  useDeleteImported,
+  usePendingHealthImports,
+  useRejectedHealthImport,
   useWeekLog,
   useSaveWeek,
   usePlan,
@@ -128,7 +145,19 @@ export const {
   useRejectedPlanWrite,
   useReview,
   useDecideReview,
+  useInsights,
+  useChallenges,
+  useChallengeActions,
+  useInsightTexts,
+  useTrainingAdaptation,
+  useExplainAdaptation,
+  useRefreshAdaptation,
+  useDecideAdaptation,
+  useUndoAdaptation,
   useResetCalibration,
+  useMemories,
+  useProposeMemories,
+  useMemoryActions,
   useCalibrationTargetsChange,
   useDeleteAllCheckins,
   useLiftSoftStop,
@@ -151,6 +180,14 @@ export const {
   useProClientOverview,
   useProClientDay,
   useProposals,
+  useEntitlements,
+  useAiJob,
+  useStartMealPlanAi,
+  useStartWorkoutProgramAi,
+  useSaveWorkoutProgram,
+  useUnseenAiJobs,
+  useCancelAiJob,
+  useMarkAiJobSeen,
   useAcceptProposal,
   useRejectProposal,
   useRemoveTargetOverride,

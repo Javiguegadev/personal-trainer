@@ -9,6 +9,10 @@ import {
   type AssistantAskRequest,
   type AssistantAskRequestBody,
   type AssistantAskResponse,
+  type AssistantContext,
+  type CoachReply,
+  type CoachStep,
+  type CoachUnavailable,
   type AssistantReading,
   BarcodeParamSchema,
   CHECKIN_LIMITS,
@@ -55,6 +59,11 @@ import {
   WeightDeleteQuerySchema,
   WeightListQuerySchema,
   WeightUpsertRequestSchema,
+  NOTIFICATION_RULES,
+  PushDeviceDeleteSchema,
+  PushDevicePutSchema,
+  HealthImportRequestSchema,
+  HealthImportedDeleteQuerySchema,
   WorkoutDeleteQuerySchema,
   WorkoutIdParamSchema,
   WorkoutLogQuerySchema,
@@ -65,6 +74,15 @@ import {
   TrainingProfileUpdateSchema,
   WeekRequestSchema,
   VoiceCommandRequestSchema,
+  MealPlanAiRequestSchema,
+  PROGRAM_AI_LIMITS,
+  WorkoutProgramAiRequestSchema,
+  AdaptationDecisionRequestSchema,
+  AdaptationExplainRequestSchema,
+  AdaptationWeekParamSchema,
+  TrainingAdaptationAiResultSchema,
+  TrainingAdaptationQuerySchema,
+  ADAPTATION_RULES,
   VOICE_COMMAND_LIMITS,
   PLAN_LIMITS,
   PlanMealChangesRequestSchema,
@@ -75,6 +93,10 @@ import {
   ReviewWeekParamSchema,
   SoftStopLiftRequestSchema,
   type PlanDelete,
+  type PlanContainer,
+  type PlanContainerKind,
+  type PlannedOrigin,
+  AiJobParamsSchema,
   type PlannedMealItem,
   type PlannedWorkout,
   type Program,
@@ -84,6 +106,7 @@ import {
   type Workout,
   type FeedbackNote,
   type ExportResponse,
+  type PushDevicePut,
   type Food,
   type LabelReading,
   type Locale,
@@ -105,6 +128,14 @@ import {
   type VoiceOperation,
   type VoiceWeek,
   type WeightSaveResponse,
+  MEMORY_LIMITS,
+  MemoryDecisionSchema,
+  MemoryListQuerySchema,
+  MemoryPatternDecisionSchema,
+  MemoryProposeRequestSchema,
+  MemorySettingsSchema,
+  MemoryUpdateSchema,
+  type MemoryListQuery,
   WaterDateParamSchema,
   WaterDayQuerySchema,
   WaterEntryDeleteQuerySchema,
@@ -120,11 +151,24 @@ import {
   type WaterDay,
   type WaterDayResponse,
   type WaterEntry,
+  INSIGHT_AI_LIMITS,
+  INSIGHT_RULES,
+  InsightTextsRequestSchema,
+  InsightWeekParamSchema,
+  WeeklyInsightsQuerySchema,
+  ChallengesQuerySchema,
+  ChallengesSeenRequestSchema,
+  ChallengesSettingsSchema,
+  ChallengeWeekParamSchema,
+  ChooseChallengeRequestSchema,
+  type ChallengesResponse,
 } from '@pt/contracts';
 import {
+  areasAfterProfileSave,
   USUAL_SLEEP,
   WEIGHT_TREND_RULES,
   addDays,
+  resolvePlannedOrigin,
   buildStrengthStanding,
   cohortGroup,
   labelFor,
@@ -132,6 +176,11 @@ import {
   type RatioSession,
   type StandingLiftInput,
   applyLatestWeight,
+  checkHealthImport,
+  clearImportedSleep,
+  healthImportResponse,
+  isImportOnlyCheckin,
+  planHealthImport,
   assistantBreakdown,
   clientToday,
   effectiveTargets,
@@ -139,6 +188,10 @@ import {
   targetsChangedOn,
   targetsHistoryInUse,
   assistantContext,
+  coachExerciseSearch,
+  coachFoodSearch,
+  coachOffered,
+  coachStats,
   assistantReply,
   assistantSafetySignals,
   canUse,
@@ -193,6 +246,30 @@ import {
   workoutDraft,
   validateVoiceOperations,
   voiceSafetyKind,
+  canPlan,
+  frequentFoodNames,
+  mealPlanAiSlice,
+  memoryCandidates,
+  memoryPatterns,
+  memoryScreen,
+  frequentExerciseKeys,
+  adaptationOffered,
+  adaptationSlice,
+  adaptationTextsFromAi,
+  adaptationWeek,
+  applyAdaptation,
+  trainingAdaptation,
+  undoAdaptation,
+  withAiResult,
+  workoutProgramAiOffered,
+  workoutProgramAiSlice,
+  workoutProgramFromAi,
+  mealPlanAvailability,
+  mealPlanFromAi,
+  mealPlanInputFrom,
+  planCacheRange,
+  readMealPlanPreference,
+  withPreferenceRules,
   voiceSafetyRaisesSoftStop,
   checkWorkoutWrite,
   customExercise,
@@ -221,9 +298,20 @@ import {
   waterTotals,
   waterWeekStart,
   type WaterDayDrink,
+  insightTextsFromAi,
+  insightWords,
+  insightsFrom,
+  insightsOffered,
+  insightsSlice,
+  weeklyInsights,
+  challengesFrom,
+  challengesStatus,
+  daysPlannedAhead,
+  noChallenges,
+  waterCaution,
 } from '@pt/core';
 import type { z } from 'zod';
-import { ApiError, type ApiClient, type BetaRefusal } from '../client';
+import { ApiError, isCapRefusal, type ApiClient, type BetaRefusal } from '../client';
 import { MOCK_EXERCISE_CATALOG_VERSION, MOCK_EXERCISES } from './exercises';
 import { MOCK_DISH_FOODS, MOCK_DISH_SEARCHABLE, mockDishById, mockDishList } from './dishes';
 import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
@@ -237,6 +325,13 @@ import {
   mockAssistantReading,
   mockStreamScript,
 } from './assistant';
+import {
+  isMockCoachBudgetSpent,
+  mockCoachFoodEntry,
+  mockCoachReply,
+  mockCoachStepMs,
+  type MockCoachPerson,
+} from './coach';
 import { mockVoiceReading } from './voice';
 import { mockStrengthCohorts, mockStrengthReferences } from './strength';
 import { mockProduct, mockProductById, mockProductContainsAlcohol } from './products';
@@ -249,6 +344,55 @@ import {
 } from './community';
 import { createMockProfessional, type MockProRecord } from './professional';
 import { createMockProposals } from './proposals';
+import {
+  MOCK_PLAN_KEY,
+  cancelMockJob,
+  exportMockJobs,
+  mockEntitlements,
+  readMockJob,
+  readMockPlan,
+  unseenMockJobs,
+  type MockAiJob,
+  type MockAiJobOutcome,
+} from './ai-jobs';
+import { MOCK_MEAL_PLAN_KEY, mockMealPlanAnswer, readMockMealPlanSettings } from './meal-plan-ai';
+import {
+  MOCK_WORKOUT_PROGRAM_KEY,
+  mockWorkoutProgramAnswer,
+  readMockWorkoutProgramSettings,
+} from './workout-program-ai';
+import {
+  MOCK_ADAPTATION_KEY,
+  mockAdaptationAnswer,
+  readMockAdaptationSettings,
+  type MockTrainingAdaptation,
+} from './training-adaptation';
+import {
+  MOCK_INSIGHTS_KEY,
+  mockInsightsAnswer,
+  readMockInsightSettings,
+  type MockWeeklyInsights,
+} from './insights';
+import {
+  emptyChallengeRecord,
+  exportMockChallenges,
+  readMockChallenges,
+  type MockChallengeRecord,
+} from './challenges';
+import {
+  addMockProposals,
+  emptyMemoryRecord,
+  exportMockMemories,
+  memoryLimitReached,
+  mockMemoryNotes,
+  mockMemoryReading,
+  newMockMemory,
+  newestMemories,
+  toMockMemory,
+  type MockMemoryRecord,
+} from './memory';
+import { FOOD_LOG_DAYS } from '../foods';
+import { ownRecipeOf, recipeIdsOf } from '../meal-plan';
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;
@@ -261,6 +405,8 @@ export interface MockApiClientOptions {
   onUnauthorized?: () => void;
   /** Called on every 403 `not_invited` or `invite_removed`, as the real client (spec 018). */
   onAccessRefused?: (code: BetaRefusal) => void;
+  /** Called on every 403 `not_entitled` and 429 `ai_cap_reached`, as the real client (spec 028). */
+  onCapRefusal?: () => void;
   /** Persists the mock database between reloads (e.g. localStorage). In memory when omitted. */
   storage?: KeyValueStorage;
   now?: () => Date;
@@ -270,7 +416,8 @@ export interface MockApiClientOptions {
   sentenceMs?: number;
 }
 
-interface UserRecord extends MockProRecord, MockCommunityRecord {
+interface UserRecord
+  extends MockProRecord, MockCommunityRecord, MockMemoryRecord, MockChallengeRecord {
   email: string | null;
   consents: ExportResponse['consents'];
   profile: Profile | null;
@@ -301,8 +448,16 @@ interface UserRecord extends MockProRecord, MockCommunityRecord {
   /** The plan, deletes kept as tombstones (spec 013 AC23). */
   plannedMealItems: (PlannedMealItem & { deletedAt: string | null })[];
   plannedWorkouts: (PlannedWorkout & { deletedAt: string | null })[];
+  /** The plan containers, removed ones kept as tombstones (spec 028). */
+  planContainers: (PlanContainer & { deletedAt: string | null })[];
+  /** The AI jobs (spec 028); seeded by tests until a feature starts them (specs 025c, 030). */
+  aiJobs: MockAiJob[];
   /** The weekly reviews, oldest week first (spec 014). */
   weeklyReviews: WeeklyReview[];
+  /** The weekly training proposals, oldest week first (spec 031). */
+  trainingAdaptations: MockTrainingAdaptation[];
+  /** The weekly insights, oldest week first (spec 035). */
+  weeklyInsights: MockWeeklyInsights[];
   /** When the energy calibration last changed (spec 014 AC5b). */
   calibratedAt: string | null;
   /** Each raise and lift of `ed_soft_stop`, oldest first, never with any text (spec 017 AC1, AC10). */
@@ -315,6 +470,8 @@ interface UserRecord extends MockProRecord, MockCommunityRecord {
   waterTargetMl: number | null;
   /** "Comparaciones con otros usuarios" and the group of sex `other` (spec 024 AC13, D5). */
   strengthComparison: StrengthComparison;
+  /** The phones that get notices (spec 034); the mock pushes nothing. */
+  pushDevices: (PushDevicePut & { createdAt: string; updatedAt: string })[];
   // Spec 022: `professional`, `linkCode` and `proLinks` (links where the user is the client).
   // Spec 026: `alias`, `publications`, `ratings`, `reports` and `copiedFrom`.
 }
@@ -328,7 +485,8 @@ type StoredWaterEntry = WaterEntry & { deletedAt: string | null };
 type StoredProgram = Program & { deletedAt: string | null };
 
 type StoredMealItem = MealItem & { deleted: boolean };
-type StoredWorkout = Workout & { deleted: boolean };
+/** `externalId`: the store's id of an imported workout (spec 027), never listed, only exported. */
+type StoredWorkout = Workout & { deleted: boolean; externalId?: string | null };
 interface StoredCustomExercise {
   exercise: Exercise;
   recordedAt: string;
@@ -357,8 +515,8 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
   'e-licor',
 ]);
 
-/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v17: spec 024). */
-export const MOCK_DB_KEY = 'pt.mock-db.v18';
+/** Storage key of the mock database. The suffix changes with the shape of the stored rows (v25: spec 035). */
+export const MOCK_DB_KEY = 'pt.mock-db.v26';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -375,7 +533,8 @@ const exerciseById = new Map(MOCK_EXERCISES.map((e) => [e.id, e]));
 const newestWorkoutFirst = (a: Workout, b: Workout) =>
   b.localDate.localeCompare(a.localDate) || Date.parse(b.startedAt) - Date.parse(a.startedAt);
 
-const withoutDeleted = ({ deleted: _, ...workout }: StoredWorkout): Workout => workout;
+const withoutDeleted = ({ deleted: _, externalId: _id, ...workout }: StoredWorkout): Workout =>
+  workout;
 
 /** The typical week a voice command changes; null before "Mi semana" is set (spec 021). */
 function voiceWeekOf(profile: Profile): VoiceWeek | null {
@@ -483,6 +642,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   product_incomplete: 'The product has no usable nutrition values',
   lookup_unavailable: 'The product database did not answer, try again',
   ai_cap_reached: 'Daily limit of AI reads reached, use the search or the form instead',
+  challenge_not_available: 'This challenge can no longer be chosen',
   image_too_large: 'The image is too large',
   food_limit_reached: 'Too many foods of your own',
   feedback_unavailable: 'The daily feedback is not available for this profile',
@@ -518,6 +678,16 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   own_recipe: 'You cannot rate or report your own recipe',
   already_reported: 'You already reported this recipe',
   daily_limit: 'The daily limit is reached, try again tomorrow',
+  not_entitled: 'This feature is not on your plan',
+  job_running: 'A job of this kind is already running',
+  job_finished: 'The job already finished',
+  menus_unavailable: 'Proposed menus are not available for this profile',
+  programs_unavailable: 'AI workout programs are not available for this profile',
+  injury_screen_required: 'The injury screen must be answered first',
+  memory_limit: 'There are already 30 active memories',
+  memory_not_allowed: 'This text cannot be remembered',
+  adaptation_decided: 'This training proposal is already decided',
+  adaptation_stale: 'The proposal is not the latest, or the routine changed since',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -535,6 +705,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   product_incomplete: 404,
   lookup_unavailable: 503,
   ai_cap_reached: 429,
+  challenge_not_available: 409,
   image_too_large: 413,
   food_limit_reached: 400,
   feedback_unavailable: 422,
@@ -570,6 +741,16 @@ const STATUS: Record<ApiErrorCode, number> = {
   own_recipe: 400,
   already_reported: 409,
   daily_limit: 429,
+  not_entitled: 403,
+  job_running: 409,
+  job_finished: 409,
+  menus_unavailable: 403,
+  programs_unavailable: 403,
+  injury_screen_required: 400,
+  memory_limit: 409,
+  memory_not_allowed: 400,
+  adaptation_decided: 409,
+  adaptation_stale: 409,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -609,19 +790,26 @@ const emptyUser = (email: string | null): UserRecord => ({
   checkins: [],
   plannedMealItems: [],
   plannedWorkouts: [],
+  planContainers: [],
+  aiJobs: [],
   weeklyReviews: [],
+  trainingAdaptations: [],
+  weeklyInsights: [],
   calibratedAt: null,
   safetyEvents: [],
   waterEntries: [],
   waterDays: [],
   waterTargetMl: null,
   strengthComparison: { enabled: true, group: null },
+  pushDevices: [],
   professional: null,
   linkCode: null,
   proLinks: [],
   proposals: [],
   targetOverride: null,
   ...emptyCommunityRecord(),
+  ...emptyMemoryRecord(),
+  ...emptyChallengeRecord(),
 });
 
 /** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
@@ -658,6 +846,7 @@ export function createMockApiClient({
   getAccessToken,
   onUnauthorized,
   onAccessRefused,
+  onCapRefusal,
   storage,
   now = () => new Date(),
   latencyMs = 0,
@@ -671,7 +860,19 @@ export function createMockApiClient({
       return {};
     }
   })();
-  const persist = () => storage?.setItem(MOCK_DB_KEY, JSON.stringify(db));
+  // Only a change is written: a read that finishes late must not undo what a test put in the storage.
+  let written = JSON.stringify(db);
+  const persist = () => {
+    const next = JSON.stringify(db);
+    if (next === written) return;
+    storage?.setItem(MOCK_DB_KEY, next);
+    written = next;
+  };
+  /** For what a read stores: left for the next one when a test has written since, to keep its rows. */
+  const persistRead = () => {
+    const stored = storage?.getItem(MOCK_DB_KEY) ?? null;
+    if (stored === null || stored === written) persist();
+  };
   const wait = () =>
     latencyMs > 0
       ? new Promise<void>((resolve) => setTimeout(resolve, latencyMs))
@@ -963,6 +1164,121 @@ export function createMockApiClient({
    * The exercises a workout may use: the catalog and the user's own, deleted ones included (an old
    * session that used one can still be edited, as in the API).
    */
+  // ── The weekly training proposal (spec 031) ─────────────────────────────────────────────────────
+
+  /** As the API: the plan first, then the profile (AC1, AC15). */
+  const adaptationProfile = async (record: UserRecord): Promise<Profile> => {
+    const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+    if (mockEntitlements(plan, record, now()).features.training_adaptation.cap === 0) {
+      throw fail('not_entitled');
+    }
+    const { profile } = await client.me();
+    if (!profile || !adaptationOffered(profile.safetyFlags)) throw fail('programs_unavailable');
+    return profile;
+  };
+
+  const adaptationMonday = (week: string): string => {
+    const { weekStart } = parse(AdaptationWeekParamSchema, { weekStart: week });
+    if (weekStartOf(weekStart) !== weekStart) {
+      throw fail('validation_error', { weekStart: 'not_monday' });
+    }
+    return weekStart;
+  };
+
+  const trainingManaged = (record: UserRecord) =>
+    record.proLinks.some((l) => l.status === 'active' && l.scopes.includes('training'));
+
+  /** As the API's `getChallenges` (spec 036). */
+  const challengesOf = (record: UserRecord, today: string): ChallengesResponse => {
+    const { profile } = record;
+    const status = challengesStatus(profile, record.challengesEnabled, today);
+    if (status !== 'on' || !profile) return noChallenges(status);
+    const weekStart = weekStartOf(today);
+    const from = challengesFrom(weekStart);
+    const entries = liveWaterEntries(record);
+    const plannedMeals = record.plannedMealItems
+      .filter((i) => i.deletedAt === null)
+      .map(({ localDate, recordedAt }) => ({ localDate, plannedAt: recordedAt }));
+    const response = readMockChallenges(record, {
+      today,
+      at: now().toISOString(),
+      flags: profile.safetyFlags,
+      birthDate: profile.birthDate,
+      safetyEvents: record.safetyEvents,
+      logs: {
+        mealItems: live(record),
+        workouts: liveWorkouts(record),
+        plannedMeals,
+        plannedWorkouts: record.plannedWorkouts.filter((w) => w.deletedAt === null),
+        checkins: checkinsOf(record, from, addDays(weekStart, 6)),
+        water: [0, 1, 2, 3, 4].flatMap((week) =>
+          waterDayOf(record, profile, addDays(from, 7 * week + 6), today).week.map((day) => ({
+            ...day,
+            caution: waterCaution(
+              entries.filter((e) => e.localDate === day.localDate),
+              day.totalMl,
+            ),
+          })),
+        ),
+        targets: inUse(record).targets,
+      },
+      history: {
+        workoutDays: liveWorkouts(record)
+          .filter((w) => w.inputMethod !== 'health_import')
+          .map((w) => w.localDate),
+        sets: exerciseSetRows(record),
+        loggedDays: loggedDays(record, '2020-01-01', today),
+        plannedAheadDays: daysPlannedAhead(plannedMeals),
+      },
+    });
+    persistRead();
+    return response;
+  };
+
+  const insightsView = ({ aiCalls: _, ...insights }: MockWeeklyInsights) => insights;
+
+  const insightAllowance = (record: UserRecord) =>
+    mockEntitlements(readMockPlan(storage?.getItem(MOCK_PLAN_KEY)), record, now()).features
+      .weekly_insights;
+
+  const adaptationView = ({ deload: _d, before: _b, ...a }: MockTrainingAdaptation) => ({ ...a });
+
+  const currentDeload = (record: UserRecord, today: string) =>
+    record.trainingAdaptations.findLast((a) => a.deload && a.deload.to >= today)?.deload ?? null;
+
+  const liveProgram = (record: UserRecord): Program | null => {
+    const stored = record.programs.find((p) => p.deletedAt === null);
+    return stored ? (({ deletedAt: _, ...p }) => p)(stored) : null;
+  };
+
+  const replaceProgram = (record: UserRecord, program: Program) => {
+    record.programs = record.programs.map((p) =>
+      p.id === program.id ? { ...program, deletedAt: null } : p,
+    );
+  };
+
+  const laterThan = (recordedAt: string) =>
+    new Date(Math.max(now().getTime(), Date.parse(recordedAt) + 1)).toISOString();
+
+  /** The texts of a job that ended, on a proposal still open. */
+  const settleAdaptation = (record: UserRecord, adaptation: MockTrainingAdaptation) => {
+    const stored = record.aiJobs.find((j) => j.id === adaptation.aiJobId);
+    if (!stored || adaptation.texts !== null) return;
+    const result = TrainingAdaptationAiResultSchema.safeParse(readMockJob(stored, now()).result);
+    if (result.success) Object.assign(adaptation, withAiResult(adaptation, result.data));
+    persist();
+  };
+
+  const adaptationDecision = (
+    record: UserRecord,
+    adaptation: MockTrainingAdaptation,
+    today: string,
+  ) => ({
+    adaptation: adaptationView(adaptation),
+    program: liveProgram(record),
+    deload: currentDeload(record, today),
+  });
+
   const loggable = (record: UserRecord): Map<string, LoggableExercise> =>
     new Map<string, LoggableExercise>([
       ...exerciseById,
@@ -1030,21 +1346,108 @@ export function createMockApiClient({
     }
   }
 
-  /** A bulk plan write, as the API's transaction: deletes, then rows; the later `recordedAt` wins. */
-  function writePlan<R extends { id: string; recordedAt: string }>(
+  /**
+   * The containers of a plan write (spec 028): of the route's kind, no device time far ahead; an AI
+   * plan's job that is not the user's is left out (D6).
+   */
+  function planContainerWrites(
+    record: UserRecord,
+    body: { containers: PlanContainer[]; containerDeletes: PlanDelete[] },
+    kind: PlanContainerKind,
+  ) {
+    const upserts = body.containers.map((container, i) => {
+      if (container.kind !== kind) {
+        throw fail('validation_error', { [`containers.${i}.kind`]: 'invalid' });
+      }
+      if (inFuture(container.recordedAt)) {
+        throw fail('validation_error', { [`containers.${i}.recordedAt`]: 'in_future' });
+      }
+      const ownJob = record.aiJobs.some((j) => j.id === container.aiJobId);
+      return { ...container, aiJobId: ownJob ? container.aiJobId : null };
+    });
+    for (const [i, del] of body.containerDeletes.entries()) {
+      if (inFuture(del.recordedAt)) {
+        throw fail('validation_error', { [`containerDeletes.${i}.recordedAt`]: 'in_future' });
+      }
+    }
+    return { upserts, deletes: body.containerDeletes };
+  }
+
+  /**
+   * A bulk plan write, as the API's transaction: containers, deletes, then rows; the later
+   * `recordedAt` wins. Spec 028: a stored row keeps its container and origin; a new row of a proposal
+   * is `professional`, else it takes its container's origin, or `manual` (AC17).
+   */
+  function writePlan<
+    R extends {
+      id: string;
+      recordedAt: string;
+      containerId?: string | null;
+      origin?: PlannedOrigin;
+      proposalId?: string | null;
+    },
+  >(
     userId: string,
     record: UserRecord,
     table: PlanTable,
     rows: readonly R[],
     deletes: readonly PlanDelete[],
+    containers: { upserts: readonly PlanContainer[]; deletes: readonly PlanDelete[] } = {
+      upserts: [],
+      deletes: [],
+    },
   ): R[] {
-    const ids = new Set(rows.map((r) => r.id));
+    const ids = new Set([...rows.map((r) => r.id), ...containers.upserts.map((c) => c.id)]);
     for (const [owner, other] of Object.entries(db)) {
-      if (owner !== userId && other[table].some((r) => ids.has(r.id))) {
+      if (owner === userId) continue;
+      if (
+        other[table].some((r) => ids.has(r.id)) ||
+        other.planContainers.some((c) => ids.has(c.id))
+      ) {
         throw fail('id_taken', { id: 'taken' });
       }
     }
     const own = record[table] as unknown as (R & { deletedAt: string | null })[];
+    const kind: PlanContainerKind = table === 'plannedMealItems' ? 'meal' : 'training';
+    const liveOrigin = new Map<string, 'menu' | 'ai'>();
+    for (const c of record.planContainers) {
+      if (c.kind === kind && c.deletedAt === null) liveOrigin.set(c.id, c.origin);
+    }
+    for (const c of containers.upserts) if (c.kind === kind) liveOrigin.set(c.id, c.origin);
+    for (const d of containers.deletes) liveOrigin.delete(d.id);
+    const origins = rows.map((row, i) => {
+      const stored = own.find((r) => r.id === row.id);
+      if (!stored && row.proposalId) return { containerId: null, origin: 'professional' as const };
+      const resolved = resolvePlannedOrigin({
+        stored: stored
+          ? { containerId: stored.containerId ?? null, origin: stored.origin ?? 'manual' }
+          : null,
+        containerId: row.containerId,
+        containerOrigin: (id) => liveOrigin.get(id) ?? null,
+      });
+      if (resolved === 'unknown_container') {
+        throw fail('validation_error', { [`upserts.${i}.containerId`]: 'not_found' });
+      }
+      return resolved;
+    });
+    for (const c of containers.upserts) {
+      const index = record.planContainers.findIndex((o) => o.id === c.id);
+      const stored = record.planContainers[index];
+      if (stored && !writeWins(stored.recordedAt, c.recordedAt)) continue;
+      const recordedAt = new Date(c.recordedAt).toISOString();
+      const next = stored
+        ? { ...stored, fromDate: c.fromDate, toDate: c.toDate, recordedAt, deletedAt: null }
+        : { ...c, recordedAt, deletedAt: null };
+      if (index >= 0) record.planContainers[index] = next;
+      else record.planContainers.push(next);
+    }
+    for (const del of containers.deletes) {
+      const stored = record.planContainers.find((c) => c.id === del.id);
+      if (stored && writeWins(stored.recordedAt, del.recordedAt)) {
+        stored.deletedAt ??= now().toISOString();
+        stored.recordedAt = new Date(del.recordedAt).toISOString();
+      }
+    }
     for (const del of deletes) {
       const stored = own.find((r) => r.id === del.id);
       if (stored && writeWins(stored.recordedAt, del.recordedAt)) {
@@ -1052,7 +1455,7 @@ export function createMockApiClient({
         stored.recordedAt = new Date(del.recordedAt).toISOString();
       }
     }
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
       const index = own.findIndex((r) => r.id === row.id);
       const stored = own[index];
       if (stored && !writeWins(stored.recordedAt, row.recordedAt)) continue;
@@ -1061,6 +1464,7 @@ export function createMockApiClient({
       const next = {
         ...row,
         ...kept,
+        ...origins[i]!,
         recordedAt: new Date(row.recordedAt).toISOString(),
         deletedAt: null,
       };
@@ -1099,8 +1503,11 @@ export function createMockApiClient({
     [
       ...new Set([
         ...live(record).map((i) => i.localDate),
-        ...liveWorkouts(record).map((w) => w.localDate),
-        ...record.weights.map((w) => w.localDate),
+        // An imported workout or weight is not the user logging until they edit it (spec 027 D18).
+        ...liveWorkouts(record)
+          .filter((w) => w.inputMethod !== 'health_import')
+          .map((w) => w.localDate),
+        ...record.weights.filter((w) => w.source !== 'health_import').map((w) => w.localDate),
       ]),
     ]
       .filter((day) => day >= from && day <= to)
@@ -1151,7 +1558,32 @@ export function createMockApiClient({
       usualSleepMinutes: usualSleep(daily, today),
       review: newestReviews(record, 1)[0] ?? null,
       weights,
+      memories: mockMemoryNotes(record),
     });
+  }
+
+  /** The habits of the logs not decided yet (spec 032 AC5), as the API reads them. */
+  function memoryPatternsOf(record: UserRecord, { today, timeZone }: MemoryListQuery) {
+    const { profile } = record;
+    if (!profile || !record.memoryEnabled) return [];
+    return memoryPatterns({
+      today,
+      timeZone,
+      flags: profile.safetyFlags,
+      mealItems: live(record).filter((item) => {
+        const food = item.foodId === null ? undefined : catalogById.get(item.foodId);
+        return food !== undefined && food.unit !== 'ml';
+      }),
+      workouts: liveWorkouts(record),
+      activities: profile.plannedActivities,
+      decided: new Set(record.memories.flatMap((m) => (m.patternKey ? [m.patternKey] : []))),
+    });
+  }
+
+  /** 400 `memory_not_allowed` with the reason (AC10). */
+  function checkMemoryText(text: string) {
+    const reason = memoryScreen(text);
+    if (reason) throw fail('memory_not_allowed', { text: reason });
   }
 
   /** The profile evaluated with another calibration (spec 014 AC6, AC12), as a weight change does. */
@@ -1403,8 +1835,70 @@ export function createMockApiClient({
   /** The questions whose stream "[corte]" has cut already (spec 019 AC13). */
   const cutQuestions = new Set<string>();
 
-  /** `POST /me/assistant/ask` (spec 015), also the start of the streamed answer (spec 019). */
-  async function askMock(body: AssistantAskRequestBody): Promise<AssistantAskResponse> {
+  /** The person of a coach question (spec 033), over the mock's own rows. */
+  function coachPersonOf(
+    record: UserRecord,
+    profile: Profile,
+    { today, locale }: Pick<AssistantAskRequest, 'today' | 'locale'>,
+    context: AssistantContext,
+  ): MockCoachPerson {
+    const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+    const flags = profile.safetyFlags;
+    const prefs = record.dietaryPrefs;
+    const targets = inUse(record).targets;
+    const linkedTrainer = trainingManaged(record);
+    const catalog = [...MOCK_EXERCISES, ...ownExercises(record)];
+    return {
+      context,
+      flags,
+      prefs,
+      screens: {
+        menu: mealPlanAvailability(flags, targets !== null) === 'ok',
+        program: canUse(plan, 'workout_program', 0).allowed && workoutProgramAiOffered(flags),
+        adaptation: canUse(plan, 'training_adaptation', 0).allowed && adaptationOffered(flags),
+        linkedTrainer,
+      },
+      stats: (request) =>
+        coachStats(request, {
+          today,
+          locale,
+          units: profile.units,
+          flags,
+          mealItems: live(record),
+          workouts: liveWorkouts(record),
+          weights: record.weights,
+          checkins: record.checkins.filter((c) => c.deletedAt === null),
+          targets,
+          catalog,
+          bests: buildExerciseStats(exerciseSetRows(record)),
+        }),
+      foods: (request) =>
+        coachFoodSearch(request, {
+          catalog: MOCK_CATALOG.map((food) => mockCoachFoodEntry(food, locale)),
+          prefs,
+          flags,
+          locale,
+        }),
+      exercises: (request) =>
+        coachExerciseSearch(request, {
+          catalog,
+          flags,
+          injuryAreas: profile.injuryAreas,
+          equipmentAccess: profile.equipmentAccess,
+          linkedTrainer,
+          locale,
+        }),
+    };
+  }
+
+  /**
+   * `POST /me/assistant/ask` (spec 015), also the start of the streamed answer (spec 019). `onStep`: the
+   * streamed route, where a request with `coach` gets the coach on a premium plan (spec 033).
+   */
+  async function askMock(
+    body: AssistantAskRequestBody,
+    onStep?: (step: CoachStep) => void,
+  ): Promise<AssistantAskResponse> {
     const { record } = await authenticateWithConsent();
     const request = parse(AssistantAskRequestSchema, body);
     const invalid = checkClientDates({ today: request.today }, now());
@@ -1421,9 +1915,60 @@ export function createMockApiClient({
     const cap = canUse('beta', 'assistant', used);
     const questionSignals = assistantSafetySignals(request.question);
     const needsModel = !skipsModel(questionSignals);
-    if (needsModel && !cap.allowed) throw fail('ai_cap_reached');
+
+    const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+    const coachToday = mockEntitlements(plan, record, now()).features.coach;
+    const withCoach = Boolean(onStep) && request.coach && coachToday.cap > 0;
+    const offered = withCoach && needsModel && coachOffered(profile.safetyFlags);
+    let unavailable: CoachUnavailable | null = null;
+    if (offered && coachToday.remaining === 0) unavailable = 'cap';
+    else if (offered && isMockCoachBudgetSpent(request.question)) unavailable = 'budget';
+    const asksCoach = offered && unavailable === null;
+    if (needsModel && !cap.allowed && !asksCoach) throw fail('ai_cap_reached');
 
     const context = assistantContextOf(record, profile, request);
+    if (asksCoach) {
+      const wait = mockCoachStepMs(request.question, sentenceMs);
+      const person = coachPersonOf(record, profile, request, context);
+      const answer = await mockCoachReply(request.question, request.topic, person, async (step) => {
+        onStep?.(step);
+        if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
+      });
+      if (answer !== 'unavailable') {
+        record.aiUsage.push({
+          feature: 'coach',
+          model: 'claude-opus-5-6',
+          inputTokens: 20_000,
+          outputTokens: 700,
+          createdAt: now().toISOString(),
+        });
+        if (answer.raisesEdSoftStop) raiseEdSoftStop(record, profile, request.today);
+        persist();
+        return {
+          ...answer.reply,
+          flagsChanged: answer.raisesEdSoftStop,
+          remainingToday: cap.remaining,
+          coach: {
+            answered: true,
+            unavailable: null,
+            remainingToday: coachToday.remaining - 1,
+            foods: answer.foods,
+            exercises: answer.exercises,
+          },
+        };
+      }
+      if (!cap.allowed) throw fail('ai_unavailable');
+      onStep?.('reading');
+    }
+    const coach: CoachReply | null = withCoach
+      ? {
+          answered: false,
+          unavailable,
+          remainingToday: coachToday.remaining,
+          foods: [],
+          exercises: [],
+        }
+      : null;
     const delay = mockAssistantDelayMs(request.question);
     if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
     let reading: AssistantReading | null = null;
@@ -1448,6 +1993,7 @@ export function createMockApiClient({
       ...reply,
       flagsChanged: raisesEdSoftStop,
       remainingToday: Math.max(0, cap.remaining - (needsModel ? 1 : 0)),
+      ...(coach ? { coach } : {}),
     };
   }
 
@@ -1458,6 +2004,11 @@ export function createMockApiClient({
     const liveWorkout = (id: string | null) =>
       id !== null && record.workouts.some((w) => w.id === id && !w.deleted);
     return {
+      // The live containers whose days overlap the range (spec 028).
+      containers: record.planContainers
+        .filter((c) => c.deletedAt === null && c.fromDate <= to && c.toDate >= from)
+        .map(({ deletedAt: _, ...container }) => container)
+        .sort((a, b) => a.fromDate.localeCompare(b.fromDate)),
       mealItems: record.plannedMealItems
         .filter(inRange)
         .map(({ deletedAt: _, ...item }) => item)
@@ -1544,6 +2095,7 @@ export function createMockApiClient({
     }
     const food = recipeAsFood(recipeId, request, built.computation, 'es');
     record.customFoods = [food, ...record.customFoods.filter((f) => f.id !== recipeId)];
+    record.firstRecipeOn ??= now().toISOString().slice(0, 10);
     record.recipeIngredients[recipeId] = built.ingredients;
     community.recipeSaved(record, recipeId);
     persist();
@@ -1662,10 +2214,475 @@ export function createMockApiClient({
     },
   });
 
-  return {
+  /** The user's job, read as the API reads it (a stale one fails with `timeout`), or 404. */
+  function ownJob(record: UserRecord, id: string) {
+    const job = record.aiJobs.find((j) => j.id === parse(AiJobParamsSchema, { id }).id);
+    if (!job) throw fail('not_found');
+    return job;
+  }
+
+  const client: ApiClient = {
     ...pro.methods,
     ...proposals.methods,
     ...community.methods,
+
+    // Entitlements and AI jobs (spec 028).
+    getEntitlements: async () => {
+      const { record } = await authenticate();
+      return mockEntitlements(readMockPlan(storage?.getItem(MOCK_PLAN_KEY)), record, now());
+    },
+
+    getAiJob: async (id) => {
+      const { record } = await authenticateWithConsent();
+      const job = readMockJob(ownJob(record, id), now());
+      persist();
+      return { job };
+    },
+
+    listUnseenAiJobs: async () => {
+      const { record } = await authenticateWithConsent();
+      const jobs = unseenMockJobs(record, now());
+      persist();
+      return { jobs };
+    },
+
+    markAiJobSeen: async (id) => {
+      const { record } = await authenticateWithConsent();
+      const job = ownJob(record, id);
+      job.seenAt ??= now().toISOString();
+      persist();
+    },
+
+    cancelAiJob: async (id) => {
+      const { record } = await authenticateWithConsent();
+      const result = cancelMockJob(ownJob(record, id), now());
+      persist();
+      if (result === 'job_finished') throw fail('job_finished');
+      return result;
+    },
+
+    // The AI menu (spec 025 part c), in the API's order, with the rule-based chooser.
+    startMealPlanAi: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(MealPlanAiRequestSchema, body);
+      if (checkClientDates({ today: request.localDate }, now())) {
+        throw fail('validation_error', { localDate: 'implausible' });
+      }
+      const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+      const allowance = mockEntitlements(plan, record, now()).features.meal_plan;
+      if (allowance.cap === 0) throw fail('not_entitled');
+      const today = request.localDate;
+      if (!request.days.every((day) => canPlan(day, today))) {
+        throw fail('validation_error', { days: 'out_of_range' });
+      }
+      const me = await client.me();
+      const flags = me.profile?.safetyFlags ?? [];
+      if (mealPlanAvailability(flags, me.profile !== null && me.targets !== null) !== 'ok') {
+        throw fail('menus_unavailable');
+      }
+      const termKind = voiceSafetyKind(request.preference);
+      if (termKind) {
+        const flagsChanged = voiceSafetyRaisesSoftStop(termKind);
+        if (flagsChanged && record.profile) raiseEdSoftStop(record, record.profile, today);
+        persist();
+        return { status: 'safety', kind: termKind, flagsChanged };
+      }
+      const same = record.aiJobs.find((j) => j.clientRequestId === request.clientRequestId);
+      if (same) {
+        const job = readMockJob(same, now());
+        persist();
+        return { status: 'started', job };
+      }
+      const running = record.aiJobs
+        .filter((j) => j.kind === 'meal_plan')
+        .map((j) => readMockJob(j, now()))
+        .find((j) => j.status === 'running');
+      if (running) {
+        persist();
+        return { status: 'job_running', job: running };
+      }
+      if (allowance.remaining === 0) throw fail('ai_cap_reached');
+
+      // The sources as the device reads them (`useMealPlanSources`).
+      const [dishes, log, planned, weights, ownRecipes] = await Promise.all([
+        client.listDishes(request.locale),
+        client.listFoodLog({ from: addDays(today, -(FOOD_LOG_DAYS - 1)), to: today }),
+        client.getPlan(planCacheRange(today)),
+        client.listWeights({ from: addDays(today, -(WEIGHT_LIMITS.listDaysMax - 1)), to: today }),
+        request.useOwnRecipes
+          ? client
+              .customFoods(request.locale)
+              .then(({ foods }) =>
+                Promise.all(recipeIdsOf(foods).map((id) => client.recipe(id, request.locale))),
+              )
+              .then((recipes) => recipes.map(ownRecipeOf))
+          : Promise.resolve([]),
+      ]);
+      const start = mealPlanInputFrom(
+        {
+          days: request.days,
+          mealsPerDay: request.mealsPerDay,
+          maxPrepMinutes: request.maxPrepMinutes,
+          useOwnRecipes: request.useOwnRecipes,
+          seed: request.seed,
+        },
+        {
+          today,
+          profile: me.profile,
+          dietaryPrefs: me.dietaryPrefs,
+          targets: me.targets,
+          weights: weights.entries,
+          dishes: dishes.dishes,
+          ownRecipes,
+          logged: log.items,
+          planned: planned.mealItems,
+        },
+      );
+      if (!start.ok) throw fail('menus_unavailable');
+      const preference = readMealPlanPreference(request.preference, start.input.prefs);
+      const input = withPreferenceRules(start.input, preference.rules);
+      const sliced = mealPlanAiSlice(input, {
+        locale: request.locale,
+        preference: request.preference,
+        frequentFoods: frequentFoodNames(log.items),
+        ratings: [],
+        memories: mockMemoryNotes(record),
+      });
+      if (!sliced) throw fail('menus_unavailable');
+
+      const settings = readMockMealPlanSettings(storage?.getItem(MOCK_MEAL_PLAN_KEY));
+      let outcome: MockAiJobOutcome;
+      if (settings.fail) {
+        outcome = { failure: settings.fail };
+      } else {
+        const answer = mockMealPlanAnswer(sliced.slice);
+        const result = mealPlanFromAi(input, answer, sliced.refs, preference);
+        outcome = result ? { result } : { failure: 'invalid_output' };
+      }
+      const at = now().toISOString();
+      const { clientRequestId, ...asked } = request;
+      const stored: MockAiJob = {
+        id: globalThis.crypto.randomUUID(),
+        kind: 'meal_plan',
+        status: 'running',
+        step: 'reading',
+        failure: null,
+        result: null,
+        startedAt: at,
+        finishedAt: null,
+        seenAt: null,
+        input: asked,
+        snapshot: sliced.slice,
+        createdAt: at,
+        clientRequestId,
+        outcome,
+        stepMs: settings.stepMs,
+      };
+      record.aiJobs.push(stored);
+      const job = readMockJob(stored, now());
+      persist();
+      return { status: 'started', job };
+    },
+
+    // The AI program (spec 030), in the API's order, with the rule-based chooser.
+    startWorkoutProgramAi: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(WorkoutProgramAiRequestSchema, body);
+      if (checkClientDates({ today: request.localDate }, now())) {
+        throw fail('validation_error', { localDate: 'implausible' });
+      }
+      const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+      const allowance = mockEntitlements(plan, record, now()).features.workout_program;
+      if (allowance.cap === 0) throw fail('not_entitled');
+      const me = await client.me();
+      const profile = me.profile;
+      if (!profile || !workoutProgramAiOffered(profile.safetyFlags)) {
+        throw fail('programs_unavailable');
+      }
+      const today = request.localDate;
+      const termKind = voiceSafetyKind(request.preference);
+      if (termKind) {
+        const flagsChanged = voiceSafetyRaisesSoftStop(termKind);
+        if (flagsChanged && record.profile) raiseEdSoftStop(record, record.profile, today);
+        persist();
+        return { status: 'safety', kind: termKind, flagsChanged };
+      }
+      const { clientRequestId, ...asked } = request;
+      const { workouts } = await client.listWorkouts({
+        from: addDays(today, -(PROGRAM_AI_LIMITS.frequentExercisesDays - 1)),
+        to: today,
+      });
+      const entries = workouts.flatMap((w) =>
+        w.exercises.map((e) => ({ exerciseId: e.exerciseId, localDate: w.localDate })),
+      );
+      const start = workoutProgramAiSlice({
+        profile,
+        request: asked,
+        catalog: MOCK_EXERCISES,
+        frequentExercises: frequentExerciseKeys(entries, MOCK_EXERCISES),
+        memories: mockMemoryNotes(record),
+      });
+      switch (start.type) {
+        case 'unavailable':
+        case 'stop':
+          throw fail('programs_unavailable');
+        case 'screen_required':
+          throw fail('injury_screen_required');
+        case 'no_gym_days':
+          throw fail('validation_error', { plannedActivities: 'no_strength' });
+      }
+      const same = record.aiJobs.find((j) => j.clientRequestId === clientRequestId);
+      if (same) {
+        const job = readMockJob(same, now());
+        persist();
+        return { status: 'started', job };
+      }
+      const running = record.aiJobs
+        .filter((j) => j.kind === 'workout_program')
+        .map((j) => readMockJob(j, now()))
+        .find((j) => j.status === 'running');
+      if (running) {
+        persist();
+        return { status: 'job_running', job: running };
+      }
+      if (allowance.remaining === 0) throw fail('ai_cap_reached');
+
+      const settings = readMockWorkoutProgramSettings(storage?.getItem(MOCK_WORKOUT_PROGRAM_KEY));
+      let outcome: MockAiJobOutcome;
+      if (settings.fail) {
+        outcome = { failure: settings.fail };
+      } else {
+        const es = start.slice.locale === 'es';
+        const result = workoutProgramFromAi({
+          slice: start.slice,
+          request: asked,
+          injury: start.injury,
+          output: mockWorkoutProgramAnswer(start.slice),
+          catalog: MOCK_EXERCISES,
+          flags: profile.safetyFlags,
+          names: {
+            program: es ? 'Programa con IA' : 'AI program',
+            session: (i) => `${es ? 'Sesión' : 'Session'} ${'ABCDEF'[i] ?? i + 1}`,
+          },
+          newId: () => globalThis.crypto.randomUUID(),
+        });
+        outcome = result ? { result } : { failure: 'invalid_output' };
+      }
+      const at = now().toISOString();
+      const stored: MockAiJob = {
+        id: globalThis.crypto.randomUUID(),
+        kind: 'workout_program',
+        status: 'running',
+        step: 'reading',
+        failure: null,
+        result: null,
+        startedAt: at,
+        finishedAt: null,
+        seenAt: null,
+        input: asked,
+        snapshot: start.slice,
+        createdAt: at,
+        clientRequestId,
+        outcome,
+        stepMs: settings.stepMs,
+      };
+      record.aiJobs.push(stored);
+      const job = readMockJob(stored, now());
+      persist();
+      return { status: 'started', job };
+    },
+
+    getTrainingAdaptation: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(TrainingAdaptationQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = await adaptationProfile(record);
+      const deload = currentDeload(record, today);
+      if (trainingManaged(record)) return { adaptation: null, deload, managedByProfessional: true };
+      const base = { deload, managedByProfessional: false };
+      const weekStart = adaptationWeek(today);
+      const stored = record.trainingAdaptations.find((a) => a.weekStart === weekStart);
+      if (stored) {
+        settleAdaptation(record, stored);
+        return { ...base, adaptation: adaptationView(stored) };
+      }
+      const program = liveProgram(record);
+      if (!program) return { ...base, adaptation: null };
+      const sunday = addDays(weekStart, 6);
+      const plannedFrom = addDays(weekStart, -7 * (ADAPTATION_RULES.fewSessionsWeeks - 1));
+      const draft = trainingAdaptation({
+        weekStart,
+        today,
+        profile,
+        program,
+        workouts: liveWorkouts(record),
+        checkins: checkinsOf(record, weekStart, sunday),
+        catalog: [...MOCK_EXERCISES, ...ownExercises(record)],
+        plannedSessions: record.plannedWorkouts.filter(
+          (w) =>
+            w.deletedAt === null &&
+            w.kind === 'gym' &&
+            w.localDate >= plannedFrom &&
+            w.localDate <= sunday,
+        ).length,
+        deloads: record.trainingAdaptations.flatMap((a) => a.deload ?? []),
+        previous: record.trainingAdaptations.findLast((a) => a.weekStart < weekStart) ?? null,
+        locale: profile.locale,
+      });
+      if (!draft) return { ...base, adaptation: null };
+      const adaptation: MockTrainingAdaptation = {
+        ...draft,
+        aiJobId: null,
+        texts: null,
+        appliedIds: [],
+        createdAt: now().toISOString(),
+        decidedAt: null,
+        deload: null,
+        before: null,
+      };
+      record.trainingAdaptations.push(adaptation);
+      persist();
+      return { ...base, adaptation: adaptationView(adaptation) };
+    },
+
+    // One job a week (spec 031 AC7), with fixed texts in place of Claude.
+    explainTrainingAdaptation: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const weekStart = adaptationMonday(week);
+      const request = parse(AdaptationExplainRequestSchema, body);
+      const profile = await adaptationProfile(record);
+      const adaptation = record.trainingAdaptations.find((a) => a.weekStart === weekStart);
+      if (!adaptation || trainingManaged(record)) throw fail('not_found');
+      const earlier = record.aiJobs.find((j) => j.id === adaptation.aiJobId);
+      if (earlier) {
+        const job = readMockJob(earlier, now());
+        persist();
+        return { status: 'started', job };
+      }
+      if (adaptation.status !== 'proposed') throw fail('not_found');
+      const plan = readMockPlan(storage?.getItem(MOCK_PLAN_KEY));
+      if (mockEntitlements(plan, record, now()).features.training_adaptation.remaining === 0) {
+        throw fail('ai_cap_reached');
+      }
+      const slice = adaptationSlice({
+        profile,
+        adaptation,
+        catalog: MOCK_EXERCISES,
+        memories: mockMemoryNotes(record),
+        locale: request.locale,
+        today: now().toISOString().slice(0, 10),
+      });
+      const settings = readMockAdaptationSettings(storage?.getItem(MOCK_ADAPTATION_KEY));
+      const at = now().toISOString();
+      const stored: MockAiJob = {
+        id: globalThis.crypto.randomUUID(),
+        kind: 'training_adaptation',
+        status: 'running',
+        step: 'reading',
+        failure: null,
+        result: null,
+        startedAt: at,
+        finishedAt: null,
+        seenAt: null,
+        input: { weekStart, locale: request.locale },
+        snapshot: slice,
+        createdAt: at,
+        clientRequestId: request.clientRequestId,
+        outcome: settings.fail
+          ? { failure: settings.fail }
+          : {
+              result: adaptationTextsFromAi(mockAdaptationAnswer(slice), {
+                adaptation,
+                slice,
+                catalog: MOCK_EXERCISES,
+                flags: profile.safetyFlags,
+              }),
+            },
+        stepMs: settings.stepMs,
+      };
+      record.aiJobs.push(stored);
+      adaptation.aiJobId = stored.id;
+      const job = readMockJob(stored, now());
+      persist();
+      return { status: 'started', job };
+    },
+
+    decideTrainingAdaptation: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const weekStart = adaptationMonday(week);
+      const request = parse(AdaptationDecisionRequestSchema, body);
+      const invalid = checkClientDates({ today: request.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = await adaptationProfile(record);
+      const adaptation = record.trainingAdaptations.find((a) => a.weekStart === weekStart);
+      if (!adaptation) throw fail('not_found');
+      settleAdaptation(record, adaptation);
+      if (adaptation.status !== 'proposed') throw fail('adaptation_decided');
+      if (record.trainingAdaptations.at(-1) !== adaptation) throw fail('adaptation_stale');
+      if (request.decision === 'accept') {
+        const program = liveProgram(record);
+        if (!program || trainingManaged(record)) throw fail('adaptation_stale');
+        const applied = applyAdaptation({
+          program,
+          changes: adaptation.changes,
+          changeIds: request.changeIds,
+          exercises: loggable(record),
+          facts: {
+            createdAt: adaptation.createdAt,
+            profile,
+            catalog: MOCK_EXERCISES,
+            stats: new Map(
+              buildExerciseStats(exerciseSetRows(record)).map((s) => [s.exerciseId, s]),
+            ),
+          },
+          now: now().toISOString(),
+          today: request.today,
+          locale: request.locale,
+        });
+        if (!applied.ok) throw fail('adaptation_stale');
+        const appliedAt = laterThan(program.recordedAt);
+        replaceProgram(record, { ...applied.program, recordedAt: appliedAt });
+        Object.assign(adaptation, {
+          status: 'accepted',
+          appliedIds: request.changeIds,
+          before: { sessions: program.sessions, appliedAt },
+          deload: applied.deload,
+        });
+      } else {
+        adaptation.status = 'rejected';
+      }
+      adaptation.decidedAt = now().toISOString();
+      persist();
+      return adaptationDecision(record, adaptation, request.today);
+    },
+
+    undoTrainingAdaptation: async (week) => {
+      const { record } = await authenticateWithConsent();
+      const weekStart = adaptationMonday(week);
+      await adaptationProfile(record);
+      const adaptation = record.trainingAdaptations.find((a) => a.weekStart === weekStart);
+      if (!adaptation) throw fail('not_found');
+      if (adaptation.decidedAt === null || record.trainingAdaptations.at(-1) !== adaptation) {
+        throw fail('adaptation_stale');
+      }
+      if (adaptation.before) {
+        const program = liveProgram(record);
+        const back =
+          program && undoAdaptation(program, adaptation.before, laterThan(program.recordedAt));
+        if (!back) throw fail('adaptation_stale');
+        replaceProgram(record, back);
+      }
+      Object.assign(adaptation, {
+        status: 'proposed',
+        appliedIds: [],
+        before: null,
+        deload: null,
+        decidedAt: null,
+      });
+      persist();
+      return adaptationDecision(record, adaptation, now().toISOString().slice(0, 10));
+    },
 
     removeTargetOverride: async () => {
       const { user, record } = await authenticateWithConsent();
@@ -1700,13 +2717,42 @@ export function createMockApiClient({
       persist();
     },
 
+    savePushDevice: async (body) => {
+      const { user, record } = await authenticateWithConsent();
+      const device = parse(PushDevicePutSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      const at = now().toISOString();
+      const old = record.pushDevices.find((d) => d.token === device.token);
+      // A token belongs to one account (AC9).
+      for (const other of Object.values(db)) {
+        other.pushDevices = other.pushDevices.filter((d) => d.token !== device.token);
+      }
+      db[user.userId]!.pushDevices = [
+        ...record.pushDevices,
+        { ...device, createdAt: old?.createdAt ?? at, updatedAt: at },
+      ].slice(-NOTIFICATION_RULES.devicesMax);
+      persist();
+    },
+
+    deletePushDevice: async (body) => {
+      const { record } = await authenticate();
+      const { token } = parse(PushDeviceDeleteSchema, body);
+      record.pushDevices = record.pushDevices.filter((d) => d.token !== token);
+      persist();
+    },
+
     updateProfile: async (body) => {
       const { user, record } = await authenticateWithConsent();
       const { input, evaluation } = evaluate(body, record);
       const at = now().toISOString();
       // A new profile, or a weight typed in the profile form, is today's entry (spec 003 AC13).
       if (record.profile?.weightKg !== input.weightKg) {
-        putWeight(record, { localDate: input.today, weightKg: input.weightKg, recordedAt: at });
+        putWeight(record, {
+          localDate: input.today,
+          weightKg: input.weightKg,
+          source: 'manual',
+          recordedAt: at,
+        });
       }
       record.profile = {
         sex: input.sex,
@@ -1727,6 +2773,7 @@ export function createMockApiClient({
         week: record.profile?.week ?? EMPTY_WEEK,
         trainingExperience: record.profile?.trainingExperience ?? null,
         equipmentAccess: record.profile?.equipmentAccess ?? null,
+        injuryAreas: areasAfterProfileSave(record.profile, input.injuries),
         energyCalibrationKcal: record.profile?.energyCalibrationKcal ?? 0,
       };
       record.dietaryPrefs = input.dietaryPrefs;
@@ -1786,6 +2833,8 @@ export function createMockApiClient({
         ...record.profile,
         trainingExperience: update.experience,
         equipmentAccess: update.equipment,
+        // Spec 030 AC5: without the field the stored areas stay.
+        injuryAreas: update.injuryAreas ?? record.profile.injuryAreas,
       };
       persist();
       return toMe(user.userId, record);
@@ -1801,7 +2850,23 @@ export function createMockApiClient({
       const { id } = parse(ProgramIdParamSchema, { id: programId });
       const request = parse(ProgramUpsertRequestSchema, body);
       if (inFuture(request.recordedAt)) throw fail('validation_error', { recordedAt: 'in_future' });
-      const program = programFromRequest(id, request, loggable(record));
+      // Spec 030 AC11: the job and the origin `ai` only for the user's own succeeded program job.
+      const job = request.aiJobId ? record.aiJobs.find((j) => j.id === request.aiJobId) : undefined;
+      const fromJob =
+        request.origin === 'ai' &&
+        job?.kind === 'workout_program' &&
+        readMockJob(job, now()).status === 'succeeded';
+      const program = programFromRequest(
+        id,
+        fromJob
+          ? request
+          : {
+              ...request,
+              aiJobId: null,
+              origin: request.origin === 'ai' ? 'user' : request.origin,
+            },
+        loggable(record),
+      );
       if ('error' in program) {
         if (program.error === 'exercise_not_found') {
           throw fail('not_found', { exerciseId: 'not_found' });
@@ -1888,11 +2953,16 @@ export function createMockApiClient({
       if (invalid) throw fail('validation_error', invalid);
       if (!record.profile) throw fail('validation_error', { profile: 'required' });
       const stored = record.weights.find((w) => w.localDate === localDate);
+      if (input.source === 'health_import' && record.profile.safetyFlags.includes('ed_soft_stop')) {
+        // With the numbers-hidden mode no imported weight is used, held ones included (spec 027 AC10).
+        return { entry: stored ?? null, targetsChange: null };
+      }
       // The write recorded later on its device wins (AC20).
       if (!stored || Date.parse(stored.recordedAt) <= Date.parse(input.recordedAt)) {
         putWeight(record, {
           localDate,
           weightKg: input.weightKg,
+          source: input.source,
           recordedAt: new Date(input.recordedAt).toISOString(),
         });
       }
@@ -1923,21 +2993,29 @@ export function createMockApiClient({
     saveCheckin: async (day, body) => {
       const { record } = await authenticateWithConsent();
       const { localDate } = parse(CheckinDateParamSchema, { localDate: day });
-      const { today, ...answers } = parse(CheckinUpsertRequestSchema, body);
+      const { today, sleepSource, ...answers } = parse(CheckinUpsertRequestSchema, body);
       const invalid = checkCheckinWrite(
         { localDate, today, recordedAt: answers.recordedAt },
         now(),
       );
       if (invalid) throw fail('validation_error', invalid);
       const stored = record.checkins.find((c) => c.localDate === localDate);
-      // The later device time wins, also against a delete (AC15).
-      if (writeWins(stored?.recordedAt ?? null, answers.recordedAt)) {
+      // An imported sleep stays imported only when the minutes are the stored ones (spec 027 D2).
+      const keepsImport =
+        sleepSource === 'health_import' &&
+        stored?.deletedAt === null &&
+        stored.source === 'health_import' &&
+        stored.sleepMinutes === answers.sleepMinutes;
+      // The later device time wins, also against a delete (AC15). A check-in that holds only an
+      // imported sleep is the user's to fill in, whatever its time (spec 027 D22).
+      const importOnly = stored?.deletedAt === null && isImportOnlyCheckin(stored);
+      if (importOnly || writeWins(stored?.recordedAt ?? null, answers.recordedAt)) {
         record.checkins = [
           ...record.checkins.filter((c) => c.localDate !== localDate),
           {
             localDate,
             ...answers,
-            source: 'manual',
+            source: keepsImport ? 'health_import' : 'manual',
             recordedAt: new Date(answers.recordedAt).toISOString(),
             deletedAt: null,
           },
@@ -1988,6 +3066,259 @@ export function createMockApiClient({
         }
       }
       persist();
+    },
+
+    // The health import (spec 027), with the rules of `planHealthImport`, as `store/health-store.ts`.
+    importHealth: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(HealthImportRequestSchema, body);
+      const invalid = checkHealthImport(request, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const profile = record.profile;
+      if (!profile) throw fail('validation_error', { profile: 'required' });
+      const sleepDays = new Set(request.sleep.map((d) => d.localDate));
+      const plan = planHealthImport(request, {
+        checkins: record.checkins
+          .filter((c) => sleepDays.has(c.localDate))
+          .map((c) => ({ ...c, deleted: c.deletedAt !== null })),
+        weights: record.weights.map(({ localDate, weightKg, source }) => ({
+          localDate,
+          weightKg,
+          source,
+        })),
+        workouts: record.workouts.map((w) => ({
+          id: w.id,
+          localDate: w.localDate,
+          startedAt: w.startedAt,
+          minutes: w.minutes,
+          inputMethod: w.inputMethod,
+          importPlatform: w.importPlatform,
+          externalId: w.externalId ?? null,
+          deleted: w.deleted,
+        })),
+        profileWeightKg: profile.weightKg,
+        weightsIgnored: profile.safetyFlags.includes('ed_soft_stop'),
+        holdAllWeights: profile.safetyFlags.includes('teen_limited'),
+      });
+
+      for (const day of plan.sleep.insert) {
+        record.checkins.push({
+          localDate: day.localDate,
+          sleepMinutes: day.minutes,
+          stress: null,
+          workShift: null,
+          shiftStartMinute: null,
+          shiftEndMinute: null,
+          source: 'health_import',
+          recordedAt: new Date(day.recordedAt).toISOString(),
+          deletedAt: null,
+        });
+      }
+      for (const day of plan.sleep.update) {
+        const stored = record.checkins.find((c) => c.localDate === day.localDate);
+        if (stored?.deletedAt === null && stored.source === 'health_import') {
+          stored.sleepMinutes = day.minutes;
+        }
+      }
+      for (const day of plan.weights.upsert) {
+        putWeight(record, {
+          localDate: day.localDate,
+          weightKg: day.weightKg,
+          source: 'health_import',
+          recordedAt: new Date(day.recordedAt).toISOString(),
+        });
+      }
+      for (const workout of plan.workouts.insert) {
+        record.workouts.push({
+          id: globalThis.crypto.randomUUID(),
+          localDate: workout.localDate,
+          kind: workout.kind,
+          activity: workout.activity,
+          name: workout.name,
+          startedAt: new Date(workout.startedAt).toISOString(),
+          minutes: workout.minutes,
+          sessionRpe: null,
+          inputMethod: 'health_import',
+          programSessionId: null,
+          plannedWorkoutId: null,
+          importPlatform: request.platform,
+          originName: workout.originName,
+          exercises: [],
+          recordedAt: new Date(request.recordedAt).toISOString(),
+          deleted: false,
+          externalId: workout.externalId,
+        });
+      }
+      for (const { id } of plan.workouts.delete) {
+        const stored = record.workouts.find((w) => w.id === id);
+        // `recordedAt` stays: an edit the user made offline before still wins when it arrives.
+        if (stored && !stored.deleted && stored.inputMethod === 'health_import') {
+          stored.deleted = true;
+        }
+      }
+      // The profile weight and the targets follow the latest weight as after a typed one (AC12).
+      const { targetsChange } =
+        plan.weights.upsert.length > 0
+          ? afterWeightWrite(record, plan.weights.upsert.at(-1)!.localDate, request.today)
+          : { targetsChange: null };
+      persist();
+      return healthImportResponse(plan, targetsChange);
+    },
+
+    deleteImportedHealth: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(HealthImportedDeleteQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      const weights = record.weights.filter((w) => w.source === 'health_import').length;
+      record.weights = record.weights.filter((w) => w.source !== 'health_import');
+      let sleepDays = 0;
+      // No tombstones: connecting again reads the days again (D7).
+      record.checkins = record.checkins.flatMap((c) => {
+        const change = clearImportedSleep(c);
+        if (change === 'keep') return [c];
+        if (c.deletedAt === null) sleepDays += 1;
+        return change === 'delete' ? [] : [{ ...c, ...change }];
+      });
+      // Tombstones too (D7); a workout the user edited is theirs (`activity`) and stays.
+      const workouts = record.workouts.filter(
+        (w) => w.inputMethod === 'health_import' && !w.deleted,
+      ).length;
+      record.workouts = record.workouts.filter((w) => w.inputMethod !== 'health_import');
+      // The profile weight follows the weight log as after a deleted weight (spec 003 AC9).
+      const { targetsChange } =
+        weights > 0 ? afterWeightWrite(record, today, today) : { targetsChange: null };
+      persist();
+      return { sleepDays, weights, workouts, targetsChange };
+    },
+
+    listMemories: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const parsed = parse(MemoryListQuerySchema, query);
+      const invalid = checkClientDates({ today: parsed.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const memories = newestMemories(record).flatMap((m) => toMockMemory(m) ?? []);
+      return {
+        enabled: record.memoryEnabled,
+        proposals: memories.filter((m) => m.status === 'proposed'),
+        patterns: memoryPatternsOf(record, parsed),
+        active: memories.filter((m) => m.status === 'active'),
+      };
+    },
+
+    proposeMemories: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const request = parse(MemoryProposeRequestSchema, body);
+      const empty = { proposals: [], pointers: [] };
+      const at = now().toISOString();
+      const used = record.aiUsage.filter(
+        (u) => u.feature === 'memory' && u.createdAt.slice(0, 10) === at.slice(0, 10),
+      ).length;
+      if (
+        skipsModel(assistantSafetySignals(request.text)) ||
+        !record.profile ||
+        !record.memoryEnabled ||
+        used >= MEMORY_LIMITS.perDay
+      ) {
+        return empty;
+      }
+      const reading = mockMemoryReading(request);
+      if (reading === 'unavailable') return empty;
+      record.aiUsage.push({
+        feature: 'memory',
+        model: 'claude-haiku-5-5',
+        inputTokens: 1500,
+        outputTokens: 60,
+        createdAt: at,
+      });
+      const found = memoryCandidates(reading, record.profile.safetyFlags);
+      const proposals = addMockProposals(record, found.proposals, request.source, at);
+      persist();
+      return { proposals, pointers: found.pointers };
+    },
+
+    decideMemory: async (id, body) => {
+      const { record } = await authenticateWithConsent();
+      const decision = parse(MemoryDecisionSchema, body);
+      const text = decision.decision === 'remember' ? decision.text : undefined;
+      if (text !== undefined) checkMemoryText(text);
+      const status = decision.decision === 'remember' ? 'active' : 'dismissed';
+      const row = record.memories.find((m) => m.id === id);
+      if (!row || (row.status !== 'proposed' && row.status !== status)) throw fail('not_found');
+      if (row.status === 'proposed') {
+        if (status === 'active' && memoryLimitReached(record)) throw fail('memory_limit');
+        if (status === 'dismissed') row.text = null;
+        else if (text !== undefined && text !== row.text)
+          Object.assign(row, { text, edited: true });
+        row.status = status;
+        row.decidedAt = now().toISOString();
+        persist();
+      }
+      return { memory: toMockMemory(row) };
+    },
+
+    decideMemoryPattern: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const decision = parse(MemoryPatternDecisionSchema, body);
+      const invalid = checkClientDates({ today: decision.today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const pattern = memoryPatternsOf(record, decision).find((p) => p.key === decision.patternKey);
+      const remember = decision.decision === 'remember';
+      if (!pattern || (remember && pattern.kind === 'training_days')) throw fail('not_found');
+      if (remember) checkMemoryText(decision.text);
+      if (remember && memoryLimitReached(record)) throw fail('memory_limit');
+      const row = newMockMemory({
+        category: pattern.kind === 'usual_food' ? 'food' : 'schedule',
+        text: remember ? decision.text : null,
+        source: 'pattern',
+        status: remember ? 'active' : 'dismissed',
+        key: pattern.key,
+        patternKey: pattern.key,
+        at: now().toISOString(),
+      });
+      record.memories.push(row);
+      persist();
+      return { memory: toMockMemory(row) };
+    },
+
+    updateMemory: async (id, body) => {
+      const { record } = await authenticateWithConsent();
+      const { text } = parse(MemoryUpdateSchema, body);
+      checkMemoryText(text);
+      const row = record.memories.find((m) => m.id === id && m.status === 'active');
+      if (!row) throw fail('not_found');
+      row.edited ||= row.text !== text;
+      row.text = text;
+      persist();
+      return { memory: toMockMemory(row) };
+    },
+
+    deleteMemory: async (id) => {
+      const { record } = await authenticateWithConsent();
+      const row = record.memories.find((m) => m.id === id);
+      // One from the logs stays as dismissed, so the same logs do not propose it again.
+      if (row?.source === 'pattern') {
+        Object.assign(row, { status: 'dismissed', text: null, edited: false });
+      } else {
+        record.memories = record.memories.filter((m) => m !== row);
+      }
+      persist();
+    },
+
+    deleteAllMemories: async () => {
+      const { record } = await authenticateWithConsent();
+      record.memories = [];
+      persist();
+    },
+
+    setMemorySettings: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const { enabled } = parse(MemorySettingsSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      record.memoryEnabled = enabled;
+      persist();
+      return { enabled };
     },
 
     getWaterDay: async (query) => {
@@ -2291,7 +3622,10 @@ export function createMockApiClient({
           [`exercises.${index}.sets.${workout.setNumber - 1}`]: 'set_mismatch',
         });
       }
-      const ofDay = liveWorkouts(record).filter((w) => w.localDate === request.localDate);
+      // Imported copies never block the user's own logging (spec 027 D21).
+      const ofDay = liveWorkouts(record).filter(
+        (w) => w.localDate === request.localDate && w.inputMethod !== 'health_import',
+      );
       if (ofDay.length >= WORKOUT_LIMITS.workoutsPerDayMax && !ofDay.some((w) => w.id === id)) {
         throw fail('validation_error', { localDate: 'too_many_workouts' });
       }
@@ -2322,6 +3656,11 @@ export function createMockApiClient({
             ...workout,
             startedAt: new Date(workout.startedAt).toISOString(),
             recordedAt: new Date(workout.recordedAt).toISOString(),
+            // An edit of an imported workout makes it the user's (`activity`) and keeps where it came
+            // from (spec 027 AC15), and its store id, so it is never imported again (AC14).
+            importPlatform: stored?.importPlatform ?? null,
+            originName: stored?.originName ?? null,
+            externalId: stored?.externalId ?? null,
             deleted: false,
           },
         ];
@@ -2435,7 +3774,7 @@ export function createMockApiClient({
       return { recents: recentsOf(record, locale, FOOD_LOG_LIMITS.recentsMax) };
     },
 
-    askAssistant: askMock,
+    askAssistant: (body) => askMock(body),
 
     /**
      * The streamed answer (spec 019 AC13): the reply of `askAssistant`, its sentences sent one by one
@@ -2443,8 +3782,8 @@ export function createMockApiClient({
      * stops after the first sentence with the `incomplete` notice; "[corte]" / "[cut]" loses the
      * connection after it, the first time the question is asked.
      */
-    askAssistantStream: async (body, { onSentence, signal }) => {
-      const response = await askMock(body);
+    askAssistantStream: async (body, { onSentence, onStep, signal }) => {
+      const response = await askMock(body, onStep ?? (() => undefined));
       if (response.kind !== 'answer' || !response.text) return response;
       const script = mockStreamScript(body.question);
       // "[corte]" cuts a question once, so "Reintentar" gets it whole.
@@ -2794,8 +4133,10 @@ export function createMockApiClient({
 
     savePlanMealChanges: async (body) => {
       const { user, record } = await authenticateWithConsent();
-      const { locale, upserts, deletes } = parse(PlanMealChangesRequestSchema, body);
+      const request = parse(PlanMealChangesRequestSchema, body);
+      const { locale, upserts, deletes } = request;
       checkPlanDates(upserts, deletes);
+      const containers = planContainerWrites(record, request, 'meal');
       const rows: PlannedMealItem[] = [];
       for (const [i, upsert] of upserts.entries()) {
         const food = upsert.kind === 'food' ? findFood(record, upsert.foodId, locale) : null;
@@ -2815,13 +4156,17 @@ export function createMockApiClient({
       if (over >= 0) {
         throw fail('validation_error', { [`upserts.${over}.localDate`]: 'too_many_items' });
       }
-      return { mealItems: writePlan(user.userId, record, 'plannedMealItems', rows, deletes) };
+      return {
+        mealItems: writePlan(user.userId, record, 'plannedMealItems', rows, deletes, containers),
+      };
     },
 
     savePlanWorkoutChanges: async (body) => {
       const { user, record } = await authenticateWithConsent();
-      const { upserts, deletes } = parse(PlanWorkoutChangesRequestSchema, body);
+      const request = parse(PlanWorkoutChangesRequestSchema, body);
+      const { upserts, deletes } = request;
       checkPlanDates(upserts, deletes);
+      const containers = planContainerWrites(record, request, 'training');
       const rows: PlannedWorkout[] = [];
       for (const [i, upsert] of upserts.entries()) {
         let row = plannedWorkoutFromUpsert(upsert);
@@ -2847,7 +4192,9 @@ export function createMockApiClient({
       if (over >= 0) {
         throw fail('validation_error', { [`upserts.${over}.localDate`]: 'too_many_sessions' });
       }
-      return { workouts: writePlan(user.userId, record, 'plannedWorkouts', rows, deletes) };
+      return {
+        workouts: writePlan(user.userId, record, 'plannedWorkouts', rows, deletes, containers),
+      };
     },
 
     getReview: async (query) => {
@@ -2906,6 +4253,154 @@ export function createMockApiClient({
       }
       const history = stored.filter((r) => r.weekStart < weekStart).slice(0, REVIEW_HISTORY);
       return { review, history, firstReviewOn: null, streak };
+    },
+
+    getInsights: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(WeeklyInsightsQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      const none = { insights: null, history: [], textsAvailable: false };
+      const profile = reviewableProfile(record);
+      if (!profile?.onboardingCompletedAt || !insightsOffered(profile.safetyFlags)) return none;
+      const { weekStart } = reviewWeekToShow({
+        today,
+        onboardedOn: profile.onboardingCompletedAt.slice(0, 10),
+        flags: profile.safetyFlags,
+      });
+      if (!weekStart) return none;
+
+      const before = record.weeklyInsights.filter((i) => i.weekStart < weekStart).reverse();
+      let stored = record.weeklyInsights.find((i) => i.weekStart === weekStart);
+      if (!stored) {
+        const repeatFrom = addDays(weekStart, -7 * INSIGHT_RULES.repeatWeeks);
+        const scopes = record.proLinks.flatMap((l) => (l.status === 'active' ? l.scopes : []));
+        const draft = weeklyInsights({
+          weekStart,
+          profile,
+          mealItems: live(record),
+          workouts: liveWorkouts(record),
+          checkins: checkinsOf(record, insightsFrom(weekStart), addDays(weekStart, 6)),
+          plannedWorkouts: record.plannedWorkouts.filter((w) => w.deletedAt === null),
+          targets: inUse(record).targets,
+          managed: {
+            nutrition: scopes.includes('nutrition'),
+            training: scopes.includes('training'),
+          },
+          recentKinds: before
+            .filter((i) => i.weekStart >= repeatFrom)
+            .flatMap((i) => i.patterns.map((p) => p.kind)),
+        });
+        if (!draft) return none;
+        stored = { ...draft, texts: null, createdAt: now().toISOString(), aiCalls: 0 };
+        record.weeklyInsights.push(stored);
+        persist();
+      }
+      return {
+        insights: insightsView(stored),
+        history: before.slice(0, INSIGHT_RULES.historyWeeks).map(insightsView),
+        textsAvailable:
+          stored.patterns.length > 0 &&
+          stored.aiCalls < INSIGHT_AI_LIMITS.callsPerWeek &&
+          insightAllowance(record).remaining > 0,
+      };
+    },
+
+    getChallenges: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(ChallengesQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      return challengesOf(record, today);
+    },
+
+    chooseChallenge: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const { weekStart } = parse(ChallengeWeekParamSchema, { weekStart: week });
+      const { kind, today } = parse(ChooseChallengeRequestSchema, body);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      if (weekStartOf(weekStart) !== weekStart || weekStart > today) {
+        throw fail('validation_error', { weekStart: 'not_monday' });
+      }
+      const { week: current } = challengesOf(record, today);
+      if (current?.weekStart !== weekStart) throw fail('not_found');
+      const available = kind === null || current.offers.some((o) => o.kind === kind && o.available);
+      if (current.completedOn !== null || !available) throw fail('challenge_not_available');
+      record.challengeWeeks.find((w) => w.weekStart === weekStart)!.chosenKind = kind;
+      persist();
+      return challengesOf(record, today);
+    },
+
+    markChallengesSeen: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const seen = parse(ChallengesSeenRequestSchema, body);
+      for (const week of record.challengeWeeks) {
+        if (seen.challenges.includes(week.weekStart)) week.seen = true;
+      }
+      for (const achievement of record.achievements) {
+        if (seen.achievements.includes(achievement.code)) achievement.seen = true;
+      }
+      persist();
+    },
+
+    setChallengesSettings: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const { enabled } = parse(ChallengesSettingsSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      record.challengesEnabled = enabled;
+      persist();
+      return { enabled };
+    },
+
+    // Fixed words in place of Claude, through the same checks (spec 035 AC7 to AC10).
+    writeInsightTexts: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const { weekStart } = parse(InsightWeekParamSchema, { weekStart: week });
+      const { locale } = parse(InsightTextsRequestSchema, body);
+      if (weekStartOf(weekStart) !== weekStart) {
+        throw fail('validation_error', { weekStart: 'not_monday' });
+      }
+      const allowance = insightAllowance(record);
+      if (allowance.cap === 0) throw fail('not_entitled');
+      const { profile } = record;
+      const stored = record.weeklyInsights.at(-1);
+      if (!profile || !insightsOffered(profile.safetyFlags) || stored?.weekStart !== weekStart) {
+        throw fail('not_found');
+      }
+      if (stored.patterns.length === 0 || stored.texts?.locale === locale) {
+        return insightsView(stored);
+      }
+      if (allowance.remaining === 0) throw fail('ai_cap_reached');
+      if (stored.aiCalls >= INSIGHT_AI_LIMITS.callsPerWeek) return insightsView(stored);
+      stored.aiCalls++;
+      record.aiUsage.push({
+        feature: 'weekly_insights',
+        model: 'claude-haiku-5-5',
+        inputTokens: 3000,
+        outputTokens: 800,
+        createdAt: now().toISOString(),
+      });
+      persist();
+      const { delayMs, fail: fails } = readMockInsightSettings(storage?.getItem(MOCK_INSIGHTS_KEY));
+      if (delayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+      if (fails) return insightsView(stored);
+      const flags = profile.safetyFlags;
+      const slice = insightsSlice({
+        profile,
+        patterns: stored.patterns,
+        // The app's own wording lives in @pt/i18n; the mock needs only its values
+        factOf: (pattern) => Object.values(insightWords(pattern, locale).values).join(' · '),
+        locale,
+        today: now().toISOString().slice(0, 10),
+      });
+      stored.texts = insightTextsFromAi(mockInsightsAnswer(slice), {
+        slice,
+        flags,
+        prefs: record.dietaryPrefs,
+      }).texts;
+      persist();
+      return insightsView(stored);
     },
 
     decideReview: async (week, body) => {
@@ -3026,7 +4521,12 @@ export function createMockApiClient({
         recipeIngredients: Object.entries(record.recipeIngredients).flatMap(([recipeId, list]) =>
           list.map((ingredient) => ({ ...ingredient, recipeId })),
         ),
-        workouts: liveWorkouts(record).sort(newestWorkoutFirst).reverse(),
+        // The store's id of an imported workout (spec 027 AC18).
+        workouts: record.workouts
+          .filter((w) => !w.deleted)
+          .map((w) => ({ ...withoutDeleted(w), externalId: w.externalId ?? null }))
+          .sort(newestWorkoutFirst)
+          .reverse(),
         // Deleted ones too, with `deletedAt`: the tombstone is still data we hold (spec 009 AC25).
         customExercises: record.customExercises.map((e) => ({
           ...e.exercise,
@@ -3045,9 +4545,15 @@ export function createMockApiClient({
         plan: {
           mealItems: [...record.plannedMealItems].sort(plannedItemOrder),
           workouts: [...record.plannedWorkouts].sort(plannedSessionOrder),
+          containers: [...record.planContainers].sort((a, b) =>
+            a.fromDate.localeCompare(b.fromDate),
+          ),
         },
         // With their numbers and decisions (spec 014 AC16).
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
+        trainingAdaptations: record.trainingAdaptations.map(({ before: _, ...a }) => a),
+        weeklyInsights: record.weeklyInsights.map(insightsView),
+        ...exportMockChallenges(record),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
         // The water counter (spec 023 AC13).
@@ -3063,6 +4569,9 @@ export function createMockApiClient({
         // Both sides of the professional data, no client health data (spec 022 AC19).
         professionals: pro.exportOf(user.userId, record),
         consents: record.consents,
+        ...exportMockMemories(record),
+        pushDevices: record.pushDevices.map(({ token: _, ...device }) => device),
+        aiJobs: exportMockJobs(record),
         aiUsage: record.aiUsage,
       };
     },
@@ -3084,4 +4593,25 @@ export function createMockApiClient({
       }
     },
   };
+  return withCapRefusal(client, onCapRefusal);
+}
+
+/**
+ * Calls `onCapRefusal` on every 403 `not_entitled` and 429 `ai_cap_reached`, as the real client does in
+ * `send` (spec 028 AC10).
+ */
+function withCapRefusal(client: ApiClient, onCapRefusal: (() => void) | undefined): ApiClient {
+  if (!onCapRefusal) return client;
+  const wrapped: Record<string, unknown> = {};
+  for (const [name, method] of Object.entries(client)) {
+    wrapped[name] = (...args: unknown[]) => {
+      const result: unknown = (method as (...a: unknown[]) => unknown)(...args);
+      if (!(result instanceof Promise)) return result;
+      return result.catch((error: unknown) => {
+        if (isCapRefusal(error)) onCapRefusal();
+        throw error;
+      });
+    };
+  }
+  return wrapped as ApiClient;
 }

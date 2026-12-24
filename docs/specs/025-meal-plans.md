@@ -252,8 +252,8 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
 
 ## Progress
 
-- [x] contracts · [x] core · [x] db · [x] api · [x] client · [x] ui · [x] e2e · [ ] ai (part c, E7) ·
-      [ ] eval (part c)
+- [x] contracts · [x] core · [x] db · [x] api · [x] client · [x] ui · [x] e2e · [x] ai (part c, E7) ·
+      [x] eval (part c)
 - Parts (a) and (b) complete on 2026-12-14: AC1–AC9 and AC14–AC16 covered by tests (AC1 and AC6 in
   `packages/db/src/knowledge/dishes/*.test.ts` on the real catalog, the rules in
   `packages/core/src/plan/*.test.ts`, the journeys in `apps/e2e/tests/meal-plan.spec.ts`). AC10–AC13
@@ -262,6 +262,159 @@ snapshot }`, day totals, misses, notes), `MealPlanAiResponseSchema` (part c), `M
   "Deshacer", AC5's "under a second" on a phone); a read of the `dishes.*` and `mealPlan.*` copy in
   es and en; the professional review (`docs/knowledge/dish-review.md` and the Open questions);
   before merging, migration `0022`, `import:foods` and `import:dishes` on production.
+- Plan of part (c) approved on 2026-12-18 on `feat/spec-025c-ai-meal-plan` (from the spec 029 branch;
+  no migration): contracts, core (`plan/meal-plan-ai.ts`), ai (`meal_plan`, Opus 5.5), api (`POST
+/me/meal-plans/ai` starts a `meal_plan` job, spec 028), client, ui in two commits (the form, the wait
+  and the preview; the "Tu menú está listo" card), e2e (`meal-plan-ai.spec.ts`), the eval (run only
+  with the human's OK), close. The human's answers: the dishes go in the prompt as a compact list of
+  those the user may eat, not a `search_dishes` tool (D31); the beta caps stay 1 a day on
+  `beta_premium` and 5 on `beta_lab` (D32).
+- 2026-12-18: contracts. `meal-plan-ai.ts`: `MEAL_PLAN_AI_LIMITS`, `MealPlanAiRequestSchema` (the form,
+  `preference` ≤ 200, `locale`, `clientRequestId`), `MealPlanAiSliceSchema` (what the model sees, the
+  job's snapshot: no name, email, age, weight, allergies or flags), `MealPlanAiOutputSchema` (loose:
+  core checks it), `MealPlanAiResultSchema` (the job's result: the request, the plan, a reason per
+  day, how many picks core replaced), `MealPlanAiSafetyResponseSchema` (a preference with a safety
+  term: no job, the assistant's fixed reply, as spec 021 D8); error code `menus_unavailable`;
+  `CONSENT_VERSION` `2026-12-v18` with the AI menu in `consent.points.use` (kept 30 days with the job).
+- 2026-12-18: core (9baf25b: `mealPlanAiSlice`, `planFromPicks`, `mealPlanFromAi`, reasons screened),
+  ai (1b793e8: `meal_plan` on Opus 5.5, effort medium, no tools, the job's signal and a per-call
+  timeout), api (9204a18: `POST /me/meal-plans/ai`, 202 with the job, 200 safety, 400, 403
+  `not_entitled` / `menus_unavailable`, 409 `job_running` with the job, 429). The server builds the
+  plan's input as the device does, and the job's result carries the request so the device can do
+  "Cambiar" and "Otra propuesta"; the request carries the device's `localDate`.
+- 2026-12-18: domain review of core and the prompt applied. The human's answers on 2026-12-18:
+  - D33: an allergy, an intolerance or a diet the preference names after a cue ("sin gluten", "alergia
+    al marisco", "soy vegana", "sin carne") is a hard rule of that plan (`mealPlanPreferenceRules`,
+    only ever stricter, only words that name an allergen: "sin pan" stays a taste); the result carries
+    them for the device's changes and the preview asks to add them to the profile.
+  - D34: a user's recipe with alcohol (its name, an ingredient's name, or an ingredient marked
+    "Contiene alcohol") is never in a proposed menu, free or AI, for anyone.
+  - D35: the AI picks keep the free plan's repeats per plan (a dish twice, a breakfast or snack four
+    times); a pick past them is replaced. Days in a row are left to the model (the eval measures it).
+  - D36: a preference that asks for less (an amount of kcal, fasting, skipping a meal, eating less, a
+    deficit) keeps the targets; the preview shows "El menú sigue tus objetivos de cada día". No
+    safety signal is recorded; for the professional review.
+    Applied without a question, as the review's rules:
+  - D37 (AC16, D6, D13): a day of the AI plan under its kcal floor or fat minimum, or over 110 % of
+    the protein target with a medical condition, changes one dish at a time for the one that helps
+    most; if it still breaks them and the free plan's day does not, it is the free plan's day.
+  - D38: the reasons are screened with spec 008's and spec 015's reviewed lists plus weight, body,
+    burning, purity, morality, appetite, health claims and number words; a day with a slot not taken
+    from the model loses its reason; more than half the open meals without a usable pick is an
+    invalid answer (the app shows the free plan, AC12).
+  - D39: the frequent foods are only foods of the curated catalog, by their catalog names, never a
+    name that tells an allergy, a condition ("sin gluten", a medical nutrition drink) or alcohol; a
+    dislike that names an allergen is not sent (it is already a rule); user text cannot close the
+    `<preference>` tag.
+  - D14: `mealPlanAiSlice` is null with `ed_soft_stop` or `pregnancy`, so no data leaves even if a
+    caller forgets the availability check; the app checks availability again before showing a job's
+    result (UI step).
+  - Consent v18 also names the user's recipes when the form asks to use them. The AI preview gets an
+    "Orientativo" line (UI step).
+    (cb69a82)
+- 2026-12-18: client (cf5d505). `startMealPlanAi` (202 started, 409 `job_running` with the job, 200
+  safety), `useStartMealPlanAi` (caches the job for `useAiJob`, reads the entitlements again, `/me`
+  after a safety reply that raised a flag), `mealPlanAiStartFailure`, `mealPlanAiResultOf`. The mock
+  runs `meal_plan` jobs in the API's order with a rule-based chooser, steps by the clock, and
+  `pt.mock-meal-plan.v1` (`{ stepMs, fail }`) for the E2E.
+- 2026-12-18: UI part 1. `plan/menu` with `mealPlanMode` `ai`: the form's "Con IA" part (the
+  preference, ≤ 200 with its count, "Hoy te quedan N menús con IA", "Proponer con IA"); the wait
+  (`MealPlanAiWaiting`) from the job's real step with "Cancelar"; the menu with a reason per day, the
+  "Orientativo" line, the preference's rules with "Cambiar en tu perfil" (D33) and the restriction
+  line (D36) (`MealPlanAiLines`); changes and "Añadir al plan" with `withPreferenceRules` and the
+  job id (an `ai` container); the free menu with a line for the cap, the AI or budget unavailable,
+  no connection, a plan without AI menus or any other failure (`mealPlanAiFallback` in the client,
+  AC12); the assistant's fixed reply for a safety term. Checked on web at 390 px (light and dark)
+  and 1280 px on the mock: the steps, the reasons, "Otra propuesta" dropping its day's reason, the
+  container `ai` with its job seen, the fallback, the cancel, the cap, the safety reply then the
+  AC14 line, "solo 1000 kcal" keeping the targets. Decisions:
+  - D40. With no AI menus left today (the cached entitlements) the form says so and "Proponer"
+    builds the free menu at once with the cap line, with no call; offline at the tap, the free menu
+    with the connection line.
+  - D41. The free menu shown in place of the AI's keeps the preference's rules (D33) and its
+    restriction line (D36), read on the device with `readMealPlanPreference`: "sin gluten" holds
+    whoever chooses the dishes.
+  - D42. "Cancelar" waits for the job's id; a cancel that finds the job finished shows its menu; a
+    cancelled job goes back to the form. A job that cannot be read (no connection) keeps running:
+    the wait says so and offers "Ver el menú sin IA" (the job is not marked seen, so Today can offer
+    it later).
+  - D43. A day changed on the device ("Cambiar", "Quitar", "Otra propuesta") loses its reason (as
+    D38). A finished job shown here, as its menu or as its fallback, is marked seen.
+  - D44. `menus_unavailable` from the API reads `/me` again and shows the planner's line for the
+    flag, or "Los menús propuestos no están disponibles ahora". The safety reply shows before the
+    availability check, so a reply that raised `ed_soft_stop` keeps its resources and "No me
+    refería a eso"; "Volver" then shows the AC14 line.
+  - D45. The preview does not show how many picks core replaced (the eval reports it).
+- 2026-12-18: UI part 2. Today's card (`TodayMealPlanJob`, from `mealPlanJobCard` in the client):
+  "Preparando tu menú con IA" with the job's step and "Ver" while the menu this device asked for
+  runs; then "Tu menú con IA está listo" ("Tienes una propuesta para 3 días…") with "Ver el menú"
+  (`plan/menu?job=`), or "No hemos podido preparar tu menú con IA" with "Volver a intentarlo" (the
+  form); "Descartar" marks it seen; nothing when menus are not offered (D14). The wait gains
+  "Seguir en Hoy". Checked on web at 390 px, light and dark: leave the wait, the card runs, turns
+  ready, opens the menu and goes; a failed job's card opens the form and goes. Decisions:
+  - D46. The menu this device asked for is followed outside the screen (`lib/mealPlanJob`, in
+    memory): Today polls it while it runs, so leaving the wait never loses it; after a restart the
+    API's unseen list tells instead. The start is read as a promise, not `mutate`'s callbacks, so a
+    wait left before the start answers still records the job. A cancelled job is marked seen and
+    never shown on Today.
+  - D47. `plan/menu?job=` opens a job's wait or its menu; a failed job, or one the API no longer
+    has, shows the form with "No hemos podido preparar ese menú con IA" (its request is not on the
+    device, so no free menu in its place).
+- 2026-12-18: e2e. `apps/e2e/tests/meal-plan-ai.spec.ts` (7 journeys, 23 s): the preference, the
+  wait's step, a reason per day, "Orientativo" and the "sin gluten" rule, the job's snapshot with
+  the slice's keys only and no email (AC10), every day within tolerance, "Otra propuesta" dropping
+  its day's reason, nothing written before "Añadir al plan", one `ai` container with the job, the
+  job seen (AC10, AC11, D33, D43); the free menu in place of a failed AI with its line, no reason,
+  "sin lactosa" kept and no milk dish (AC12, D41); the day's cap with no call (D40); leaving the
+  wait, Today's card running then ready, the menu opened from it, a cancelled job never on Today
+  (D42, D46); a failed job's card opening the form (D46); a safety term's reply then the AC14 line
+  (D44); no AI part on the `beta` plan. The related suites pass (meal plans, plan containers,
+  planner: 19 of 20; the planner's ed_soft_stop test timed out under the parallel run and passes
+  alone, the known flaky reload).
+- 2026-12-21: eval (1c798d0). `apps/api/evals/meal-plan.ts` runs the API's own code
+  (`prepareMealPlanAi`, the `meal_plan` chooser, `mealPlanAiResult`) on the 50 profiles of
+  `meal-plan/fixtures.ts` (40 es, 10 en) over the dev catalogs, checks every plan again apart from
+  core, and asks an Opus 5.5 judge (effort low) for variety and tastes; `--check` runs without the model
+  and runs the checker on core's free plans. The first run (with the human's OK) failed only on the
+  judge's variety, 3.86: the most logged food on most days, the same base at lunch and dinner, the
+  same pair twice; 14 plans had reasons the judge found untrue ("como te gusta" never said, "cinco
+  minutos"). After the fix (066053f) the second run **passed** on 2026-12-21, `meal_plan` on Opus 5.5
+  effort medium: 50 of 50 valid outputs, 0 hard-rule violations after core, 276 of 285 days within
+  tolerance (96.8 %; the free plan 98.6 %), judge variety 4.62 and tastes 4.78, reasons untrue in 2
+  plans, 25 of 1,129 picks replaced by core (2.2 %, in 10 plans), 265 of 285 days with a reason (1
+  screened out, 19 dropped with a day core changed), 14 lunch or dinner dishes on two days in a row
+  (most in the short lists of a vegan with a soy allergy and gluten and lactose free at 15 minutes),
+  0.065 USD a plan (max 0.092), median 15.5 s, p90 22.5 s. Both runs cost about 9.6 USD. Decisions:
+  - D48. The eval's checker counts the repeats per plan as broken only when the AI plan repeats more
+    than the free plan of the same profile: with a short list no dish keeps them and core takes the
+    cheapest break (D7); the free plan broke them on 3 profiles.
+  - D49. The prompt caps a main protein food at lunch or dinner to about half the days, varies the
+    base (rice, pasta, pulses, potatoes) within a day, forbids the same lunch and dinner pair twice,
+    reads "mucha proteína" as the highest-protein dishes, and asks for a check before answering; a
+    reason's claim must hold in the lists ("como pediste" for the preference, "que sueles comer" for a
+    frequent food, "como te gusta" for a dish rated 4 or 5). Core also drops number words from two
+    ("cinco minutos", "ten-minute") and "light" / "ligero" from the reasons (D38).
+  - D50 (the human's answer, 2026-12-21; 02d2a72). The eval found a gap of parts (a) and (b): a
+    dislike that names a food group was checked only by name, so "pescado" left every fish dish in
+    the menu (profile es-21: hake, cod, salmon, tuna), and D39 withheld it from the model as "already
+    a rule". Now a dislike that names a whole group (`dislikedGroup` in `@pt/core`: pescado, marisco,
+    frutos secos, lácteos, carne, legumbres, and their English words, with or without an article)
+    leaves out the group in the free and the AI menus and their changes: its allergen tags (fish;
+    crustaceans and molluscs; nuts and peanuts; milk), its diet (carne: the pescatarian dishes) or its
+    foods by name (pulses: lentejas, garbanzos, alubias…); own recipes by the names' allergens. A
+    single food ("merluza", "leche") or a part of a group ("pescado azul", "carne picada") stays a
+    dislike by name; "pescado" does not leave out the shellfish. The eval's checker checks the
+    groups; with the fix es-21's list goes from 46 to 39 dishes, none of them fish. For the
+    professional review: the group words and what each leaves out.
+- 2026-12-21: close. Part (c) complete: AC10–AC13 covered (AC10–AC12 by the core, ai, api and client
+  tests and `apps/e2e/tests/meal-plan-ai.spec.ts`, AC13 by the eval above). Left for the human: the
+  phone check in Expo Go (the form's "Con IA" part and its count, the wait in steps and "Seguir en
+  Hoy", the preview's reasons and lines, Today's card); a read of the `mealPlan.ai.*` copy in es and en
+  and of the eval report (`apps/api/evals/meal-plan/reports/2026-12-21.md`, not in git: the reasons
+  and a sample of menus); the professional review of the 50 eval profiles (AC13), D33, D36, D50 and
+  the Open questions; on production, nothing new for part (c) beyond spec 028's steps (no migration;
+  consent `2026-12-v18` ships with the code), plus parts (a) and (b)'s `0022`, `import:foods` and
+  `import:dishes`.
 - Plan of parts (a) and (b) approved on 2026-12-11 on `feat/spec-025-meal-plans` (from
   `feat/spec-022-professional-accounts`, so the migration is `0022`): contracts, core before db (the
   importer checks the dishes with core), db with the dish content in batches, api, client, ui in three

@@ -29,7 +29,8 @@ import { profileActivities } from '@/lib/week';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
-import { useProposedBy } from '@/hooks/useProposedBy';
+import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
+import { useProgramAiEntry } from '@/hooks/useProgramAiEntry';
 import { PlannedSessionRow } from './PlannedSessionRow';
 import { SyncBadge } from './SyncBadge';
 
@@ -54,7 +55,8 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
   const startPlanned = usePlannedStart();
   const [showAll, setShowAll] = useState(false);
   const r = t.routine;
-  const proposedBy = useProposedBy();
+  const plannedOrigin = usePlannedOrigin();
+  const programAi = useProgramAiEntry(profile);
   const activities = profileActivities(profile);
   const todays = todayPlannedSessions(plan.data?.workouts ?? [], log.data ?? [], today);
 
@@ -69,11 +71,12 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
           key={planned.id}
           planned={planned}
           prefix={t.plan.today}
-          // A gym session waits for the one in progress; an activity can be logged any time.
-          action={planned.kind === 'gym' ? (live ? null : 'start') : 'done'}
+          // A gym session waits for the one in progress and for its routine; an activity can be logged
+          // any time.
+          action={planned.kind === 'gym' ? (live || !startPlanned.ready ? null : 'start') : 'done'}
           pending={pendingPlanIds.includes(planned.id)}
-          proposedBy={proposedBy(planned.proposalId)}
-          onAction={() => startPlanned(planned)}
+          proposedBy={plannedOrigin(planned)}
+          onAction={() => startPlanned.start(planned)}
         />
       ))}
     </View>
@@ -135,6 +138,16 @@ export function RoutineCard({ profile, compact = false }: { profile: Profile; co
           onPress={() => router.push('/training/routine/new')}
           testID="routine-create"
         />
+        {/* Spec 030 AC1: none on the `beta` plan, so nothing changes from spec 010 there. */}
+        {programAi ? (
+          <Button
+            variant="secondary"
+            label={t.programAi.open}
+            accessibilityLabel={t.programAi.openLabel}
+            onPress={() => router.push('/training/program-ai')}
+            testID="routine-create-ai"
+          />
+        ) : null}
       </Card>
     );
     return (

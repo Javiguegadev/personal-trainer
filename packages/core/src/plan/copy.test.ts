@@ -136,6 +136,25 @@ describe('copyDay (spec 013 AC19, AC20)', () => {
     expect(copy.capped).toBe(false);
   });
 
+  it('copies a menu item as a hand-made one, without its container (spec 028 AC17)', () => {
+    const fromMenu = plannedItem({
+      id: uuid(20),
+      localDate: MONDAY,
+      mealType: 'breakfast',
+      containerId: uuid(50),
+      origin: 'menu',
+    });
+    const result = copyDay({
+      ...input({ plan: { ...source.plan, mealItems: [fromMenu] }, logged: [], workouts: [] }),
+      from: MONDAY,
+      targets: [FRIDAY],
+    });
+    const copied = result.changes.mealItems.upserts.filter((m) => m.localDate === FRIDAY);
+    expect(copied).toHaveLength(1);
+    expect(copied[0]?.containerId ?? null).toBeNull();
+    expect(copied[0]?.origin ?? 'manual').toBe('manual');
+  });
+
   it('replaces the plan of the chosen kinds on the target days and undoes it', () => {
     const copy = copyDay({ ...input(), from: MONDAY, targets: [FRIDAY] });
     expect(copy.replacedDays).toEqual([FRIDAY]);

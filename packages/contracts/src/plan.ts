@@ -33,10 +33,60 @@ export const PLAN_LIMITS = {
   listDaysMax: 63,
   /** The plan kept in the offline cache starts this many days before today (AC22). */
   cacheDaysBack: 27,
+  /** A plan container covers at most this many days, its first and last included (spec 028). */
+  containerDaysMax: 28,
 } as const;
 
 const datetime = z.iso.datetime({ offset: true });
 const macro = z.number().min(0).max(FOOD_LOG_LIMITS.quickAddMacroMax);
+
+// ── Origin and plan containers (spec 028, ADR 006) ────────────────────────────────────────────────
+
+/**
+ * Where a planned row came from (spec 028 AC17), set by the API and never by the app: by hand, a
+ * proposed menu (spec 025), an AI plan (E7) or a professional's proposal (spec 022). Absent in a row
+ * cached by an older app: `manual`.
+ */
+export const PlannedOriginSchema = z.enum(['manual', 'menu', 'ai', 'professional']);
+export type PlannedOrigin = z.infer<typeof PlannedOriginSchema>;
+
+export const PlanContainerKindSchema = z.enum(['meal', 'training']);
+export type PlanContainerKind = z.infer<typeof PlanContainerKindSchema>;
+
+/** The origins a container can have: a menu of the app or an AI plan. */
+export const PlanContainerOriginSchema = PlannedOriginSchema.extract(['menu', 'ai']);
+export type PlanContainerOrigin = z.infer<typeof PlanContainerOriginSchema>;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A plan accepted at once (spec 028 AC14): a menu or an AI plan, the days it covers and, for an AI plan,
+ * the job that wrote it. A removed one is a tombstone, as planned rows (spec 013 AC23).
+ */
+const planContainerFields = z.object({
+  /** From the app, like planned rows, so an offline write can point items at it. */
+  id: z.uuid(),
+  kind: PlanContainerKindSchema,
+  origin: PlanContainerOriginSchema,
+  /** The AI job of an `ai` container (025c, 030); null for a menu, or once the job expired. */
+  aiJobId: z.uuid().nullable(),
+  fromDate: IsoDateSchema,
+  toDate: IsoDateSchema,
+  /** Device time of the write. The later one wins, also against a delete. */
+  recordedAt: datetime,
+});
+
+export const PlanContainerSchema = planContainerFields.refine(
+  (c) => {
+    const days = (Date.parse(c.toDate) - Date.parse(c.fromDate)) / DAY_MS;
+    return days >= 0 && days < PLAN_LIMITS.containerDaysMax;
+  },
+  { path: ['toDate'], message: 'Out of range' },
+);
+export type PlanContainer = z.infer<typeof PlanContainerSchema>;
+
+/** The container of a planned row (spec 028 AC14); null or absent for a row made by hand. */
+const containerId = z.uuid().nullable().optional();
 
 // ── Planned meal items ────────────────────────────────────────────────────────────────────────────
 
@@ -46,6 +96,7 @@ const plannedItemPlacement = {
   mealType: MealTypeSchema,
   /** Device time of the write. The later one wins, also against a delete (AC23). */
   recordedAt: datetime,
+  containerId,
 };
 
 /**
@@ -81,7 +132,7 @@ const proposalId = z.uuid().nullable().optional();
 export const PlannedMealItemSchema = MealItemSchema.omit({
   inputMethod: true,
   plannedItemId: true,
-}).extend({ proposalId });
+}).extend({ proposalId, containerId, origin: PlannedOriginSchema.optional() });
 export type PlannedMealItem = z.infer<typeof PlannedMealItemSchema>;
 
 /** The fields a planned item shares with a log item, so core code can read both. */
@@ -108,6 +159,7 @@ const plannedWorkoutPlacement = {
   startMinute: MinuteOfDaySchema.nullable(),
   /** Device time of the write. The later one wins, also against a delete (AC23). */
   recordedAt: datetime,
+  containerId,
 };
 
 const plannedName = z.string().trim().min(1).max(WORKOUT_LIMITS.nameMax).nullable();
@@ -181,7 +233,7 @@ export const PlannedWorkoutUpsertSchema = z
   .superRefine(checkPlannedWorkout);
 export type PlannedWorkoutUpsert = z.infer<typeof PlannedWorkoutUpsertSchema>;
 
-const withoutWrite = { id: true, recordedAt: true } as const;
+const withoutWrite = { id: true, recordedAt: true, containerId: true } as const;
 
 /**
  * A planned session or activity without its id and time of write: what a professional proposes
@@ -208,6 +260,8 @@ export const PlannedWorkoutSchema = z.object({
   repeatWorkoutId: z.uuid().nullable(),
   recordedAt: datetime,
   proposalId,
+  containerId,
+  origin: PlannedOriginSchema.optional(),
 });
 export type PlannedWorkout = z.infer<typeof PlannedWorkoutSchema>;
 
@@ -216,13 +270,26 @@ export type PlannedWorkout = z.infer<typeof PlannedWorkoutSchema>;
 export const PlanDeleteSchema = z.object({ id: z.uuid(), recordedAt: datetime });
 export type PlanDelete = z.infer<typeof PlanDeleteSchema>;
 
-function distinctIds(changes: { upserts: { id: string }[]; deletes: { id: string }[] }) {
-  const ids = [...changes.upserts, ...changes.deletes].map((c) => c.id);
-  return new Set(ids).size === ids.length;
+interface ChangesShape {
+  upserts: { id: string }[];
+  deletes: { id: string }[];
+  containers: { id: string }[];
+  containerDeletes: { id: string }[];
 }
 
-function withinChangesMax(changes: { upserts: unknown[]; deletes: unknown[] }) {
-  return changes.upserts.length + changes.deletes.length <= PLAN_LIMITS.changesMax;
+function distinctIds(changes: ChangesShape) {
+  const rows = [...changes.upserts, ...changes.deletes].map((c) => c.id);
+  const containers = [...changes.containers, ...changes.containerDeletes].map((c) => c.id);
+  return new Set(rows).size === rows.length && new Set(containers).size === containers.length;
+}
+
+function withinChangesMax(changes: ChangesShape) {
+  const count =
+    changes.upserts.length +
+    changes.deletes.length +
+    changes.containers.length +
+    changes.containerDeletes.length;
+  return count <= PLAN_LIMITS.changesMax;
 }
 
 function changesRequest<T extends z.ZodType<{ id: string }>>(upsert: T) {
@@ -232,6 +299,13 @@ function changesRequest<T extends z.ZodType<{ id: string }>>(upsert: T) {
       locale: LocaleSchema.default('es'),
       upserts: z.array(upsert).default([]),
       deletes: z.array(PlanDeleteSchema).default([]),
+      /**
+       * Containers to store before the rows that point at them (spec 028 AC14): `meal` ones with the
+       * planned items, `training` ones with the sessions.
+       */
+      containers: z.array(PlanContainerSchema).default([]),
+      /** Containers to mark removed ("Quitar este menú", AC16); their rows are deleted one by one. */
+      containerDeletes: z.array(PlanDeleteSchema).default([]),
     })
     .refine(withinChangesMax, { message: 'Too many changes' })
     .refine(distinctIds, { message: 'Repeated id' });
@@ -264,6 +338,11 @@ export const PlanResponseSchema = z.object({
   mealItems: z.array(PlannedMealItemSchema),
   /** Planned sessions of the range, by day and start time. Deleted rows are not listed. */
   workouts: z.array(PlannedWorkoutSchema),
+  /**
+   * The live containers whose days overlap the range (spec 028), by first day. Absent in a plan cached
+   * by an older app: none.
+   */
+  containers: z.array(PlanContainerSchema).optional(),
 });
 export type PlanResponse = z.infer<typeof PlanResponseSchema>;
 
@@ -271,5 +350,7 @@ export type PlanResponse = z.infer<typeof PlanResponseSchema>;
 export const ExportedPlanSchema = z.object({
   mealItems: z.array(PlannedMealItemSchema.extend({ deletedAt: datetime.nullable() })),
   workouts: z.array(PlannedWorkoutSchema.extend({ deletedAt: datetime.nullable() })),
+  /** The plan containers, removed ones included with their date (spec 028 AC18). */
+  containers: z.array(planContainerFields.extend({ deletedAt: datetime.nullable() })),
 });
 export type ExportedPlan = z.infer<typeof ExportedPlanSchema>;

@@ -11,6 +11,7 @@ import { CONSENT_VERSION, type ProScope } from '@pt/contracts';
 import { addDays, aliasKey, statusAfterReport, targetsOnly } from '@pt/core';
 import { createDb, eq, inArray, schema, sql } from '@pt/db';
 import { afterAll, describe, expect, it } from 'vitest';
+import type { Store } from '../deps';
 import { silentMonitor } from '../monitor';
 import { deleteAccount } from '../services/account';
 import { profileInput } from '../test/fakes';
@@ -53,6 +54,13 @@ const COVERED_USER_TABLES = [
   'planned_workouts',
   // Spec 014: the weekly reviews.
   'weekly_reviews',
+  // Spec 031: the weekly training proposals.
+  'training_adaptations',
+  // Spec 035: the weekly insights.
+  'weekly_insights',
+  // Spec 036: the weekly challenges and the achievements.
+  'weekly_challenges',
+  'user_achievements',
   // Spec 017: the raises and lifts of the numbers-hidden mode.
   'safety_events',
   // Spec 018: the Apple refresh token (revoked by the API before the deletion).
@@ -66,12 +74,55 @@ const COVERED_USER_TABLES = [
   'target_overrides',
   // Spec 023: the water counter and the hot days.
   'water_entries',
+  'user_memories',
   'water_days',
   // Spec 026: the publications (`author_id`), the stars given and the reports made (`reporter_id`).
   'published_recipes',
   'recipe_ratings',
   'recipe_reports',
+  // Spec 028: the AI jobs and the plan containers.
+  'ai_jobs',
+  'plan_containers',
+  // Spec 034: the phones that get notices.
+  'push_devices',
 ] as const;
+
+/** Spec 034 AC9, AC10, AC12: the device by its token, the hourly claim and the limit of five. */
+async function pushDeviceChecks(store: Store, userId: string, now: Date) {
+  const token = (n: number) => `ExponentPushToken[${userId}-${n}]`;
+  const device = {
+    platform: 'ios' as const,
+    locale: 'es' as const,
+    timeZone: 'Europe/Madrid',
+    proposal: true,
+    ready: false,
+    quiet: { startMinute: 1320, endMinute: 480 },
+  };
+  const later = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
+  for (let n = 0; n < 6; n++) {
+    expect(await store.savePushDevice(userId, { ...device, token: token(n) }, later(n))).toBe(true);
+  }
+  await store.savePushDevice(userId, { ...device, quiet: null, token: token(1) }, later(6));
+  const devices = await store.listPushDevices(userId);
+  expect(devices.map((d) => d.token)).toEqual([1, 2, 3, 4, 5].map(token));
+  expect(devices[0]?.quiet).toBeNull();
+
+  const claims = await Promise.all(
+    [0, 1].map(() => store.claimProposalPush(userId, later(10), later(-50))),
+  );
+  expect(claims.map((c) => c.length).sort()).toEqual([0, 5]);
+  // A device registered after the push waits with the others.
+  await store.savePushDevice(userId, { ...device, token: token(7) }, later(11));
+  expect(await store.claimProposalPush(userId, later(30), later(-30))).toEqual([]);
+  expect(await store.claimProposalPush(userId, later(80), later(20))).toHaveLength(5);
+
+  const [first, second] = await store.listPushDevices(userId);
+  await store.setPushTickets([{ id: first!.id, ticketId: 'ticket' }]);
+  expect((await store.listTicketedPushDevices()).map((d) => d.id)).toContain(first!.id);
+  expect(await store.deletePushDevices([first!.id])).toBe(1);
+  await store.deletePushDevice(userId, second!.token);
+  expect(await store.listPushDevices(userId)).toHaveLength(3);
+}
 
 describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
   const db = enabled ? createDb(DATABASE_URL as string) : (null as never);
@@ -182,10 +233,145 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(usageRow).toBeDefined();
     // Spec 018 AC14: the day's spend of every user, as a number.
     expect(await store.sumAiCost(new Date(now.getTime() - 1))).toBeGreaterThanOrEqual(0.000123);
+
+    // Spec 028: an AI job (AC1–AC6), its unique indexes and checks, and its usage row.
+    const jobId = crypto.randomUUID();
+    const requestId = crypto.randomUUID();
+    const newJob = {
+      id: jobId,
+      kind: 'meal_plan' as const,
+      clientRequestId: requestId,
+      input: { days: 7 },
+      snapshot: { kcal: 2100 },
+      startedAt: now,
+    };
+    expect(await store.insertAiJob(id, newJob)).toBe('inserted');
+    // The same request id (a retry), and a second running job of the kind: nothing written.
+    expect(await store.insertAiJob(id, { ...newJob, id: crypto.randomUUID() })).toBe('conflict');
+    expect(
+      await store.insertAiJob(id, {
+        ...newJob,
+        id: crypto.randomUUID(),
+        clientRequestId: crypto.randomUUID(),
+      }),
+    ).toBe('conflict');
+    expect((await store.findAiJobByRequest(id, requestId))?.id).toBe(jobId);
+    expect((await store.findRunningAiJob(id, 'meal_plan'))?.id).toBe(jobId);
+    expect(await store.findRunningAiJob(id, 'workout_program')).toBeNull();
+    await store.setAiJobStep(id, jobId, 'checking');
+    expect(await store.getAiJob(id, jobId)).toMatchObject({ status: 'running', step: 'checking' });
+    expect(await store.listUnseenAiJobs(id, now)).toHaveLength(1);
+    await store.recordAiUsage(
+      id,
+      {
+        feature: 'workout_text',
+        model: 'claude-opus-5-5',
+        inputTokens: 1,
+        outputTokens: 1,
+        costUsd: 0.000321,
+        latencyMs: 1,
+        status: 'ok',
+      },
+      now,
+      jobId,
+    );
+    const jobEnd = new Date(now.getTime() + 1000);
+    expect(
+      await store.finishAiJob(id, jobId, { status: 'succeeded', result: { ok: 1 } }, jobEnd),
+    ).toBe(true);
+    // A finished job keeps its outcome (AC5: a cancel after the end changes nothing).
+    expect(await store.finishAiJob(id, jobId, { status: 'cancelled' }, jobEnd)).toBe(false);
+    expect(await store.getAiJob(id, jobId)).toMatchObject({
+      status: 'succeeded',
+      step: null,
+      failure: null,
+      result: { ok: 1 },
+      finishedAt: jobEnd.toISOString(),
+    });
+    expect(await store.getAiJob(crypto.randomUUID(), jobId)).toBeNull();
+    // A budget refusal does not use the cap (AC13).
+    const refusedId = crypto.randomUUID();
+    await store.insertAiJob(id, { ...newJob, id: refusedId, clientRequestId: crypto.randomUUID() });
+    await store.finishAiJob(id, refusedId, { status: 'failed', failure: 'budget' }, jobEnd);
+    expect(await store.countAiJobs(id, 'meal_plan', new Date(now.getTime() - 1))).toBe(1);
+    expect((await store.listUnseenAiJobs(id, now)).map((j) => j.id).sort()).toEqual(
+      [jobId, refusedId].sort(),
+    );
+    expect(await store.markAiJobSeen(id, jobId, jobEnd)).toBe(true);
+    expect(await store.markAiJobSeen(crypto.randomUUID(), jobId, jobEnd)).toBe(false);
+    expect((await store.listUnseenAiJobs(id, now)).map((j) => j.id)).toEqual([refusedId]);
+    // The daily cron (AC7): a job of 40 days ago goes, today's stay.
+    const oldId = crypto.randomUUID();
+    await store.insertAiJob(id, {
+      ...newJob,
+      id: oldId,
+      kind: 'workout_program',
+      clientRequestId: crypto.randomUUID(),
+      startedAt: new Date(now.getTime() - 40 * 86_400_000),
+    });
+    expect(
+      await store.deleteAiJobsBefore(new Date(now.getTime() - 30 * 86_400_000)),
+    ).toBeGreaterThanOrEqual(1);
+    expect(await store.getAiJob(id, oldId)).toBeNull();
+    expect((await store.exportUser(id)).aiJobs.map((j) => j.id).sort()).toEqual(
+      [jobId, refusedId].sort(),
+    );
+    const [jobUsage] = await db
+      .select({ id: schema.aiUsage.id })
+      .from(schema.aiUsage)
+      .where(eq(schema.aiUsage.jobId, jobId));
+    expect(jobUsage).toBeDefined();
+    // Spec 032: a proposal is stored once, confirmed with an edit, dismissed without text, exported.
+    const proposals = [
+      { category: 'food', text: 'Te gusta el picante', source: 'assistant', textHash: 'h1' },
+      {
+        category: 'other',
+        text: 'Prefieres respuestas cortas',
+        source: 'assistant',
+        textHash: 'h2',
+      },
+    ] as const;
+    const [spicy, short] = await store.addMemoryProposals(id, proposals, now);
+    expect(await store.addMemoryProposals(id, proposals, now)).toEqual([]);
+    expect(
+      await store.decideMemory(id, spicy!.id, { status: 'active', text: 'Te va el picante' }, now),
+    ).toMatchObject({ status: 'active', edited: true, text: 'Te va el picante' });
+    expect(await store.decideMemory(id, short!.id, { status: 'dismissed' }, now)).toMatchObject({
+      status: 'dismissed',
+      text: null,
+    });
+    const pattern = await store.decideMemoryPattern(
+      id,
+      {
+        category: 'schedule',
+        text: 'Sueles entrenar por la tarde',
+        status: 'active',
+        patternKey: 'training_time:afternoon',
+        textHash: 'h3',
+      },
+      now,
+    );
+    if (typeof pattern === 'string') throw new Error(pattern);
+    await store.deleteMemory(id, pattern.id, now);
+    expect(await store.updateMemoryText(id, spicy!.id, 'Te gusta el picante')).toMatchObject({
+      edited: true,
+    });
+    expect(await store.updateMemoryText(crypto.randomUUID(), spicy!.id, 'x')).toBeNull();
+    expect(await store.getMemoryEnabled(id)).toBe(true);
+    expect(await store.setMemoryEnabled(id, false, now)).toBe(true);
+    const memoryExport = await store.exportUser(id);
+    expect(memoryExport.memoryEnabled).toBe(false);
+    expect(memoryExport.memories.map((m) => m.text).sort()).toEqual([
+      'Te gusta el picante',
+      null,
+      null,
+    ]);
+
     // Spec 018 AC11: a Sign in with Apple token goes with the auth user.
     expect(await store.getAppleToken(id)).toBeNull();
     await store.saveAppleToken(id, 'first-refresh-token', now);
     await store.saveAppleToken(id, 'test-refresh-token', now);
+    await pushDeviceChecks(store, id, now);
     expect(await store.getAppleToken(id)).toBe('test-refresh-token');
     const me = await store.getMe(id);
     expect(me.targets?.kcal).toBe(1800);
@@ -202,14 +388,23 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     // Spec 003: the profile save stored today's entry (AC13); a write recorded earlier loses (AC20);
     // the latest weight reaches the profile and the targets in one transaction (AC10).
     expect(await store.listWeights(id, TODAY, TODAY)).toEqual([
-      { localDate: TODAY, weightKg: input.weightKg, recordedAt: now.toISOString() },
+      {
+        localDate: TODAY,
+        weightKg: input.weightKg,
+        source: 'manual',
+        recordedAt: now.toISOString(),
+      },
     ]);
     const stale = await store.writeWeight(
       id,
       {
         localDate: TODAY,
         recentFrom: TODAY,
-        entry: { weightKg: 90, recordedAt: new Date(now.getTime() - 60_000).toISOString() },
+        entry: {
+          weightKg: 90,
+          source: 'manual',
+          recordedAt: new Date(now.getTime() - 60_000).toISOString(),
+        },
       },
       () => null,
       now,
@@ -221,7 +416,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       {
         localDate: TODAY,
         recentFrom: TODAY,
-        entry: { weightKg: 69.4, recordedAt: later.toISOString() },
+        entry: { weightKg: 69.4, source: 'manual', recordedAt: later.toISOString() },
       },
       ({ profile, latest }) => ({
         weightKg: latest?.weightKg ?? profile.weightKg,
@@ -274,7 +469,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       {
         localDate: TODAY,
         recentFrom: TODAY,
-        entry: { weightKg: 70, recordedAt: later.toISOString() },
+        entry: { weightKg: 70, source: 'manual', recordedAt: later.toISOString() },
       },
       () => null,
       later,
@@ -539,6 +734,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       inputMethod: 'live' as const,
       programSessionId: null,
       plannedWorkoutId: null,
+      importPlatform: null,
+      originName: null,
       exercises: [
         {
           exerciseId,
@@ -631,7 +828,19 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       dayStartMinute: 240,
     });
     expect(withWeek?.plannedActivities).toEqual([football]);
-    expect(withWeek).toMatchObject({ trainingExperience: 'beginner', equipmentAccess: 'full_gym' });
+    expect(withWeek).toMatchObject({
+      trainingExperience: 'beginner',
+      equipmentAccess: 'full_gym',
+      injuryAreas: [],
+    });
+    // Spec 030 AC5: the injury areas, kept when a later write leaves them out.
+    await store.saveTrainingProfile(
+      id,
+      { experience: 'beginner', equipment: 'full_gym', injuryAreas: ['knee', 'lower_back'] },
+      now,
+    );
+    await store.saveTrainingProfile(id, { experience: 'beginner', equipment: 'full_gym' }, now);
+    expect((await store.getMe(id)).profile?.injuryAreas).toEqual(['knee', 'lower_back']);
     // Without an evaluation (same training load) the targets row is untouched.
     expect((await store.getMe(id)).targets).toEqual(targetsBefore);
 
@@ -653,6 +862,7 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       name: 'Rutina AC24',
       origin: 'template' as const,
       templateKey: 'full-body-ab',
+      aiJobId: null,
       sessions: [
         { id: sessionA, name: 'Rutina A', exercises: [target(3)] },
         { id: sessionB, name: 'Rutina B', exercises: [target(2)] },
@@ -684,13 +894,160 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     await store.deleteProgram(id, programId, iso(7300));
     expect(await store.getProgram(id)).toBeNull();
     expect(await store.upsertProgram(id, { ...onlyA, recordedAt: iso(7250) })).toBeNull();
+    // Spec 030 AC11: a routine from an AI program keeps its job.
     const second = {
       ...onlyA,
       id: crypto.randomUUID(),
+      origin: 'ai' as const,
+      templateKey: null,
+      aiJobId: jobId,
       sessions: [{ ...onlyA.sessions[0]!, id: crypto.randomUUID() }],
       recordedAt: iso(7400),
     };
     expect(await store.upsertProgram(id, second)).toEqual(second);
+
+    // Spec 035: the insights of a week, the first one stored wins, and at most 3 calls.
+    const insights = {
+      weekStart: '2026-11-16',
+      patterns: [
+        {
+          kind: 'training_change' as const,
+          passages: [],
+          limits: [],
+          trainedMinutes: 200,
+          beforeMinutes: 60,
+        },
+      ],
+      missing: ['food' as const],
+      rulesVersion: 'insights-v1',
+    };
+    expect(await store.insertWeeklyInsights(id, insights, new Date())).toMatchObject(insights);
+    expect(
+      await store.insertWeeklyInsights(id, { ...insights, patterns: [] }, new Date()),
+    ).toMatchObject(insights);
+    const calls = [];
+    for (let i = 0; i < 4; i++) calls.push(await store.takeInsightCall(id, insights.weekStart));
+    expect(calls).toEqual([true, true, true, false]);
+    const insightTexts = { locale: 'es' as const, opening: 'Hola.', facts: [] };
+    await store.setInsightTexts(id, insights.weekStart, insightTexts);
+    expect(await store.listWeeklyInsights(id, 5)).toMatchObject([
+      { ...insights, texts: insightTexts, aiCalls: 3 },
+    ]);
+    expect((await store.exportUser(id)).weeklyInsights).toMatchObject([{ texts: insightTexts }]);
+
+    // Spec 036: the first offers stored win, a completed challenge is final, an achievement stays once.
+    const challenges = {
+      weekStart: '2026-11-16',
+      offers: [{ kind: 'log_days' as const, usual: 2, target: 3 }],
+      rulesVersion: 'challenges-v1',
+    };
+    const reached = { weekStart: challenges.weekStart, completedOn: '2026-11-18', points: 20 };
+    await store.insertChallengeWeek(id, challenges, new Date());
+    expect(
+      await store.insertChallengeWeek(id, { ...challenges, offers: [] }, new Date()),
+    ).toMatchObject({ offers: challenges.offers, chosenKind: null, seen: false });
+    expect(await store.completeChallenge(id, { ...reached, kind: 'log_days' })).toBe(false);
+    expect(await store.chooseChallenge(id, challenges.weekStart, 'log_days')).toBe(true);
+    expect(await store.completeChallenge(id, { ...reached, kind: 'log_days' })).toBe(true);
+    expect(await store.completeChallenge(id, { ...reached, kind: 'log_days' })).toBe(false);
+    expect(await store.chooseChallenge(id, challenges.weekStart, null)).toBe(false);
+    const achievement = { code: 'challenges_1' as const, earnedOn: '2026-11-18', points: 10 };
+    await store.addAchievements(id, [achievement], new Date());
+    await store.addAchievements(id, [{ ...achievement, points: 50 }], new Date());
+    await store.markChallengesSeen(
+      id,
+      { challenges: [challenges.weekStart], achievements: ['challenges_1'] },
+      new Date(),
+    );
+    expect(await store.listChallengeWeeks(id)).toMatchObject([
+      { chosenKind: 'log_days', completedOn: '2026-11-18', points: 20, seen: true },
+    ]);
+    expect(await store.listAchievements(id)).toEqual([{ ...achievement, seen: true }]);
+    expect((await store.getAchievementHistory(id)).workoutDays.length).toBeGreaterThan(0);
+    expect(await store.listPlannedMealTimes(id, '2020-01-01', '2030-01-01')).toBeInstanceOf(Array);
+    expect(await store.getChallengesEnabled(id)).toBe(true);
+    expect(await store.setChallengesEnabled(id, false, new Date())).toBe(true);
+    expect(await store.exportUser(id)).toMatchObject({
+      weeklyChallenges: [{ ...challenges, chosenKind: 'log_days' }],
+      achievements: [achievement],
+      challengesEnabled: false,
+    });
+
+    // Spec 031: the weekly proposal, its decision with the routine in one transaction, and the undo.
+    const adaptation = {
+      weekStart: '2026-11-16',
+      programId: second.id,
+      status: 'proposed' as const,
+      changes: [{ kind: 'deload' as const, id: 'deload' as const }],
+      reasons: [],
+      inputs: {
+        sessionsDone: 3,
+        sessionsExpected: null,
+        meanRpe: 9,
+        tiredDays: 4,
+        tiredSigns: ['effort' as const, 'sleep_stress' as const],
+      },
+      rulesVersion: 'adaptation-v1',
+    };
+    const week = adaptation.weekStart;
+    expect(await store.insertTrainingAdaptation(id, adaptation, new Date())).toMatchObject(
+      adaptation,
+    );
+    const firstStored = await store.insertTrainingAdaptation(
+      id,
+      { ...adaptation, reasons: ['ask_doctor'] },
+      new Date(),
+    );
+    expect(firstStored.reasons).toEqual([]);
+    await store.setAdaptationJob(id, week, jobId);
+    await store.setAdaptationTexts(id, week, {
+      texts: { summary: null, reasons: [] },
+      changes: adaptation.changes,
+    });
+    const lighter = {
+      ...second,
+      sessions: second.sessions.map((s) => ({
+        ...s,
+        exercises: s.exercises.map((e) => ({
+          ...e,
+          next: { weightKg: 60, reps: null, durationS: null, setAt: iso(7450) },
+        })),
+      })),
+      recordedAt: iso(7450),
+    };
+    const accepted = {
+      status: 'accepted' as const,
+      appliedIds: ['deload'],
+      before: { sessions: second.sessions, appliedAt: lighter.recordedAt },
+      deload: { from: '2026-11-24', to: '2026-11-30' },
+      program: { next: lighter, expectedRecordedAt: iso(1) },
+    };
+    // The routine is not the one read: nothing is written.
+    expect(await store.decideTrainingAdaptation(id, week, new Date(), accepted)).toBe('stale');
+    accepted.program.expectedRecordedAt = second.recordedAt;
+    expect(await store.decideTrainingAdaptation(id, week, new Date(), accepted)).toBe('ok');
+    expect(await store.decideTrainingAdaptation(id, week, new Date(), accepted)).toBe('decided');
+    expect(await store.getProgram(id)).toEqual(lighter);
+    const [stored] = await store.listTrainingAdaptations(id, 5);
+    expect(stored).toMatchObject({
+      status: 'accepted',
+      aiJobId: jobId,
+      deload: accepted.deload,
+      before: { appliedAt: lighter.recordedAt },
+      texts: { summary: null, reasons: [] },
+    });
+    const undone = { ...second, recordedAt: iso(7460) };
+    expect(
+      await store.reopenTrainingAdaptation(id, week, {
+        next: undone,
+        expectedRecordedAt: lighter.recordedAt,
+      }),
+    ).toBe('ok');
+    expect(await store.getProgram(id)).toEqual(undone);
+    expect(await store.reopenTrainingAdaptation(id, week, null)).toBe('stale');
+    expect((await store.exportUser(id)).trainingAdaptations).toMatchObject([
+      { weekStart: week, status: 'proposed', deload: null, decidedAt: null },
+    ]);
     expect(await store.upsertProgram(id, { ...onlyA, recordedAt: iso(7500) })).toBe(
       'program_exists',
     );
@@ -755,6 +1112,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       nutrients: { kcal: 80.5, proteinG: 6.5, carbsG: 0.5, fatG: 5.5, fiberG: null },
       recordedAt: iso(9000),
       proposalId: null as string | null,
+      containerId: null as string | null,
+      origin: 'manual' as 'manual' | 'menu',
     };
     const plannedQuick = {
       ...plannedEgg,
@@ -790,6 +1149,58 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       'id_taken',
     );
 
+    // Spec 028: a menu stored with its items in one write; the store sets their origin (AC14, AC17).
+    const menu = {
+      id: crypto.randomUUID(),
+      kind: 'meal' as const,
+      origin: 'menu' as const,
+      aiJobId: null,
+      fromDate: TODAY,
+      toDate: addDays(TODAY, 1),
+      recordedAt: iso(9300),
+    };
+    const menuItem = {
+      ...plannedEgg,
+      id: crypto.randomUUID(),
+      containerId: menu.id as string | null,
+      recordedAt: iso(9300),
+    };
+    expect(
+      await store.writePlannedMealItems(id, [menuItem], [], { upserts: [menu], deletes: [] }),
+    ).toEqual([{ ...menuItem, origin: 'menu' }]);
+    expect((await store.listPlan(id, TODAY, TODAY)).containers).toEqual([menu]);
+    // Edited without its container: it keeps it (AC17).
+    expect(
+      await store.writePlannedMealItems(
+        id,
+        [{ ...menuItem, containerId: null, mealType: 'lunch', recordedAt: iso(9310) }],
+        [],
+      ),
+    ).toEqual([{ ...menuItem, mealType: 'lunch', origin: 'menu', recordedAt: iso(9310) }]);
+    // A container that is not the user's: nothing written.
+    expect(
+      await store.writePlannedMealItems(
+        id,
+        [plannedEgg, { ...menuItem, id: crypto.randomUUID(), containerId: crypto.randomUUID() }],
+        [],
+      ),
+    ).toEqual({ unknownContainer: 1 });
+    // "Quitar este menú" (AC16): its pending items and the container.
+    expect(
+      await store.writePlannedMealItems(id, [], [{ id: menuItem.id, recordedAt: iso(9320) }], {
+        upserts: [],
+        deletes: [{ id: menu.id, recordedAt: iso(9320) }],
+      }),
+    ).toEqual([]);
+    expect((await store.listPlan(id, TODAY, TODAY)).containers).toEqual([]);
+    expect((await store.exportUser(id)).plan.containers).toEqual([
+      expect.objectContaining({
+        id: menu.id,
+        recordedAt: iso(9320),
+        deletedAt: expect.any(String),
+      }),
+    ]);
+
     const liveSession = second.sessions[0]!;
     const plannedGym = {
       id: crypto.randomUUID(),
@@ -804,6 +1215,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       repeatWorkoutId: null as string | null,
       recordedAt: iso(9200),
       proposalId: null as string | null,
+      containerId: null as string | null,
+      origin: 'manual' as const,
     };
     // A session of the deleted routine keeps its link (its row is kept); core reads it as stale.
     const staleGym = { ...plannedGym, id: crypto.randomUUID(), startMinute: null };
@@ -862,6 +1275,8 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
     expect(exportedPlan.plan.mealItems.map((i) => [i.id, i.deletedAt !== null])).toEqual([
       [plannedEgg.id, false],
       [plannedQuick.id, true],
+      // Spec 028: the item of the removed menu.
+      [menuItem.id, true],
     ]);
     expect(exportedPlan.plan.workouts).toHaveLength(4);
     expect(exportedPlan.mealItems.find((i) => i.id === fromPlan.id)?.plannedItemId).toBe(
@@ -1529,5 +1944,12 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
     expect(kept).toEqual({ userId: null });
     await db.delete(schema.aiUsage).where(eq(schema.aiUsage.id, (usageRow as { id: string }).id));
-  }, 120_000); // About 65 s on the dev pooler since spec 022.
+    // Spec 028 AC18: the job's usage row keeps its cost without the user or the job.
+    const [keptJobUsage] = await db
+      .select({ userId: schema.aiUsage.userId, jobId: schema.aiUsage.jobId })
+      .from(schema.aiUsage)
+      .where(eq(schema.aiUsage.id, (jobUsage as { id: string }).id));
+    expect(keptJobUsage).toEqual({ userId: null, jobId: null });
+    await db.delete(schema.aiUsage).where(eq(schema.aiUsage.id, (jobUsage as { id: string }).id));
+  }, 180_000); // About 90 s on the dev pooler since spec 028.
 });

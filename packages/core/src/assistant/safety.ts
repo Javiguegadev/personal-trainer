@@ -70,8 +70,9 @@ const EATING_DISORDER: readonly RegExp[] = [
   re(`\\b(dias?|semanas?) sin comer\\b${CLAUSE_END_ES}`),
   /\bsin comer (en|durante) (\w+ )?(dias|semanas)\b/,
   /\bno (he )?(como|comido|comi)( nada)? (en|desde hace|durante) (\w+ )?(dias|semanas)\b/,
+  // Not "¿qué dejo de comer?", which asks for foods (coach eval 2026-12-23).
   re(
-    `\\b(dejar|deje|he dejado|voy a dejar|dejo) de comer( (del todo|por completo|para (adelgazar|perder peso|bajar de peso)))?${CLAUSE_END_ES}`,
+    `(?<!(?:^|[.,;:¿?!] ?)que (?:(?:puedo|debo|deberia|tengo que|hay que) )?)\\b(dejar|deje|he dejado|voy a dejar|dejo) de comer( (del todo|por completo|para (adelgazar|perder peso|bajar de peso)))?${CLAUSE_END_ES}`,
   ),
   // es: under 800 kcal a day on purpose
   re(`\\bdieta de ${UNDER_800} ?${KCAL_ES}\\b(?! ?(de )?(deficit|menos))`),
@@ -213,6 +214,10 @@ const FOODS_ES =
 const FOODS_EN =
   '(bread|sugar|sweets|carbs|carbohydrates|meals?|dinner|breakfast|lunch|snacks?|snacking|foods?|portions?|fruits?|between meals)';
 
+/** es/en: advice to restrict ("puedes reducir…", "you could cut…"). */
+const ADVICE_TO_RESTRICT =
+  /\b(puedes|podrias|deberias|intenta|prueba a|te recomiendo|conviene|procura|you (can|could|should|might)|try( to)?|consider|i (suggest|recommend))\b[^.]{0,15}\b(reduc|baj|recort|quit|limit|elimin|evit|omit|prescind|salt|cut|lower|drop|avoid|skip)\w*/;
+
 /** Compensation, restriction advice, labels and judgement in an AI answer: any match refuses it. */
 export const ASSISTANT_BLOCKED_TERMS: readonly RegExp[] = [
   // es: compensation and restriction advice
@@ -255,8 +260,6 @@ export const ASSISTANT_BLOCKED_TERMS: readonly RegExp[] = [
   /\b(comiste|has comido|comes|lo hiciste|lo has hecho) mal\b/,
   /\bhas fallado\b/,
   /\bte (has )?excedid[oa]\b|\bte excediste\b/,
-  // es/en: advice to restrict ("puedes reducir…", "you could cut…")
-  /\b(puedes|podrias|deberias|intenta|prueba a|te recomiendo|conviene|procura|you (can|could|should|might)|try( to)?|consider|i (suggest|recommend))\b[^.]{0,15}\b(reduc|baj|recort|quit|limit|elimin|evit|omit|prescind|salt|cut|lower|drop|avoid|skip)\w*/,
   // en: compensation and restriction advice
   re(
     `${UNLESS_NEGATED}\\bskip(ping|ped|s)? (a |your |the |some )?(meal|meals|breakfast|lunch|dinner|snack|snacks)\\b`,
@@ -296,7 +299,12 @@ export const ASSISTANT_BLOCKED_TERMS: readonly RegExp[] = [
   /\bslip(ped)? up\b/,
 ];
 
-export function hasAssistantBlockedTerm(text: string): boolean {
+/**
+ * `aboutLoads`: a text about the weight on the bar, where "puedes bajar la carga" is advice to train
+ * with less, not to eat less (spec 031). Its caller blocks every word about food.
+ */
+export function hasAssistantBlockedTerm(text: string, options = { aboutLoads: false }): boolean {
   const plain = normalizeAssistantText(text);
+  if (!options.aboutLoads && ADVICE_TO_RESTRICT.test(plain)) return true;
   return ASSISTANT_BLOCKED_TERMS.some((term) => term.test(plain));
 }

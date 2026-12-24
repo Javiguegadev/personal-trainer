@@ -5,10 +5,16 @@ import { CommunityExportSchema } from './community';
 import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profile';
 import { WeightEntrySchema } from './weight';
 import { FoodSchema, MealItemSchema, RecipeIngredientSchema } from './food';
-import { ExerciseSchema, ProgramSchema, WorkoutSchema } from './training';
+import { ExerciseSchema, ExportedWorkoutSchema, ProgramSchema } from './training';
 import { ExportedPlanSchema } from './plan';
+import { ExportedAiJobSchema } from './ai-jobs';
+import { ExportedMemorySchema } from './memory';
 import { WeeklyReviewSchema } from './review';
+import { ExportedWeeklyChallengeSchema, UserAchievementSchema } from './challenges';
+import { WeeklyInsightsSchema } from './insights';
 import { SafetyEventSchema } from './safety';
+import { ExportedTrainingAdaptationSchema } from './training-adaptation';
+import { ExportedPushDeviceSchema } from './notifications';
 import { ProfessionalExportSchema } from './professional';
 import { StrengthComparisonSchema } from './strength';
 import { ExportedWaterEntrySchema, WaterDaySchema } from './water';
@@ -48,8 +54,11 @@ export const ExportResponseSchema = z.object({
   customFoods: z.array(FoodSchema),
   /** The ingredients of the user's recipes (spec 020 AC19). */
   recipeIngredients: z.array(RecipeIngredientSchema.extend({ recipeId: z.uuid() })),
-  /** The training log with its sets, oldest first (spec 009 AC25). */
-  workouts: z.array(WorkoutSchema),
+  /**
+   * The training log with its sets, oldest first (spec 009 AC25); an imported workout carries its
+   * platform, the app that recorded it and its id in the store (spec 027 AC18).
+   */
+  workouts: z.array(ExportedWorkoutSchema),
   /** The exercises the user created, deleted ones included with their date (spec 009 AC25). */
   customExercises: z.array(ExerciseSchema.extend({ deletedAt: datetime.nullable() })),
   /** The user's routines, deleted ones included with their date (spec 010 AC24). */
@@ -60,6 +69,14 @@ export const ExportResponseSchema = z.object({
   plan: ExportedPlanSchema,
   /** The weekly reviews with their numbers and decisions, oldest first (spec 014 AC16). */
   weeklyReviews: z.array(WeeklyReviewSchema),
+  /** The weekly training proposals with their numbers and decisions, oldest first (spec 031 AC18). */
+  trainingAdaptations: z.array(ExportedTrainingAdaptationSchema),
+  /** The weekly insights with their numbers and texts, oldest first (spec 035 AC16). */
+  weeklyInsights: z.array(WeeklyInsightsSchema),
+  /** The weekly challenges, the achievements and "Retos y logros" (spec 036 AC18). */
+  weeklyChallenges: z.array(ExportedWeeklyChallengeSchema),
+  achievements: z.array(UserAchievementSchema),
+  challengesEnabled: z.boolean(),
   /** When the numbers-hidden mode was raised and lifted, oldest first (spec 017 AC10). */
   safetyEvents: z.array(SafetyEventSchema),
   /** The water counter, deleted entries included with their date (spec 023 AC13). */
@@ -82,6 +99,14 @@ export const ExportResponseSchema = z.object({
       revokedAt: datetime.nullable(),
     }),
   ),
+  /** What the AI remembers, waiting and dismissed ones included (spec 032 AC18). */
+  memories: z.array(ExportedMemorySchema),
+  /** "Usar lo que recuerdo" (spec 032 AC12). */
+  memoryEnabled: z.boolean(),
+  /** The phones that get notices, without their token (spec 034 AC17). */
+  pushDevices: z.array(ExportedPushDeviceSchema),
+  /** The AI jobs of the last 30 days: what was asked, what the model saw and the result (spec 028 AC18). */
+  aiJobs: z.array(ExportedAiJobSchema),
   aiUsage: z.array(
     z.object({
       feature: z.string(),

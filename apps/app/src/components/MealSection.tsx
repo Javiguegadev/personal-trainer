@@ -29,8 +29,11 @@ interface MealSectionProps {
   /** "Registrar lo planificado": absent where the plan cannot be logged. */
   onLogPlanned?: () => void;
   onOpenPlanned?: (item: PlannedMealItem) => void;
-  /** "Propuesto por Ana" under a planned item a professional proposed (spec 022 AC15). */
-  proposedBy?: (proposalId: string | null | undefined) => string | null;
+  /**
+   * The line under a planned item that says where it came from: "Propuesto por Ana" (spec 022 AC15),
+   * "Del menú propuesto" (spec 028 AC15). `usePlannedOrigin`.
+   */
+  originLine?: (item: PlannedMealItem) => string | null;
 }
 
 /**
@@ -50,7 +53,7 @@ export function MealSection({
   planned = [],
   onLogPlanned,
   onOpenPlanned,
-  proposedBy,
+  originLine,
 }: MealSectionProps) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -131,13 +134,17 @@ export function MealSection({
 
       {planned.map((item) => {
         const portion = formatPortion(item, locale);
-        const proposed = proposedBy?.(item.proposalId) ?? null;
+        const origin = originLine?.(item) ?? null;
         return (
           <Pressable
             key={item.id}
             role={onOpenPlanned ? 'button' : undefined}
             accessibilityLabel={
-              onOpenPlanned ? format(t.plan.openPlanned, { food: item.label }) : undefined
+              onOpenPlanned
+                ? [format(t.plan.openPlanned, { food: item.label }), origin]
+                    .filter(Boolean)
+                    .join('. ')
+                : undefined
             }
             disabled={!onOpenPlanned}
             onPress={() => onOpenPlanned?.(item)}
@@ -152,9 +159,9 @@ export function MealSection({
               <AppText variant="caption" tone="muted">
                 {[t.plan.tag, portion].filter(Boolean).join(' · ')}
               </AppText>
-              {proposed ? (
-                <AppText variant="caption" tone="muted" testID="meal-planned-proposed-by">
-                  {proposed}
+              {origin ? (
+                <AppText variant="caption" tone="muted" testID="meal-planned-origin">
+                  {origin}
                 </AppText>
               ) : null}
               {pendingIds.includes(item.id) ? <SyncBadge /> : null}

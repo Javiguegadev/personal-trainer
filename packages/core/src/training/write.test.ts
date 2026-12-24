@@ -212,6 +212,8 @@ const workout = (
   inputMethod: 'live',
   programSessionId: null,
   plannedWorkoutId: null,
+  importPlatform: null,
+  originName: null,
   recordedAt: startedAt,
   exercises: exerciseIds.map((exerciseId) => ({
     exerciseId,
@@ -264,6 +266,7 @@ describe('customExercise', () => {
       primaryMuscles: ['chest'],
       secondaryMuscles: [],
       equipment: [],
+      loadAreas: [],
       popularity: 0,
       source: null,
     });

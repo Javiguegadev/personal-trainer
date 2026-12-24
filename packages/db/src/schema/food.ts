@@ -22,8 +22,10 @@ import {
   foodInputMethodEnum,
   foodOriginEnum,
   mealTypeEnum,
+  plannedOriginEnum,
   quantityUnitEnum,
 } from './enums';
+import { planContainers } from './plan';
 import { proProposals } from './professional';
 import { profiles } from './profiles';
 
@@ -269,7 +271,8 @@ export const mealItems = pgTable(
 /**
  * The meals planned by hand (spec 013, the Plans block of BLUEPRINT §5): the shape of `meal_items`
  * without how the item was logged, stored apart so a plan never counts as eaten (ADR 006). A planned
- * meal is the planned items of one day and meal type; the AI plans of E7 add a container and an origin.
+ * meal is the planned items of one day and meal type; a menu or an AI plan accepted at once points its
+ * items at a plan container (spec 028).
  * A delete keeps the row as a tombstone so an older write cannot bring it back (AC23).
  * RLS: users may only read their own rows; every write goes through apps/api.
  */
@@ -299,6 +302,12 @@ export const plannedMealItems = pgTable(
     proposalId: uuid('proposal_id').references((): AnyPgColumn => proProposals.id, {
       onDelete: 'set null',
     }),
+    /** The plan container it belongs to (spec 028 AC14); a write of the client keeps it. */
+    containerId: uuid('container_id').references((): AnyPgColumn => planContainers.id, {
+      onDelete: 'set null',
+    }),
+    /** Where it came from (spec 028 AC17), set by the API: by hand, a menu, an AI plan, a proposal. */
+    origin: plannedOriginEnum('origin').notNull().default('manual'),
     /** Device time of the write: the later one wins, also against a delete (AC23). */
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -310,6 +319,10 @@ export const plannedMealItems = pgTable(
   },
   (t) => [
     index('planned_meal_items_user_date_idx').on(t.userId, t.localDate),
+    // The container's `on delete set null` and "Quitar este menú" find its rows.
+    index('planned_meal_items_container_idx')
+      .on(t.containerId)
+      .where(sql`${t.containerId} is not null`),
     // The proposal's `on delete set null` finds its rows without scanning the table.
     index('planned_meal_items_proposal_idx')
       .on(t.proposalId)

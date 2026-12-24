@@ -13,13 +13,25 @@ import {
   type WordFeedback,
   type ReadWorkout,
   type ReadVoiceCommand,
+  type ChooseMealPlan,
+  type ChooseWorkoutProgram,
+  type ExplainTrainingAdaptation,
+  type WordInsights,
+  type TrainingAdaptationExplainInput,
+  type FindMemories,
+  type MealPlanChooseInput,
+  type WorkoutProgramChooseInput,
   type VoiceCommandInput,
   type WorkoutReadInput,
   handleVoiceTool,
+  COACH_TOOL_STEPS,
+  type CoachAskInput,
+  type StreamCoach,
 } from '@pt/ai';
 import { EMPTY_WEEK } from '@pt/contracts';
 import type {
   AssistantReading,
+  CoachReading,
   ConsentKind,
   DailyCheckin,
   CustomFoodUpsertRequest,
@@ -28,8 +40,18 @@ import type {
   LabelReading,
   MealReading,
   VoiceReading,
+  MealPlanAiOutput,
+  MealPlanAiSlice,
+  TrainingAdaptationAiOutput,
+  TrainingAdaptationAiSlice,
+  InsightsAiOutput,
+  InsightsAiSlice,
+  WorkoutProgramAiOutput,
+  WorkoutProgramAiSlice,
   WorkoutReading,
   MealItem,
+  MemoryProposeRequest,
+  MemoryReading,
   ProfileInput,
   WeightEntry,
   CustomExerciseUpsertRequest,
@@ -42,8 +64,20 @@ import type {
   TrainingProfileUpdate,
   WeeklyReview,
   SafetyEvent,
+  PremiumAccess,
+  PlanContainer,
+  PlanContainerKind,
+  PlannedOrigin,
 } from '@pt/contracts';
-import { USER_FOOD_SOURCE, customExercise, type ExerciseSetRow, type ReviewDraft } from '@pt/core';
+import {
+  areasAfterProfileSave,
+  USER_FOOD_SOURCE,
+  clearImportedSleep,
+  customExercise,
+  resolvePlannedOrigin,
+  type ExerciseSetRow,
+  type ReviewDraft,
+} from '@pt/core';
 import { randomUUID } from 'node:crypto';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import { createApp } from '../app';
@@ -60,7 +94,10 @@ import {
   type RecipeWrite,
   type ExportRecord,
   type KnowledgeSourceRecord,
+  type LatestWeightFollow,
   type MeRecord,
+  type PlanContainerWrites,
+  type PlanWriteResult,
   type ReviewDecisionResult,
   type Store,
   type StoredDish,
@@ -70,9 +107,17 @@ import { createJwtVerifier } from '../middleware/auth';
 import type { ExceptionContext, Monitor } from '../monitor';
 import type { OffLookup } from '../off/client';
 import { toFood } from '../services/foods';
+import { exportMemories } from '../store/memory-store';
 import { FakeProStore } from './fake-pro-store';
 import { FakeCommunityStore } from './fake-community-store';
 import { FakeStrengthStore } from './fake-strength-store';
+import { FakeAiJobStore } from './fake-ai-job-store';
+import { FakeAdaptationStore } from './fake-adaptation-store';
+import { FakeChallengeStore } from './fake-challenge-store';
+import { FakeInsightStore } from './fake-insight-store';
+import { FakeMemoryStore } from './fake-memory-store';
+import { FakePushStore } from './fake-push-store';
+import type { PushMessage, PushTicket } from '../push/client';
 import { FakeWaterStore } from './fake-water-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
@@ -86,14 +131,15 @@ interface UserRows {
   profile: MeRecord['profile'];
   dietaryPrefs: MeRecord['dietaryPrefs'];
   targets: ExportRecord['targets'];
-  aiUsage: (AiUsageRecord & { createdAt: string })[];
+  aiUsage: (AiUsageRecord & { createdAt: string; jobId?: string })[];
   /** Kept sorted by day. */
   weights: WeightEntry[];
   /** The food log, with deleted items kept as tombstones (spec 005 AC20). */
   mealItems: (MealItem & { deleted: boolean })[];
   favourites: { foodId: string; createdAt: string }[];
-  /** The training log, with deleted workouts kept as tombstones (spec 009 AC23). */
-  workouts: (Workout & { deleted: boolean })[];
+  /** The training log, with deleted workouts kept as tombstones (spec 009 AC23); `externalId`: the
+   * store's id of an imported workout (spec 027). */
+  workouts: (Workout & { deleted: boolean; externalId?: string | null })[];
   /** Routines, oldest first, with deleted ones kept as tombstones (spec 010 AC22). */
   programs: (Program & { deletedAt: string | null })[];
   /** Daily check-ins, with deleted ones kept as tombstones (spec 011 AC15). */
@@ -101,6 +147,8 @@ interface UserRows {
   /** The plan, with deleted rows kept as tombstones (spec 013 AC23). */
   plannedMealItems: (PlannedMealItem & { deletedAt: string | null })[];
   plannedWorkouts: (PlannedWorkout & { deletedAt: string | null })[];
+  /** The plan containers, removed ones kept as tombstones (spec 028). */
+  planContainers: (PlanContainer & { deletedAt: string | null })[];
   /** Weekly reviews, oldest week first (spec 014). */
   weeklyReviews: WeeklyReview[];
   /** When the calibration last changed (spec 014 AC5b). */
@@ -142,6 +190,10 @@ export class FakeStore implements Store {
   customExercises: StoredCustomExercise[] = [];
   /** The closed beta's invite list (spec 018), emails in lower case. */
   invites = new Set<string>();
+  /** The invites with the lab mark (spec 028 AC8), lower case. */
+  labInvites = new Set<string>();
+  /** AI jobs (spec 028). */
+  readonly aiJobs = new FakeAiJobStore();
   /** Professional accounts and links (spec 022). */
   readonly pro = new FakeProStore({
     hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
@@ -198,6 +250,29 @@ export class FakeStore implements Store {
         (this.recipeIngredients.get(foodId) ?? []).some(
           (i) => i.foodId !== null && this.alcoholicFoodIds.has(i.foodId),
         )),
+  });
+
+  /** The weekly training proposals (spec 031). */
+  readonly adaptations = new FakeAdaptationStore({
+    getProgram: (userId) => this.getProgram(userId),
+    upsertProgram: (userId, program) => this.upsertProgram(userId, program),
+  });
+
+  /** The weekly insights (spec 035). */
+  readonly insights = new FakeInsightStore();
+  /** Challenges and achievements (spec 036). */
+  readonly challenges = new FakeChallengeStore();
+  /** The day each user created their first recipe: `CatalogFood` has no date. */
+  readonly firstRecipeOn = new Map<string, string>();
+
+  /** The AI's memory (spec 032). */
+  readonly memory = new FakeMemoryStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+  });
+
+  /** The push devices (spec 034). */
+  readonly push = new FakePushStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
   });
 
   /** The strength standing (spec 024). */
@@ -264,6 +339,7 @@ export class FakeStore implements Store {
         checkins: [],
         plannedMealItems: [],
         plannedWorkouts: [],
+        planContainers: [],
         weeklyReviews: [],
         calibratedAt: null,
         safetyEvents: [],
@@ -317,6 +393,7 @@ export class FakeStore implements Store {
       this.putWeight(rows, {
         localDate: data.today,
         weightKg: data.profile.weightKg,
+        source: 'manual',
         recordedAt: iso,
       });
     }
@@ -326,6 +403,7 @@ export class FakeStore implements Store {
       week: rows.profile?.week ?? EMPTY_WEEK,
       trainingExperience: rows.profile?.trainingExperience ?? null,
       equipmentAccess: rows.profile?.equipmentAccess ?? null,
+      injuryAreas: areasAfterProfileSave(rows.profile, data.profile.injuries),
       // A profile save never changes the calibration (spec 014): only the weekly review does.
       energyCalibrationKcal: rows.profile?.energyCalibrationKcal ?? 0,
     };
@@ -340,6 +418,153 @@ export class FakeStore implements Store {
     );
   }
 
+  /** The profile follows the most recent weight (spec 003 AC10), as `followLatestWeight` of the store. */
+  private followLatestWeight(rows: UserRows, follow: LatestWeightFollow, at: Date) {
+    const iso = at.toISOString();
+    const current = rows.targets.find((t) => t.validTo === null);
+    const previousTargets = current ? (({ validTo: _, ...t }) => t)(current) : null;
+    const decision = follow.decide({
+      profile: rows.profile!,
+      targets: previousTargets,
+      latest: rows.weights.at(-1) ?? null,
+      recent: rows.weights.filter((w) => w.localDate >= follow.recentFrom),
+    });
+    if (decision) {
+      rows.profile = {
+        ...rows.profile!,
+        weightKg: decision.weightKg,
+        goal: decision.goal,
+        safetyFlags: decision.safetyFlags,
+      };
+      if (decision.newTargets !== undefined) {
+        for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
+        if (decision.newTargets) {
+          rows.targets.push({ ...decision.newTargets, validFrom: iso, validTo: null });
+        }
+      }
+    }
+    return previousTargets;
+  }
+
+  // The health import (spec 027), same semantics as `store/health-store.ts`.
+
+  async importHealth(
+    userId: string,
+    request: Parameters<Store['importHealth']>[1],
+    plan: Parameters<Store['importHealth']>[2],
+    follow: LatestWeightFollow,
+    at: Date,
+  ) {
+    const rows = this.rows(userId);
+    if (!rows.profile) return null;
+    const sleepDays = new Set(request.sleep.map((d) => d.localDate));
+    const written = plan({
+      safetyFlags: rows.profile.safetyFlags,
+      profileWeightKg: rows.profile.weightKg,
+      checkins: rows.checkins
+        .filter((c) => sleepDays.has(c.localDate))
+        .map((c) => ({ ...c, deleted: c.deletedAt !== null })),
+      weights: rows.weights.map(({ localDate, weightKg, source }) => ({
+        localDate,
+        weightKg,
+        source,
+      })),
+      workouts: rows.workouts.map((w) => ({
+        id: w.id,
+        localDate: w.localDate,
+        startedAt: w.startedAt,
+        minutes: w.minutes,
+        inputMethod: w.inputMethod,
+        importPlatform: w.importPlatform,
+        externalId: w.externalId ?? null,
+        deleted: w.deleted,
+      })),
+    });
+
+    for (const day of written.sleep.insert) {
+      if (rows.checkins.some((c) => c.localDate === day.localDate)) continue;
+      rows.checkins.push({
+        localDate: day.localDate,
+        sleepMinutes: day.minutes,
+        stress: null,
+        workShift: null,
+        shiftStartMinute: null,
+        shiftEndMinute: null,
+        source: 'health_import',
+        recordedAt: new Date(day.recordedAt).toISOString(),
+        deletedAt: null,
+      });
+    }
+    for (const day of written.sleep.update) {
+      const stored = rows.checkins.find((c) => c.localDate === day.localDate);
+      if (stored && !stored.deletedAt && stored.source === 'health_import') {
+        stored.sleepMinutes = day.minutes;
+      }
+    }
+    for (const day of written.weights.upsert) {
+      const stored = rows.weights.find((w) => w.localDate === day.localDate);
+      if (stored && stored.source !== 'health_import') continue;
+      this.putWeight(rows, {
+        localDate: day.localDate,
+        weightKg: day.weightKg,
+        source: 'health_import',
+        recordedAt: new Date(day.recordedAt).toISOString(),
+      });
+    }
+    for (const w of written.workouts.insert) {
+      const known = rows.workouts.some(
+        (r) => r.importPlatform === request.platform && r.externalId === w.externalId,
+      );
+      if (known) continue;
+      rows.workouts.push({
+        id: randomUUID(),
+        localDate: w.localDate,
+        kind: w.kind,
+        activity: w.activity,
+        name: w.name,
+        startedAt: new Date(w.startedAt).toISOString(),
+        minutes: w.minutes,
+        sessionRpe: null,
+        inputMethod: 'health_import',
+        programSessionId: null,
+        plannedWorkoutId: null,
+        importPlatform: request.platform,
+        originName: w.originName,
+        exercises: [],
+        recordedAt: new Date(request.recordedAt).toISOString(),
+        deleted: false,
+        externalId: w.externalId,
+      });
+    }
+    for (const { id } of written.workouts.delete) {
+      const stored = rows.workouts.find((w) => w.id === id);
+      if (stored && !stored.deleted && stored.inputMethod === 'health_import')
+        stored.deleted = true;
+    }
+    if (written.weights.upsert.length > 0) this.followLatestWeight(rows, follow, at);
+    return { plan: written };
+  }
+
+  async deleteImportedHealth(userId: string, follow: LatestWeightFollow, at: Date) {
+    const rows = this.rows(userId);
+    if (!rows.profile) return null;
+    const weights = rows.weights.filter((w) => w.source === 'health_import').length;
+    rows.weights = rows.weights.filter((w) => w.source !== 'health_import');
+    let sleepDays = 0;
+    rows.checkins = rows.checkins.flatMap((c) => {
+      const change = clearImportedSleep(c);
+      if (change === 'keep') return [c];
+      if (c.deletedAt === null) sleepDays += 1;
+      return change === 'delete' ? [] : [{ ...c, ...change }];
+    });
+    const workouts = rows.workouts.filter(
+      (w) => w.inputMethod === 'health_import' && !w.deleted,
+    ).length;
+    rows.workouts = rows.workouts.filter((w) => w.inputMethod !== 'health_import');
+    if (weights > 0) this.followLatestWeight(rows, follow, at);
+    return { sleepDays, weights, workouts };
+  }
+
   async listWeights(userId: string, from: string, to: string) {
     return this.rows(userId).weights.filter((w) => w.localDate >= from && w.localDate <= to);
   }
@@ -352,7 +577,6 @@ export class FakeStore implements Store {
   ) {
     const rows = this.rows(userId);
     if (!rows.profile) return null;
-    const iso = at.toISOString();
     const stored = rows.weights.find((w) => w.localDate === write.localDate);
     if (!write.entry) {
       rows.weights = rows.weights.filter((w) => w.localDate !== write.localDate);
@@ -360,31 +584,15 @@ export class FakeStore implements Store {
       this.putWeight(rows, {
         localDate: write.localDate,
         weightKg: write.entry.weightKg,
+        source: write.entry.source,
         recordedAt: new Date(write.entry.recordedAt).toISOString(),
       });
     }
-    const current = rows.targets.find((t) => t.validTo === null);
-    const previousTargets = current ? (({ validTo: _, ...t }) => t)(current) : null;
-    const decision = decide({
-      profile: rows.profile,
-      targets: previousTargets,
-      latest: rows.weights.at(-1) ?? null,
-      recent: rows.weights.filter((w) => w.localDate >= write.recentFrom),
-    });
-    if (decision) {
-      rows.profile = {
-        ...rows.profile,
-        weightKg: decision.weightKg,
-        goal: decision.goal,
-        safetyFlags: decision.safetyFlags,
-      };
-      if (decision.newTargets !== undefined) {
-        for (const t of rows.targets) if (t.validTo === null) t.validTo = iso;
-        if (decision.newTargets) {
-          rows.targets.push({ ...decision.newTargets, validFrom: iso, validTo: null });
-        }
-      }
-    }
+    const previousTargets = this.followLatestWeight(
+      rows,
+      { recentFrom: write.recentFrom, decide },
+      at,
+    );
     return {
       entry: rows.weights.find((w) => w.localDate === write.localDate) ?? null,
       previousTargets,
@@ -709,8 +917,12 @@ export class FakeStore implements Store {
     return true;
   }
 
-  async recordAiUsage(userId: string, usage: AiUsageRecord, at: Date) {
-    this.rows(userId).aiUsage.push({ ...usage, createdAt: at.toISOString() });
+  async recordAiUsage(userId: string, usage: AiUsageRecord, at: Date, jobId?: string) {
+    this.rows(userId).aiUsage.push({
+      ...usage,
+      createdAt: at.toISOString(),
+      ...(jobId ? { jobId } : {}),
+    });
   }
 
   /** Rows of deleted accounts (spec 001 AC24: kept without a user id); tests add to it. */
@@ -726,7 +938,9 @@ export class FakeStore implements Store {
   // Exercise catalog and workout log (spec 009), same semantics as `store/training-store.ts`.
 
   private liveWorkouts(rows: UserRows): Workout[] {
-    return rows.workouts.filter((w) => !w.deleted).map(({ deleted: _, ...w }) => w);
+    return rows.workouts
+      .filter((w) => !w.deleted)
+      .map(({ deleted: _, externalId: _id, ...w }) => w);
   }
 
   async listExerciseCatalog() {
@@ -778,7 +992,7 @@ export class FakeStore implements Store {
 
   async listWorkoutIdsOfDay(userId: string, localDate: string) {
     return this.liveWorkouts(this.rows(userId))
-      .filter((w) => w.localDate === localDate)
+      .filter((w) => w.localDate === localDate && w.inputMethod !== 'health_import')
       .map((w) => w.id);
   }
 
@@ -793,12 +1007,17 @@ export class FakeStore implements Store {
         ...structuredClone(workout),
         startedAt: new Date(workout.startedAt).toISOString(),
         recordedAt: new Date(workout.recordedAt).toISOString(),
+        importPlatform: stored?.importPlatform ?? null,
+        originName: stored?.originName ?? null,
+        externalId: stored?.externalId ?? null,
         deleted: false,
       };
       rows.workouts = [...rows.workouts.filter((w) => w.id !== workout.id), next];
     }
     const current = rows.workouts.find((w) => w.id === workout.id);
-    return current && !current.deleted ? (({ deleted: _, ...w }) => w)(current) : null;
+    return current && !current.deleted
+      ? (({ deleted: _, externalId: _id, ...w }) => w)(current)
+      : null;
   }
 
   async listCheckins(userId: string, from: string, to: string) {
@@ -816,7 +1035,12 @@ export class FakeStore implements Store {
   async upsertCheckin(userId: string, checkin: DailyCheckin) {
     const rows = this.rows(userId);
     const stored = rows.checkins.find((c) => c.localDate === checkin.localDate);
-    if (!stored || Date.parse(stored.recordedAt) <= Date.parse(checkin.recordedAt)) {
+    const importOnly =
+      stored?.source === 'health_import' &&
+      stored.stress === null &&
+      stored.workShift === null &&
+      !stored.deletedAt;
+    if (!stored || importOnly || Date.parse(stored.recordedAt) <= Date.parse(checkin.recordedAt)) {
       const next = {
         ...checkin,
         recordedAt: new Date(checkin.recordedAt).toISOString(),
@@ -908,6 +1132,7 @@ export class FakeStore implements Store {
       ...rows.profile,
       trainingExperience: update.experience,
       equipmentAccess: update.equipment,
+      injuryAreas: update.injuryAreas ?? rows.profile.injuryAreas,
     };
     return true;
   }
@@ -982,6 +1207,10 @@ export class FakeStore implements Store {
     const liveWorkout = (id: string | null) =>
       id !== null && rows.workouts.some((w) => w.id === id && !w.deleted);
     return {
+      containers: rows.planContainers
+        .filter((c) => c.deletedAt === null && c.fromDate <= to && c.toDate >= from)
+        .sort((a, b) => a.fromDate.localeCompare(b.fromDate))
+        .map(({ deletedAt: _, ...c }) => structuredClone(c)),
       mealItems: rows.plannedMealItems
         .filter(inRange)
         .sort(byDayThenTime)
@@ -997,18 +1226,86 @@ export class FakeStore implements Store {
     };
   }
 
-  /** The bulk write of one plan table: deletes, then the rows; the later `recordedAt` wins. */
-  private writePlanRows<R extends { id: string; recordedAt: string }>(
+  /**
+   * The bulk write of one plan table: containers, deletes, then the rows; the later `recordedAt` wins.
+   * Spec 028: a stored row keeps its container and origin; a new row of a proposal is
+   * `professional`, else it takes its container's origin, or `manual`.
+   */
+  private writePlanRows<
+    R extends {
+      id: string;
+      recordedAt: string;
+      containerId?: string | null;
+      origin?: PlannedOrigin;
+      proposalId?: string | null;
+    },
+  >(
     userId: string,
     table: 'plannedMealItems' | 'plannedWorkouts',
     rows: readonly R[],
     deletes: readonly PlanDelete[],
-  ): R[] | 'id_taken' {
-    const ids = new Set(rows.map((r) => r.id));
+    containers: PlanContainerWrites = { upserts: [], deletes: [] },
+  ): PlanWriteResult<R> {
+    const ids = new Set([...rows.map((r) => r.id), ...containers.upserts.map((c) => c.id)]);
     for (const [owner, other] of this.users) {
-      if (owner !== userId && other[table].some((r) => ids.has(r.id))) return 'id_taken';
+      if (owner === userId) continue;
+      if (other[table].some((r) => ids.has(r.id))) return 'id_taken';
+      if (other.planContainers.some((c) => ids.has(c.id))) return 'id_taken';
     }
     const own = this.rows(userId)[table] as unknown as (R & { deletedAt: string | null })[];
+    const kind: PlanContainerKind = table === 'plannedMealItems' ? 'meal' : 'training';
+    const ownContainers = this.rows(userId).planContainers;
+    const liveOrigin = new Map<string, 'menu' | 'ai'>();
+    for (const c of ownContainers) {
+      if (c.kind === kind && c.deletedAt === null) liveOrigin.set(c.id, c.origin);
+    }
+    for (const c of containers.upserts) if (c.kind === kind) liveOrigin.set(c.id, c.origin);
+    for (const d of containers.deletes) liveOrigin.delete(d.id);
+    const origins: { containerId: string | null; origin: PlannedOrigin }[] = [];
+    for (const [i, row] of rows.entries()) {
+      const stored = own.find((r) => r.id === row.id);
+      if (!stored && row.proposalId) {
+        origins.push({ containerId: null, origin: 'professional' });
+        continue;
+      }
+      const resolved = resolvePlannedOrigin({
+        stored: stored
+          ? { containerId: stored.containerId ?? null, origin: stored.origin ?? 'manual' }
+          : null,
+        containerId: row.containerId,
+        containerOrigin: (id) => liveOrigin.get(id) ?? null,
+      });
+      if (resolved === 'unknown_container') return { unknownContainer: i };
+      origins.push(resolved);
+    }
+
+    for (const c of containers.upserts) {
+      const index = ownContainers.findIndex((o) => o.id === c.id);
+      const stored = ownContainers[index];
+      if (stored && Date.parse(stored.recordedAt) > Date.parse(c.recordedAt)) continue;
+      const next = stored
+        ? {
+            ...stored,
+            fromDate: c.fromDate,
+            toDate: c.toDate,
+            recordedAt: new Date(c.recordedAt).toISOString(),
+            deletedAt: null,
+          }
+        : {
+            ...structuredClone(c),
+            recordedAt: new Date(c.recordedAt).toISOString(),
+            deletedAt: null,
+          };
+      if (index >= 0) ownContainers[index] = next;
+      else ownContainers.push(next);
+    }
+    for (const d of containers.deletes) {
+      const stored = ownContainers.find((c) => c.id === d.id);
+      if (stored && Date.parse(stored.recordedAt) <= Date.parse(d.recordedAt)) {
+        stored.deletedAt ??= NOW.toISOString();
+        stored.recordedAt = new Date(d.recordedAt).toISOString();
+      }
+    }
     for (const d of deletes) {
       const stored = own.find((r) => r.id === d.id);
       if (stored && Date.parse(stored.recordedAt) <= Date.parse(d.recordedAt)) {
@@ -1016,7 +1313,7 @@ export class FakeStore implements Store {
         stored.recordedAt = new Date(d.recordedAt).toISOString();
       }
     }
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
       const index = own.findIndex((r) => r.id === row.id);
       const stored = own[index];
       if (stored && Date.parse(stored.recordedAt) > Date.parse(row.recordedAt)) continue;
@@ -1027,6 +1324,7 @@ export class FakeStore implements Store {
       const next = {
         ...structuredClone(row),
         proposalId,
+        ...origins[i]!,
         recordedAt: new Date(row.recordedAt).toISOString(),
         deletedAt: null,
       };
@@ -1044,16 +1342,18 @@ export class FakeStore implements Store {
     userId: string,
     rows: readonly PlannedMealItem[],
     deletes: readonly PlanDelete[],
+    containers?: PlanContainerWrites,
   ) {
-    return this.writePlanRows(userId, 'plannedMealItems', rows, deletes);
+    return this.writePlanRows(userId, 'plannedMealItems', rows, deletes, containers);
   }
 
   async writePlannedWorkouts(
     userId: string,
     rows: readonly PlannedWorkout[],
     deletes: readonly PlanDelete[],
+    containers?: PlanContainerWrites,
   ) {
-    return this.writePlanRows(userId, 'plannedWorkouts', rows, deletes);
+    return this.writePlanRows(userId, 'plannedWorkouts', rows, deletes, containers);
   }
 
   private ownerOf(test: (rows: UserRows) => boolean, userId: string) {
@@ -1081,8 +1381,10 @@ export class FakeStore implements Store {
     const rows = this.rows(userId);
     const days = [
       ...rows.mealItems.filter((i) => !i.deleted).map((i) => i.localDate),
-      ...rows.workouts.filter((w) => !w.deleted).map((w) => w.localDate),
-      ...rows.weights.map((w) => w.localDate),
+      ...rows.workouts
+        .filter((w) => !w.deleted && w.inputMethod !== 'health_import')
+        .map((w) => w.localDate),
+      ...rows.weights.filter((w) => w.source === 'manual').map((w) => w.localDate),
     ].filter((day) => day >= from && day <= to);
     return [...new Set(days)].sort();
   }
@@ -1183,7 +1485,11 @@ export class FakeStore implements Store {
         .flatMap((f) =>
           (this.recipeIngredients.get(f.id) ?? []).map((i) => ({ recipeId: f.id, ...i })),
         ),
-      workouts: this.liveWorkouts(rows).sort(newestWorkoutFirst).reverse(),
+      workouts: rows.workouts
+        .filter((w) => !w.deleted)
+        .map(({ deleted: _, ...w }) => ({ ...w, externalId: w.externalId ?? null }))
+        .sort(newestWorkoutFirst)
+        .reverse(),
       customExercises: this.customExercises
         .filter((e) => e.ownerId === userId)
         .map((e) => ({ ...e.exercise, deletedAt: e.deletedAt })),
@@ -1195,14 +1501,23 @@ export class FakeStore implements Store {
       plan: {
         mealItems: structuredClone(rows.plannedMealItems).sort(byDayThenTime),
         workouts: structuredClone(rows.plannedWorkouts).sort(byDayThenStart),
+        containers: structuredClone(rows.planContainers).sort((a, b) =>
+          a.fromDate.localeCompare(b.fromDate),
+        ),
       },
       weeklyReviews: structuredClone(rows.weeklyReviews),
+      trainingAdaptations: this.adaptations.export(userId),
+      weeklyInsights: this.insights.export(userId),
+      ...this.challenges.export(userId),
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
       ...this.strength.export(userId),
       ...this.community.export(userId),
       professionals: await this.pro.export(userId),
       consents: rows.consents,
+      ...(await exportMemories(this.memory, userId)),
+      pushDevices: this.push.export(userId),
+      aiJobs: this.aiJobs.export(userId),
       aiUsage: rows.aiUsage.map((u) => ({
         feature: u.feature,
         model: u.model,
@@ -1226,7 +1541,25 @@ export class FakeStore implements Store {
 
   async deleteInvite(email: string) {
     this.invites.delete(email);
+    this.labInvites.delete(email);
   }
+
+  async isLabAccount(email: string) {
+    return this.invites.has(email) && this.labInvites.has(email);
+  }
+
+  getAiJob: Store['getAiJob'] = (...args) => this.aiJobs.getAiJob(...args);
+  findAiJobByRequest: Store['findAiJobByRequest'] = (...args) =>
+    this.aiJobs.findAiJobByRequest(...args);
+  findRunningAiJob: Store['findRunningAiJob'] = (...args) => this.aiJobs.findRunningAiJob(...args);
+  insertAiJob: Store['insertAiJob'] = (...args) => this.aiJobs.insertAiJob(...args);
+  countAiJobs: Store['countAiJobs'] = (...args) => this.aiJobs.countAiJobs(...args);
+  setAiJobStep: Store['setAiJobStep'] = (...args) => this.aiJobs.setAiJobStep(...args);
+  finishAiJob: Store['finishAiJob'] = (...args) => this.aiJobs.finishAiJob(...args);
+  markAiJobSeen: Store['markAiJobSeen'] = (...args) => this.aiJobs.markAiJobSeen(...args);
+  listUnseenAiJobs: Store['listUnseenAiJobs'] = (...args) => this.aiJobs.listUnseenAiJobs(...args);
+  deleteAiJobsBefore: Store['deleteAiJobsBefore'] = (...args) =>
+    this.aiJobs.deleteAiJobsBefore(...args);
 
   /** Apple refresh tokens by account (spec 018 AC11); the fake auth admin cascades them. */
   appleTokens = new Map<string, string>();
@@ -1241,6 +1574,78 @@ export class FakeStore implements Store {
 
   // Professional accounts (spec 022), in `fake-pro-store.ts`.
 
+  listTrainingAdaptations: Store['listTrainingAdaptations'] = (...args) =>
+    this.adaptations.listTrainingAdaptations(...args);
+  insertTrainingAdaptation: Store['insertTrainingAdaptation'] = (...args) =>
+    this.adaptations.insertTrainingAdaptation(...args);
+  setAdaptationJob: Store['setAdaptationJob'] = (...args) =>
+    this.adaptations.setAdaptationJob(...args);
+  setAdaptationTexts: Store['setAdaptationTexts'] = (...args) =>
+    this.adaptations.setAdaptationTexts(...args);
+  decideTrainingAdaptation: Store['decideTrainingAdaptation'] = (...args) =>
+    this.adaptations.decideTrainingAdaptation(...args);
+  reopenTrainingAdaptation: Store['reopenTrainingAdaptation'] = (...args) =>
+    this.adaptations.reopenTrainingAdaptation(...args);
+  listWeeklyInsights: Store['listWeeklyInsights'] = (...args) =>
+    this.insights.listWeeklyInsights(...args);
+  insertWeeklyInsights: Store['insertWeeklyInsights'] = (...args) =>
+    this.insights.insertWeeklyInsights(...args);
+  takeInsightCall: Store['takeInsightCall'] = (...args) => this.insights.takeInsightCall(...args);
+  setInsightTexts: Store['setInsightTexts'] = (...args) => this.insights.setInsightTexts(...args);
+
+  getChallengesEnabled: Store['getChallengesEnabled'] = async (id) =>
+    this.users.get(id)?.profile ? this.challenges.getChallengesEnabled(id) : null;
+  setChallengesEnabled: Store['setChallengesEnabled'] = async (...args) =>
+    this.users.get(args[0])?.profile ? this.challenges.setChallengesEnabled(...args) : false;
+  listChallengeWeeks: Store['listChallengeWeeks'] = (id) => this.challenges.listChallengeWeeks(id);
+  insertChallengeWeek: Store['insertChallengeWeek'] = (...args) =>
+    this.challenges.insertChallengeWeek(...args);
+  chooseChallenge: Store['chooseChallenge'] = (...args) => this.challenges.chooseChallenge(...args);
+  completeChallenge: Store['completeChallenge'] = (...args) =>
+    this.challenges.completeChallenge(...args);
+  listAchievements: Store['listAchievements'] = (id) => this.challenges.listAchievements(id);
+  addAchievements: Store['addAchievements'] = (...args) => this.challenges.addAchievements(...args);
+  markChallengesSeen: Store['markChallengesSeen'] = (...args) =>
+    this.challenges.markChallengesSeen(...args);
+  getAchievementHistory: Store['getAchievementHistory'] = async (userId) => {
+    const rows = this.rows(userId);
+    return {
+      workoutDays: rows.workouts
+        .filter((w) => !w.deleted && w.inputMethod !== 'health_import')
+        .map((w) => w.localDate),
+      firstRecipeOn: this.firstRecipeOn.get(userId) ?? null,
+    };
+  };
+  listPlannedMealTimes: Store['listPlannedMealTimes'] = async (userId, from, to) =>
+    this.rows(userId)
+      .plannedMealItems.filter(
+        (i) => i.deletedAt === null && i.localDate >= from && i.localDate <= to,
+      )
+      .map(({ localDate, recordedAt }) => ({ localDate, plannedAt: recordedAt }));
+  listMemories: Store['listMemories'] = (...args) => this.memory.listMemories(...args);
+  getMemoryEnabled: Store['getMemoryEnabled'] = (id) => this.memory.getMemoryEnabled(id);
+  setMemoryEnabled: Store['setMemoryEnabled'] = (...[id, enabled]) =>
+    this.memory.setMemoryEnabled(id, enabled);
+  addMemoryProposals: Store['addMemoryProposals'] = (...args) =>
+    this.memory.addMemoryProposals(...args);
+  decideMemory: Store['decideMemory'] = (...args) => this.memory.decideMemory(...args);
+  decideMemoryPattern: Store['decideMemoryPattern'] = (...args) =>
+    this.memory.decideMemoryPattern(...args);
+  updateMemoryText: Store['updateMemoryText'] = (...args) => this.memory.updateMemoryText(...args);
+  deleteMemory: Store['deleteMemory'] = (...args) => this.memory.deleteMemory(...args);
+  deleteMemories: Store['deleteMemories'] = (userId) => this.memory.deleteMemories(userId);
+  deleteMemoryProposalsBefore: Store['deleteMemoryProposalsBefore'] = (before) =>
+    this.memory.deleteMemoryProposalsBefore(before);
+  savePushDevice: Store['savePushDevice'] = (...args) => this.push.savePushDevice(...args);
+  deletePushDevice: Store['deletePushDevice'] = (...args) => this.push.deletePushDevice(...args);
+  listPushDevices: Store['listPushDevices'] = (userId) => this.push.listPushDevices(userId);
+  listTicketedPushDevices: Store['listTicketedPushDevices'] = () =>
+    this.push.listTicketedPushDevices();
+  claimProposalPush: Store['claimProposalPush'] = (...args) => this.push.claimProposalPush(...args);
+  setPushTickets: Store['setPushTickets'] = (tickets) => this.push.setPushTickets(tickets);
+  deletePushDevices: Store['deletePushDevices'] = (ids) => this.push.deletePushDevices(ids);
+  deletePushDevicesBefore: Store['deletePushDevicesBefore'] = (before) =>
+    this.push.deletePushDevicesBefore(before);
   listWaterEntries: Store['listWaterEntries'] = (...args) => this.water.listWaterEntries(...args);
   upsertWaterEntry: Store['upsertWaterEntry'] = (...args) => this.water.upsertWaterEntry(...args);
   deleteWaterEntry: Store['deleteWaterEntry'] = (...args) => this.water.deleteWaterEntry(...args);
@@ -1456,6 +1861,70 @@ export function voiceUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/** The meal plan model (spec 025 part c): its answer, built from the slice, and the inputs it received. */
+export interface FakeMealPlanModel {
+  answer: ((slice: MealPlanAiSlice) => MealPlanAiOutput) | AiUnavailableError | null;
+  calls: MealPlanChooseInput[];
+}
+
+export interface FakeWorkoutProgramModel {
+  answer: ((slice: WorkoutProgramAiSlice) => WorkoutProgramAiOutput) | AiUnavailableError | null;
+  calls: WorkoutProgramChooseInput[];
+}
+
+/** The adaptive training model (spec 031): its answer, built from the slice, and what it received. */
+export interface FakeAdaptationModel {
+  answer:
+    ((slice: TrainingAdaptationAiSlice) => TrainingAdaptationAiOutput) | AiUnavailableError | null;
+  calls: TrainingAdaptationExplainInput[];
+}
+
+export function adaptationUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return { ...workoutProgramUsage(status), feature: 'training_adaptation' };
+}
+
+/** Claude wording the weekly insights (spec 035). */
+export interface FakeInsightModel {
+  answer: ((slice: InsightsAiSlice) => InsightsAiOutput) | AiUnavailableError | null;
+  calls: InsightsAiSlice[];
+}
+
+export function insightsUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'weekly_insights',
+    model: 'claude-haiku-5-5',
+    inputTokens: status === 'error' ? 0 : 3000,
+    outputTokens: status === 'error' ? 0 : 1500,
+    costUsd: status === 'error' ? 0 : 0.00105,
+    latencyMs: 1200,
+    status,
+  };
+}
+
+export function workoutProgramUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'workout_program',
+    model: 'claude-opus-5-5',
+    inputTokens: status === 'error' ? 0 : 12000,
+    outputTokens: status === 'error' ? 0 : 4000,
+    costUsd: status === 'error' ? 0 : 0.128,
+    latencyMs: 60000,
+    status,
+  };
+}
+
+export function mealPlanUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return {
+    feature: 'meal_plan',
+    model: 'claude-opus-5-5',
+    inputTokens: status === 'error' ? 0 : 6000,
+    outputTokens: status === 'error' ? 0 : 2500,
+    costUsd: status === 'error' ? 0 : 0.074,
+    latencyMs: 40000,
+    status,
+  };
+}
+
 /** The assistant model (spec 015): its answer, built from the input, and the inputs it received. */
 export interface FakeAssistantModel {
   answer: ((input: AssistantAskInput) => AssistantReading) | AiUnavailableError | null;
@@ -1481,6 +1950,28 @@ export function assistantUsage(status: AiUsage['status'] = 'ok'): AiUsage {
   };
 }
 
+/** The coach model (spec 033): the tools it asks for, what they answered, and its reading. */
+export interface FakeCoachModel {
+  tools: [name: string, input: unknown][];
+  toolResults: string[];
+  answer: ((input: CoachAskInput) => CoachReading) | AiUnavailableError | null;
+  calls: CoachAskInput[];
+}
+
+export function coachUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return { ...assistantUsage(status), feature: 'coach', model: 'claude-opus-5-6' };
+}
+
+/** The memory model (spec 032): what it finds next and the sentences it received. */
+export interface FakeMemoryModel {
+  answer: MemoryReading | AiUnavailableError | null;
+  calls: MemoryProposeRequest[];
+}
+
+export function memoryUsage(status: AiUsage['status'] = 'ok'): AiUsage {
+  return { ...assistantUsage(status), feature: 'memory' };
+}
+
 export interface TestAppOptions {
   /** The closed beta's invite list (spec 018 AC7). Off by default, as in dev. */
   betaInviteOnly?: boolean;
@@ -1492,6 +1983,12 @@ export interface TestAppOptions {
   assistantLabEmails?: string[];
   /** `STRENGTH_COHORT_SYNTHETIC=include` (spec 024 AC16). Off by default. */
   strengthCohortSynthetic?: boolean;
+  /** `PREMIUM_AI_ACCESS` (spec 028 AC8). `lab` by default, as in production. */
+  premiumAiAccess?: PremiumAccess;
+  /** `CRON_SECRET` (spec 028 AC7). Unset by default. */
+  cronSecret?: string;
+  /** False: no `EXPO_ACCESS_TOKEN` (spec 034). */
+  push?: boolean;
 }
 
 /** Apple's token endpoints (spec 018 AC11): what they answer and what they were sent. */
@@ -1511,11 +2008,19 @@ export async function createTestApp(options: TestAppOptions = {}) {
     async deleteUser(userId) {
       // Mirrors the DB: cascade on everything except ai_usage, which only loses its user id.
       deleted.push(userId);
-      store.orphanAiUsage.push(...(store.users.get(userId)?.aiUsage ?? []));
+      store.orphanAiUsage.push(
+        ...(store.users.get(userId)?.aiUsage ?? []).map(({ jobId: _, ...usage }) => usage),
+      );
+      store.aiJobs.deleteUser(userId);
       store.users.delete(userId);
       store.appleTokens.delete(userId);
       store.pro.deleteUser(userId);
       store.water.deleteUser(userId);
+      store.memory.deleteUser(userId);
+      store.push.deleteUser(userId);
+      store.adaptations.deleteUser(userId);
+      store.insights.deleteUser(userId);
+      store.challenges.deleteUser(userId);
       store.strength.deleteUser(userId);
       // The user's foods go; other users' logs and plans keep their snapshots (spec 026 AC16).
       const own = new Set(store.extraFoods.filter((f) => f.ownerId === userId).map((f) => f.id));
@@ -1590,6 +2095,13 @@ export async function createTestApp(options: TestAppOptions = {}) {
     if (assistant.answer instanceof AiUnavailableError) throw assistant.answer;
     return { reading: assistant.answer(input), usage: assistantUsage() };
   };
+  const memoryModel: FakeMemoryModel = { answer: null, calls: [] };
+  const findMemories: FindMemories = async (input) => {
+    memoryModel.calls.push(input);
+    if (memoryModel.answer === null) throw new Error('no fake memory answer set');
+    if (memoryModel.answer instanceof AiUnavailableError) throw memoryModel.answer;
+    return { reading: memoryModel.answer, usage: memoryUsage() };
+  };
   const voice: FakeVoiceModel = { tools: [], toolResults: [], answer: null, calls: [] };
   const readVoiceCommand: ReadVoiceCommand = async (input, handlers) => {
     voice.calls.push(input);
@@ -1602,6 +2114,34 @@ export async function createTestApp(options: TestAppOptions = {}) {
     if (voice.answer === null) throw new Error('no fake voice answer set');
     if (voice.answer instanceof AiUnavailableError) throw voice.answer;
     return { reading: voice.answer(results), usage: voiceUsage() };
+  };
+  const mealPlan: FakeMealPlanModel = { answer: null, calls: [] };
+  const chooseMealPlan: ChooseMealPlan = async (input) => {
+    mealPlan.calls.push(input);
+    if (mealPlan.answer === null) throw new Error('no fake meal plan answer set');
+    if (mealPlan.answer instanceof AiUnavailableError) throw mealPlan.answer;
+    return { output: mealPlan.answer(input.slice), usage: mealPlanUsage() };
+  };
+  const workoutProgram: FakeWorkoutProgramModel = { answer: null, calls: [] };
+  const chooseWorkoutProgram: ChooseWorkoutProgram = async (input) => {
+    workoutProgram.calls.push(input);
+    if (workoutProgram.answer === null) throw new Error('no fake workout program answer set');
+    if (workoutProgram.answer instanceof AiUnavailableError) throw workoutProgram.answer;
+    return { output: workoutProgram.answer(input.slice), usage: workoutProgramUsage() };
+  };
+  const adaptationModel: FakeAdaptationModel = { answer: null, calls: [] };
+  const explainTrainingAdaptation: ExplainTrainingAdaptation = async (input) => {
+    adaptationModel.calls.push(input);
+    if (adaptationModel.answer === null) throw new Error('no fake adaptation answer set');
+    if (adaptationModel.answer instanceof AiUnavailableError) throw adaptationModel.answer;
+    return { output: adaptationModel.answer(input.slice), usage: adaptationUsage() };
+  };
+  const insightModel: FakeInsightModel = { answer: null, calls: [] };
+  const wordInsights: WordInsights = async (slice) => {
+    insightModel.calls.push(slice);
+    if (insightModel.answer === null) throw new Error('no fake insights answer set');
+    if (insightModel.answer instanceof AiUnavailableError) throw insightModel.answer;
+    return { output: insightModel.answer(slice), usage: insightsUsage() };
   };
   /**
    * The same model, streamed (spec 019): its reading as JSON in the schema's order (the facts first),
@@ -1635,6 +2175,29 @@ export async function createTestApp(options: TestAppOptions = {}) {
     }
     return { reading, usage: assistantUsage() };
   };
+  const coach: FakeCoachModel = { tools: [], toolResults: [], answer: null, calls: [] };
+  /** Runs its tools, then writes the facts and the text sentence by sentence (spec 033). */
+  const streamCoach: StreamCoach = async (input, toolbox, { onStep, onPartial, signal }) => {
+    coach.calls.push(input);
+    onStep?.('reading');
+    for (const [name, toolInput] of coach.tools) {
+      const step = COACH_TOOL_STEPS[name];
+      if (step) onStep?.(step);
+      coach.toolResults.push(await toolbox.run(name, toolInput));
+    }
+    if (coach.answer === null) throw new Error('no fake coach answer set');
+    if (coach.answer instanceof AiUnavailableError) throw coach.answer;
+    const reading = coach.answer(input);
+    onStep?.('writing');
+    onPartial({ header: reading, text: '', textDone: false });
+    let text = '';
+    for (const piece of reading.text.split(/(?<=\. )/)) {
+      if (signal?.aborted) return { reading: null, usage: coachUsage() };
+      text += piece;
+      onPartial({ header: reading, text, textDone: false });
+    }
+    return { reading: signal?.aborted ? null : reading, usage: coachUsage() };
+  };
   const clock = { now: NOW };
   const monitor = createRecordingMonitor();
   const apple: FakeApple = {
@@ -1643,7 +2206,39 @@ export async function createTestApp(options: TestAppOptions = {}) {
     exchanged: [],
     revoked: [],
   };
+  /** The work started after a response (spec 028); `settle()` waits for all of it. */
+  const background: Promise<void>[] = [];
+  async function settle() {
+    while (background.length > 0) await Promise.all(background.splice(0));
+  }
+  /** Expo's push service (spec 034): what it was sent and what it answers. */
+  const push = {
+    sent: [] as PushMessage[],
+    /** By token; a ticket when missing. */
+    answers: new Map<string, PushTicket>(),
+    /** By ticket id; no receipt yet when missing. */
+    receipts: new Map<string, string | null>(),
+    asked: [] as string[],
+    down: false,
+  };
   const deps: Deps = {
+    push:
+      options.push === false
+        ? null
+        : {
+            async send(messages) {
+              if (push.down) throw new Error('Expo push send failed with HTTP 503');
+              push.sent.push(...messages);
+              return messages.map(
+                (m) => push.answers.get(m.to) ?? { ticketId: `ticket-${push.sent.indexOf(m)}` },
+              );
+            },
+            async receipts(ids) {
+              if (push.down) throw new Error('Expo push getReceipts failed with HTTP 503');
+              push.asked.push(...ids);
+              return new Map([...push.receipts].filter(([id]) => ids.includes(id)));
+            },
+          },
     verifyToken: tokens.verifyToken,
     store,
     authAdmin,
@@ -1657,7 +2252,13 @@ export async function createTestApp(options: TestAppOptions = {}) {
     readWorkout,
     askAssistant,
     readVoiceCommand,
+    chooseMealPlan,
+    chooseWorkoutProgram,
+    explainTrainingAdaptation,
+    wordInsights,
+    findMemories,
     streamAssistant,
+    streamCoach,
     monitor,
     betaInviteOnly: options.betaInviteOnly ?? false,
     aiDailyBudgetUsd: options.aiDailyBudgetUsd ?? null,
@@ -1676,6 +2277,11 @@ export async function createTestApp(options: TestAppOptions = {}) {
           },
     assistantLabEmails: options.assistantLabEmails ?? [],
     strengthCohortSynthetic: options.strengthCohortSynthetic ?? false,
+    premiumAiAccess: options.premiumAiAccess ?? 'lab',
+    cronSecret: options.cronSecret ?? null,
+    background: (task) => {
+      background.push(task);
+    },
     now: () => clock.now,
   };
   const app = createApp({ webOrigins: ['http://localhost:8081'], version: 'test', deps, monitor });
@@ -1705,10 +2311,19 @@ export async function createTestApp(options: TestAppOptions = {}) {
     feedback,
     workout,
     assistant,
+    coach,
+    memoryModel,
     voice,
+    mealPlan,
+    workoutProgram,
+    adaptationModel,
+    insightModel,
     clock,
     monitor,
     apple,
+    push,
+    deps,
+    settle,
   };
 }
 
@@ -1999,6 +2614,7 @@ export function exerciseCatalogFixture(): Exercise[] {
     primaryMuscles,
     secondaryMuscles: [],
     equipment,
+    loadAreas: [],
     popularity,
     source: 'free-exercise-db',
   });

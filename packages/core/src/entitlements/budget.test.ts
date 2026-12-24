@@ -31,3 +31,19 @@ describe('global daily AI budget (spec 018 AC14, AC15)', () => {
     expect(budgetAlerts(1.7, 1.7, 2)).toEqual([]);
   });
 });
+
+describe('the premium share of the budget (spec 028 AC13)', () => {
+  it('stops premium calls at 75 % of the day while standard ones go on', () => {
+    expect(aiBudget(1.49, 2, 'premium')).toEqual({ allowed: true });
+    expect(aiBudget(1.5, 2, 'premium')).toEqual({ allowed: false });
+    expect(aiBudget(1.5, 2, 'standard')).toEqual({ allowed: true });
+    expect(aiBudget(1.5, 2)).toEqual({ allowed: true });
+    expect(aiBudget(1000, null, 'premium')).toEqual({ allowed: true });
+  });
+
+  it('warns once when the day crosses 75 % (premium AI paused)', () => {
+    expect(budgetAlerts(1.4, 1.5, 2)).toEqual([75]);
+    expect(budgetAlerts(1.5, 1.55, 2)).toEqual([]);
+    expect(budgetAlerts(1.4, 2, 2)).toEqual([75, 80, 100]);
+  });
+});

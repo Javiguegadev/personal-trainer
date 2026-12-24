@@ -77,7 +77,9 @@ export function plannedMealItemFromUpsert(
           ...shared,
         };
   const stored = mealItemFromRequest(upsert.id, request, food);
-  return 'error' in stored ? stored : mealItemToPlanned(stored);
+  if ('error' in stored) return stored;
+  const planned = mealItemToPlanned(stored);
+  return upsert.containerId ? { ...planned, containerId: upsert.containerId } : planned;
 }
 
 /**
@@ -91,6 +93,8 @@ export function plannedItemToUpsert(item: PlannedMealItem): PlannedMealItemUpser
     localDate: item.localDate,
     mealType: item.mealType,
     recordedAt: item.recordedAt,
+    // Only a row of a container carries it (spec 028): the API keeps a stored row's own.
+    ...(item.containerId ? { containerId: item.containerId } : {}),
   };
   const portion = itemPortion(item);
   if (item.foodId !== null && portion !== null) {
@@ -115,6 +119,7 @@ export function plannedWorkoutToUpsert(workout: PlannedWorkout): PlannedWorkoutU
     localDate: workout.localDate,
     startMinute: workout.startMinute,
     recordedAt: workout.recordedAt,
+    ...(workout.containerId ? { containerId: workout.containerId } : {}),
   };
   if (workout.kind === 'gym') {
     return {
@@ -144,6 +149,7 @@ export function plannedWorkoutFromUpsert(upsert: PlannedWorkoutUpsert): PlannedW
     localDate: upsert.localDate,
     startMinute: upsert.startMinute,
     recordedAt: upsert.recordedAt,
+    ...(upsert.containerId ? { containerId: upsert.containerId } : {}),
   };
   if (upsert.kind === 'gym') {
     return {

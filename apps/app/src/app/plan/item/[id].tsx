@@ -19,15 +19,19 @@ import { Notice } from '@/components/Notice';
 import { PortionSheet } from '@/components/PortionSheet';
 import { Screen } from '@/components/Screen';
 import { useI18n } from '@/hooks/useI18n';
+import { useMenuRemoval } from '@/hooks/useMenuRemoval';
 import { usePlanActions } from '@/hooks/usePlanActions';
+import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
 import { useToday } from '@/hooks/useToday';
 import { useFavouriteFoods, useFood, useMe, usePlan, useSetFavouriteFood } from '@/lib/api';
+import { MENU_UNDO_MS } from '@/lib/planUndo';
 
 /**
  * A planned item, opened over the tabs. On today or a past day (spec 013 AC9): the portion sheet with
  * the planned portion, "Registrar" (the portion can be changed first) and "Quitar del plan" with an
  * undo. On a future day (AC6): its portion, its meal and its day (inside the horizon) can be changed,
- * or it is removed with an undo; it cannot be logged.
+ * or it is removed with an undo; it cannot be logged. Under its day, where it came from (spec 028 AC15),
+ * and for an item of a menu, "Quitar este menú" (AC16).
  */
 export default function PlannedItemRoute() {
   const { t } = useI18n();
@@ -59,20 +63,78 @@ export default function PlannedItemRoute() {
   return <PlannedItemSheet item={item} showNumbers={showNumbers} close={close} />;
 }
 
-/** "Quitar del plan" with its undo (AC6, AC9). */
+/** "Quitar del plan" with its undo (AC6, AC9), then "Quitar este menú" for an item of a menu. */
 function RemoveButton({ item, close }: { item: PlannedMealItem; close: () => void }) {
   const { t, format } = useI18n();
   const actions = usePlanActions();
   return (
-    <Button
-      variant="secondary"
-      label={t.plan.item.remove}
-      onPress={() => {
-        actions.removeItems([item], format(t.plan.item.removed, { food: item.label }));
-        close();
-      }}
-      testID="plan-item-remove"
-    />
+    <>
+      <Button
+        variant="secondary"
+        label={t.plan.item.remove}
+        onPress={() => {
+          actions.removeItems([item], format(t.plan.item.removed, { food: item.label }));
+          close();
+        }}
+        testID="plan-item-remove"
+      />
+      <RemoveMenu item={item} close={close} />
+    </>
+  );
+}
+
+/**
+ * "Quitar este menú" (spec 028 AC16): asks first, naming how many pending meals go and the menu's days;
+ * then removes them and the menu, with 10 s to undo. Hidden when nothing of the menu is pending.
+ */
+function RemoveMenu({ item, close }: { item: PlannedMealItem; close: () => void }) {
+  const { t } = useI18n();
+  const actions = usePlanActions();
+  const removal = useMenuRemoval(item);
+  const [confirming, setConfirming] = useState(false);
+  if (!removal) return null;
+  const r = t.plan.removeMenu;
+  if (!confirming) {
+    return (
+      <Button
+        variant="ghost"
+        label={r.action}
+        onPress={() => setConfirming(true)}
+        testID="plan-item-remove-menu"
+      />
+    );
+  }
+  return (
+    <Notice tone="warning" message={removal.body} testID="plan-item-remove-menu-confirm">
+      <Button
+        variant="danger"
+        label={r.confirm}
+        onPress={() => {
+          const { changes, undo } = removal.build(new Date().toISOString());
+          actions.saveWithUndo(changes, undo, r.done, MENU_UNDO_MS);
+          close();
+        }}
+        testID="plan-item-remove-menu-yes"
+      />
+      <Button variant="ghost" label={r.cancel} onPress={() => setConfirming(false)} />
+    </Notice>
+  );
+}
+
+/** When the item is planned, and where it came from (spec 028 AC15). */
+function PlannedWhen({ item, when }: { item: PlannedMealItem; when: string }) {
+  const origin = usePlannedOrigin()(item);
+  return (
+    <>
+      <AppText tone="muted" testID="plan-item-when">
+        {when}
+      </AppText>
+      {origin ? (
+        <AppText variant="caption" tone="muted" testID="plan-item-origin">
+          {origin}
+        </AppText>
+      ) : null}
+    </>
   );
 }
 
@@ -95,9 +157,7 @@ function PlannedItemSummary({
   return (
     <Screen testID="plan-item-sheet" footer={footer}>
       <AppText variant="title">{item.label}</AppText>
-      <AppText tone="muted" testID="plan-item-when">
-        {when}
-      </AppText>
+      <PlannedWhen item={item} when={when} />
       {portionText ? <AppText tone="muted">{portionText}</AppText> : null}
       {showNumbers ? (
         <AppText weight="bold">
@@ -157,9 +217,7 @@ function PlannedItemSheet({
         onCancel={close}
         testID="plan-item-sheet"
       >
-        <AppText tone="muted" testID="plan-item-when">
-          {when}
-        </AppText>
+        <PlannedWhen item={item} when={when} />
         <RemoveButton item={item} close={close} />
       </PortionSheet>
     );
@@ -265,9 +323,7 @@ function PlannedItemEditor({
         onCancel={close}
         testID="plan-item-sheet"
       >
-        <AppText tone="muted" testID="plan-item-when">
-          {when}
-        </AppText>
+        <PlannedWhen item={item} when={when} />
         {placement}
       </PortionSheet>
     );

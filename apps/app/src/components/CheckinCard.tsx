@@ -3,7 +3,7 @@ import { checkinPrefill } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useCheckinActions } from '@/hooks/useCheckin';
+import { importedSleepOf, useCheckinActions } from '@/hooks/useCheckin';
 import { useI18n } from '@/hooks/useI18n';
 import { updateCheckinPrefs } from '@/lib/checkinPrefs';
 import { Button } from './Button';
@@ -13,7 +13,8 @@ import { CheckinForm } from './CheckinForm';
 /**
  * "¿Qué tal hoy?" on Today (spec 011 AC1–AC3): prefilled so a typical morning is one tap, "Guardar".
  * "Hoy no" hides it until the next local day and stores nothing; skipping is free (no reminder, no
- * streak).
+ * streak). A check-in the import made with only the sleep (spec 027 D3) still asks: its sleep shows
+ * as imported and "Guardar" keeps it so (AC9).
  */
 export function CheckinCard({
   checkins,
@@ -27,12 +28,22 @@ export function CheckinCard({
   const { t } = useI18n();
   const actions = useCheckinActions();
   const [answers, setAnswers] = useState(() => checkinPrefill({ checkins, today, asksShift }));
+  const own = checkins.find((checkin) => checkin.localDate === today) ?? null;
   const c = t.checkin;
   return (
     <Card title={c.title} testID="checkin-card">
-      <CheckinForm answers={answers} onChange={setAnswers} asksShift={asksShift} />
+      <CheckinForm
+        answers={answers}
+        onChange={setAnswers}
+        asksShift={asksShift}
+        importedSleep={importedSleepOf(own)}
+      />
       <View style={styles.actions}>
-        <Button label={c.save} onPress={() => actions.save(today, answers)} testID="checkin-save" />
+        <Button
+          label={c.save}
+          onPress={() => actions.save(today, answers, own)}
+          testID="checkin-save"
+        />
         <Button
           variant="ghost"
           label={c.skip}

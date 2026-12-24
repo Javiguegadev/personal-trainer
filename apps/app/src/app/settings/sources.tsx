@@ -1,5 +1,5 @@
-import { GuidelineSourceIdSchema } from '@pt/contracts';
-import { GUIDELINE_SOURCES, guidelineReference } from '@pt/core';
+import { KnowledgeSourceIdSchema } from '@pt/contracts';
+import { guidelineReference, KNOWLEDGE_SOURCES } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { openURL } from 'expo-linking';
 import { useRouter } from 'expo-router';
@@ -15,7 +15,7 @@ import { useFoodSources } from '@/lib/api';
 
 /**
  * "Fuentes de datos" (spec 005 AC3): the attribution each source's license asks for, then the sources of
- * the assistant's guidelines (spec 015 AC19).
+ * the published guidelines (spec 015 AC19, spec 033 AC16).
  */
 export default function SourcesSettingsScreen() {
   const { t, format, locale } = useI18n();
@@ -70,7 +70,8 @@ export default function SourcesSettingsScreen() {
 }
 
 /**
- * The sources of the assistant's guidelines (spec 015 AC19): each with its name, the reference, the year,
+ * The sources of the published guidelines the answers and proposals rest on (spec 015 AC19, spec 033
+ * AC16): each with its name, the reference, the year,
  * the license note and a link (the app's own rules open "¿Cómo se calcula?"). They ship with the app.
  */
 function GuidelineSources() {
@@ -84,8 +85,8 @@ function GuidelineSources() {
         {g.title}
       </AppText>
       <AppText tone="muted">{g.intro}</AppText>
-      {GuidelineSourceIdSchema.options.map((id) => {
-        const source = GUIDELINE_SOURCES[id];
+      {KnowledgeSourceIdSchema.options.map((id) => {
+        const source = KNOWLEDGE_SOURCES[id];
         const { url } = source;
         const name = g.sources[id];
         return (
