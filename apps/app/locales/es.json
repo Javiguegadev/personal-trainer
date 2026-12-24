@@ -4,6 +4,7 @@
     "NSPhotoLibraryUsageDescription": "Personal Trainer abre tus fotos solo cuando eliges la imagen de una etiqueta.",
     "NSMicrophoneUsageDescription": "Personal Trainer usa el micrófono solo mientras dictas, para escribir lo que dices.",
     "NSSpeechRecognitionUsageDescription": "Personal Trainer convierte tu voz en texto en tu móvil; el audio no se envía ni se guarda.",
-    "NSHealthShareUsageDescription": "Personal Trainer lee tu sueño, tu peso y tus entrenamientos de Salud para rellenar tu check-in, tu registro de peso y tu semana. Nunca escribe en Salud ni lee nada más."
+    "NSHealthShareUsageDescription": "Personal Trainer lee tu sueño, tu peso y tus entrenamientos de Salud para rellenar tu check-in, tu registro de peso y tu semana. Nunca escribe en Salud ni lee nada más.",
+    "NSHealthUpdateUsageDescription": "Personal Trainer solo lee de Salud y nunca escribe en ella. Apple exige este texto porque la librería de Salud que usa también permite escribir."
   }
 }
