@@ -15,7 +15,7 @@ import type {
 import { withWaterEntries, withWaterTargetChange } from '@pt/core';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
-import { waterKey } from './keys';
+import { challengesKey, waterKey } from './keys';
 import { isRejected } from './weights';
 
 export const waterKeys = {
@@ -127,7 +127,10 @@ export function registerWaterMutations(queryClient: QueryClient, api: ApiClient)
     onSettled: async () => {
       // With more writes queued, a refetch now would drop their optimistic changes for a moment.
       if (queryClient.isMutating({ mutationKey: waterKeys.mutations }) > 1) return;
-      await queryClient.invalidateQueries({ queryKey: waterKeys.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: waterKeys.all }),
+        queryClient.invalidateQueries({ queryKey: challengesKey }),
+      ]);
     },
   };
 

@@ -99,7 +99,7 @@ test.describe('drinks in millilitres (spec 020)', () => {
     // AC4: an item stored before this change, in grams, keeps its grams and its snapshot. The mock DB
     // is changed as the next page loads: the running app could save its own copy over it.
     await page.addInitScript(() => {
-      const key = 'pt.mock-db.v25';
+      const key = 'pt.mock-db.v26';
       const db = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<
         string,
         { mealItems: Record<string, unknown>[] }

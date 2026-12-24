@@ -133,6 +133,12 @@ import {
   trainingAdaptationQueryOptions,
   undoAdaptationMutationOptions,
 } from './training-adaptation';
+import {
+  challengesQueryOptions,
+  challengesSeenMutationOptions,
+  challengesSettingsMutationOptions,
+  chooseChallengeMutationOptions,
+} from './challenges';
 import { insightsQueryOptions, insightTextsMutationOptions } from './insights';
 import { meKey, strengthKey } from './keys';
 import { mealPlanSourcesState, recipeIdsOf, type MealPlanSourcesState } from './meal-plan';
@@ -941,6 +947,20 @@ export function createApiHooks(api: ApiClient) {
     /** The weekly insights (spec 035): the facts of the reviewed week and the weeks before. */
     useInsights: (today: string, options: { enabled?: boolean } = {}) =>
       useQuery({ ...insightsQueryOptions(api, today), enabled: options.enabled ?? true }),
+
+    /** The week's challenges, the achievements and the points (spec 036). Kept offline (AC16). */
+    useChallenges: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...challengesQueryOptions(api, today), enabled: options.enabled ?? true }),
+
+    /** Choosing, telling and the switch of the challenges (spec 036). They need a connection. */
+    useChallengeActions: () => {
+      const queryClient = useQueryClient();
+      return {
+        choose: useMutation(chooseChallengeMutationOptions(api, queryClient)),
+        seen: useMutation(challengesSeenMutationOptions(api, queryClient)),
+        settings: useMutation(challengesSettingsMutationOptions(api, queryClient)),
+      };
+    },
 
     /** The AI's text of the week (spec 035 AC7). Needs a connection. */
     useInsightTexts: () => {

@@ -156,6 +156,12 @@ import {
   InsightTextsRequestSchema,
   InsightWeekParamSchema,
   WeeklyInsightsQuerySchema,
+  ChallengesQuerySchema,
+  ChallengesSeenRequestSchema,
+  ChallengesSettingsSchema,
+  ChallengeWeekParamSchema,
+  ChooseChallengeRequestSchema,
+  type ChallengesResponse,
 } from '@pt/contracts';
 import {
   areasAfterProfileSave,
@@ -298,6 +304,11 @@ import {
   insightsOffered,
   insightsSlice,
   weeklyInsights,
+  challengesFrom,
+  challengesStatus,
+  daysPlannedAhead,
+  noChallenges,
+  waterCaution,
 } from '@pt/core';
 import type { z } from 'zod';
 import { ApiError, isCapRefusal, type ApiClient, type BetaRefusal } from '../client';
@@ -363,6 +374,12 @@ import {
   type MockWeeklyInsights,
 } from './insights';
 import {
+  emptyChallengeRecord,
+  exportMockChallenges,
+  readMockChallenges,
+  type MockChallengeRecord,
+} from './challenges';
+import {
   addMockProposals,
   emptyMemoryRecord,
   exportMockMemories,
@@ -399,7 +416,8 @@ export interface MockApiClientOptions {
   sentenceMs?: number;
 }
 
-interface UserRecord extends MockProRecord, MockCommunityRecord, MockMemoryRecord {
+interface UserRecord
+  extends MockProRecord, MockCommunityRecord, MockMemoryRecord, MockChallengeRecord {
   email: string | null;
   consents: ExportResponse['consents'];
   profile: Profile | null;
@@ -498,7 +516,7 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** Storage key of the mock database. The suffix changes with the shape of the stored rows (v25: spec 035). */
-export const MOCK_DB_KEY = 'pt.mock-db.v25';
+export const MOCK_DB_KEY = 'pt.mock-db.v26';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -624,6 +642,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   product_incomplete: 'The product has no usable nutrition values',
   lookup_unavailable: 'The product database did not answer, try again',
   ai_cap_reached: 'Daily limit of AI reads reached, use the search or the form instead',
+  challenge_not_available: 'This challenge can no longer be chosen',
   image_too_large: 'The image is too large',
   food_limit_reached: 'Too many foods of your own',
   feedback_unavailable: 'The daily feedback is not available for this profile',
@@ -686,6 +705,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   product_incomplete: 404,
   lookup_unavailable: 503,
   ai_cap_reached: 429,
+  challenge_not_available: 409,
   image_too_large: 413,
   food_limit_reached: 400,
   feedback_unavailable: 422,
@@ -789,6 +809,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   targetOverride: null,
   ...emptyCommunityRecord(),
   ...emptyMemoryRecord(),
+  ...emptyChallengeRecord(),
 });
 
 /** Planned items by day and time; planned sessions by day and start time, untimed last (as the API). */
@@ -1161,6 +1182,53 @@ export function createMockApiClient({
 
   const trainingManaged = (record: UserRecord) =>
     record.proLinks.some((l) => l.status === 'active' && l.scopes.includes('training'));
+
+  /** As the API's `getChallenges` (spec 036). */
+  const challengesOf = (record: UserRecord, today: string): ChallengesResponse => {
+    const { profile } = record;
+    const status = challengesStatus(profile, record.challengesEnabled, today);
+    if (status !== 'on' || !profile) return noChallenges(status);
+    const weekStart = weekStartOf(today);
+    const from = challengesFrom(weekStart);
+    const entries = liveWaterEntries(record);
+    const plannedMeals = record.plannedMealItems
+      .filter((i) => i.deletedAt === null)
+      .map(({ localDate, recordedAt }) => ({ localDate, plannedAt: recordedAt }));
+    const response = readMockChallenges(record, {
+      today,
+      at: now().toISOString(),
+      flags: profile.safetyFlags,
+      birthDate: profile.birthDate,
+      safetyEvents: record.safetyEvents,
+      logs: {
+        mealItems: live(record),
+        workouts: liveWorkouts(record),
+        plannedMeals,
+        plannedWorkouts: record.plannedWorkouts.filter((w) => w.deletedAt === null),
+        checkins: checkinsOf(record, from, addDays(weekStart, 6)),
+        water: [0, 1, 2, 3, 4].flatMap((week) =>
+          waterDayOf(record, profile, addDays(from, 7 * week + 6), today).week.map((day) => ({
+            ...day,
+            caution: waterCaution(
+              entries.filter((e) => e.localDate === day.localDate),
+              day.totalMl,
+            ),
+          })),
+        ),
+        targets: inUse(record).targets,
+      },
+      history: {
+        workoutDays: liveWorkouts(record)
+          .filter((w) => w.inputMethod !== 'health_import')
+          .map((w) => w.localDate),
+        sets: exerciseSetRows(record),
+        loggedDays: loggedDays(record, '2020-01-01', today),
+        plannedAheadDays: daysPlannedAhead(plannedMeals),
+      },
+    });
+    persist();
+    return response;
+  };
 
   const insightsView = ({ aiCalls: _, ...insights }: MockWeeklyInsights) => insights;
 
@@ -2022,6 +2090,7 @@ export function createMockApiClient({
     }
     const food = recipeAsFood(recipeId, request, built.computation, 'es');
     record.customFoods = [food, ...record.customFoods.filter((f) => f.id !== recipeId)];
+    record.firstRecipeOn ??= now().toISOString().slice(0, 10);
     record.recipeIngredients[recipeId] = built.ingredients;
     community.recipeSaved(record, recipeId);
     persist();
@@ -4232,6 +4301,52 @@ export function createMockApiClient({
       };
     },
 
+    getChallenges: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { today } = parse(ChallengesQuerySchema, query);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      return challengesOf(record, today);
+    },
+
+    chooseChallenge: async (week, body) => {
+      const { record } = await authenticateWithConsent();
+      const { weekStart } = parse(ChallengeWeekParamSchema, { weekStart: week });
+      const { kind, today } = parse(ChooseChallengeRequestSchema, body);
+      const invalid = checkClientDates({ today }, now());
+      if (invalid) throw fail('validation_error', invalid);
+      if (weekStartOf(weekStart) !== weekStart || weekStart > today) {
+        throw fail('validation_error', { weekStart: 'not_monday' });
+      }
+      const { week: current } = challengesOf(record, today);
+      if (current?.weekStart !== weekStart) throw fail('not_found');
+      const available = kind === null || current.offers.some((o) => o.kind === kind && o.available);
+      if (current.completedOn !== null || !available) throw fail('challenge_not_available');
+      record.challengeWeeks.find((w) => w.weekStart === weekStart)!.chosenKind = kind;
+      return challengesOf(record, today);
+    },
+
+    markChallengesSeen: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const seen = parse(ChallengesSeenRequestSchema, body);
+      for (const week of record.challengeWeeks) {
+        if (seen.challenges.includes(week.weekStart)) week.seen = true;
+      }
+      for (const achievement of record.achievements) {
+        if (seen.achievements.includes(achievement.code)) achievement.seen = true;
+      }
+      persist();
+    },
+
+    setChallengesSettings: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const { enabled } = parse(ChallengesSettingsSchema, body);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      record.challengesEnabled = enabled;
+      persist();
+      return { enabled };
+    },
+
     // Fixed words in place of Claude, through the same checks (spec 035 AC7 to AC10).
     writeInsightTexts: async (week, body) => {
       const { record } = await authenticateWithConsent();
@@ -4432,6 +4547,7 @@ export function createMockApiClient({
         weeklyReviews: newestReviews(record, record.weeklyReviews.length).reverse(),
         trainingAdaptations: record.trainingAdaptations.map(({ before: _, ...a }) => a),
         weeklyInsights: record.weeklyInsights.map(insightsView),
+        ...exportMockChallenges(record),
         // The raises and lifts of the soft stop, never with any text (spec 017 AC10).
         safetyEvents: record.safetyEvents,
         // The water counter (spec 023 AC13).

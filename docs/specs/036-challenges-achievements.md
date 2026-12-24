@@ -235,7 +235,7 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-24) · [x] db (`0033` on dev, 2026-12-24) · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts (2026-12-24) · [x] db (`0033` on dev, 2026-12-24) · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
   - Domain review (2026-12-24), applied before the API:
     - D1 (human): a low BMI is not offered `water_days` (it fills without feeding) and does not earn the weeks

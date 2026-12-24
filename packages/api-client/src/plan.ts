@@ -27,6 +27,7 @@ import {
 } from '@pt/core';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
+import { challengesKey } from './keys';
 import { isRejected } from './weights';
 
 export const planKeys = {
@@ -219,7 +220,10 @@ export function registerPlanMutations(queryClient: QueryClient, api: ApiClient):
       },
       onSettled: async () => {
         if (!lastInQueue()) return;
-        await queryClient.invalidateQueries({ queryKey: planKeys.plan });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: planKeys.plan }),
+          queryClient.invalidateQueries({ queryKey: challengesKey }),
+        ]);
       },
     };
   }

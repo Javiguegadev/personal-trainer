@@ -58,6 +58,9 @@ const COVERED_USER_TABLES = [
   'training_adaptations',
   // Spec 035: the weekly insights.
   'weekly_insights',
+  // Spec 036: the weekly challenges and the achievements.
+  'weekly_challenges',
+  'user_achievements',
   // Spec 017: the raises and lifts of the numbers-hidden mode.
   'safety_events',
   // Spec 018: the Apple refresh token (revoked by the API before the deletion).
@@ -931,6 +934,44 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       { ...insights, texts: insightTexts, aiCalls: 3 },
     ]);
     expect((await store.exportUser(id)).weeklyInsights).toMatchObject([{ texts: insightTexts }]);
+
+    // Spec 036: the first offers stored win, a completed challenge is final, an achievement stays once.
+    const challenges = {
+      weekStart: '2026-11-16',
+      offers: [{ kind: 'log_days' as const, usual: 2, target: 3 }],
+      rulesVersion: 'challenges-v1',
+    };
+    const reached = { weekStart: challenges.weekStart, completedOn: '2026-11-18', points: 20 };
+    await store.insertChallengeWeek(id, challenges, new Date());
+    expect(
+      await store.insertChallengeWeek(id, { ...challenges, offers: [] }, new Date()),
+    ).toMatchObject({ offers: challenges.offers, chosenKind: null, seen: false });
+    expect(await store.completeChallenge(id, { ...reached, kind: 'log_days' })).toBe(false);
+    expect(await store.chooseChallenge(id, challenges.weekStart, 'log_days')).toBe(true);
+    expect(await store.completeChallenge(id, { ...reached, kind: 'log_days' })).toBe(true);
+    expect(await store.completeChallenge(id, { ...reached, kind: 'log_days' })).toBe(false);
+    expect(await store.chooseChallenge(id, challenges.weekStart, null)).toBe(false);
+    const achievement = { code: 'challenges_1' as const, earnedOn: '2026-11-18', points: 10 };
+    await store.addAchievements(id, [achievement], new Date());
+    await store.addAchievements(id, [{ ...achievement, points: 50 }], new Date());
+    await store.markChallengesSeen(
+      id,
+      { challenges: [challenges.weekStart], achievements: ['challenges_1'] },
+      new Date(),
+    );
+    expect(await store.listChallengeWeeks(id)).toMatchObject([
+      { chosenKind: 'log_days', completedOn: '2026-11-18', points: 20, seen: true },
+    ]);
+    expect(await store.listAchievements(id)).toEqual([{ ...achievement, seen: true }]);
+    expect((await store.getAchievementHistory(id)).workoutDays.length).toBeGreaterThan(0);
+    expect(await store.listPlannedMealTimes(id, '2020-01-01', '2030-01-01')).toBeInstanceOf(Array);
+    expect(await store.getChallengesEnabled(id)).toBe(true);
+    expect(await store.setChallengesEnabled(id, false, new Date())).toBe(true);
+    expect(await store.exportUser(id)).toMatchObject({
+      weeklyChallenges: [{ ...challenges, chosenKind: 'log_days' }],
+      achievements: [achievement],
+      challengesEnabled: false,
+    });
 
     // Spec 031: the weekly proposal, its decision with the routine in one transaction, and the undo.
     const adaptation = {

@@ -24,7 +24,7 @@ import {
   markSavedInCommunity,
   type RecipePublicationState,
 } from './community-cache';
-import { communityKey, reviewKey, waterKey } from './keys';
+import { challengesKey, communityKey, reviewKey, waterKey } from './keys';
 import { cachedWeekMealItem, cancelWeekLogs, invalidateWeekLogs, setWeekMealItem } from './week';
 import { isRejected } from './weights';
 
@@ -444,6 +444,8 @@ export function registerCustomFoodMutations(queryClient: QueryClient, api: ApiCl
       queryClient.invalidateQueries({ queryKey: foodKeys.recentsAll }),
       queryClient.invalidateQueries({ queryKey: foodKeys.favouritesAll }),
       queryClient.invalidateQueries({ queryKey: foodKeys.log }),
+      // The first own recipe is an achievement (spec 036).
+      queryClient.invalidateQueries({ queryKey: challengesKey }),
       // A published recipe's edit or deletion changes the community (spec 026 AC3, AC4).
       queryClient.invalidateQueries({ queryKey: communityKey }),
     ]);

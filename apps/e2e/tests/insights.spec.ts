@@ -22,7 +22,7 @@ const NEXT_TUESDAY = new Date('2026-12-01T12:00:00+01:00');
 const REVIEWED_WEEK = '2026-11-16';
 
 /** Must match `MOCK_DB_KEY`, `MOCK_PLAN_KEY` and `MOCK_INSIGHTS_KEY` in packages/api-client/src/mock. */
-const MOCK_DB_KEY = 'pt.mock-db.v25';
+const MOCK_DB_KEY = 'pt.mock-db.v26';
 const MOCK_PLAN_KEY = 'pt.mock-plan.v1';
 const MOCK_INSIGHTS_KEY = 'pt.mock-insights.v1';
 

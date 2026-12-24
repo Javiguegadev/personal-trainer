@@ -113,6 +113,7 @@ import { FakeCommunityStore } from './fake-community-store';
 import { FakeStrengthStore } from './fake-strength-store';
 import { FakeAiJobStore } from './fake-ai-job-store';
 import { FakeAdaptationStore } from './fake-adaptation-store';
+import { FakeChallengeStore } from './fake-challenge-store';
 import { FakeInsightStore } from './fake-insight-store';
 import { FakeMemoryStore } from './fake-memory-store';
 import { FakePushStore } from './fake-push-store';
@@ -259,6 +260,10 @@ export class FakeStore implements Store {
 
   /** The weekly insights (spec 035). */
   readonly insights = new FakeInsightStore();
+  /** Challenges and achievements (spec 036). */
+  readonly challenges = new FakeChallengeStore();
+  /** The day each user created their first recipe: `CatalogFood` has no date. */
+  readonly firstRecipeOn = new Map<string, string>();
 
   /** The AI's memory (spec 032). */
   readonly memory = new FakeMemoryStore({
@@ -1503,6 +1508,7 @@ export class FakeStore implements Store {
       weeklyReviews: structuredClone(rows.weeklyReviews),
       trainingAdaptations: this.adaptations.export(userId),
       weeklyInsights: this.insights.export(userId),
+      ...this.challenges.export(userId),
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
       ...this.strength.export(userId),
@@ -1586,6 +1592,36 @@ export class FakeStore implements Store {
     this.insights.insertWeeklyInsights(...args);
   takeInsightCall: Store['takeInsightCall'] = (...args) => this.insights.takeInsightCall(...args);
   setInsightTexts: Store['setInsightTexts'] = (...args) => this.insights.setInsightTexts(...args);
+
+  getChallengesEnabled: Store['getChallengesEnabled'] = async (id) =>
+    this.users.get(id)?.profile ? this.challenges.getChallengesEnabled(id) : null;
+  setChallengesEnabled: Store['setChallengesEnabled'] = async (...args) =>
+    this.users.get(args[0])?.profile ? this.challenges.setChallengesEnabled(...args) : false;
+  listChallengeWeeks: Store['listChallengeWeeks'] = (id) => this.challenges.listChallengeWeeks(id);
+  insertChallengeWeek: Store['insertChallengeWeek'] = (...args) =>
+    this.challenges.insertChallengeWeek(...args);
+  chooseChallenge: Store['chooseChallenge'] = (...args) => this.challenges.chooseChallenge(...args);
+  completeChallenge: Store['completeChallenge'] = (...args) =>
+    this.challenges.completeChallenge(...args);
+  listAchievements: Store['listAchievements'] = (id) => this.challenges.listAchievements(id);
+  addAchievements: Store['addAchievements'] = (...args) => this.challenges.addAchievements(...args);
+  markChallengesSeen: Store['markChallengesSeen'] = (...args) =>
+    this.challenges.markChallengesSeen(...args);
+  getAchievementHistory: Store['getAchievementHistory'] = async (userId) => {
+    const rows = this.rows(userId);
+    return {
+      workoutDays: rows.workouts
+        .filter((w) => !w.deleted && w.inputMethod !== 'health_import')
+        .map((w) => w.localDate),
+      firstRecipeOn: this.firstRecipeOn.get(userId) ?? null,
+    };
+  };
+  listPlannedMealTimes: Store['listPlannedMealTimes'] = async (userId, from, to) =>
+    this.rows(userId)
+      .plannedMealItems.filter(
+        (i) => i.deletedAt === null && i.localDate >= from && i.localDate <= to,
+      )
+      .map(({ localDate, recordedAt }) => ({ localDate, plannedAt: recordedAt }));
   listMemories: Store['listMemories'] = (...args) => this.memory.listMemories(...args);
   getMemoryEnabled: Store['getMemoryEnabled'] = (id) => this.memory.getMemoryEnabled(id);
   setMemoryEnabled: Store['setMemoryEnabled'] = (...[id, enabled]) =>
@@ -1984,6 +2020,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.push.deleteUser(userId);
       store.adaptations.deleteUser(userId);
       store.insights.deleteUser(userId);
+      store.challenges.deleteUser(userId);
       store.strength.deleteUser(userId);
       // The user's foods go; other users' logs and plans keep their snapshots (spec 026 AC16).
       const own = new Set(store.extraFoods.filter((f) => f.ownerId === userId).map((f) => f.id));

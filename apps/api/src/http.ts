@@ -26,6 +26,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   product_incomplete: 'The product has no usable nutrition values',
   lookup_unavailable: 'The product database did not answer, try again',
   ai_cap_reached: 'Daily limit of label photos reached, fill in the form instead',
+  challenge_not_available: 'This challenge can no longer be chosen',
   image_too_large: 'The image is too large',
   food_limit_reached: 'Too many foods of your own',
   feedback_unavailable: 'The daily feedback is not available for this profile',

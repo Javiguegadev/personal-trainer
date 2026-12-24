@@ -57,6 +57,10 @@ import type {
   TrainingAdaptation,
   InsightTexts,
   WeeklyInsights,
+  ChallengeKind,
+  ChallengeOffer,
+  ChallengesSeenRequest,
+  UserAchievement,
   WorkPattern,
   LinkedProfessional,
   Profession,
@@ -101,6 +105,9 @@ import type {
   ExerciseSetRow,
   AdaptationDraft,
   InsightsDraft,
+  PlannedMealTime,
+  StoredAchievement,
+  StoredChallengeWeekRow,
   HealthImportPlan,
   HealthImportState,
   LoggableExercise,
@@ -958,6 +965,38 @@ export interface Store {
   takeInsightCall(userId: string, weekStart: string): Promise<boolean>;
   setInsightTexts(userId: string, weekStart: string, texts: InsightTexts): Promise<void>;
 
+  // Weekly challenges and achievements (spec 036)
+  /** "Retos y logros" (AC17); null without a profile. */
+  getChallengesEnabled(userId: string): Promise<boolean | null>;
+  /** False without a profile. */
+  setChallengesEnabled(userId: string, enabled: boolean, at: Date): Promise<boolean>;
+  /** Every stored week, newest first. */
+  listChallengeWeeks(userId: string): Promise<StoredChallenges[]>;
+  /** Stores the week's offers unless some are stored already; returns the stored ones (AC2). */
+  insertChallengeWeek(
+    userId: string,
+    week: { weekStart: string; offers: ChallengeOffer[]; rulesVersion: string },
+    at: Date,
+  ): Promise<StoredChallenges>;
+  /** Sets or drops the choice; false when the week is completed or does not exist. */
+  chooseChallenge(userId: string, weekStart: string, kind: ChallengeKind | null): Promise<boolean>;
+  /** Final (AC7): false when it was completed already or the choice is another one now. */
+  completeChallenge(
+    userId: string,
+    write: { weekStart: string; kind: ChallengeKind; completedOn: string; points: number },
+  ): Promise<boolean>;
+  listAchievements(userId: string): Promise<StoredAchievement[]>;
+  /** Stores the ones not stored yet; none is ever removed or changed (AC9). */
+  addAchievements(userId: string, achievements: UserAchievement[], at: Date): Promise<void>;
+  /**
+   * The live planned meals dated from `from` to `to` with when each was first planned: the earlier of the
+   * server's insert and the device's write, so an edit or a late sync does not move it.
+   */
+  listPlannedMealTimes(userId: string, from: string, to: string): Promise<PlannedMealTime[]>;
+  /** The whole history the achievements read, besides the sets, the plan and the logged days. */
+  getAchievementHistory(userId: string): Promise<AchievementHistory>;
+  markChallengesSeen(userId: string, seen: ChallengesSeenRequest, at: Date): Promise<void>;
+
   /** "Volver al cálculo inicial" (AC12). Returns false when the user has no profile. */
   setCalibration(userId: string, write: CalibrationWrite, at: Date): Promise<boolean>;
   /** "Borrar mis check-ins" (AC12): every live check-in becomes a tombstone. */
@@ -1302,6 +1341,16 @@ export interface StoredTrainingAdaptation extends TrainingAdaptation {
 /** Stored weekly insights (spec 035) with the AI calls made for them. */
 export interface StoredWeeklyInsights extends WeeklyInsights {
   aiCalls: number;
+}
+
+/** A stored week of challenges (spec 036): the offers, the choice and its completion. */
+export type StoredChallenges = StoredChallengeWeekRow;
+
+export interface AchievementHistory {
+  /** The days with a live workout the user logged (imported copies do not count). */
+  workoutDays: string[];
+  /** The UTC day the first own recipe was created; copies from the community do not count. */
+  firstRecipeOn: string | null;
 }
 
 /** The routine to write, only while the stored one is still the one read. */

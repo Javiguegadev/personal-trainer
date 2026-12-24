@@ -19,6 +19,8 @@ export const ApiErrorCodeSchema = z.enum([
   'product_incomplete',
   'lookup_unavailable',
   'ai_cap_reached',
+  /** Completed, reached already, or without days left (spec 036 AC4). */
+  'challenge_not_available',
   'image_too_large',
   'food_limit_reached',
   // Daily feedback (spec 008)

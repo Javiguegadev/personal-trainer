@@ -79,6 +79,8 @@ import {
   AdaptationDecisionResponseSchema,
   TrainingAdaptationResponseSchema,
   WeeklyInsightsResponseSchema,
+  ChallengesResponseSchema,
+  ChallengesSettingsSchema,
   WeeklyInsightsSchema,
   EntitlementsResponseSchema,
   FavouriteFoodsResponseSchema,
@@ -162,6 +164,11 @@ import {
   type InsightTextsRequest,
   type WeeklyInsights,
   type WeeklyInsightsQuery,
+  type ChallengesQuery,
+  type ChallengesResponse,
+  type ChallengesSeenRequest,
+  type ChallengesSettings,
+  type ChooseChallengeRequest,
   type WeeklyInsightsResponse,
   type WorkoutProgramAiSafetyResponse,
   type EntitlementsResponse,
@@ -1060,6 +1067,28 @@ export function createApiClient({
      */
     getInsights: ({ today }: WeeklyInsightsQuery): Promise<WeeklyInsightsResponse> =>
       request(`/me/insights?today=${today}`, WeeklyInsightsResponseSchema),
+
+    /** `GET /me/challenges` (spec 036): the first read of a week stores its challenges. */
+    getChallenges: ({ today }: ChallengesQuery): Promise<ChallengesResponse> =>
+      request(`/me/challenges?today=${today}`, ChallengesResponseSchema),
+
+    /** `PUT /me/challenges/:weekStart` (spec 036 AC3): null drops the choice. */
+    chooseChallenge: (
+      weekStart: string,
+      body: ChooseChallengeRequest,
+    ): Promise<ChallengesResponse> =>
+      request(`/me/challenges/${weekStart}`, ChallengesResponseSchema, {
+        method: 'PUT',
+        json: body,
+      }),
+
+    markChallengesSeen: async (body: ChallengesSeenRequest): Promise<void> => {
+      await send('/me/challenges/seen', { method: 'POST', json: body });
+    },
+
+    /** "Retos y logros" (spec 036 AC17). */
+    setChallengesSettings: (body: ChallengesSettings): Promise<ChallengesSettings> =>
+      request('/me/challenges/settings', ChallengesSettingsSchema, { method: 'PUT', json: body }),
 
     /** `POST /me/insights/:weekStart/texts` (spec 035 AC7): without texts when the AI fails (AC8). */
     writeInsightTexts: (weekStart: string, body: InsightTextsRequest): Promise<WeeklyInsights> =>

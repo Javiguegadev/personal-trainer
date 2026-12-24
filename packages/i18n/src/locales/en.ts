@@ -4141,6 +4141,7 @@ export const en: DeepStringRecord<typeof es> = {
     memory_not_allowed: "I can't remember this.",
     adaptation_decided: 'You had already decided on this proposal.',
     adaptation_stale: 'Your routine has changed since the proposal.',
+    challenge_not_available: 'That challenge can no longer be chosen.',
     internal_error: 'Something went wrong on the server. Please try again.',
     server_busy: 'The server is very busy right now. Try again in a few seconds.',
     network: 'No connection to the server. Check your network.',

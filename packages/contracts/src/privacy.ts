@@ -10,6 +10,7 @@ import { ExportedPlanSchema } from './plan';
 import { ExportedAiJobSchema } from './ai-jobs';
 import { ExportedMemorySchema } from './memory';
 import { WeeklyReviewSchema } from './review';
+import { ExportedWeeklyChallengeSchema, UserAchievementSchema } from './challenges';
 import { WeeklyInsightsSchema } from './insights';
 import { SafetyEventSchema } from './safety';
 import { ExportedTrainingAdaptationSchema } from './training-adaptation';
@@ -72,6 +73,10 @@ export const ExportResponseSchema = z.object({
   trainingAdaptations: z.array(ExportedTrainingAdaptationSchema),
   /** The weekly insights with their numbers and texts, oldest first (spec 035 AC16). */
   weeklyInsights: z.array(WeeklyInsightsSchema),
+  /** The weekly challenges, the achievements and "Retos y logros" (spec 036 AC18). */
+  weeklyChallenges: z.array(ExportedWeeklyChallengeSchema),
+  achievements: z.array(UserAchievementSchema),
+  challengesEnabled: z.boolean(),
   /** When the numbers-hidden mode was raised and lifted, oldest first (spec 017 AC10). */
   safetyEvents: z.array(SafetyEventSchema),
   /** The water counter, deleted entries included with their date (spec 023 AC13). */

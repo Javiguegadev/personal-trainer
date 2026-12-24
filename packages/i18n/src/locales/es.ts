@@ -4181,6 +4181,7 @@ export const es = {
     memory_not_allowed: 'Esto no lo puedo recordar.',
     adaptation_decided: 'Ya habías decidido sobre esta propuesta.',
     adaptation_stale: 'Tu rutina ha cambiado desde la propuesta.',
+    challenge_not_available: 'Ese reto ya no se puede elegir.',
     internal_error: 'Algo ha fallado en el servidor. Vuelve a intentarlo.',
     server_busy: 'El servidor está muy ocupado ahora mismo. Vuelve a intentarlo en unos segundos.',
     network: 'No hay conexión con el servidor. Comprueba tu red.',
