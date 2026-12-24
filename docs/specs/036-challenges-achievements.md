@@ -34,7 +34,7 @@ target is **usual + 1**, between the minimum and the maximum of the table.
 | `plan_done`    | planned sessions done, on any day of the week               | 2 to 5, see below | "Haz 3 de los entrenos que tienes previstos."          |
 | `protein_days` | days that reach the protein target                          | 2 to 5            | "Llega a tu proteína 4 días. Lo habitual en ti son 3." |
 | `fiber_days`   | days that reach the fibre target                            | 2 to 5            | "Llega a tu fibra 3 días."                             |
-| `water_days`   | days that reach the water target                            | 2 to 5            | "Llega a tu agua 4 días."                              |
+| `water_days`   | days that reach the water target, without its caution (D3)  | 2 to 5            | "Llega a tu agua 4 días."                              |
 | `plan_meals`   | days with a meal planned before that day                    | 2 to 5            | "Deja pensada una comida para 3 días."                 |
 | `log_days`     | days with food logged                                       | 3 to 5            | "Anota lo que comes 4 días."                           |
 | `checkin_days` | days with a check-in the user saved (not an imported night) | 3 to 5            | "Cuéntanos cómo has dormido 4 días."                   |
@@ -99,7 +99,8 @@ target is **usual + 1**, between the minimum and the maximum of the table.
 - **AC5** — Given a chosen challenge, when a log, a session, water, a check-in or a planned meal is saved, changed
   or deleted, then its progress is right on Progress and Today without reopening the app. _(free)_
 - **AC6** — Given `plan_done`, then its target never exceeds the sessions planned at that moment nor 5; a
-  workout outside the plan does not count, and one done on another day of the week does. _(free)_
+  workout outside the plan does not count, and one done on another day of the week does. A day counts at most
+  the sessions planned for it, and at least one (D2). _(free)_
 - **AC7** — Given the count reaches the target, then the challenge is completed once, gives 20 points, and a toast
   says it ("Reto conseguido: 4 días con tu proteína. +20 puntos"). Deleting a log later changes nothing. _(free)_
 - **AC8** — Given a week that ends without reaching it, then no screen, toast or notice mentions it. Given a log of
@@ -130,11 +131,11 @@ target is **usual + 1**, between the minimum and the maximum of the table.
   | `pregnancy`                                | `plan_done`, `protein_days`, `fiber_days`, `water_days` |
   | `medical_condition`                        | `plan_done`, `protein_days`, `fiber_days`, `water_days` |
   | `injury`, `high_training_load`             | `plan_done`                                             |
-  | `low_bmi`, `low_target_bmi`                | `plan_done`, `fiber_days`, `log_days`                   |
+  | `low_bmi`, `low_target_bmi`                | `plan_done`, `fiber_days`, `water_days`, `log_days`     |
   | no water target for any reason of spec 023 | `water_days`                                            |
 
-  With any flag that removes `plan_done`, the achievements by days of training are not earned either; those
-  already stored stay.
+  With any flag that removes `plan_done`, the achievements by days of training and by records are not earned
+  either; with one that removes `log_days`, nor are those by weeks logged. Those already stored stay (D1).
 
 - **AC15** — Given targets set by a linked professional (spec 022), then the challenges use those. The professional
   sees no challenge, point or achievement. _(free)_
@@ -234,5 +235,22 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-24) · [x] db (`0033` on dev, 2026-12-24) · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts (2026-12-24) · [x] db (`0033` on dev, 2026-12-24) · [x] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:
+  - Domain review (2026-12-24), applied before the API:
+    - D1 (human): a low BMI is not offered `water_days` (it fills without feeding) and does not earn the weeks
+      logged; the flags that stop `plan_done` stop the records too. The live session still celebrates a record.
+    - D2 (human): missed sessions crammed into one day do not all count (AC6).
+    - D3 (human): a day with the water caution of spec 023 AC10 does not count.
+    - D4: what was reached while a safety rule or the switch kept the challenges away, or before last week, is told
+      in the one line of AC10, without a toast.
+    - D5: a meal counts as planned when it was first planned: editing it on its day changes nothing. The day is the
+      UTC one, so in the Americas a meal planned in the evening for the next day does not count (no time zone stored).
+    - D6: for `plan_meals`, `log_days` and `checkin_days`, a week without any is a 0 once the user has started; the
+      usual is the lower middle value of the weeks.
+    - D7: a completion is never dated in the future, and none is accepted after the end of the next week.
+  - D8: at most one offer per area (training: `plan_done`; habits: `water_days`, `checkin_days`; food: the rest), so
+    three only appear with a plan; a new account gets its three whatever their area.
+  - D9: a session logged apart from the plan, of the same kind on its day, does the planned one (as spec 035 D9).
+  - D10: imported workouts give no achievement by days (spec 027 D18), and a recipe copied from the community is not
+    the user's first one.

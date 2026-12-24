@@ -28,6 +28,28 @@ export function plannedWorkoutStatus<
   }));
 }
 
+/**
+ * Each planned session done, with its workout, over a few weeks of logs (specs 035 D9 and 036 AC6): the
+ * workout that points at it, on any day; else one logged apart from the plan (by voice, imported) of the
+ * same kind on its day, each counted once.
+ */
+export function doneSessions<
+  P extends Pick<PlannedWorkout, 'id' | 'localDate' | 'kind'>,
+  W extends Pick<Workout, 'localDate' | 'kind' | 'plannedWorkoutId'>,
+>(planned: readonly P[], workouts: readonly W[]): Map<string, W> {
+  const done = new Map<string, W>();
+  for (const { planned: p, done: workout } of plannedWorkoutStatus(planned, workouts)) {
+    if (workout) done.set(p.id, workout);
+  }
+  const apart = workouts.filter((w) => w.plannedWorkoutId === null);
+  for (const p of planned) {
+    if (done.has(p.id)) continue;
+    const at = apart.findIndex((w) => w.localDate === p.localDate && w.kind === p.kind);
+    if (at >= 0) done.set(p.id, apart.splice(at, 1)[0]!);
+  }
+  return done;
+}
+
 /** The planned sessions no live workout does (AC17). */
 export function pendingPlannedWorkouts<P extends { id: string }>(
   planned: readonly P[],

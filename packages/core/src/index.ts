@@ -81,6 +81,8 @@ export * from './plan/program-placements';
 export * from './plan/status';
 export * from './review/review';
 export * from './review/show';
+export * from './challenges/challenges';
+export * from './challenges/achievements';
 export * from './insights/insights';
 export * from './insights/texts';
 export * from './streak/streak';

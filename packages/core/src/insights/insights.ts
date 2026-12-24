@@ -20,6 +20,7 @@ import { fullDays } from '../coach/stats';
 import { addDays, computeAge, isoWeekday, weekStartOf } from '../dates';
 import { dailyTotals } from '../food/nutrition';
 import { isPassageWithheld, knowledgePassage } from '../knowledge/corpus';
+import { doneSessions } from '../plan/status';
 import { roundTo } from '../units';
 
 /**
@@ -259,20 +260,10 @@ function planWeekday(ctx: Context): Looked {
   const { input } = ctx;
   if (asksShift(input.profile.week.workPattern)) return NOT_ENOUGH;
   const { minPlanned, doneShare, restShare } = R.planWeekday;
-  // A session done on another day is done: the workout points at it
-  const doneIds = new Set<string | null>(input.workouts.map((w) => w.plannedWorkoutId));
-  // So is one logged apart from the plan (by voice, imported): the same kind on its day, each counted once
-  const apart = input.workouts.filter((w) => w.plannedWorkoutId === null);
-  for (const planned of input.plannedWorkouts) {
-    if (doneIds.has(planned.id)) continue;
-    const at = apart.findIndex((w) => w.localDate === planned.localDate && w.kind === planned.kind);
-    if (at < 0) continue;
-    apart.splice(at, 1);
-    doneIds.add(planned.id);
-  }
+  const done = doneSessions(input.plannedWorkouts, input.workouts);
   const tally = (rows: typeof input.plannedWorkouts) => ({
     planned: rows.length,
-    done: rows.filter((p) => doneIds.has(p.id)).length,
+    done: rows.filter((p) => done.has(p.id)).length,
   });
   const days = WEEKDAYS.flatMap((weekday) => {
     const isDay = (p: { localDate: string }) => isoWeekday(p.localDate) === weekday;
