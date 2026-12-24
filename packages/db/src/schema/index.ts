@@ -4,6 +4,7 @@
  */
 export * from './enums';
 export * from './profiles';
+export * from './challenges';
 export * from './insights';
 export * from './lifestyle';
 export * from './body';

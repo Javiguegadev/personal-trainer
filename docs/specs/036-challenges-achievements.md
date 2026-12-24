@@ -234,5 +234,5 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-24) · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts (2026-12-24) · [x] db (`0033` on dev, 2026-12-24) · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
 - Decisions taken during implementation:

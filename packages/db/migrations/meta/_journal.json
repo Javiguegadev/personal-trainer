@@ -232,6 +232,13 @@
       "when": 1798050896947,
       "tag": "0032_weekly_insights",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798128205555,
+      "tag": "0033_challenges",
+      "breakpoints": true
     }
   ]
 }
