@@ -15,6 +15,7 @@ export * from './feedback';
 export * from './food';
 export * from './health';
 export * from './health-import';
+export * from './challenges';
 export * from './insights';
 export * from './knowledge';
 export * from './meal-draft';
