@@ -198,16 +198,21 @@ export async function hasSavedAccount(page: Page): Promise<boolean> {
   );
 }
 
-/** True once the queue of offline writes is saved on the device (about a second after a change). */
-export async function hasSavedWrites(page: Page): Promise<boolean> {
+/** How many offline writes are saved on the device (about a second after each change). */
+export async function savedWrites(page: Page): Promise<number> {
   return page.evaluate(() =>
-    Object.keys(localStorage).some(
-      (key) =>
-        key.startsWith('pt.query-cache.') &&
-        (localStorage.getItem(key) ?? '').includes('"mutations":[{'),
-    ),
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('pt.query-cache.'))
+      .reduce((sum, key) => {
+        const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as {
+          clientState?: { mutations: unknown[] };
+        };
+        return sum + (saved.clientState?.mutations.length ?? 0);
+      }, 0),
   );
 }
+
+export const hasSavedWrites = async (page: Page): Promise<boolean> => (await savedWrites(page)) > 0;
 
 /**
  * A JPEG drawn in the page: big enough to be a real photo for the mock (a label, a plate), or a few

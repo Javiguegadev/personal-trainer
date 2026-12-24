@@ -11,6 +11,7 @@ import {
 import { checkinKeys, registerCheckinMutations, type SaveCheckinVariables } from './checkins';
 import { isApiError } from './client';
 import { challengesKey, reviewKey } from './keys';
+import { MOCK_DB_KEY } from './mock/backend';
 import { registerPlanMutations } from './plan';
 import { reviewHistory } from './test/review-history';
 import { registerWaterMutations, waterKeys } from './water';
@@ -81,6 +82,15 @@ describe('the weekly challenges in the mock', () => {
     expect((await t.h.api().exportData()).weeklyChallenges).toMatchObject([
       { weekStart: WEEK, completedOn: day(2), points: 20 },
     ]);
+  });
+
+  it('keeps what a test wrote in the storage while a read was on its way', async () => {
+    const t = await setup();
+    const api = t.h.api();
+    const seeded = t.h.storage.getItem(MOCK_DB_KEY)!.replace('ana@example.com', 'eva@example.com');
+    t.h.storage.setItem(MOCK_DB_KEY, seeded);
+    expect((await api.getChallenges({ today: WEEK })).week!.offers).toHaveLength(3);
+    expect(t.h.storage.getItem(MOCK_DB_KEY)).toBe(seeded);
   });
 
   it('refuses a choice out of days, and reads the week again', async () => {

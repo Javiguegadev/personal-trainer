@@ -868,6 +868,11 @@ export function createMockApiClient({
     storage?.setItem(MOCK_DB_KEY, next);
     written = next;
   };
+  /** For what a read stores: left for the next one when a test has written since, to keep its rows. */
+  const persistRead = () => {
+    const stored = storage?.getItem(MOCK_DB_KEY) ?? null;
+    if (stored === null || stored === written) persist();
+  };
   const wait = () =>
     latencyMs > 0
       ? new Promise<void>((resolve) => setTimeout(resolve, latencyMs))
@@ -1226,7 +1231,7 @@ export function createMockApiClient({
         plannedAheadDays: daysPlannedAhead(plannedMeals),
       },
     });
-    persist();
+    persistRead();
     return response;
   };
 
@@ -4323,6 +4328,7 @@ export function createMockApiClient({
       const available = kind === null || current.offers.some((o) => o.kind === kind && o.available);
       if (current.completedOn !== null || !available) throw fail('challenge_not_available');
       record.challengeWeeks.find((w) => w.weekStart === weekStart)!.chosenKind = kind;
+      persist();
       return challengesOf(record, today);
     },
 
