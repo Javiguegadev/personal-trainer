@@ -13,6 +13,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { ProgressReview } from '@/components/ProgressReview';
 import { Screen } from '@/components/Screen';
 import { TrendSummary } from '@/components/TrendSummary';
+import { WeeklyChallenge } from '@/components/WeeklyChallenge';
 import { WeightChart } from '@/components/WeightChart';
 import { WeightList } from '@/components/WeightList';
 import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNotices';
@@ -27,7 +28,7 @@ const RANGES = ['30', '90', '365'] as const;
 type Range = (typeof RANGES)[number];
 
 /**
- * Progress (spec 003 AC14–AC17, AC24): the logging streak and the weekly review (spec 014 AC9), chart,
+ * Progress (spec 003 AC14–AC17, AC24): the logging streak and the weekly review (spec 014 AC9), the week's challenge (spec 036), chart,
  * trend and the list of entries.
  */
 export default function ProgressScreen() {
@@ -125,12 +126,13 @@ function Progress({ profile }: { profile: Profile }) {
   }
 
   return (
-    <Screen testID="progress-screen" floating={<VoiceButton />} footer={tabToasts ?? undefined}>
+    <Screen testID="progress-screen" floating={<VoiceButton />} footer={tabToasts}>
       <AppText variant="title">{p.title}</AppText>
       <OfflineBanner />
       <WeightRejectedNotice />
       <TargetsChangeNotice withSafety />
       <ProgressReview today={today} />
+      <WeeklyChallenge />
       {body}
     </Screen>
   );

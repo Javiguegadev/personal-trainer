@@ -290,6 +290,13 @@ describe('checkinDue (spec 011 AC1)', () => {
     expect(checkinDue({ ...base, today: '2026-11-26', activities: [gymWithoutDays] })).toBe(true);
   });
 
+  it('is due every day with its challenge chosen, until answered or skipped (spec 036)', () => {
+    const rest = { ...base, activities: [], challenge: true };
+    expect(checkinDue(rest)).toBe(true);
+    expect(checkinDue({ ...rest, hasCheckin: true })).toBe(false);
+    expect(checkinDue({ ...rest, skippedOn: TODAY })).toBe(false);
+  });
+
   it('is not due once today has a check-in or "Hoy no" was tapped today', () => {
     expect(checkinDue({ ...base, hasCheckin: true })).toBe(false);
     expect(checkinDue({ ...base, skippedOn: TODAY })).toBe(false);

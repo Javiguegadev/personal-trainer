@@ -1,5 +1,6 @@
 import type { Profile } from '@pt/contracts';
 import { asksShift, checkinAnswered, checkinDue, dayNotices } from '@pt/core';
+import { useChallengeState } from '@/hooks/useChallengeState';
 import { importedSleepOf, useTodayPlan, useTodayReadiness } from '@/hooks/useCheckin';
 import { useCheckinPrefs } from '@/lib/checkinPrefs';
 import { profileActivities, profileWeek } from '@/lib/week';
@@ -17,6 +18,7 @@ export function TodayCheckin({ profile }: { profile: Profile }) {
   const { checkin, readiness, checkins, today, settled } = useTodayReadiness();
   const prefs = useCheckinPrefs();
   const plan = useTodayPlan(profile);
+  const { week } = useChallengeState();
   if (!settled) return null;
 
   const { workPattern } = profileWeek(profile);
@@ -27,6 +29,7 @@ export function TodayCheckin({ profile }: { profile: Profile }) {
     workPattern,
     hasCheckin: checkinAnswered(checkin ?? undefined),
     skippedOn: prefs.skippedOn,
+    challenge: week?.chosen?.kind === 'checkin_days' && week.completedOn === null,
   });
   const notices = dayNotices({ date: today, plannedActivities: activities, checkins });
 

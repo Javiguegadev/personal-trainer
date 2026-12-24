@@ -83,9 +83,27 @@ function FoodLog({
   const planActions = usePlanActions();
   const undo = useFoodUndo();
   const planUndo = usePlanUndo();
-  const tabToasts = useTabToasts();
   const [day, setDay] = useState(today);
   const f = t.food;
+  const toasts = useTabToasts(
+    undo ? (
+      <UndoToast
+        message={
+          undo.kind === 'deleted'
+            ? format(f.item.deleted, { food: undo.item.label })
+            : format(undo.kind === 'added' ? f.item.added : f.item.repeated, {
+                count:
+                  undo.items.length === 1
+                    ? f.foodsOne
+                    : format(f.foodsOther, { count: String(undo.items.length) }),
+              })
+        }
+        onUndo={() => actions.undo(undo)}
+      />
+    ) : planUndo ? (
+      <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
+    ) : null,
+  );
 
   const showNumbers = showsFoodNumbers(profile.safetyFlags);
   const items = log.data ?? [];
@@ -178,30 +196,7 @@ function FoodLog({
   }
 
   return (
-    <Screen
-      testID="food-screen"
-      floating={<VoiceButton />}
-      footer={
-        tabToasts ??
-        (undo ? (
-          <UndoToast
-            message={
-              undo.kind === 'deleted'
-                ? format(f.item.deleted, { food: undo.item.label })
-                : format(undo.kind === 'added' ? f.item.added : f.item.repeated, {
-                    count:
-                      undo.items.length === 1
-                        ? f.foodsOne
-                        : format(f.foodsOther, { count: String(undo.items.length) }),
-                  })
-            }
-            onUndo={() => actions.undo(undo)}
-          />
-        ) : planUndo ? (
-          <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
-        ) : undefined)
-      }
-    >
+    <Screen testID="food-screen" floating={<VoiceButton />} footer={toasts}>
       <View style={styles.titleRow}>
         <AppText variant="title" style={styles.title}>
           {f.title}

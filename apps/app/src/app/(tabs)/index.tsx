@@ -7,6 +7,7 @@ import { AppText } from '@/components/AppText';
 import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { CalibrationNotice } from '@/components/CalibrationNotice';
+import { ChallengeLine } from '@/components/ChallengeLine';
 import { CheckinRejectedNotice } from '@/components/CheckinRejectedNotice';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
 import { HealthTodayCard } from '@/components/HealthTodayCard';
@@ -50,7 +51,7 @@ import { setTodayView, useTodayView, type TodayView } from '@/lib/todayView';
  * switches to the week view (spec 010 AC7), remembered on the device. The day view opens with the
  * weekly review while it waits for a decision (spec 014 AC1). The water card follows the targets (spec
  * 023 AC5). Pulling down reads Apple Health or Health Connect and refetches what the screen shows
- * (spec 027 AC4); a one-time card offers to connect them.
+ * (spec 027 AC4); the week's challenge shows once chosen (spec 036); a one-time card offers to connect them.
  */
 export default function TodayScreen() {
   const { t, locale } = useI18n();
@@ -59,7 +60,13 @@ export default function TodayScreen() {
   const view = useTodayView();
   const planActions = usePlanActions();
   const planUndo = usePlanUndo();
-  const tabToasts = useTabToasts();
+  // A voice command's undo and new records (spec 021 AC18, spec 024 AC4); "Planificar con mi rutina" and
+  // "Copiar semana" close onto the week view (spec 013 AC11, AC21).
+  const toasts = useTabToasts(
+    planUndo ? (
+      <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
+    ) : null,
+  );
   const router = useRouter();
   const queryClient = useQueryClient();
   if (!me.data?.profile) return <BlockingState />;
@@ -77,14 +84,7 @@ export default function TodayScreen() {
           queryClient.refetchQueries({ type: 'active' }),
         ])
       }
-      footer={
-        // A voice command's undo and new records (spec 021 AC18, spec 024 AC4); "Planificar con mi
-        // rutina" and "Copiar semana" close onto the week view (spec 013 AC11, AC21).
-        tabToasts ??
-        (planUndo ? (
-          <UndoToast message={planUndo.message} onUndo={() => planActions.undo(planUndo)} />
-        ) : undefined)
-      }
+      footer={toasts}
     >
       <View style={styles.header}>
         <View style={styles.headerText}>
@@ -133,6 +133,7 @@ export default function TodayScreen() {
           <NotificationsTodayCard profile={profile} />
           <TodayReview profile={profile} today={today} />
           <TrainingAdaptationCard profile={profile} />
+          <ChallengeLine />
           <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />
           <SafetyNotices
             notices={notices}

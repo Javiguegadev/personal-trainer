@@ -146,6 +146,8 @@ export const {
   useReview,
   useDecideReview,
   useInsights,
+  useChallenges,
+  useChallengeActions,
   useInsightTexts,
   useTrainingAdaptation,
   useExplainAdaptation,

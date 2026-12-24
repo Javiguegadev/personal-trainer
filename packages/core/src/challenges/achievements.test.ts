@@ -2,7 +2,7 @@ import { ACHIEVEMENTS, type AchievementCode, type SafetyFlag } from '@pt/contrac
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../dates';
 import type { ExerciseSetRow } from '../training/bests';
-import { earnedAchievements, type AchievementsInput } from './achievements';
+import { achievementsLeft, earnedAchievements, type AchievementsInput } from './achievements';
 
 const START = '2026-01-05'; // a Monday
 const day = (n: number) => addDays(START, n);
@@ -38,6 +38,19 @@ const lift = (exerciseId: string, localDate: string, weightKg: number, n = 1): E
     durationS: null,
     distanceM: null,
   } as ExerciseSetRow['set'],
+});
+
+describe('achievementsLeft (spec 036 AC11, AC14)', () => {
+  it('lists what is not reached, without what a flag stops', () => {
+    const left = achievementsLeft([{ code: 'first_workout' }], []);
+    expect(left).toHaveLength(Object.keys(ACHIEVEMENTS).length - 1);
+    expect(left).not.toContain('first_workout');
+    const areas = (flag: SafetyFlag) => [
+      ...new Set(achievementsLeft([], [flag]).map((code) => ACHIEVEMENTS[code].area)),
+    ];
+    expect(areas('pregnancy')).toEqual(['constancy', 'kitchen', 'challenges']);
+    expect(areas('low_bmi')).toEqual(['kitchen', 'challenges']);
+  });
 });
 
 describe('earnedAchievements (spec 036 AC9)', () => {

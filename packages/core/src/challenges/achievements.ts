@@ -78,16 +78,28 @@ function plannedWeekDates(days: readonly string[]): string[] {
   );
 }
 
+/** The flags that take a challenge away stop its achievements too; the stored ones stay (AC14). */
+const achievementAllowed = (code: AchievementCode, flags: readonly SafetyFlag[]): boolean => {
+  const { area } = ACHIEVEMENTS[code];
+  if (area === 'training' || area === 'strength') return challengeAllowed('plan_done', flags);
+  return area !== 'constancy' || challengeAllowed('log_days', flags);
+};
+
+/** What is left to reach, without what a flag stops: the screen never asks for it (AC11, AC14). */
+export const achievementsLeft = (
+  earned: readonly Pick<UserAchievement, 'code'>[],
+  flags: readonly SafetyFlag[],
+): AchievementCode[] =>
+  AchievementCodeSchema.options.filter(
+    (code) => !earned.some((e) => e.code === code) && achievementAllowed(code, flags),
+  );
+
 /** Every achievement reached by `today`, the oldest first (AC9). */
 export function earnedAchievements(input: AchievementsInput): UserAchievement[] {
   const past = (dates: readonly string[]) => dates.filter((d) => d <= input.today);
-  // The flags that take a challenge away stop its achievements too; the stored ones stay (AC14)
-  const trains = challengeAllowed('plan_done', input.flags);
-  const training = trains ? past(distinct(input.workoutDays)) : [];
-  const records = trains ? past(firstRecordDates(input.sets)) : [];
-  const weeks = challengeAllowed('log_days', input.flags)
-    ? past(loggedWeekDates(input.loggedDays))
-    : [];
+  const training = past(distinct(input.workoutDays));
+  const records = past(firstRecordDates(input.sets));
+  const weeks = past(loggedWeekDates(input.loggedDays));
   const recipes = past(input.firstRecipeOn ? [input.firstRecipeOn] : []);
   const plannedWeeks = past(plannedWeekDates(input.plannedAheadDays));
   const challenges = past([...input.challengesOn].sort());
@@ -107,6 +119,7 @@ export function earnedAchievements(input: AchievementsInput): UserAchievement[] 
     }
   };
   return AchievementCodeSchema.options
+    .filter((code) => achievementAllowed(code, input.flags))
     .flatMap((code) => {
       const { count, points } = ACHIEVEMENTS[code];
       const earnedOn = reached(code)[count - 1];

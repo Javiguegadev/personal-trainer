@@ -286,7 +286,8 @@ export function trainingPlannedOn(
 
 /**
  * Whether Today shows the check-in card (AC1): only when it can change something today (ADR 003),
- * that is training planned or a shift to tell, and only until it is saved or "Hoy no" is tapped.
+ * that is training planned, a shift to tell or the week's challenge chosen (spec 036 D11), and only until it is
+ * saved or "Hoy no" is tapped.
  */
 export function checkinDue(input: {
   today: string;
@@ -295,10 +296,14 @@ export function checkinDue(input: {
   hasCheckin: boolean;
   /** The day "Hoy no" was last tapped (device storage). */
   skippedOn: string | null;
+  /** The user chose the challenge of telling how they are. */
+  challenge?: boolean;
 }): boolean {
   if (input.hasCheckin || input.skippedOn === input.today) return false;
   return (
-    asksShift(input.workPattern) || trainingPlannedOn(input.activities, isoWeekday(input.today))
+    input.challenge === true ||
+    asksShift(input.workPattern) ||
+    trainingPlannedOn(input.activities, isoWeekday(input.today))
   );
 }
 

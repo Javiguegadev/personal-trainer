@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { ChallengesSetting } from '@/components/ChallengesSetting';
 import { Checkbox } from '@/components/Checkbox';
 import { ChoiceGroup } from '@/components/ChoiceGroup';
 import { Notice } from '@/components/Notice';
@@ -24,7 +25,7 @@ import { setSpeakSummary, useSpeakSummary } from '@/lib/voicePrefs';
 /**
  * Profile tab (spec 003 AC2, AC22): the profile form, "Lo que sé de ti" (spec 014 AC11), privacy,
  * data sources (spec 005 AC3), "Salud conectada" (spec 027), "Notificaciones" (spec 034), appearance (system, light or dark, per device), "Leer el resumen en voz
- * alta" where the phone can listen (spec 021 AC16, per device), "Mis profesionales" and the
+ * alta" where the phone can listen (spec 021 AC16, per device), "Retos y logros" (spec 036), "Mis profesionales" and the
  * professional side (spec 022 AC1–AC3), the alias of the community (spec 026), the beta plan (spec 028
  * AC12) and sign out. Signing out deletes the
  * queue of writes, so with writes waiting it asks first and says how many would be lost.
@@ -46,7 +47,7 @@ export default function ProfileTabScreen() {
   const p = t.profileTab;
 
   return (
-    <Screen testID="profile-tab-screen" floating={<VoiceButton />} footer={tabToasts ?? undefined}>
+    <Screen testID="profile-tab-screen" floating={<VoiceButton />} footer={tabToasts}>
       <AppText variant="title">{p.title}</AppText>
       {/* From the cache; nothing while it loads (spec 028 AC12). */}
       {entitlements.data ? (
@@ -132,6 +133,7 @@ export default function ProfileTabScreen() {
           </AppText>
         </View>
       ) : null}
+      <ChallengesSetting />
       {confirming && pending > 0 ? (
         <Notice
           tone="warning"

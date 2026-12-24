@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { BlockingState } from '@/components/BlockingState';
+import { ChallengeEvents } from '@/components/ChallengeEvents';
 import { EntitlementsRefresh } from '@/components/EntitlementsRefresh';
 import { HealthSync } from '@/components/HealthSync';
 import { NotificationEvents, Notifications } from '@/components/Notifications';
@@ -139,6 +140,7 @@ function RootNavigator() {
           <Stack.Screen name="training/routine/new" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="review" />
+          <Stack.Screen name="achievements" />
           <Stack.Screen name="ask" />
           <Stack.Screen name="voice" options={{ presentation: 'modal' }} />
           <Stack.Screen name="day/[date]" />
@@ -162,6 +164,8 @@ function RootNavigator() {
       {ready ? <HealthSync /> : null}
       {/* What the beta plan allows today (spec 028 AC10). */}
       {ready ? <EntitlementsRefresh /> : null}
+      {/* A completed challenge and the new achievements, told once (spec 036). */}
+      {ready ? <ChallengeEvents /> : null}
       {/* The phone's notices and the one that was tapped (spec 034). */}
       <NotificationEvents />
       {ready ? <Notifications /> : null}
