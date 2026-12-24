@@ -101,6 +101,7 @@ Exit criterion (BLUEPRINT §7): a weekly summary is generated for all test users
   the corpus outgrows it; pgvector (BLUEPRINT §4) only when retrieval needs it. Decided in 029.
 - **D5. E8 before E6?** ADR 003 keeps E7 → E6 → E8. Recommended: 034 notifications may go earlier;
   035 and 036 after E7.
+  **Changed in spec 036 (2026-12-24):** no AI in the challenges; `core` picks them and the texts are fixed.
 - **D6. Background health sync.** Recommended: no in 027 (sync on open); background delivery in a later
   spec if users ask.
 - **D7. First import window.** Recommended: the last 28 days (covers the two-week window of the weekly

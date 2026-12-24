@@ -116,7 +116,7 @@ Dependency rules are unchanged and enforced by ESLint: `core` is pure, `contract
 | AI memory               | The AI proposes facts worth remembering; the user confirms, edits or deletes them                   | Calling feature | §10          | §10                              |
 | **Adaptive training**   | Weekly adjustment from adherence, RPE and PRs (accept/reject)                                       | Opus            | –            | ✅                               |
 | **AI coach chat**       | Open coaching on your data, plans and programs, answered with citations                             | Opus + tools    | –            | ✅                               |
-| Personal challenges     | Weekly challenges generated from your history                                                       | Haiku           | ✅           | ✅                               |
+| Personal challenges     | Weekly challenges generated from your history                                                       | none            | ✅           | ✅                               |
 
 **Voice:** Claude takes text, images and PDFs, not audio (checked 2026-11-12). A voice message in the chat
 is transcribed on the device (ADR 004) and shown to the user, and only the text reaches Claude: no new
