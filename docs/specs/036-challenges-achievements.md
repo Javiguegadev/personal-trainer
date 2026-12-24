@@ -235,7 +235,7 @@ Before release:
 
 ## Progress
 
-- [x] contracts (2026-12-24) · [x] db (`0033` on dev, 2026-12-24) · [x] core · [x] api · [x] client · [ ] ui · [ ] e2e
+- [x] contracts (2026-12-24) · [x] db (`0033` on dev, 2026-12-24) · [x] core · [x] api · [x] client · [x] ui · [x] e2e
 - Decisions taken during implementation:
   - Domain review (2026-12-24), applied before the API:
     - D1 (human): a low BMI is not offered `water_days` (it fills without feeding) and does not earn the weeks
@@ -254,3 +254,6 @@ Before release:
   - D9: a session logged apart from the plan, of the same kind on its day, does the planned one (as spec 035 D9).
   - D10: imported workouts give no achievement by days (spec 027 D18), and a recipe copied from the community is not
     the user's first one.
+  - D11: Today only asked for the check-in with training or a shift that day, so `checkin_days` had nowhere to be done:
+    with it chosen, the card shows every day until answered or skipped.
+  - D12: "Logros" does not list what a flag of AC14 keeps from being earned.

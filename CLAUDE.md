@@ -289,6 +289,11 @@ pnpm format
   branch); migration `0032` applied on dev; consent `2026-12-v23`. The eval
   passed on 2026-12-23 (judge truth 4.65, 90.6 % of the texts shown, 0.0006 USD a week). Left: `0032` on
   production, the phone check, a read of the copy and of the eval report, the professional review and the legal check (Open questions).
-- Spec 036 (weekly challenges, points and achievements, last of E8; fixed texts without AI, the user picks one of up
-  to three): approved on 2026-12-24, not started.
-- Next (ADR 003, ADR 006, ADR 007, plan above): the rest of E8 (036) → E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 036 (weekly challenges, points and achievements, last of E8: up to three challenges a week picked by `core` from
+  the user's own history, one chosen by the user, fixed texts without AI; 20 points a challenge, 14 achievements,
+  nothing ever lost; "Reto de la semana" and "Logros" on Progress, a line on Today, the switch "Retos y logros";
+  nothing with `ed_soft_stop`, `teen_limited` or under 18): done with E2E on 2026-12-24 on
+  `feat/spec-036-challenges` (from the spec 035 branch); migration `0033` applied on dev; no consent change. Left:
+  `0033` on production, the phone check, a read of the copy, the professional review and the legal check (Open
+  questions). E8 is complete.
+- Next (ADR 003, ADR 006, ADR 007, plan above): E6 payments → E9 launch → E10 (watch APIs such as Garmin).
