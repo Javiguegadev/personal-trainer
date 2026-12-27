@@ -296,6 +296,10 @@ unreadable` with `reason`).
   con leche", "un bocata de tortilla" without the bread) and judgement calls of the cases (fried vs.
   grilled egg, raw vs. cooked rice, "un tupper de lentejas con chorizo" adding the chorizo). The cases
   still need a human sample review before the numbers are trusted.
+- **2026-12-27, synonyms in the search tool:** a photo of fried eggs came back as "No lo encuentro", because the
+  model saw only the name "Huevo a la plancha". `search_foods` now adds `alsoCalled` (the synonyms) in the meal
+  drafts; the voice command keeps its results until its own eval runs. Sentence eval: PASS, 229/243 (94.2 %),
+  extra 1.7 %, explicit 98.1 %, 0.0008 USD a call. Not checked yet with a real photo.
 - Left for the human: weigh and photograph the plates; review a sample of the 135 sentences; the
   catalog gaps.
 - Decisions taken during implementation:

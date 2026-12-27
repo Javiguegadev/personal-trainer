@@ -100,7 +100,7 @@ describe('POST /me/food-log/drafts/text (spec 007 AC4, AC6, AC9)', () => {
     ]);
   });
 
-  it('shows the model short refs, names, servings and kcal, never our ids', async () => {
+  it('shows the model short refs, names, synonyms, servings and kcal, never our ids', async () => {
     eggsAndMilk();
     await draftText();
     const [raw] = t.meal.toolResults;
@@ -111,6 +111,7 @@ describe('POST /me/food-log/drafts/text (spec 007 AC4, AC6, AC9)', () => {
     expect(parsed.results[0]?.foods[0]).toEqual({
       ref: 'f1',
       name: 'Huevo',
+      alsoCalled: ['huevos'],
       unit: 'g',
       kcalPer100: 140,
       servings: [

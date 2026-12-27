@@ -65,7 +65,9 @@ function resolveRefs(reading: MealReading, refs: FoodRefs): MealReading {
  * The `search_foods` tool of a request (specs 007 and 021): the same catalog as `GET /foods/search`
  * (curated foods, the user's own foods and logged products), with the foods the user logged in the
  * last 60 days first among equal matches. It shows short refs (`f1`, `f1s1`) instead of ids, kept in
- * `refs`: fewer tokens, and an id the tool never showed cannot come back.
+ * `refs`: fewer tokens, and an id the tool never showed cannot come back. `synonyms` adds the other names
+ * of each food (`alsoCalled`): without them the model turns down "Huevo a la plancha" for a fried egg. Only
+ * the meal drafts ask for them; the voice command keeps the results its eval measured.
  */
 export async function createFoodSearchTool(
   deps: Pick<Deps, 'store' | 'now'>,
@@ -73,6 +75,7 @@ export async function createFoodSearchTool(
   userId: string,
   locale: Locale,
   refs: FoodRefs,
+  options: { synonyms?: boolean } = {},
 ): Promise<(queries: string[]) => Promise<string>> {
   const since = addDays(deps.now().toISOString().slice(0, 10), -FOOD_LOG_LIMITS.recentsDays);
   const [catalog, mine, recentItems] = await Promise.all([
@@ -107,6 +110,9 @@ export async function createFoodSearchTool(
             {
               ref,
               name: shown.brand ? `${shown.name} (${shown.brand})` : shown.name,
+              ...(options.synonyms && food.synonymsEs.length > 0
+                ? { alsoCalled: food.synonymsEs }
+                : {}),
               unit: shown.unit,
               kcalPer100: Math.round(shown.per100g.kcal),
               servings: shown.servings.map((s, i) => ({
@@ -138,7 +144,9 @@ export function createMealDrafter(
     locale: Locale,
   ): Promise<MealDraftResult> {
     const refs = emptyFoodRefs();
-    const search = await createFoodSearchTool(deps, getCatalog, userId, locale, refs);
+    const search = await createFoodSearchTool(deps, getCatalog, userId, locale, refs, {
+      synonyms: true,
+    });
     const { reading, usage } = await deps.readMeal(input, search);
     return { draft: mealDraft(resolveRefs(reading, refs), byId(refs), input.kind), usage };
   };
