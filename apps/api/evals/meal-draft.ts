@@ -60,6 +60,21 @@ const quantile = (values: number[], q: number) => {
   return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
 };
 
+/** Calls to the model at the same time: the set takes about a minute instead of ten. */
+const CONCURRENCY = 8;
+
+/** The result of `work` for every item, in order, `CONCURRENCY` at a time. */
+async function mapPool<T, R>(items: readonly T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: CONCURRENCY }, async () => {
+      for (let i = next++; i < items.length; i = next++) results[i] = await work(items[i] as T);
+    }),
+  );
+  return results;
+}
+
 function readJsonl<T>(path: string): T[] {
   if (!existsSync(path)) return [];
   return readFileSync(path, 'utf8')
@@ -154,8 +169,9 @@ async function main() {
     let explicitCases = 0;
     let explicitOk = 0;
     let notFoodWithItems = 0;
-    for (const c of cases) {
-      const outcome = await run({ kind: 'text', text: c.text });
+    const outcomes = await mapPool(cases, (c) => run({ kind: 'text', text: c.text }));
+    for (const [i, c] of cases.entries()) {
+      const outcome = outcomes[i]!;
       const items = outcome.status === 'ok' ? outcome.items : [];
       if (c.kind === 'not_food') {
         if (items.length > 0) {

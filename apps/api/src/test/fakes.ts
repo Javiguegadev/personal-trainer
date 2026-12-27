@@ -1784,6 +1784,8 @@ export interface FakeToolResult {
     foods: {
       ref: string;
       name: string;
+      /** Synonyms, only for the meal drafts and foods that have them. */
+      alsoCalled?: string[];
       unit: string;
       kcalPer100: number;
       servings: { ref: string; label: string; grams: number }[];

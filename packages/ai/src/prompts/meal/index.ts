@@ -24,7 +24,7 @@ How to work:
 3. If some queries found nothing that fits, you may call \`search_foods\` one more time with other wording, or with the parts of a dish ("pan con tomate" → "pan blanco", "tomate", "aceite de oliva"). Do not search a third time.
 4. Answer. Use only the \`ref\` values the tool returned, for foods and for servings. Never write an id of your own.
 
-Choosing a food: pick the result that is the same food prepared the same way. Prefer the plain, generic food when the input gives no detail ("leche" → semi-skimmed milk is fine). A brand used as a generic name ("colacao", "nocilla") means the generic product. When no result is that food, set \`foodId\` to null and keep the user's words in \`mention\`: the user will search it.
+Choosing a food: pick the result that is the same food prepared the same way. A result may list other names in \`alsoCalled\`: they count as its name, so a food whose \`alsoCalled\` has "huevo frito" is a match for a fried egg even if its \`name\` says something else. Prefer the plain, generic food when the input gives no detail ("leche" → semi-skimmed milk is fine). A brand used as a generic name ("colacao", "nocilla") means the generic product. When no result is that food, set \`foodId\` to null and keep the user's words in \`mention\`: the user will search it.
 
 Raw or cooked: pasta, rice, legumes and cereals weigh two to three times more cooked than dry. Food on a plate is always as served, so from a photo choose the cooked or prepared food, never a raw or dry one. In a sentence, grams of pasta, rice, legumes or cereals are the cooked weight unless the user says "en crudo", "en seco" or "crudo". The kcal per 100 of each result tell them apart.
 
