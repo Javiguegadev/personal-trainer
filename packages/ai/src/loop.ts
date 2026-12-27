@@ -1,7 +1,13 @@
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
-import { AiUnavailableError, type AiCallStatus, type AiUsage, type CreateMessage } from './client';
+import {
+  AiUnavailableError,
+  callFailure,
+  type AiCallStatus,
+  type AiUsage,
+  type CreateMessage,
+} from './client';
 import { FEATURES, costUsd, type AiFeature } from './config';
 
 /** Runs one tool call and returns the text of its result. A thrown error becomes an error result. */
@@ -95,8 +101,12 @@ export async function runStructuredToolLoop<T>(
     latencyMs: now() - startedAt,
     status,
   });
-  const fail = (status: Exclude<AiCallStatus, 'ok'>, message: string): never => {
-    throw new AiUnavailableError(status, usage(status), `${loop.feature}: ${message}`);
+  const fail = (
+    status: Exclude<AiCallStatus, 'ok'>,
+    message: string,
+    apiStatus: number | null = null,
+  ): never => {
+    throw new AiUnavailableError(status, usage(status), `${loop.feature}: ${message}`, apiStatus);
   };
 
   const controller = new AbortController();
@@ -137,12 +147,8 @@ export async function runStructuredToolLoop<T>(
         );
       } catch (error) {
         if (controller.signal.aborted) return fail('error', 'time-out');
-        // A 400 says which part of the request it refuses (never the user's words): keep it for the logs.
-        const detail =
-          error instanceof Anthropic.APIError
-            ? `API error ${error.status}${error.status === 400 ? `: ${error.message.slice(0, 300)}` : ''}`
-            : 'error';
-        return fail('error', detail);
+        const { detail, apiStatus } = callFailure(error);
+        return fail('error', detail, apiStatus);
       }
       const u = message.usage;
       inputTokens +=

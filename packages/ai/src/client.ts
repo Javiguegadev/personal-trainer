@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { redactText } from '@pt/core';
 import type { AiFeature, ModelId } from './config';
 
 /** The one SDK call the features use. Injected so tests and evals can swap it. */
@@ -66,8 +67,30 @@ export class AiUnavailableError extends Error {
     readonly status: Exclude<AiCallStatus, 'ok'>,
     readonly usage: AiUsage,
     message: string,
+    /** The HTTP status Anthropic answered with, when the call failed there; null for any other failure. */
+    readonly apiStatus: number | null = null,
   ) {
     super(message);
     this.name = 'AiUnavailableError';
   }
+}
+
+/** The longest explanation of the API kept in a failure's message. */
+const API_MESSAGE_MAX = 200;
+
+/**
+ * Why a call threw, for the logs: Anthropic's status, error type and explanation ("API error 401
+ * authentication_error: invalid x-api-key"). The explanation of a 4xx says what the API refuses; quoted
+ * values and emails are taken out, so nothing the user wrote is kept (spec 018 AC12).
+ */
+export function callFailure(error: unknown): { detail: string; apiStatus: number | null } {
+  if (error instanceof Anthropic.APIConnectionError) {
+    return { detail: 'connection error', apiStatus: null };
+  }
+  if (!(error instanceof Anthropic.APIError)) return { detail: 'error', apiStatus: null };
+  const status = typeof error.status === 'number' ? error.status : null;
+  const kind = ['API error', status, error.errorCode ?? error.type].filter(Boolean).join(' ');
+  const refused = status !== null && status >= 400 && status < 500;
+  const why = refused && error.apiMessage ? redactText(error.apiMessage) : '';
+  return { detail: why ? `${kind}: ${why.slice(0, API_MESSAGE_MAX)}` : kind, apiStatus: status };
 }

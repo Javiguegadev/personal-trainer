@@ -7,6 +7,7 @@ import {
   type AiCallStatus,
   type AiUsage,
   type StreamMessage,
+  callFailure,
 } from '../../client';
 import { FEATURES, costUsd } from '../../config';
 import {
@@ -64,6 +65,7 @@ export function createAssistantStreamer(
     handlers.signal?.addEventListener('abort', stop);
 
     let message: Anthropic.Message | null;
+    let failure: ReturnType<typeof callFailure> | null = null;
     try {
       message = await streamMessage(
         {
@@ -86,8 +88,9 @@ export function createAssistantStreamer(
           },
         },
       );
-    } catch {
+    } catch (error) {
       message = null;
+      failure = callFailure(error);
     } finally {
       clearTimeout(timer);
       handlers.signal?.removeEventListener('abort', stop);
@@ -107,13 +110,17 @@ export function createAssistantStreamer(
       latencyMs: now() - startedAt,
       status,
     });
-    const fail = (status: Exclude<AiCallStatus, 'ok'>, detail: string): never => {
-      throw new AiUnavailableError(status, usage(status), `assistant: ${detail}`);
+    const fail = (
+      status: Exclude<AiCallStatus, 'ok'>,
+      detail: string,
+      apiStatus: number | null = null,
+    ): never => {
+      throw new AiUnavailableError(status, usage(status), `assistant: ${detail}`, apiStatus);
     };
 
     if (handlers.signal?.aborted && !timedOut) return { reading: null, usage: usage('ok') };
     if (timedOut) return fail('error', 'time-out');
-    if (!message) return fail('error', 'API error');
+    if (!message) return fail('error', failure?.detail ?? 'error', failure?.apiStatus);
     if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
       return fail(message.stop_reason, message.stop_reason);
     }

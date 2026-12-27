@@ -1,6 +1,7 @@
 import { ApiErrorSchema, AssistantAskResponseSchema, CONSENT_VERSION } from '@pt/contracts';
 import type { LabelReading } from '@pt/contracts';
-import { describe, expect, it } from 'vitest';
+import { AiUnavailableError } from '@pt/ai';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   NOW,
   TODAY,
@@ -198,5 +199,45 @@ describe('the budget alerts (spec 018 AC15, spec 028 AC13)', () => {
     const { t, scan } = await setup({ aiDailyBudgetUsd: 2 });
     expect((await scan()).status).toBe(200);
     expect(t.monitor.warnings).toEqual([]);
+  });
+});
+
+describe('the reason of a failed model call', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function failWith(apiStatus: number | null, detail: string) {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { t, scan, usage } = await setup({});
+    t.label.answer = new AiUnavailableError(
+      'error',
+      { ...labelUsage(), status: 'error', costUsd: 0 },
+      `label_scan: ${detail}`,
+      apiStatus,
+    );
+    expect((await scan()).status).toBe(503);
+    expect((await scan()).status).toBe(503);
+    expect(usage()).toHaveLength(2);
+    return { log, warnings: t.monitor.warnings };
+  }
+
+  it.each([400, 401, 403])('logs a %i of Anthropic and warns, grouped by day', async (status) => {
+    const { log, warnings } = await failWith(status, `API error ${status}: refused`);
+    expect(log).toHaveBeenCalledWith(
+      `AI call failed (error): label_scan: API error ${status}: refused`,
+    );
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toEqual({
+      message: `AI calls refused by Anthropic: label_scan: API error ${status}: refused`,
+      fingerprint: ['ai-refused', String(status), '2026-11-11'],
+    });
+    expect(warnings[1]?.fingerprint).toEqual(warnings[0]?.fingerprint);
+  });
+
+  it.each([null, 429, 529])('only logs a failure that passes by itself (%s)', async (status) => {
+    const { log, warnings } = await failWith(status, 'time-out');
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(warnings).toEqual([]);
   });
 });

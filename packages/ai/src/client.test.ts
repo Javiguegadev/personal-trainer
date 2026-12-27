@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createStreamFn } from './client';
+import Anthropic from '@anthropic-ai/sdk';
+import { callFailure, createMessageFn, createStreamFn } from './client';
 
 const event = (type: string, data: object) =>
   `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
@@ -66,5 +67,45 @@ describe('createStreamFn', () => {
     });
     controller.abort();
     await expect(call).rejects.toThrow();
+  });
+});
+
+describe('callFailure', () => {
+  /** The error the SDK throws when the API answers this. */
+  async function sdkError(status: number, type: string, text: string): Promise<unknown> {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ type: 'error', error: { type, message: text } }, { status }),
+    );
+    return createMessageFn('key')(PARAMS).then(
+      () => null,
+      (error: unknown) => error,
+    );
+  }
+
+  it('says the status, the type and the reason of a refusal', async () => {
+    const error = await sdkError(400, 'invalid_request_error', 'Your credit balance is too low');
+    expect(callFailure(error)).toEqual({
+      detail: 'API error 400 invalid_request_error: Your credit balance is too low',
+      apiStatus: 400,
+    });
+  });
+
+  it('keeps no quoted value or email, and cuts a long reason', async () => {
+    const error = await sdkError(
+      400,
+      'invalid_request_error',
+      `bad "dos huevos" of ana@example.com ${'x'.repeat(500)}`,
+    );
+    const { detail } = callFailure(error);
+    expect(detail).not.toMatch(/huevos|ana@/);
+    expect(detail.length).toBeLessThan(260);
+  });
+
+  it('has no status for a lost connection or an error of ours', () => {
+    expect(callFailure(new Anthropic.APIConnectionError({ message: 'x' }))).toEqual({
+      detail: 'connection error',
+      apiStatus: null,
+    });
+    expect(callFailure(new Error('dos huevos'))).toEqual({ detail: 'error', apiStatus: null });
   });
 });

@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { LabelReadingSchema, type LabelImage, type LabelReading } from '@pt/contracts';
 import {
@@ -6,6 +6,7 @@ import {
   type AiCallStatus,
   type AiUsage,
   type CreateMessage,
+  callFailure,
 } from '../../client';
 import { FEATURES, costUsd } from '../../config';
 
@@ -97,8 +98,8 @@ export function createLabelReader(
         ],
       });
     } catch (error) {
-      const detail = error instanceof Anthropic.APIError ? `API error ${error.status}` : 'error';
-      throw new AiUnavailableError('error', usage('error'), `label_scan: ${detail}`);
+      const { detail, apiStatus } = callFailure(error);
+      throw new AiUnavailableError('error', usage('error'), `label_scan: ${detail}`, apiStatus);
     }
 
     if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
