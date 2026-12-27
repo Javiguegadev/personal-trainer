@@ -7,6 +7,7 @@ import {
   type AiCallStatus,
   type AiUsage,
   type StreamMessage,
+  callFailure,
 } from '../../client';
 import { FEATURES, cachedCostUsd, type ModelId } from '../../config';
 import { COACH_TOOLS, COACH_TOOL_STEPS, type CoachToolbox } from '../../tools/coach';
@@ -80,8 +81,12 @@ export function createCoachStreamer(
       latencyMs: now() - startedAt,
       status,
     });
-    const fail = (status: Exclude<AiCallStatus, 'ok'>, detail: string): never => {
-      throw new AiUnavailableError(status, usage(status), `coach: ${detail}`);
+    const fail = (
+      status: Exclude<AiCallStatus, 'ok'>,
+      detail: string,
+      apiStatus: number | null = null,
+    ): never => {
+      throw new AiUnavailableError(status, usage(status), `coach: ${detail}`, apiStatus);
     };
 
     const controller = new AbortController();
@@ -111,6 +116,7 @@ export function createCoachStreamer(
         const lastCall = round >= config.maxToolRounds;
         let wroteFacts = false;
         let message: Anthropic.Message | null;
+        let failure: ReturnType<typeof callFailure> | null = null;
         try {
           message = await streamMessage(
             {
@@ -137,8 +143,9 @@ export function createCoachStreamer(
               },
             },
           );
-        } catch {
+        } catch (error) {
           message = null;
+          failure = callFailure(error);
         }
         if (message) {
           const u = message.usage;
@@ -150,7 +157,7 @@ export function createCoachStreamer(
 
         if (timedOut) return fail('error', 'time-out');
         if (handlers.signal?.aborted) return { reading: null, usage: usage('ok') };
-        if (!message) return fail('error', 'API error');
+        if (!message) return fail('error', failure?.detail ?? 'error', failure?.apiStatus);
         if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
           return fail(message.stop_reason, message.stop_reason);
         }

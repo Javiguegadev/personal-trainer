@@ -118,7 +118,20 @@ export async function recordAiCall(
   await deps.monitor.flush();
 }
 
-/** Records a failed model call, except one the budget refused: it never reached the model (AC14). */
+/** The statuses that pass by themselves: a time-out, a conflict and the rate limit. */
+const PASSING_STATUSES = new Set([408, 409, 429]);
+
+/**
+ * Whether Anthropic refused the request itself (a revoked key, no credit, a spend limit, a bad request):
+ * every call fails until someone acts.
+ */
+const needsAction = (status: number | null): status is number =>
+  status !== null && status >= 400 && status < 500 && !PASSING_STATUSES.has(status);
+
+/**
+ * Records a failed model call, except one the budget refused: it never reached the model (AC14). The
+ * reason goes to the logs, and a refusal by Anthropic also warns, one issue per status and UTC day.
+ */
 export async function recordAiFailure(
   deps: BudgetDeps & Pick<Deps, 'monitor'>,
   userId: string,
@@ -126,5 +139,15 @@ export async function recordAiFailure(
   jobId?: string,
 ): Promise<void> {
   if (failure instanceof AiBudgetRefusal) return;
+  console.warn(`AI call failed (${failure.status}): ${failure.message}`);
+  if (needsAction(failure.apiStatus)) {
+    const day = deps.now().toISOString().slice(0, 10);
+    deps.monitor.warning(`AI calls refused by Anthropic: ${failure.message}`, [
+      'ai-refused',
+      String(failure.apiStatus),
+      day,
+    ]);
+    await deps.monitor.flush();
+  }
   await recordAiCall(deps, userId, failure.usage, jobId);
 }

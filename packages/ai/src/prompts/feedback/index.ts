@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import {
   FEEDBACK_LIMITS,
@@ -16,6 +16,7 @@ import {
   type AiCallStatus,
   type AiUsage,
   type CreateMessage,
+  callFailure,
 } from '../../client';
 import { FEATURES, costUsd } from '../../config';
 
@@ -156,12 +157,10 @@ export function createFeedbackWriter(
         { signal: controller.signal },
       );
     } catch (error) {
-      const detail = controller.signal.aborted
-        ? 'time-out'
-        : error instanceof Anthropic.APIError
-          ? `API error ${error.status}`
-          : 'error';
-      throw new AiUnavailableError('error', usage('error'), `daily_feedback: ${detail}`);
+      const { detail, apiStatus } = controller.signal.aborted
+        ? { detail: 'time-out', apiStatus: null }
+        : callFailure(error);
+      throw new AiUnavailableError('error', usage('error'), `daily_feedback: ${detail}`, apiStatus);
     } finally {
       clearTimeout(timer);
     }
