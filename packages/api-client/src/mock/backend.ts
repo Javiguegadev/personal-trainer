@@ -41,6 +41,7 @@ import {
   LABEL_SCAN_LIMITS,
   LabelScanRequestSchema,
   MEAL_DRAFT_LIMITS,
+  MealCorrectionRequestSchema,
   MealPhotoDraftRequestSchema,
   MealTextDraftRequestSchema,
   MealItemDeleteQuerySchema,
@@ -232,6 +233,8 @@ import {
   evaluateProfileInput,
   isInStoreBarcode,
   labelDraft,
+  mealCorrection,
+  portionPreview,
   mealDraft,
   mealItemFromRequest,
   normalizeBarcode,
@@ -315,7 +318,7 @@ import { ApiError, isCapRefusal, type ApiClient, type BetaRefusal } from '../cli
 import { MOCK_EXERCISE_CATALOG_VERSION, MOCK_EXERCISES } from './exercises';
 import { MOCK_DISH_FOODS, MOCK_DISH_SEARCHABLE, mockDishById, mockDishList } from './dishes';
 import { MOCK_CATALOG, MOCK_SOURCE, toMockFood } from './foods';
-import { mockPhotoReading, mockTextReading } from './drafts';
+import { mockCorrectionReading, mockPhotoReading, mockTextReading } from './drafts';
 import { mockWorkoutReading } from './workout-drafts';
 import { mockFeedbackReading } from './feedback';
 import {
@@ -1105,7 +1108,7 @@ export function createMockApiClient({
   /** The daily cap of one AI feature (spec 006 AC18, spec 007 AC12), then its metering. */
   function useAi(
     record: UserRecord,
-    feature: 'meal_text' | 'meal_photo' | 'workout_text' | 'voice_command',
+    feature: 'meal_text' | 'meal_photo' | 'meal_correction' | 'workout_text' | 'voice_command',
     perDay: number,
   ) {
     const today = now().toISOString().slice(0, 10);
@@ -4121,6 +4124,28 @@ export function createMockApiClient({
       });
       // The image is read and dropped: nothing of it is stored (AC16).
       return mealDraft(reading, candidates, 'photo');
+    },
+
+    correctDraft: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const { text, rows: sent, locale } = parse(MealCorrectionRequestSchema, body);
+      const rows = sent.map((row) => {
+        const food = findFood(record, row.foodId, locale);
+        if (!food || !portionPreview(food, row.portion)) {
+          throw fail('validation_error', { rows: 'invalid' });
+        }
+        return { ...row, food };
+      });
+      useAi(record, 'meal_correction', MEAL_DRAFT_LIMITS.correctionsPerDay);
+      if (text.includes('[503]')) throw fail('ai_unavailable');
+      const candidates = new Map<string, Food>();
+      const reading = mockCorrectionReading(text, rows, (query) => {
+        const [id] = searchFoods(searchIndex, query, locale, 1, customIndex(record));
+        const food = id ? findFood(record, id, locale) : null;
+        if (food) candidates.set(food.id, food);
+        return food;
+      });
+      return mealCorrection(reading, rows, candidates);
     },
 
     getPlan: async (query) => {

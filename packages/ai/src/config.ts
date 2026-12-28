@@ -45,6 +45,11 @@ export const FEATURES = {
   meal_text: { model: MODELS.haiku, effort: 'low', maxTokens: 4096, maxToolRounds: 2 },
   meal_photo: { model: MODELS.haiku, effort: 'low', maxTokens: 4096, maxToolRounds: 2 },
   /**
+   * "Corregir" (spec 038): a sentence changes the rows of a meal draft. The same tool and rounds as the
+   * meal sentence; core checks every operation. Low effort, provisional until the correction eval runs.
+   */
+  meal_correction: { model: MODELS.haiku, effort: 'low', maxTokens: 4096, maxToolRounds: 2 },
+  /**
    * Words the daily feedback (spec 008): one call, no tools. Core found the observations and computed
    * every number; the model writes 1–3 short notes and picks foods among core's candidates. Low effort:
    * short wording. Provisional until the feedback eval runs.

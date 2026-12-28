@@ -92,6 +92,7 @@ import {
   HealthResponseSchema,
   KnowledgeSourcesResponseSchema,
   LabelScanResponseSchema,
+  MealCorrectionResponseSchema,
   MealDraftResponseSchema,
   MealItemSaveResponseSchema,
   MeResponseSchema,
@@ -185,6 +186,8 @@ import {
   type KnowledgeSourcesResponse,
   type LabelScanRequest,
   type LabelScanResponse,
+  type MealCorrectionRequest,
+  type MealCorrectionResponse,
   type MealDraftResponse,
   type MealPhotoDraftRequest,
   type MealTextDraftRequest,
@@ -856,6 +859,17 @@ export function createApiClient({
      */
     draftFromPhoto: (body: MealPhotoDraftRequest): Promise<MealDraftResponse> =>
       request('/me/food-log/drafts/photo', MealDraftResponseSchema, {
+        method: 'POST',
+        json: body,
+        ...AI,
+      }),
+
+    /**
+     * `POST /me/food-log/drafts/correct`: what "eran dos huevos, sin pan" changes in a draft (spec 038).
+     * Needs a connection (never queued). 429 `ai_cap_reached`, 503 `ai_unavailable`.
+     */
+    correctDraft: (body: MealCorrectionRequest): Promise<MealCorrectionResponse> =>
+      request('/me/food-log/drafts/correct', MealCorrectionResponseSchema, {
         method: 'POST',
         json: body,
         ...AI,

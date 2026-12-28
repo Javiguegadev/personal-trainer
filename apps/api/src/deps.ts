@@ -9,6 +9,7 @@ import type {
   FindMemories,
   ReadLabel,
   ReadMeal,
+  ReadMealCorrection,
   ReadVoiceCommand,
   ReadWorkout,
   StreamAssistant,
@@ -1437,6 +1438,8 @@ export interface Deps {
   readLabel: ReadLabel;
   /** Claude turning a sentence or a plate photo into catalog foods (spec 007). */
   readMeal: ReadMeal;
+  /** Claude turning "eran dos huevos, sin pan" into changes of a draft (spec 038). */
+  readMealCorrection: ReadMealCorrection;
   /** Claude wording the daily feedback (spec 008). */
   wordFeedback: WordFeedback;
   /** Claude turning a sentence into exercises with sets or an activity (spec 012). */

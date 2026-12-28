@@ -4,10 +4,21 @@ import {
   MEAL_DRAFT_LIMITS,
   type Food,
   type Locale,
+  type MealCorrectionReading,
+  type MealCorrectionRequest,
+  type MealCorrectionResponse,
   type MealDraftResponse,
   type MealReading,
 } from '@pt/contracts';
-import { addDays, mealDraft, searchFoods } from '@pt/core';
+import {
+  addDays,
+  formatPortion,
+  mealCorrection,
+  mealDraft,
+  portionPreview,
+  searchFoods,
+  type CorrectionRow,
+} from '@pt/core';
 import type { CatalogFood, Deps } from '../deps';
 import { toFood, userSearchFoods, type Catalog } from './foods';
 
@@ -154,4 +165,100 @@ export function createMealDrafter(
 
 function byId(refs: FoodRefs): Map<string, Food> {
   return new Map([...refs.foods.values()].map((food) => [food.id, food]));
+}
+
+/** The foods of the rows; null when one is not the user's to see, or its serving is not the food's. */
+export async function correctionRows(
+  deps: Pick<Deps, 'store'>,
+  userId: string,
+  request: MealCorrectionRequest,
+): Promise<CorrectionRow[] | null> {
+  const ids = [...new Set(request.rows.map((row) => row.foodId))];
+  const foods = new Map(
+    (ids.length > 0 ? await deps.store.getFoods(userId, ids) : []).map((food) => [
+      food.id,
+      toFood(food, request.locale),
+    ]),
+  );
+  const rows: CorrectionRow[] = [];
+  for (const { key, foodId, portion, mention } of request.rows) {
+    const food = foods.get(foodId);
+    if (!food || !portionPreview(food, portion)) return null;
+    rows.push({ key, food, portion, mention });
+  }
+  return rows;
+}
+
+/** The rows as the model sees them: short refs instead of our ids and the app's keys. */
+function rowsForModel(rows: readonly CorrectionRow[], refs: FoodRefs, locale: Locale): string {
+  return JSON.stringify(
+    rows.map((row, i) => {
+      const food = refer(refs, row.food);
+      const now = portionPreview(row.food, row.portion);
+      return {
+        row: `r${i + 1}`,
+        food,
+        name: row.food.brand ? `${row.food.name} (${row.food.brand})` : row.food.name,
+        now: now ? formatPortion(now, locale) : null,
+        unit: row.food.unit,
+        servings: row.food.servings.map((s, j) => ({
+          ref: `${food}s${j + 1}`,
+          label: s.label,
+          grams: s.grams,
+        })),
+      };
+    }),
+  );
+}
+
+/** The operations with our ids and the app's keys; an unknown ref becomes null (spec 038 AC14). */
+function resolveCorrection(
+  reading: MealCorrectionReading,
+  rows: readonly CorrectionRow[],
+  refs: FoodRefs,
+): MealCorrectionReading {
+  const keys = new Map(rows.map((row, i) => [`r${i + 1}`, row.key]));
+  const foodOfRow = new Map(rows.map((row) => [row.key, row.food.id]));
+  return {
+    ...reading,
+    operations: reading.operations.map((op) => {
+      const row = op.row === null ? null : (keys.get(op.row) ?? null);
+      const foodId = op.foodId === null ? null : (refs.foods.get(op.foodId)?.id ?? null);
+      const serving = op.servingId === null ? undefined : refs.servings.get(op.servingId);
+      const target = op.action === 'set_portion' ? foodOfRow.get(row ?? '') : foodId;
+      return {
+        ...op,
+        row,
+        foodId,
+        servingId: serving && serving.foodId === target ? serving.servingId : null,
+      };
+    }),
+  };
+}
+
+/**
+ * The changes a sentence makes to a draft (spec 038 AC13–AC17). Nothing is
+ * stored: the app applies the changes and the user saves the draft.
+ */
+export function createMealCorrector(
+  deps: Pick<Deps, 'store' | 'readMealCorrection' | 'now'>,
+  getCatalog: () => Promise<Catalog>,
+) {
+  return async function correctMeal(
+    userId: string,
+    request: MealCorrectionRequest,
+    rows: CorrectionRow[],
+  ): Promise<{ correction: MealCorrectionResponse; usage: AiUsage }> {
+    const refs = emptyFoodRefs();
+    const shown = rowsForModel(rows, refs, request.locale);
+    const search = await createFoodSearchTool(deps, getCatalog, userId, request.locale, refs, {
+      synonyms: true,
+    });
+    const { reading, usage } = await deps.readMealCorrection(
+      { text: request.text, rows: shown },
+      search,
+    );
+    const operations = resolveCorrection(reading, rows, refs);
+    return { correction: mealCorrection(operations, rows, byId(refs)), usage };
+  };
 }
