@@ -46,7 +46,8 @@ export const FEATURES = {
   meal_photo: { model: MODELS.haiku, effort: 'low', maxTokens: 4096, maxToolRounds: 2 },
   /**
    * "Corregir" (spec 038): a sentence changes the rows of a meal draft. The same tool and rounds as the
-   * meal sentence; core checks every operation. Low effort, provisional until the correction eval runs.
+   * meal sentence; core checks every operation. Low effort: the eval passed
+   * on 2026-12-28 (78 of 79 cases).
    */
   meal_correction: { model: MODELS.haiku, effort: 'low', maxTokens: 4096, maxToolRounds: 2 },
   /**

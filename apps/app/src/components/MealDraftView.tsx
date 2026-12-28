@@ -26,7 +26,6 @@ import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useOnline } from '@/hooks/useOnline';
 import { useFoodSearch, useMealCorrection } from '@/lib/api';
-import { SHOWS_MEAL_CORRECTION } from '@/lib/features';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { DraftCorrection } from './DraftCorrection';
@@ -517,7 +516,7 @@ export function MealDraftView({
           {d.empty}
         </AppText>
       ) : null}
-      {SHOWS_MEAL_CORRECTION && foods.length > 0 && foods.length <= MEAL_DRAFT_LIMITS.itemsMax ? (
+      {foods.length > 0 && foods.length <= MEAL_DRAFT_LIMITS.itemsMax ? (
         <Button
           variant="secondary"
           label={d.correct}
