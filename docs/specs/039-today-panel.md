@@ -1,6 +1,6 @@
 # 039 — Today as a panel
 
-- Status: draft
+- Status: approved (2026-12-28)
 - Phase: redesign before E6 (`docs/plans/redesign-health-food.md`), after specs 037 and 038
 - Tier: free (no AI)
 
