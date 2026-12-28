@@ -1,6 +1,6 @@
 # Plan: redesign, food camera and health panel
 
-- Status: proposed on 2026-12-28, waiting for the human's answers to D1–D7
+- Status: accepted on 2026-12-28; the human took every recommendation of D1–D7
 - Inputs: the human's screenshots of PeakWatch (Today, Health, Workouts) and a store picture of Cal AI
   (scanner, result, progress); ADR 003, 004, 007; specs 003, 005–007, 011, 024, 027, 035, 036
 
