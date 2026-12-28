@@ -29,6 +29,13 @@ describe('scalePortion (spec 038 AC11)', () => {
     expect(scalePortion(food, eggs(0.75), 1.5)).toEqual({ kind: 'grams', grams: 67.5 });
   });
 
+  it('stops at the smallest amount going down', () => {
+    expect(scalePortion(food, { kind: 'grams', grams: 1 }, 0.5)).toEqual({
+      kind: 'grams',
+      grams: 1,
+    });
+  });
+
   it('is null past 2000 g, and for a serving of another food', () => {
     expect(scalePortion(food, { kind: 'grams', grams: 500 }, 4)).toEqual({
       kind: 'grams',

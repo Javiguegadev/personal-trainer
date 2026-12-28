@@ -91,6 +91,8 @@ interface DraftState {
 interface Unresolved {
   key: string;
   mention: string;
+  /** The line it takes the place of ("no era pollo, era seitán"). */
+  replaces?: string | null;
 }
 
 type View_ =
@@ -168,12 +170,20 @@ export function MealDraftView({
     edit((all) => ({ ...all, lines: all.lines.map((e) => (e.key === key ? change(e) : e)) }));
   const removeEntry = (key: string) =>
     edit((all) => ({ ...all, lines: all.lines.filter((e) => e.key !== key) }));
+  /** Adds a line, or puts it in the place of the one its words correct. */
   const addLine = (line: (at: number) => Line, resolved?: string) =>
-    edit((all) => ({
-      ...all,
-      lines: [...all.lines, line(all.rations)],
-      unresolved: all.unresolved.filter((u) => u.key !== resolved),
-    }));
+    edit((all) => {
+      const added = line(all.rations);
+      const replaces = all.unresolved.find((u) => u.key === resolved)?.replaces;
+      const found = all.lines.some((l) => l.key === replaces);
+      return {
+        ...all,
+        lines: found
+          ? all.lines.map((l) => (l.key === replaces ? added : l))
+          : [...all.lines, added],
+        unresolved: all.unresolved.filter((u) => u.key !== resolved),
+      };
+    });
   const addFood = (food: Food, mention: string, resolved?: string) =>
     addLine(
       (at) =>
@@ -233,6 +243,8 @@ export function MealDraftView({
           foodId: e.food.id,
           portion: e.portion,
           mention: e.mention.slice(0, MEAL_DRAFT_LIMITS.mentionMax),
+          quantityAssumed: e.quantityAssumed,
+          confidence: e.confidence,
         })),
       });
       if (run !== correctionRun.current) return;
@@ -249,7 +261,12 @@ export function MealDraftView({
     const c = d.correction;
     return (
       <DraftCorrection
-        foods={foods.map((e) => e.food.name)}
+        foods={foods.map((e) => {
+          const preview = portionPreview(e.food, e.portion);
+          const amount = preview ? formatPortion(preview, locale) : null;
+          return amount ? `${e.food.name}: ${amount}` : e.food.name;
+        })}
+        rations={rations}
         online={online}
         busy={correction.isPending}
         error={
@@ -376,6 +393,12 @@ export function MealDraftView({
           },
     { kcal: known.kcal, proteinG: known.proteinG, carbsG: known.carbsG, fatG: known.fatG },
   );
+  const notFoundText = (u: Unresolved) => {
+    const line = entries.find((e) => e.key === u.replaces);
+    return line?.kind === 'food'
+      ? format(d.correction.notFoundFor, { words: u.mention, food: line.food.name })
+      : format(d.notFound, { words: u.mention });
+  };
   const { rationsMax, rationsStep } = MEAL_DRAFT_LIMITS;
   const atLimit = rations < rationsMax && scaleAll(entries, rations + rationsStep) === null;
   const count = entries.length;
@@ -467,7 +490,7 @@ export function MealDraftView({
           style={[styles.unresolved, { borderColor: colors.border }]}
           testID="draft-unresolved"
         >
-          <AppText>{format(d.notFound, { words: u.mention })}</AppText>
+          <AppText>{notFoundText(u)}</AppText>
           <View style={styles.actions}>
             <Button
               variant="secondary"

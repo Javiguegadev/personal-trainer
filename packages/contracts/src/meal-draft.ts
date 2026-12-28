@@ -111,6 +111,9 @@ export const MealCorrectionRowSchema = z.object({
   foodId: z.uuid(),
   portion: PortionSchema,
   mention: z.string().max(MEAL_DRAFT_LIMITS.mentionMax),
+  /** The marks of the row: a correction that gives no exact quantity keeps them. */
+  quantityAssumed: z.boolean(),
+  confidence: DraftItemSchema.shape.confidence,
 });
 export type MealCorrectionRow = z.infer<typeof MealCorrectionRowSchema>;
 
@@ -144,6 +147,8 @@ export const MealCorrectionOperationSchema = z.object({
   grams: z.number().nullable(),
   /** Times the current portion: 2 for "el doble", 0.5 for "la mitad". */
   factor: z.number().nullable(),
+  /** The quantity is the model's guess ("menos arroz", "un chorro"), not what the user said. */
+  estimated: z.boolean(),
 });
 export type MealCorrectionOperation = z.infer<typeof MealCorrectionOperationSchema>;
 
@@ -166,7 +171,8 @@ export const MealCorrectionResponseSchema = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('ok'),
     changes: z.array(MealCorrectionChangeSchema),
-    unresolved: z.array(UnresolvedMentionSchema),
+    /** `replaces`: the row it takes the place of once the user finds the food. */
+    unresolved: z.array(UnresolvedMentionSchema.extend({ replaces: z.string().nullable() })),
   }),
   z.object({ status: z.literal('no_change') }),
 ]);

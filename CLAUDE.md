@@ -303,4 +303,10 @@ pnpm format
   with E2E on 2026-12-28 on `feat/spec-037-design-navigation`; no migration, no consent change, no new
   native module. Left: the phone check, a read of the copy, the voice prompt's name for the Salud tab (it
   needs the paid voice eval).
-- Next (ADR 003, ADR 006, ADR 007, plans above): specs 038–042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 038 (one food camera for the plate, a barcode or a label; the result card with totals and "Raciones";
+  "Corregir", a sentence that Claude Haiku 5.5 turns into operations on the draft, checked by `core`; the last
+  7 days in Comida): done with E2E on 2026-12-28 on `feat/spec-038-food-camera` (from the spec 037 branch); no
+  migration, no consent change, no new native module. "Corregir" is hidden (`lib/features.ts`) until its eval
+  passes. Left: the paid eval (79 cases, `eval:meal-correction`), the phone check (live camera, torch,
+  background), a read of the copy.
+- Next (ADR 003, ADR 006, ADR 007, plans above): specs 039–042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).

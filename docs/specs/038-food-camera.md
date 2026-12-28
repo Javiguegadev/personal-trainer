@@ -1,6 +1,6 @@
 # 038 — Food camera, result card and "Corregir"
 
-- Status: approved 2026-12-28, in progress
+- Status: approved 2026-12-28, implemented 2026-12-28; the correction eval and the phone check are left
 - Phase: redesign, before E6 (`docs/plans/redesign-health-food.md`, part 038a)
 - Tier: free
 - Mock-ups approved by the human on 2026-12-28: https://claude.ai/artifact/BScv8SN4i7aLUhnDgb1TTW (private)
@@ -85,7 +85,7 @@ None: no migration and no new column. `ai_usage.feature` is text; the new value 
 
 - `@pt/contracts`: `MealCorrectionRequestSchema` (`text`, `locale`, up to 15 `rows`: `key`, `foodId`,
   `portion`, `mention`), `MealCorrectionReadingSchema` (the model's operations) and
-  `MealCorrectionResponseSchema` (`ok` with `changes`, foods resolved, and `unresolved`; or `unreadable`).
+  `MealCorrectionResponseSchema` (`ok` with `changes`, foods resolved, and `unresolved`; or `no_change`).
 - `POST /me/food-log/drafts/correct` → 200 / 400 / 401 / 403 / 429 `ai_cap_reached` / 503 `ai_unavailable`.
 - Claude Haiku 5.5 with the `search_foods` tool of spec 007. The prompt of spec 007 does not change, so its
   evals do not need another run.
@@ -126,6 +126,21 @@ None: no migration and no new column. `ai_usage.feature` is text; the new value 
 
 ## Progress
 
-- [ ] contracts · [ ] core · [ ] ai and eval cases · [ ] api · [ ] client and mock · [ ] ui: camera ·
-      [ ] ui: result and Corregir · [ ] ui: week chart · [ ] e2e · [ ] paid eval · [ ] phone check
+- [x] contracts · [x] core · [x] ai and eval cases (79, `eval:meal-correction:check` passes) · [x] api ·
+      [x] client and mock · [x] ui: camera · [x] ui: result and Corregir · [x] ui: week chart · [x] e2e ·
+      [ ] paid eval · [ ] phone check
 - Decisions taken during implementation:
+  - D1: "Raciones" scales from the amount each food had when it was set, so going up and down comes back
+    to the same portions. A count the log cannot hold (a quarter of an egg) becomes grams.
+  - D2: a correction works on the portions as shown, with the rations applied. An edit by hand after it
+    ends "Deshacer", so undoing never loses that edit.
+  - D3: "el doble" comes from the model as a factor and `core` multiplies; the model never does the sum.
+  - D4: `apps/app/src/lib/features.ts` hides "Corregir" (`CORRECTION_EVAL_PASSED`); the mock build shows it.
+  - D5: the chart stacks protein between carbohydrate and fat, the two closest colours for a colour-blind
+    reader. Each item's kcal are shared by the energy of its macros, so the parts add up to the day.
+  - D7 (domain review, 2026-12-28): a food said but not found takes the place of the row it corrects when
+    the user finds it; "cantidad supuesta" stays until a quantity is said, and a guess of the model is
+    marked; quarters become grams instead of rounding up; zero and amounts past the limits are dropped;
+    "Corregir" says that amounts are the total eaten when "Raciones" is not 1; kcal no macro explains
+    (alcohol, a quick add with only its protein) show as "Sin desglose".
+  - D6: on the web the camera's modes are the same three segments, each with its buttons.

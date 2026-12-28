@@ -181,10 +181,10 @@ export async function correctionRows(
     ]),
   );
   const rows: CorrectionRow[] = [];
-  for (const { key, foodId, portion, mention } of request.rows) {
+  for (const { foodId, ...row } of request.rows) {
     const food = foods.get(foodId);
-    if (!food || !portionPreview(food, portion)) return null;
-    rows.push({ key, food, portion, mention });
+    if (!food || !portionPreview(food, row.portion)) return null;
+    rows.push({ ...row, food });
   }
   return rows;
 }

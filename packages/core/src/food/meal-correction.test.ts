@@ -29,8 +29,17 @@ const rows: CorrectionRow[] = [
     food: egg,
     portion: { kind: 'serving', servingId: EGG, servings: 1 },
     mention: 'huevo',
+    quantityAssumed: false,
+    confidence: 'high',
   },
-  { key: 'b', food: bread, portion: { kind: 'grams', grams: 40 }, mention: 'pan' },
+  {
+    key: 'b',
+    food: bread,
+    portion: { kind: 'grams', grams: 40 },
+    mention: 'pan',
+    quantityAssumed: false,
+    confidence: 'high',
+  },
 ];
 const candidates = new Map([egg, bread, turkey].map((f) => [f.id, f]));
 
@@ -43,6 +52,7 @@ const op = (over: Partial<MealCorrectionOperation>): MealCorrectionOperation => 
   servings: null,
   grams: null,
   factor: null,
+  estimated: false,
   ...over,
 });
 const correct = (...operations: MealCorrectionOperation[]) =>
@@ -111,7 +121,11 @@ describe('mealCorrection (spec 038 AC14, AC15)', () => {
   it('leaves the row and lists the words when the new food was not found', () => {
     expect(
       correct(op({ action: 'swap', row: 'b', mention: 'pan de mi abuela', foodId: id(9) })),
-    ).toEqual({ status: 'ok', changes: [], unresolved: [{ mention: 'pan de mi abuela' }] });
+    ).toEqual({
+      status: 'ok',
+      changes: [],
+      unresolved: [{ mention: 'pan de mi abuela', replaces: 'b' }],
+    });
   });
 
   it('drops an unknown row, a second change of a row, a zero factor and a portion too large', () => {
@@ -127,6 +141,52 @@ describe('mealCorrection (spec 038 AC14, AC15)', () => {
       status: 'no_change',
     });
     expect(correct(op({ servingId: EGG, servings: 1 }))).toEqual({ status: 'no_change' });
+  });
+
+  it('applies a factor to the new food of a swap', () => {
+    const swap = { action: 'swap' as const, row: 'b', mention: 'pavo', factor: 0.5 };
+    const other = correct(op({ ...swap, foodId: turkey.id }));
+    expect(other.status === 'ok' && other.changes[0]).toMatchObject({
+      item: { food: turkey, portion: { kind: 'grams', grams: 20 } },
+    });
+    const same = correct(op({ ...swap, foodId: bread.id }));
+    expect(same.status === 'ok' && same.changes[0]).toMatchObject({
+      item: { food: bread, portion: { kind: 'grams', grams: 20 } },
+    });
+  });
+
+  it('keeps "cantidad supuesta" until a quantity is said', () => {
+    const unsure = rows.map((r) => ({ ...r, quantityAssumed: true, confidence: 'low' as const }));
+    const on = (o: MealCorrectionOperation) => {
+      const result = mealCorrection({ status: 'ok', operations: [o] }, unsure, candidates);
+      return result.status === 'ok' ? result.changes[0] : null;
+    };
+    const marks = { quantityAssumed: true, confidence: 'low' };
+    expect(on(op({ row: 'b', factor: 2 }))).toMatchObject({ item: marks });
+    expect(on(op({ action: 'swap', row: 'b', foodId: turkey.id }))).toMatchObject({ item: marks });
+    // Said, even if it is what the draft had supposed.
+    expect(on(op({ row: 'b', grams: 40 }))).toMatchObject({
+      item: { quantityAssumed: false, confidence: 'high' },
+    });
+    const vague = correct(op({ row: 'b', factor: 0.67, estimated: true }));
+    expect(vague.status === 'ok' && vague.changes[0]).toMatchObject({
+      item: { quantityAssumed: true },
+    });
+  });
+
+  it('never rounds a quarter up, and drops zero and what the log cannot take', () => {
+    const quarter = correct(op({ servingId: EGG, servings: 0.25 }));
+    expect(quarter.status === 'ok' && quarter.changes[0]).toMatchObject({
+      item: { portion: { kind: 'grams', grams: 15 } },
+    });
+    const more = correct(op({ servingId: EGG, servings: 1.25 }));
+    expect(more.status === 'ok' && more.changes[0]).toMatchObject({
+      item: { portion: { kind: 'serving', servings: 1.25 } },
+    });
+    for (const bad of [{ servingId: EGG, servings: 0 }, { grams: 0 }, { grams: 2500 }]) {
+      expect(correct(op(bad))).toEqual({ status: 'no_change' });
+    }
+    expect(correct(op({ servingId: EGG, servings: 40 }))).toEqual({ status: 'no_change' });
   });
 
   it('marks an implausible portion to check', () => {

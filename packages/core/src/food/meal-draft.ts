@@ -73,6 +73,14 @@ export function checkPortion(
     item.servingId === null ? undefined : food.servings.find((s) => s.id === item.servingId);
   if (serving) {
     const asked = usable(item.servings) ? item.servings : 1;
+    // Three large bottles pass the count but not the grams the log takes (spec 038 AC11).
+    if (serving.grams * roundServings(asked) > FOOD_LOG_LIMITS.gramsMax) {
+      return {
+        portion: { kind: 'grams', grams: FOOD_LOG_LIMITS.gramsMax },
+        quantityAssumed: item.quantityAssumed,
+        doubtful: true,
+      };
+    }
     return {
       portion: { kind: 'serving', servingId: serving.id, servings: roundServings(asked) },
       quantityAssumed: item.quantityAssumed,

@@ -1498,6 +1498,9 @@ export const es = {
         submit: 'Corregir',
         working: 'Corrigiendo…',
         done: 'Hemos cambiado el borrador. Revísalo antes de añadirlo.',
+        rations:
+          'Tienes puestas {count} raciones: di las cantidades que has comido en total, como en esta lista.',
+        notFoundFor: 'No lo encuentro: «{words}», para cambiar «{food}»',
         undo: 'Deshacer',
         changed: 'Cambiado',
         added: 'Nuevo',

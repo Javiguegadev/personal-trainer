@@ -9,7 +9,7 @@ export interface FoodDayBar {
   proteinKcal: number;
   carbsKcal: number;
   fatKcal: number;
-  /** Energy with no macros known (a quick add of kcal only). */
+  /** Energy no known macro explains: a quick add of kcal only, or alcohol. */
   otherKcal: number;
 }
 
@@ -19,9 +19,13 @@ export interface FoodWeek {
   averageKcal: number | null;
 }
 
+/** How far the kcal of a label may be above the energy of its macros (rounding, fibre). */
+const LABEL_TOLERANCE = 0.2;
+
 /**
- * The kcal of each day split by macro. Each item's kcal is shared by the energy of its macros (4, 4 and
- * 9 kcal per gram), so the bar is as tall as the day's kcal even when a label does not add up.
+ * The kcal of each day split by macro, at 4, 4 and 9 kcal per gram. Small differences of a label are
+ * shared among the macros; a larger rest (the alcohol of a wine, a quick add with only its protein) is
+ * energy with no known macro, so the chart never shows protein nobody ate. The parts add up to the day.
  */
 export function foodWeek(
   items: readonly Pick<MealItem, 'localDate' | 'nutrients'>[],
@@ -44,13 +48,12 @@ export function foodWeek(
       const carbs = 4 * n.carbsG;
       const fat = 9 * n.fatG;
       const energy = protein + carbs + fat;
-      if (energy === 0) {
-        bar.otherKcal += n.kcal;
-        continue;
-      }
-      bar.proteinKcal += (n.kcal * protein) / energy;
-      bar.carbsKcal += (n.kcal * carbs) / energy;
-      bar.fatKcal += (n.kcal * fat) / energy;
+      const explained = n.kcal > energy * (1 + LABEL_TOLERANCE) ? energy : n.kcal;
+      bar.otherKcal += n.kcal - explained;
+      if (energy === 0) continue;
+      bar.proteinKcal += (explained * protein) / energy;
+      bar.carbsKcal += (explained * carbs) / energy;
+      bar.fatKcal += (explained * fat) / energy;
     }
     return bar;
   });

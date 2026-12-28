@@ -30,6 +30,7 @@ describe('createMealCorrectionReader (spec 038)', () => {
           servings: null,
           grams: null,
           factor: null,
+          estimated: false,
         },
       ],
     };

@@ -149,7 +149,7 @@ const plain = (text: string) =>
 
 /**
  * A correction (spec 038) split as a sentence is: "sin X" and "quita X" remove the row that names X,
- * "el doble de X" doubles it, "N X" sets the count of its row, and a food in no row is added.
+ * "Y en vez de X" swaps it, "el doble de X" doubles it, "N X" sets the count of its row, and a food in no row is added.
  */
 export function mockCorrectionReading(
   text: string,
@@ -163,6 +163,25 @@ export function mockCorrectionReading(
     .filter(Boolean)
     .flatMap((part): MealCorrectionOperation[] => {
       const words = part.replace(/^(no\s+)?(eran?|habia|también|falta)\s+/, '');
+      const swap = /^(.+?) en vez de (?:el |la |los |las )?(.+)$/.exec(words);
+      const swapped = rows.find((r) =>
+        plain(`${r.food.name} ${r.mention}`).includes(plain(swap?.[2] ?? '\n')),
+      );
+      if (swap?.[1] && swapped) {
+        return [
+          {
+            action: 'swap',
+            row: swapped.key,
+            mention: swap[1],
+            foodId: find(swap[1])?.id ?? null,
+            servingId: null,
+            servings: null,
+            grams: null,
+            factor: null,
+            estimated: false,
+          },
+        ];
+      }
       const remove = /^(sin|quita|without|no)\s+(el|la|los|las)?\s*/.exec(words);
       const double = /^(el\s+)?doble\s+(de\s+)?/.exec(words);
       const rest = words.slice((remove ?? double)?.[0].length ?? 0).trim();
@@ -184,6 +203,7 @@ export function mockCorrectionReading(
         servings: null,
         grams: null,
         factor: null,
+        estimated: false,
       };
       if (remove) return row ? [{ ...base, action: 'remove' }] : [];
       if (row) {

@@ -143,6 +143,8 @@ describe('mock backend: "Corregir" (spec 038)', () => {
       foodId: i.food.id,
       portion: i.portion,
       mention: i.mention,
+      quantityAssumed: i.quantityAssumed,
+      confidence: i.confidence,
     }));
     return { api, rows };
   }

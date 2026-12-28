@@ -4,14 +4,15 @@ import type { QuickAddValues } from './quick-add';
 
 /**
  * A portion eaten `factor` times (spec 038 AC11): the same serving when the count can be written in
- * the log, else its grams. Null when it leaves the limits of the food log.
+ * the log, else its grams. Null past the largest amount of the food log.
  */
 export function scalePortion(food: PortionFood, portion: Portion, factor: number): Portion | null {
   if (factor === 1) return portion;
   const grams = portionGrams(portion, food);
   if (grams === null) return null;
-  const scaled = Math.round(grams * factor * 10) / 10;
-  if (scaled < FOOD_LOG_LIMITS.gramsMin || scaled > FOOD_LOG_LIMITS.gramsMax) return null;
+  // Never under the smallest amount of the log: a gram of a spice does not stop a shared plate.
+  const scaled = Math.max(Math.round(grams * factor * 10) / 10, FOOD_LOG_LIMITS.gramsMin);
+  if (scaled > FOOD_LOG_LIMITS.gramsMax) return null;
   if (portion.kind === 'serving') {
     // Rounded: a ratio such as 1 / 1.5 must bring 3 servings back to exactly 2.
     const servings = Math.round(portion.servings * factor * 1000) / 1000;

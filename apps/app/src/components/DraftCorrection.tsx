@@ -1,4 +1,5 @@
 import { MEAL_DRAFT_LIMITS } from '@pt/contracts';
+import { formatDecimal } from '@pt/core';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useDictation } from '@/hooks/useDictation';
@@ -11,8 +12,10 @@ import { Screen } from './Screen';
 import { TextField } from './TextField';
 
 interface DraftCorrectionProps {
-  /** The foods of the draft, so the user sees what they are correcting. */
+  /** The foods of the draft with their amounts, so the user sees what they are correcting. */
   foods: readonly string[];
+  /** With "Raciones" changed, the screen says that amounts are the total eaten. */
+  rations: number;
   online: boolean;
   busy: boolean;
   /** Why the last try changed nothing; the sentence stays. */
@@ -26,6 +29,7 @@ interface DraftCorrectionProps {
 /** "Corregir": a sentence, typed or dictated, that says what is wrong with the draft (spec 038 AC13). */
 export function DraftCorrection({
   foods,
+  rations,
   online,
   busy,
   error,
@@ -33,7 +37,7 @@ export function DraftCorrection({
   onSubmit,
   onCancel,
 }: DraftCorrectionProps) {
-  const { t } = useI18n();
+  const { t, format, locale } = useI18n();
   const c = t.food.draft.correction;
   const [text, setText] = useState('');
   const [tooShort, setTooShort] = useState(false);
@@ -78,7 +82,18 @@ export function DraftCorrection({
       <AppText variant="title" accessibilityRole="header">
         {c.title}
       </AppText>
-      <AppText tone="muted">{foods.join(' · ')}</AppText>
+      <View>
+        {foods.map((food, i) => (
+          <AppText key={`${i}-${food}`} tone="muted">
+            {food}
+          </AppText>
+        ))}
+      </View>
+      {rations === 1 ? null : (
+        <AppText variant="caption" testID="draft-correction-rations">
+          {format(c.rations, { count: formatDecimal(rations, locale, 1) })}
+        </AppText>
+      )}
       <TextField
         label={c.field}
         placeholder={c.placeholder}

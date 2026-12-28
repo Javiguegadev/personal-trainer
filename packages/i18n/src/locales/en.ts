@@ -1481,6 +1481,9 @@ export const en: DeepStringRecord<typeof es> = {
         submit: 'Correct',
         working: 'Correcting…',
         done: 'We changed the draft. Check it before adding it.',
+        rations:
+          'You have {count} portions set: say the amounts you ate in total, as in this list.',
+        notFoundFor: 'Not found: “{words}”, to replace “{food}”',
         undo: 'Undo',
         changed: 'Changed',
         added: 'New',

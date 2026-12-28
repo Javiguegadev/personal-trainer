@@ -22,12 +22,16 @@ const EGG_ROW = {
   foodId: FOOD.egg,
   portion: { kind: 'serving', servingId: FOOD.eggMedium, servings: 1 },
   mention: 'huevo',
+  quantityAssumed: false,
+  confidence: 'high',
 };
 const MILK_ROW = {
   key: 'draft-2',
   foodId: FOOD.milk,
   portion: { kind: 'grams', grams: 200 },
   mention: 'leche',
+  quantityAssumed: true,
+  confidence: 'medium',
 };
 const BODY = { text: 'eran dos huevos, sin leche', rows: [EGG_ROW, MILK_ROW] };
 const correct = (body: unknown = BODY, bearer?: string | null) =>
@@ -43,6 +47,7 @@ const op = (over: Partial<MealCorrectionOperation>): MealCorrectionOperation => 
   servings: null,
   grams: null,
   factor: null,
+  estimated: false,
   ...over,
 });
 
@@ -111,7 +116,7 @@ describe('POST /me/food-log/drafts/correct (spec 038)', () => {
     expect(body).toMatchObject({
       status: 'ok',
       changes: [{ kind: 'update', key: 'draft-2', item: { food: { id: FOOD.goatMilk } } }],
-      unresolved: [{ mention: 'gofio' }],
+      unresolved: [{ mention: 'gofio', replaces: null }],
     });
   });
 

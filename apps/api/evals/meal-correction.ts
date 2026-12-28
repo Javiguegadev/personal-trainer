@@ -61,7 +61,14 @@ function parseRow(row: string, byKey: ReadonlyMap<string, Food>): CorrectionRow 
     ? { kind: 'grams', grams: Number(amount.slice(0, -1)) }
     : { kind: 'serving', servingId: serving?.id ?? '', servings: Number(amount) };
   if (!portionPreview(food, portion)) throw new Error(`Bad portion ${row}`);
-  return { key, food, portion, mention: food.name };
+  return {
+    key,
+    food,
+    portion,
+    mention: food.name,
+    quantityAssumed: false,
+    confidence: 'high',
+  };
 }
 
 const accepts = (keys: readonly string[], key: string) =>
@@ -79,6 +86,8 @@ function problemsOf(c: Case, byKey: ReadonlyMap<string, Food>): string[] {
         foodId: r.food.id,
         portion: r.portion,
         mention: r.mention.slice(0, MEAL_DRAFT_LIMITS.mentionMax),
+        quantityAssumed: r.quantityAssumed,
+        confidence: r.confidence,
       })),
     });
     if (!request.success) problems.push('the request is not valid');

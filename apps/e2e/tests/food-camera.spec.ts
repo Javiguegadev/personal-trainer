@@ -153,6 +153,21 @@ test.describe('food camera, result and correction (spec 038)', () => {
     await expect(items.nth(1)).toContainText('Pan');
     await expect(draft.getByTestId('draft-corrected')).toHaveCount(0);
 
+    // A new food the catalog lacks takes the place of the one it corrects, not a second line.
+    await correct(page, 'zorongollo en vez de pan');
+    draft = await screen(page, 'meal-draft');
+    const missing = draft.getByTestId('draft-unresolved').filter({ hasText: 'zorongollo' });
+    await expect(missing).toContainText('para cambiar «Pan');
+    await missing.getByTestId('draft-unresolved-quick').click();
+    const quick = await screen(page, 'quick-add-form');
+    await quick.getByTestId('quick-add-kcal').fill('90');
+    await quick.getByTestId('quick-add-submit').click();
+    draft = await screen(page, 'meal-draft');
+    await expect(draft.getByTestId('draft-item')).toHaveCount(1);
+    await expect(draft.getByTestId('draft-items')).toContainText('zorongollo');
+    await expect(draft.getByTestId('draft-items')).not.toContainText('Pan');
+    await expect(draft.getByTestId('draft-save')).toHaveText('Añadir 2 alimentos');
+
     // AC15: no change asked, and an error, keep the sentence and the draft.
     await correct(page, 'gracias');
     const view = await screen(page, 'draft-correction');
@@ -163,7 +178,7 @@ test.describe('food camera, result and correction (spec 038)', () => {
     await expect(view.getByTestId('draft-correction-submit')).toHaveText('Reintentar');
     await view.getByTestId('draft-correction-cancel').click();
     draft = await screen(page, 'meal-draft');
-    await expect(draft.getByTestId('draft-item')).toHaveCount(2);
+    await expect(draft.getByTestId('draft-save')).toHaveText('Añadir 2 alimentos');
     expect((await logged(page)).features).toContain('meal_correction');
   });
 

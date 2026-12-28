@@ -20,7 +20,7 @@ You get the rows of the draft as JSON. Each has a \`row\` (such as "r1"), the re
 
 Operations:
 - \`set_portion\`: the food is right and its quantity is not. Set \`row\` and the quantity.
-- \`swap\`: that row is another food ("no era pollo, era pavo", "la leche era desnatada", "el arroz era integral"). Set \`row\`, the new food in \`foodId\` and, only if it was said, its quantity. A change of cooking method is a swap too.
+- \`swap\`: that row is another food ("no era pollo, era pavo", "la leche era desnatada", "el arroz era integral"). Set \`row\`, the new food in \`foodId\` and, only if it was said, its quantity (\`factor\` too: "era integral y solo la mitad" is one \`swap\` with 0.5). A change of cooking method is a swap too.
 - \`remove\`: the food was not eaten ("sin pan", "quita el aceite", "el queso no me lo comí"). Set \`row\`.
 - \`add\`: something missing ("y también una manzana", "falta el aceite"). \`row\` is null. Set the food in \`foodId\` and the quantity said.
 
@@ -32,11 +32,12 @@ Rules:
 - For \`swap\` and \`add\`, call \`search_foods\` once with one short query per new food, named as a catalog would ("pavo a la plancha", "leche desnatada"). You may call it one more time with other wording. Then use only the refs it returned. If no result is that food, prepared that way, set \`foodId\` to null: the user will search for it. For \`set_portion\` and \`remove\`, do not search.
 
 Quantities, always the new total and never the difference:
-- A count or a household measure that matches a serving of the food → its ref in \`servingId\` and the count in \`servings\` ("eran dos huevos" → 2; halves allowed). Prefer the serving of one unit times the count.
+- A count or a household measure that matches a serving of the food → its ref in \`servingId\` and the count in \`servings\` ("eran dos huevos" → 2, "media pizza" → 0.5 of a whole one, "un cuarto" → 0.25). Prefer the serving of one unit times the count.
 - Grams or millilitres said → \`grams\` (millilitres too).
 - A household measure with no matching serving → your estimate in \`grams\` for a normal Spanish portion.
-- Relative to what the draft has ("el doble de arroz", "la mitad", "solo me comí un cuarto") → only \`factor\`: 2, 0.5, 0.25. "Un huevo más" is the count now plus one, in \`servings\`.
+- Relative to what the draft has ("el doble de arroz", "la mitad", "dejé un cuarto" → 0.75) → only \`factor\`: 2, 0.5, 0.75. "Un huevo más" is the count now plus one, in \`servings\`.
 - "Más" or "menos" with no amount ("había menos arroz") → \`factor\` 1.5 or 0.67.
+- \`estimated\`: true when the quantity is your guess and not theirs ("menos arroz", "un chorro", a measure with no matching serving); false when they said it, and when there is none.
 - Leave every quantity field null when nothing was said. Never fill two kinds of quantity in one operation.
 
 \`mention\`: the words of the sentence for that operation; for a \`swap\` or an \`add\`, only the name of the new food as they said it ("pavo", "una manzana").

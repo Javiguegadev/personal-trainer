@@ -9,16 +9,25 @@ const DATES = ['2026-12-26', '2026-12-27', '2026-12-28'];
 
 describe('foodWeek (spec 038 AC19)', () => {
   it('shares the kcal of an item among its macros, so the parts add up to the day', () => {
-    // 40 + 40 + 90 = 170 kcal of macros in an item of 340 kcal.
-    const [day] = foodWeek([item('2026-12-26', 340, 10, 10, 10)], DATES).days;
+    // 40 + 40 + 90 = 170 kcal of macros in an item of 187 kcal: the label's rounding.
+    const [day] = foodWeek([item('2026-12-26', 187, 10, 10, 10)], DATES).days;
     expect(day).toEqual({
       date: '2026-12-26',
       logged: true,
-      kcal: 340,
-      proteinKcal: 80,
-      carbsKcal: 80,
-      fatKcal: 180,
+      kcal: 187,
+      proteinKcal: 44,
+      carbsKcal: 44,
+      fatKcal: 99,
       otherKcal: 0,
+    });
+  });
+
+  it('does not turn alcohol or missing macros into protein', () => {
+    // A quick add of 500 kcal with 20 g of protein and nothing else known.
+    expect(foodWeek([item('2026-12-26', 500, 20)], DATES).days[0]).toMatchObject({
+      kcal: 500,
+      proteinKcal: 80,
+      otherKcal: 420,
     });
   });
 
