@@ -19,10 +19,7 @@ export function Card({
 }) {
   const { colors } = useTheme();
   return (
-    <View
-      style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      testID={testID}
-    >
+    <View style={[styles.card, { backgroundColor: colors.surface }]} testID={testID}>
       <View style={styles.header}>
         <AppText variant="subtitle" weight="bold" accessibilityRole="header">
           {title}
@@ -36,7 +33,6 @@ export function Card({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.md,

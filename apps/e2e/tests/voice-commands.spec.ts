@@ -151,39 +151,10 @@ async function onboard(page: Page, email: string, training?: Activity[]): Promis
   return confirmSummary(page);
 }
 
-/**
- * The index of the microphone button a finger would reach (the one on top at its own centre), or -1.
- * The tabs left behind keep theirs mounted, and a stacked screen covers the tab's.
- */
-async function reachableButton(page: Page): Promise<number> {
-  // The E2E package has no DOM types: the little of the page this needs.
-  interface Node {
-    getBoundingClientRect: () => { x: number; y: number; width: number; height: number };
-    contains: (other: Node) => boolean;
-  }
-  interface Doc {
-    querySelectorAll: (selector: string) => Iterable<Node>;
-    elementFromPoint: (x: number, y: number) => Node | null;
-  }
-  return page.evaluate(() => {
-    const doc = (globalThis as unknown as { document: Doc }).document;
-    return [...doc.querySelectorAll('[data-testid="voice-button"]')].findIndex((button) => {
-      const box = button.getBoundingClientRect();
-      if (box.width === 0) return false;
-      const hit = doc.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return hit !== null && button.contains(hit);
-    });
-  });
-}
-
-async function topButton(page: Page): Promise<Locator> {
-  await expect.poll(() => reachableButton(page)).toBeGreaterThanOrEqual(0);
-  return page.getByTestId('voice-button').nth(await reachableButton(page));
-}
-
-/** Taps the button of the tab on top and returns the sheet. */
+/** "+" and "Decirlo con la voz" (spec 037 AC12); returns the command sheet. */
 async function openSheet(page: Page): Promise<Locator> {
-  await (await topButton(page)).click();
+  await page.getByTestId('add-button').click();
+  await (await screen(page, 'add-sheet')).getByTestId('add-voice').click();
   return screen(page, 'voice-sheet');
 }
 
@@ -255,18 +226,20 @@ test.describe('voice commands (spec 021)', () => {
     await page.clock.setSystemTime(TUESDAY_NIGHT);
     await onboard(page, 'voice-typed@example.com');
 
-    // AC1: on the five tabs, with its label; never on a stacked screen.
-    for (const tab of ['food', 'training', 'progress', 'profile', 'today'] as const) {
-      const shown = await openTab(page, tab);
-      await expect(shown.getByTestId('voice-button')).toHaveAccessibleName(
-        'Decir lo que has hecho o harás',
-      );
-      expect(await reachableButton(page)).toBeGreaterThanOrEqual(0);
+    // AC1, as spec 037 AC12 and AC14 changed it: in the "+" sheet of every tab, not on a stacked screen.
+    const plus = page.getByTestId('add-button');
+    for (const tab of ['food', 'training', 'progress', 'today'] as const) {
+      await openTab(page, tab);
+      await plus.click();
+      const choices = await screen(page, 'add-sheet');
+      await expect(choices.getByTestId('add-voice')).toHaveAccessibleName('Decirlo con la voz');
+      await choices.getByTestId('add-close').click();
+      await expect(page.getByTestId('add-sheet')).toHaveCount(0);
     }
     const food = await openTab(page, 'food');
     await food.getByTestId('meal-dinner-add').click();
     const add = await screen(page, 'food-add-screen');
-    await expect.poll(() => reachableButton(page)).toBe(-1);
+    await expect(plus.filter({ visible: true })).toHaveCount(0);
     await add.getByTestId('food-add-done').click();
     await openTab(page, 'today');
 
@@ -398,6 +371,7 @@ test.describe('voice commands (spec 021)', () => {
     await expect(profile.getByTestId('speak-summary')).toHaveAttribute('aria-checked', 'true');
     await profile.getByTestId('speak-summary').click();
     await expect(profile.getByTestId('speak-summary')).toHaveAttribute('aria-checked', 'false');
+    await openTab(page, 'today');
     sheet = await sayCommand(page, 'he cenado una tortilla de patatas');
     await expect(sheet.getByTestId('voice-confirm-listening')).toBeVisible();
     expect(await speech(page).spoken()).toHaveLength(3);

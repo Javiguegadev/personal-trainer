@@ -220,7 +220,6 @@ export function PlannedActivitiesField({
 const styles = StyleSheet.create({
   group: { gap: tokens.space.sm },
   card: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.md,

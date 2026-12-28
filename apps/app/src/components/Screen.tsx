@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
+import { useTabBarSpace } from '@/lib/tabBarSpace';
 import { DemoBanner } from './DemoBanner';
 
 interface ScreenProps {
@@ -13,20 +14,14 @@ interface ScreenProps {
   scroll?: boolean;
   /** Narrower side margins, for rows that must fit 360 px (the live session, spec 009). */
   dense?: boolean;
-  /**
-   * A round button over the bottom-right of the content, above the footer (the microphone of the tab
-   * screens, spec 021 AC1); the content keeps room under its last row so the button never covers it.
-   */
-  floating?: ReactNode;
+  /** A tab: the content scrolls under the floating bar and ends clear of it (spec 037 AC6). */
+  tab?: boolean;
   /** Over the whole screen, footer included (the record celebration of the live session, spec 024). */
   overlay?: ReactNode;
   /** Pull-to-refresh on a scrolling screen (Today, spec 027 AC4): the spinner stays until it settles. */
   onRefresh?: () => Promise<unknown>;
   testID?: string;
 }
-
-/** Room under the last row of a screen with a floating button: its 56 px and its margins. */
-const FLOATING_ROOM = 56 + tokens.space.md * 2;
 
 /**
  * Screen frame: safe areas, theme background, keyboard avoidance (edge-to-edge Android needs an explicit
@@ -37,7 +32,7 @@ export function Screen({
   footer,
   scroll = true,
   dense = false,
-  floating,
+  tab = false,
   overlay,
   onRefresh,
   testID,
@@ -52,7 +47,9 @@ export function Screen({
           .finally(() => setRefreshing(false));
       }
     : undefined;
-  const room = floating ? styles.floatingRoom : null;
+  const barSpace = useTabBarSpace();
+  // With a footer (a toast), the footer keeps the room instead.
+  const room = tab && !footer ? { paddingBottom: barSpace + tokens.space.md } : null;
   const content = scroll ? (
     <ScrollView
       style={styles.flex}
@@ -75,24 +72,20 @@ export function Screen({
     <View style={[styles.content, dense && styles.dense, styles.flex, room]}>{children}</View>
   );
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} testID={testID}>
+    <SafeAreaView
+      edges={tab ? ['top', 'left', 'right'] : undefined}
+      style={[styles.safe, { backgroundColor: colors.background }]}
+      testID={testID}
+    >
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         <DemoBanner />
-        {floating ? (
-          <View style={styles.flex}>
-            {content}
-            <View style={styles.floating} pointerEvents="box-none">
-              {floating}
-            </View>
-          </View>
-        ) : (
-          content
-        )}
+        {content}
         {footer ? (
           <View
             style={[
               styles.footer,
               { borderTopColor: colors.border, backgroundColor: colors.background },
+              tab && { paddingBottom: barSpace + tokens.space.sm },
             ]}
           >
             <View style={styles.footerInner}>{footer}</View>
@@ -113,14 +106,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: {
     gap: tokens.space.md,
-    padding: tokens.space.lg,
+    padding: tokens.space.md,
     width: '100%',
     maxWidth: tokens.layout.maxContentWidth,
     alignSelf: 'center',
   },
   dense: { paddingHorizontal: tokens.space.sm },
-  floatingRoom: { paddingBottom: tokens.space.lg + FLOATING_ROOM },
-  floating: { position: 'absolute', right: tokens.space.md, bottom: tokens.space.md },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: tokens.space.lg,

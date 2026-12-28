@@ -302,7 +302,6 @@ export function PublishRecipeSheet({
 
 const styles = StyleSheet.create({
   visibility: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
   },

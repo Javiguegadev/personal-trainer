@@ -39,6 +39,7 @@ export const CappedFeatureSchema = z.enum([
   'label_scan',
   'meal_photo',
   'meal_text',
+  'meal_correction',
   'daily_feedback',
   'workout_text',
   'assistant',

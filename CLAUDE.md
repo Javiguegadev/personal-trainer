@@ -296,4 +296,17 @@ pnpm format
   `feat/spec-036-challenges` (from the spec 035 branch); migration `0033` applied on dev; no consent change. Left:
   `0033` on production, the phone check, a read of the copy, the professional review and the legal check (Open
   questions). E8 is complete.
-- Next (ADR 003, ADR 006, ADR 007, plan above): E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Redesign before E6 accepted on 2026-12-28 (`docs/plans/redesign-health-food.md`, specs 037–042).
+- Spec 037 (design system v2 and navigation: new palettes with a colour per area, Figtree, cards without
+  border, pill buttons, the kcal ring; a floating bar Hoy · Comida · + · Entreno · Salud, Profile from the
+  round button of each tab, the **+** sheet at `/add` with the voice command, no floating microphone): done
+  with E2E on 2026-12-28 on `feat/spec-037-design-navigation`; no migration, no consent change, no new
+  native module. Left: the phone check, a read of the copy, the voice prompt's name for the Salud tab (it
+  needs the paid voice eval).
+- Spec 038 (one food camera for the plate, a barcode or a label; the result card with totals and "Raciones";
+  "Corregir", a sentence that Claude Haiku 5.5 turns into operations on the draft, checked by `core`; the last
+  7 days in Comida): done with E2E on 2026-12-28 on `feat/spec-038-food-camera` (from the spec 037 branch); no
+  migration, no consent change, no new native module. The correction eval passed on 2026-12-28
+  (78 of 79 cases, 0.0005 USD each). Left: the phone check (live camera, torch,
+  background), a read of the copy.
+- Next (ADR 003, ADR 006, ADR 007, plans above): specs 039–042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).

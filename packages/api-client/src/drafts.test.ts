@@ -132,3 +132,44 @@ describe('mock backend: meal drafts (spec 007)', () => {
     expect(bad).toBe('validation_error');
   });
 });
+
+describe('mock backend: "Corregir" (spec 038)', () => {
+  async function draftRows() {
+    const api = await setup();
+    const draft = await api.draftFromText({ text: 'un huevo, pan blanco', locale: 'es' });
+    if (draft.status !== 'ok') throw new Error('expected a draft');
+    const rows = draft.items.map((i, n) => ({
+      key: `k${n}`,
+      foodId: i.food.id,
+      portion: i.portion,
+      mention: i.mention,
+      quantityAssumed: i.quantityAssumed,
+      confidence: i.confidence,
+    }));
+    return { api, rows };
+  }
+
+  it('sets a count, removes a row and adds a food', async () => {
+    const { api, rows } = await draftRows();
+    const result = await api.correctDraft({
+      text: 'eran dos huevos, sin pan y una manzana',
+      rows,
+      locale: 'es',
+    });
+    if (result.status !== 'ok') throw new Error('expected changes');
+    expect(result.changes.map((c) => [c.kind, 'key' in c ? c.key : null])).toEqual([
+      ['update', 'k0'],
+      ['remove', 'k1'],
+      ['add', null],
+    ]);
+    expect(result.changes[0]).toMatchObject({ item: { portion: { servings: 2 } } });
+  });
+
+  it('changes nothing for a sentence without a correction, and stops at its own cap', async () => {
+    const { api, rows } = await draftRows();
+    const send = () => api.correctDraft({ text: 'gracias', rows, locale: 'es' });
+    expect(await send()).toEqual({ status: 'no_change' });
+    for (let i = 1; i < MEAL_DRAFT_LIMITS.correctionsPerDay; i++) await send();
+    expect(codeOf(await send().catch((e: unknown) => e))).toBe('ai_cap_reached');
+  });
+});

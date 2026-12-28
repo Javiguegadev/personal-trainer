@@ -19,7 +19,7 @@ const usable = (value: number | null): value is number =>
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-interface CheckedPortion {
+export interface CheckedPortion {
   portion: Portion;
   quantityAssumed: boolean;
   /** The quantity was changed, guessed or is implausible: the draft shows "Revisa la cantidad". */
@@ -65,11 +65,22 @@ const servingsOutOfRange = (value: number) =>
   value > FOOD_LOG_LIMITS.servingsMax;
 
 /** The portion of one item, kept within the limits of the food log (spec 005 AC8, spec 007 AC9). */
-function checkPortion(item: MealReadingItem, food: Food): CheckedPortion {
+export function checkPortion(
+  item: Pick<MealReadingItem, 'servingId' | 'servings' | 'grams' | 'quantityAssumed'>,
+  food: Food,
+): CheckedPortion {
   const serving =
     item.servingId === null ? undefined : food.servings.find((s) => s.id === item.servingId);
   if (serving) {
     const asked = usable(item.servings) ? item.servings : 1;
+    // Three large bottles pass the count but not the grams the log takes (spec 038 AC11).
+    if (serving.grams * roundServings(asked) > FOOD_LOG_LIMITS.gramsMax) {
+      return {
+        portion: { kind: 'grams', grams: FOOD_LOG_LIMITS.gramsMax },
+        quantityAssumed: item.quantityAssumed,
+        doubtful: true,
+      };
+    }
     return {
       portion: { kind: 'serving', servingId: serving.id, servings: roundServings(asked) },
       quantityAssumed: item.quantityAssumed,

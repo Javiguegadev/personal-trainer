@@ -39,7 +39,7 @@ import {
   VoiceUnclear,
   VoiceWaiting,
 } from '@/components/VoiceCommandResult';
-import { MicrophoneIcon } from '@/components/VoiceButton';
+import { Icon } from '@/components/Icon';
 import { VoiceConfirmBar } from '@/components/VoiceConfirmBar';
 import { VoiceLineEditor, voiceEditorHref } from '@/components/VoiceEditors';
 import { VoiceSummaryView, type VoiceEditTarget } from '@/components/VoiceSummary';
@@ -466,7 +466,7 @@ function VoiceInput({
                 variant="secondary"
                 label={c.speak}
                 accessibilityLabel={c.speakA11y}
-                icon={<MicrophoneIcon color={colors.text} size={18} />}
+                icon={<Icon name="microphone" color={colors.text} size={18} />}
                 onPress={dictation.toggle}
                 disabled={dictation.disabled}
                 testID="voice-speak"

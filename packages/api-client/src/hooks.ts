@@ -15,6 +15,7 @@ import type {
   HealthImportResponse,
   LabelScanRequest,
   MealPhotoDraftRequest,
+  MealCorrectionRequest,
   MealTextDraftRequest,
   WorkoutTextDraftRequest,
   Locale,
@@ -719,6 +720,13 @@ export function createApiHooks(api: ApiClient) {
       useMutation({
         mutationFn: (input: MealDraftInput) =>
           input.kind === 'photo' ? api.draftFromPhoto(input.body) : api.draftFromText(input.body),
+        retry: false,
+      }),
+
+    /** The changes of "Corregir" (spec 038). Never retried and never queued, as `useMealDraft`. */
+    useMealCorrection: () =>
+      useMutation({
+        mutationFn: (body: MealCorrectionRequest) => api.correctDraft(body),
         retry: false,
       }),
 

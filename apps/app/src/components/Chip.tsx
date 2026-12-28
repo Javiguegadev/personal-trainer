@@ -1,6 +1,7 @@
 import { tokens } from '@pt/ui';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import { fontStyle } from '@/lib/fonts';
 
 /** A rounded tappable chip (a suggested question, a part of the data an answer used); ≥ 48 px tall. */
 export function Chip({
@@ -36,7 +37,7 @@ export function Chip({
         },
       ]}
     >
-      <Text style={[styles.label, { color: colors.primary }]}>{label}</Text>
+      <Text style={[styles.label, fontStyle('semibold'), { color: colors.primary }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -51,5 +52,5 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.space.xs,
     maxWidth: '100%',
   },
-  label: { fontSize: tokens.fontSize.label, fontWeight: '600' },
+  label: { fontSize: tokens.fontSize.label },
 });

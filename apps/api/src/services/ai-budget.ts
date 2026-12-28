@@ -69,6 +69,7 @@ export function withAiBudget(deps: Deps): Deps {
     readMeal: guard(deps, deps.readMeal, (input) =>
       input.kind === 'photo' ? 'meal_photo' : 'meal_text',
     ),
+    readMealCorrection: guard(deps, deps.readMealCorrection, () => 'meal_correction'),
     wordFeedback: guard(deps, deps.wordFeedback, () => 'daily_feedback'),
     readWorkout: guard(deps, deps.readWorkout, () => 'workout_text'),
     askAssistant: guard(deps, deps.askAssistant, () => 'assistant'),

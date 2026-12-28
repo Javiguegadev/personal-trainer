@@ -1,6 +1,7 @@
 import { tokens } from '@pt/ui';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import { fontStyle } from '@/lib/fonts';
 import { AppText } from './AppText';
 
 interface CheckboxProps {
@@ -35,7 +36,9 @@ export function Checkbox({ label, checked, onChange, disabled = false, testID }:
           },
         ]}
       >
-        {checked ? <Text style={[styles.tick, { color: colors.onPrimary }]}>✓</Text> : null}
+        {checked ? (
+          <Text style={[styles.tick, fontStyle('bold'), { color: colors.onPrimary }]}>✓</Text>
+        ) : null}
       </View>
       <AppText style={styles.label}>{label}</AppText>
     </Pressable>
@@ -59,7 +62,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 1,
   },
-  tick: { fontSize: 16, fontWeight: '800', lineHeight: 18 },
+  tick: { fontSize: 16, lineHeight: 18 },
   label: { flex: 1 },
   disabled: { opacity: 0.5 },
 });

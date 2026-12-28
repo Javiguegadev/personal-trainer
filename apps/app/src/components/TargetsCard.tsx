@@ -81,7 +81,7 @@ function TargetNumbers({
   breakdown: TargetsBreakdown | null;
 }) {
   const { t, format, locale } = useI18n();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const [open, setOpen] = useState(false);
   const grams = (value: number) =>
     format(t.targets.gramsValue, { value: formatNumber(value, locale) });
@@ -90,15 +90,20 @@ function TargetNumbers({
       key: 'protein',
       label: t.targets.protein,
       value: grams(targets.proteinG),
-      color: tokens.color.protein,
+      color: tokens.macro[scheme].protein,
     },
     {
       key: 'carbs',
       label: t.targets.carbs,
       value: grams(targets.carbsG),
-      color: tokens.color.carbs,
+      color: tokens.macro[scheme].carbs,
     },
-    { key: 'fat', label: t.targets.fat, value: grams(targets.fatG), color: tokens.color.fat },
+    {
+      key: 'fat',
+      label: t.targets.fat,
+      value: grams(targets.fatG),
+      color: tokens.macro[scheme].fat,
+    },
     { key: 'fiber', label: t.targets.fiber, value: grams(targets.fiberG), color: colors.textMuted },
   ];
 
@@ -205,7 +210,6 @@ function Breakdown({ targets, breakdown }: { targets: Targets; breakdown: Target
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.md,

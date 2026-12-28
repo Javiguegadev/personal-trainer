@@ -1,11 +1,14 @@
 import { createRoute } from '@hono/zod-openapi';
-import { AiUnavailableError, type AiFeature, type MealInput } from '@pt/ai';
+import { AiUnavailableError, type AiFeature, type AiUsage, type MealInput } from '@pt/ai';
 import {
   ApiErrorSchema,
+  MealCorrectionRequestSchema,
+  MealCorrectionResponseSchema,
   MealDraftResponseSchema,
   MealPhotoDraftRequestSchema,
   MealTextDraftRequestSchema,
   type Locale,
+  type MealCorrectionResponse,
   type MealDraftResponse,
 } from '@pt/contracts';
 import { bodyLimit } from 'hono/body-limit';
@@ -16,7 +19,7 @@ import { recordAiCall, recordAiFailure } from '../../services/ai-budget';
 import { withinDailyCap } from '../../services/entitlements';
 import { requireAuth, requireConsent } from '../../middleware/auth';
 import { createCatalogCache } from '../../services/foods';
-import { createMealDrafter } from '../../services/meal-draft';
+import { correctionRows, createMealCorrector, createMealDrafter } from '../../services/meal-draft';
 
 const error = (description: string) => ({
   description,
@@ -43,7 +46,9 @@ const draftResponses = {
 export function draftRoutes(deps: Deps) {
   const auth = requireAuth(deps);
   const consent = requireConsent(deps.store);
-  const draftMeal = createMealDrafter(deps, createCatalogCache(deps.store, deps.now));
+  const getCatalog = createCatalogCache(deps.store, deps.now);
+  const draftMeal = createMealDrafter(deps, getCatalog);
+  const correctMeal = createMealCorrector(deps, getCatalog);
 
   const text = createRoute({
     method: 'post',
@@ -74,24 +79,48 @@ export function draftRoutes(deps: Deps) {
     responses: { ...draftResponses, 413: error('`image_too_large`') },
   });
 
+  const correct = createRoute({
+    method: 'post',
+    path: '/me/food-log/drafts/correct',
+    tags: ['food-log'],
+    middleware: [auth, consent] as const,
+    request: {
+      body: { content: { 'application/json': { schema: MealCorrectionRequestSchema } } },
+    },
+    responses: {
+      ...draftResponses,
+      200: {
+        description: 'The changes the sentence makes to the draft (spec 038 AC13–AC15)',
+        content: { 'application/json': { schema: MealCorrectionResponseSchema } },
+      },
+    },
+  });
+
   /** Cap, model, metering (AC11, AC12). Every call writes one `ai_usage` row, failed ones too. */
-  async function run(
+  async function metered<T>(
     userId: string,
-    feature: Extract<AiFeature, 'meal_text' | 'meal_photo'>,
-    input: MealInput,
-    locale: Locale,
-  ): Promise<{ status: 'ok'; draft: MealDraftResponse } | { status: 'cap' | 'unavailable' }> {
+    feature: Extract<AiFeature, 'meal_text' | 'meal_photo' | 'meal_correction'>,
+    call: () => Promise<{ usage: AiUsage } & T>,
+  ): Promise<{ status: 'ok'; result: T } | { status: 'cap' | 'unavailable' }> {
     if (!(await withinDailyCap(deps, userId, feature))) return { status: 'cap' };
     try {
-      const { draft, usage } = await draftMeal(userId, input, locale);
-      await recordAiCall(deps, userId, usage);
-      return { status: 'ok', draft };
+      const result = await call();
+      await recordAiCall(deps, userId, result.usage);
+      return { status: 'ok', result };
     } catch (failure) {
       if (!(failure instanceof AiUnavailableError)) throw failure;
       await recordAiFailure(deps, userId, failure);
       return { status: 'unavailable' };
     }
   }
+
+  const run = (
+    userId: string,
+    feature: 'meal_text' | 'meal_photo',
+    input: MealInput,
+    locale: Locale,
+  ) =>
+    metered<{ draft: MealDraftResponse }>(userId, feature, () => draftMeal(userId, input, locale));
 
   return createRouter()
     .openapi(text, async (c) => {
@@ -102,7 +131,7 @@ export function draftRoutes(deps: Deps) {
         { kind: 'text', text: sentence },
         locale,
       );
-      if (result.status === 'ok') return c.json(result.draft, 200);
+      if (result.status === 'ok') return c.json(result.result.draft, 200);
       if (result.status === 'cap') return apiError(c, 429, 'ai_cap_reached');
       return apiError(c, 503, 'ai_unavailable');
     })
@@ -114,7 +143,22 @@ export function draftRoutes(deps: Deps) {
       }
       if (bad === 'too_large') return apiError(c, 413, 'image_too_large');
       const result = await run(c.var.user.userId, 'meal_photo', { kind: 'photo', image }, locale);
-      if (result.status === 'ok') return c.json(result.draft, 200);
+      if (result.status === 'ok') return c.json(result.result.draft, 200);
+      if (result.status === 'cap') return apiError(c, 429, 'ai_cap_reached');
+      return apiError(c, 503, 'ai_unavailable');
+    })
+    .openapi(correct, async (c) => {
+      const request = c.req.valid('json');
+      const { userId } = c.var.user;
+      // Another user's own food is not found (spec 006 AC13).
+      const rows = await correctionRows(deps, userId, request);
+      if (!rows) return apiError(c, 400, 'validation_error', { rows: 'invalid' });
+      const result = await metered<{ correction: MealCorrectionResponse }>(
+        userId,
+        'meal_correction',
+        () => correctMeal(userId, request, rows),
+      );
+      if (result.status === 'ok') return c.json(result.result.correction, 200);
       if (result.status === 'cap') return apiError(c, 429, 'ai_cap_reached');
       return apiError(c, 503, 'ai_unavailable');
     });

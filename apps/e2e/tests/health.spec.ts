@@ -189,12 +189,12 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
 
     // D35: "Ahora no" hides the card for this visit only; the next time the app opens it is back.
     const card = today.getByTestId('health-today-card');
-    await expect(card).toContainText('Conecta Salud');
+    await expect(card).toContainText('Conecta Apple Salud');
     await card.getByTestId('health-today-later').click();
     await expect(card).toBeHidden();
     await expect.poll(() => hasSavedAccount(page)).toBe(true);
     await page.reload();
-    await expect(card).toContainText('Conecta Salud');
+    await expect(card).toContainText('Conecta Apple Salud');
     // 61.4 kg is within 3 % of the profile weight; 64.5 kg is 5 % above it, so it waits (AC11).
     await store.add({
       night: true,
@@ -212,7 +212,7 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
 
     // AC3: read only, weight included; the first sync runs at once (AC5).
     await health.getByTestId('health-connect').click();
-    await expect(health.getByTestId('health-connected')).toContainText('Conectado a Salud');
+    await expect(health.getByTestId('health-connected')).toContainText('Conectado a Apple Salud');
     await expect(health.getByTestId('health-brought')).toHaveText(
       'Trajo 1 noche, 1 peso y 1 entrenamiento.',
     );
@@ -241,7 +241,9 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
     const todayTab = await screen(page, 'today-screen');
     await expect(todayTab.getByTestId('health-today-card')).toBeHidden();
     const checkin = todayTab.getByTestId('checkin-card');
-    await expect(checkin.getByTestId('checkin-sleep-imported')).toHaveText('7 h 18 min · Salud');
+    await expect(checkin.getByTestId('checkin-sleep-imported')).toHaveText(
+      '7 h 18 min · Apple Salud',
+    );
     await expect(checkin.getByTestId('checkin-sleep-7_8')).toHaveAttribute('aria-checked', 'true');
     await checkin.getByTestId('checkin-save').click();
     await expect
@@ -251,7 +253,7 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
     // AC15: the run is an activity that says where it came from.
     const training = await openTab(page, 'training');
     await expect(training.getByTestId('workout-source')).toHaveText(
-      'Importado de Salud · Garmin Connect',
+      'Importado de Apple Salud · Garmin Connect',
     );
     expect((await stored(page)).workouts).toEqual([
       expect.objectContaining({ inputMethod: 'health_import', originName: 'Garmin Connect' }),
@@ -259,10 +261,14 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
 
     // AC12: the weight list marks the imported entry.
     const progress = await openTab(page, 'progress');
-    await expect(progress.getByTestId(`weight-row-${threeDaysAgo}-source`)).toHaveText('Salud');
+    await expect(progress.getByTestId(`weight-row-${threeDaysAgo}-source`)).toHaveText(
+      'Apple Salud',
+    );
     await expect(progress.getByTestId(`weight-row-${yesterday}-source`)).toBeHidden();
     // D34: the night shows in the sleep history.
-    await expect(progress.getByTestId(`sleep-night-${day}`)).toContainText('7 h 18 min · Salud');
+    await expect(progress.getByTestId(`sleep-night-${day}`)).toContainText(
+      '7 h 18 min · Apple Salud',
+    );
   });
 
   test('a new workout comes with the next read, a lost anchor reads the 28 days again; "Desconectar" stops reading and "Borrar los datos importados" removes them (AC4–AC6)', async ({

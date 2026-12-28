@@ -1,4 +1,11 @@
-import type { Food, MealReading, MealReadingItem } from '@pt/contracts';
+import type {
+  Food,
+  MealCorrectionOperation,
+  MealCorrectionReading,
+  MealReading,
+  MealReadingItem,
+} from '@pt/contracts';
+import type { CorrectionRow } from '@pt/core';
 
 /**
  * The mock's stand-in for the meal model (spec 007): no AI, a fixed reading of a sentence or a photo
@@ -132,4 +139,94 @@ export function mockPhotoReading(
       }),
     ],
   };
+}
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * A correction (spec 038) split as a sentence is: "sin X" and "quita X" remove the row that names X,
+ * "Y en vez de X" swaps it, "el doble de X" doubles it, "N X" sets the count of its row, and a food in no row is added.
+ */
+export function mockCorrectionReading(
+  text: string,
+  rows: readonly CorrectionRow[],
+  find: (query: string) => Food | null,
+): MealCorrectionReading {
+  const operations = text
+    .toLowerCase()
+    .split(/,|;|\s+y\s+|\s+and\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .flatMap((part): MealCorrectionOperation[] => {
+      const words = part.replace(/^(no\s+)?(eran?|habia|también|falta)\s+/, '');
+      const swap = /^(.+?) en vez de (?:el |la |los |las )?(.+)$/.exec(words);
+      const swapped = rows.find((r) =>
+        plain(`${r.food.name} ${r.mention}`).includes(plain(swap?.[2] ?? '\n')),
+      );
+      if (swap?.[1] && swapped) {
+        return [
+          {
+            action: 'swap',
+            row: swapped.key,
+            mention: swap[1],
+            foodId: find(swap[1])?.id ?? null,
+            servingId: null,
+            servings: null,
+            grams: null,
+            factor: null,
+            estimated: false,
+          },
+        ];
+      }
+      const remove = /^(sin|quita|without|no)\s+(el|la|los|las)?\s*/.exec(words);
+      const double = /^(el\s+)?doble\s+(de\s+)?/.exec(words);
+      const rest = words.slice((remove ?? double)?.[0].length ?? 0).trim();
+      const lead = /^(\d+|[a-záéíóú]+)\s+/.exec(rest);
+      const count = lead?.[1]
+        ? /^\d/.test(lead[1])
+          ? Number(lead[1])
+          : NUMBER_WORDS[lead[1]]
+        : undefined;
+      const name = count === undefined ? rest : rest.slice(lead![0].length);
+      const stem = plain(name).replace(/(es|s)$/, '');
+      if (stem.length < 2) return [];
+      const row = rows.find((r) => plain(`${r.food.name} ${r.mention}`).includes(stem));
+      const base = {
+        row: row?.key ?? null,
+        mention: name,
+        foodId: null,
+        servingId: null,
+        servings: null,
+        grams: null,
+        factor: null,
+        estimated: false,
+      };
+      if (remove) return row ? [{ ...base, action: 'remove' }] : [];
+      if (row) {
+        if (double) return [{ ...base, action: 'set_portion', factor: 2 }];
+        const serving = row.food.servings[0]?.id ?? null;
+        return count === undefined || !serving
+          ? []
+          : [{ ...base, action: 'set_portion', servingId: serving, servings: count }];
+      }
+      const food = find(name);
+      // Words with no count and no food ask for nothing ("gracias").
+      if (!food && count === undefined) return [];
+      return [
+        {
+          ...base,
+          action: 'add',
+          foodId: food?.id ?? null,
+          servingId: count === undefined ? null : (food?.servings[0]?.id ?? null),
+          servings: count ?? null,
+        },
+      ];
+    });
+  return operations.length > 0
+    ? { status: 'ok', operations }
+    : { status: 'no_change', operations: [] };
 }

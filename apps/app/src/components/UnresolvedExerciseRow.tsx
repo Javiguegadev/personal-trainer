@@ -82,7 +82,6 @@ export function UnresolvedExerciseRow({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderStyle: 'dashed',
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,

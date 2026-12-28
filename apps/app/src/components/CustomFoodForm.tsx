@@ -354,7 +354,6 @@ export function CustomFoodForm({
 
 const styles = StyleSheet.create({
   label: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.sm,

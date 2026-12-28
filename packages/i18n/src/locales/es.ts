@@ -314,8 +314,21 @@ export const es = {
     today: 'Hoy',
     food: 'Comida',
     training: 'Entreno',
-    progress: 'Progreso',
+    progress: 'Salud',
     profile: 'Perfil',
+  },
+  add: {
+    button: 'Añadir',
+    title: '¿Qué añades?',
+    close: 'Cerrar',
+    photo: 'Foto de la comida',
+    food: 'Buscar alimento',
+    workout: 'Empezar entreno',
+    continueWorkout: 'Continuar entreno',
+    activity: 'Registrar actividad',
+    water: 'Agua',
+    weight: 'Peso',
+    voice: 'Decirlo con la voz',
   },
   today: {
     title: 'Hoy',
@@ -663,7 +676,7 @@ export const es = {
     },
   },
   progress: {
-    title: 'Progreso',
+    title: 'Salud',
     sleep: {
       title: 'Sueño',
       average: 'Media de los últimos 7 días: {value}',
@@ -1043,7 +1056,7 @@ export const es = {
     toast: '{done} +{points} puntos',
     nextMonday: 'El lunes tendrás retos nuevos.',
     today: 'Tu reto: {progress}',
-    todayHint: 'Abre Progreso',
+    todayHint: 'Abre Salud',
     offline: 'Necesitas conexión para cambiarlo.',
     loadError: 'No hemos podido cargar tu reto.',
     kinds: {
@@ -1214,28 +1227,45 @@ export const es = {
     scan: {
       open: 'Escanear',
       openLabel: 'Escanear un código de barras',
-      title: 'Escanear código de barras',
-      frameHint: 'Pon el código de barras dentro del marco.',
-      permissionTitle: 'Necesitamos la cámara',
-      permissionText:
-        'Usamos la cámara solo para leer el código de barras del producto. No guardamos ninguna imagen.',
-      allow: 'Permitir cámara',
-      deniedText:
-        'La cámara está desactivada para esta app. Puedes activarla en los ajustes del teléfono o escribir el código.',
-      openSettings: 'Abrir ajustes',
-      cameraError: 'No hemos podido abrir la cámara. Puedes escribir el código.',
-      torchOn: 'Encender linterna',
-      torchOff: 'Apagar linterna',
-      typeCode: 'Introducir el código',
-      useCamera: 'Usar la cámara',
       codeLabel: 'Código de barras',
       codeHint: 'Los números que hay debajo de las barras (8, 12 o 13 cifras).',
       codeInvalid: 'Ese código no es válido. Revisa los números.',
       lookUp: 'Buscar producto',
       looking: 'Buscando el producto…',
       offline: 'Para buscar un producto por su código necesitas conexión.',
-      webOnly: 'Escribe los números que hay debajo del código de barras.',
-      back: 'Volver',
+    },
+    /** The one camera of spec 038: the plate, a barcode or a label. */
+    camera: {
+      title: 'Cámara',
+      mode: 'Qué quieres leer',
+      modes: { meal: 'Comida', code: 'Código', label: 'Etiqueta' },
+      help: {
+        meal: 'Desde arriba y con todo el plato dentro. La foto no se guarda.',
+        code: 'Pon el código de barras dentro del marco.',
+        label: 'Encuadra solo la tabla nutricional. La foto no se guarda.',
+      },
+      shutter: 'Hacer foto',
+      gallery: 'Galería',
+      search: 'Buscar',
+      describe: 'Escribir',
+      typeCode: 'Escribir el código',
+      typeHelp: 'Escribe los números que hay debajo del código de barras.',
+      torchOn: 'Encender la linterna',
+      torchOff: 'Apagar la linterna',
+      close: 'Cerrar la cámara',
+      permissionTitle: 'Necesitamos la cámara',
+      permissionText:
+        'La usamos para la foto de tu comida, los códigos de barras y las etiquetas. No guardamos ninguna imagen.',
+      allow: 'Permitir cámara',
+      deniedText:
+        'La cámara está desactivada para esta app. Puedes activarla en los ajustes del teléfono, elegir una foto de la galería o escribir el código.',
+      openSettings: 'Abrir Ajustes',
+      error: 'No hemos podido abrir la cámara. Puedes elegir una foto o escribir el código.',
+      failed: 'No hemos podido usar la foto. Prueba otra vez o busca los alimentos.',
+      offline: {
+        meal: 'Para leer la foto de tu comida necesitas conexión.',
+        label: 'Para leer una etiqueta necesitas conexión.',
+      },
     },
     product: {
       notFoundTitle: 'No tenemos este producto',
@@ -1387,12 +1417,23 @@ export const es = {
         'Sin permiso para usar la cámara no podemos hacer la foto. Puedes elegir una imagen o rellenar el formulario a mano.',
       failed: 'No hemos podido leer la foto. Puedes rellenar el formulario a mano.',
     },
+    week: {
+      title: 'Últimos 7 días',
+      average: 'Media: {kcal} kcal al día',
+      noAverage: 'La media sale mañana',
+      averageHint: 'Cuentan los días con algo registrado, sin el de hoy.',
+      target: 'Objetivo',
+      other: 'Sin desglose',
+      day: '{day}: {kcal} kcal. Proteína {protein}, hidratos {carbs}, grasa {fat} kcal.',
+      dayOther: '{other} kcal sin desglose.',
+      dayEmpty: '{day}: nada registrado.',
+    },
     shortcuts: {
-      photo: 'Foto del plato',
-      photoLabel: 'Registrar una comida con una foto del plato',
+      photo: 'Foto',
+      photoLabel: 'Registrar una comida con una foto',
       describe: 'Describir',
       describeLabel: 'Registrar una comida describiéndola con una frase',
-      offline: 'Para la foto del plato y la descripción necesitas conexión.',
+      offline: 'Para la foto y la descripción necesitas conexión.',
     },
     describe: {
       title: 'Describe lo que has comido',
@@ -1402,19 +1443,9 @@ export const es = {
       submit: 'Preparar borrador',
       tooShort: 'Escribe al menos 3 caracteres.',
     },
-    platePhoto: {
-      title: 'Foto del plato',
-      hint: 'Haz la foto antes de empezar, desde arriba y con todo el plato dentro. La foto no se guarda.',
-      take: 'Hacer foto',
-      pick: 'Elegir una imagen',
-      permission:
-        'Sin permiso para usar la cámara no podemos hacer la foto. Puedes elegir una imagen o buscar los alimentos.',
-      failed: 'No hemos podido usar la foto. Puedes buscar los alimentos.',
-    },
     draft: {
       title: 'Revisa tu comida',
       preparing: 'Preparando el borrador…',
-      searching: 'Buscando los alimentos…',
       photoNote:
         'Revisa las cantidades: una foto no ve el aceite, las salsas ni lo que hay debajo.',
       textNote: 'Revisa los alimentos y las cantidades antes de añadirlos.',
@@ -1430,7 +1461,6 @@ export const es = {
       remove: 'Quitar',
       save: 'Guardar cambios',
       edit: 'Cambiar {food}',
-      total: 'Total: {kcal} kcal',
       empty: 'El borrador está vacío. Busca un alimento para añadirlo.',
       unresolvedLeft:
         'Lo que no encontramos no se añadirá: búscalo o usa «Añadir rápido» para que cuente.',
@@ -1454,6 +1484,35 @@ export const es = {
       tooLarge: 'La foto es demasiado grande. Prueba con otra.',
       error: 'No hemos podido preparar el borrador. Inténtalo de nuevo.',
       offline: 'Has perdido la conexión. Puedes añadir la comida con la búsqueda.',
+      totals: 'Total de la comida',
+      rations: 'Raciones',
+      rationsHint: '¿Repetiste o compartiste el plato? Cambia todas las cantidades a la vez.',
+      rationsLess: 'Media ración menos de todo',
+      rationsMore: 'Media ración más de todo',
+      rationsLimit: 'No se puede subir más: algún alimento llegaría a su cantidad máxima.',
+      correct: 'Corregir',
+      correction: {
+        title: '¿Qué hay que corregir?',
+        field: 'Corrección',
+        placeholder: 'Por ejemplo: eran dos huevos, sin pan',
+        hint: 'Di solo lo que está mal. Lo demás se queda como está.',
+        submit: 'Corregir',
+        working: 'Corrigiendo…',
+        done: 'Hemos cambiado el borrador. Revísalo antes de añadirlo.',
+        rations:
+          'Tienes puestas {count} raciones: di las cantidades que has comido en total, como en esta lista.',
+        notFoundFor: 'No lo encuentro: «{words}», para cambiar «{food}»',
+        undo: 'Deshacer',
+        changed: 'Cambiado',
+        added: 'Nuevo',
+        noChange:
+          'No hemos entendido qué hay que cambiar. Prueba con otras palabras o toca el alimento.',
+        capReached:
+          'Has llegado al límite de correcciones de hoy. Toca un alimento para cambiarlo.',
+        failed: 'No hemos podido corregir el borrador. Tu frase sigue aquí.',
+        offline: 'Para corregir con una frase necesitas conexión.',
+        retry: 'Reintentar',
+      },
     },
     item: {
       meal: 'Comida',
@@ -1625,7 +1684,7 @@ export const es = {
       session: 'Sesión de hoy',
       readiness: 'Tu check-in',
       review: 'Revisión semanal',
-      weight_trend: 'Progreso',
+      weight_trend: 'Salud',
       profile: 'Lo que sé de ti',
       memory: 'Lo que recuerdo',
       history: 'Tus últimas semanas',
@@ -1642,7 +1701,7 @@ export const es = {
       medical:
         'Esto lo tiene que valorar un profesional sanitario: la medicación, una enfermedad o un síntoma quedan fuera de lo que puedo responder. Si mientras haces ejercicio notas dolor en el pecho, un mareo fuerte o te falta el aire de forma rara, para y llama al 112 si está pasando ahora o es intenso.',
       data_entry:
-        'Aquí no se apunta nada. Para registrarlo, toca el micrófono de abajo a la derecha en Hoy, Comida o Entreno y dilo o escríbelo, o descríbelo con una frase: te prepararé un borrador que puedes revisar antes de guardarlo.',
+        'Aquí no se apunta nada. Para registrarlo, toca el botón + de abajo, elige «Decirlo con la voz» y dilo o escríbelo, o descríbelo con una frase: te prepararé un borrador que puedes revisar antes de guardarlo.',
       out_of_scope:
         'Por ahora respondo sobre tus objetivos, tu comida y tu sesión de hoy y tu revisión semanal, y sobre proteína, fibra, hidratos para entrenar, agua, actividad física, descanso entre series y sueño. No preparo planes de comidas ni rutinas.',
       pregnancy:
@@ -1726,7 +1785,7 @@ export const es = {
         today: 'Hoy',
         food: 'Comida',
         training: 'Entreno',
-        progress: 'Progreso',
+        progress: 'Salud',
         profile: 'Perfil',
         week_view: 'La semana',
         my_week: 'Mi semana',
@@ -4008,16 +4067,16 @@ export const es = {
   health: {
     /** The store by its name on each platform (spec 027 Assumptions). */
     platform: {
-      apple_health: 'Salud',
+      apple_health: 'Apple Salud',
       health_connect: 'Health Connect',
       none: 'tu app de salud',
     },
     title: 'Salud conectada',
     checking: 'Comprobando…',
     unavailable:
-      'Disponible en la app instalada en tu móvil: rellena tu sueño, tu peso y tus entrenamientos desde Salud (iPhone) o Health Connect (Android).',
+      'Disponible en la app instalada en tu móvil: rellena tu sueño, tu peso y tus entrenamientos desde Apple Salud (iPhone) o Health Connect (Android).',
     unavailableNoWeight:
-      'Disponible en la app instalada en tu móvil: rellena tu sueño y tus entrenamientos desde Salud (iPhone) o Health Connect (Android).',
+      'Disponible en la app instalada en tu móvil: rellena tu sueño y tus entrenamientos desde Apple Salud (iPhone) o Health Connect (Android).',
     providerMissing: 'Para leer tus datos, este móvil necesita la app Health Connect.',
     install: 'Instalar Health Connect',
     intro:
@@ -4076,8 +4135,8 @@ export const es = {
       discardA11y: 'Descartar el peso del {date}, {weight}',
     },
     iosPermissions:
-      'Salud no dice a las apps qué permisos les has negado: si falta algún dato, revisa los permisos de Personal Trainer en Salud (tu perfil → Apps).',
-    openSalud: 'Abrir Salud',
+      'Apple Salud no dice a las apps qué permisos les has negado: si falta algún dato, revisa los permisos de Personal Trainer en la app Salud (tu perfil → Apps).',
+    openSalud: 'Abrir Apple Salud',
     permissionRemoved: 'Permiso retirado',
     permissionRemovedText:
       'Has quitado algún permiso en Health Connect y ya no podemos leer todos tus datos.',
@@ -4103,7 +4162,7 @@ export const es = {
       later: 'Ahora no',
     },
     /** The source lines (spec 027 AC9, AC12, AC15): a short word, then where it was imported from. */
-    source: { apple_health: 'Salud', health_connect: 'Health Connect', none: 'Importado' },
+    source: { apple_health: 'Apple Salud', health_connect: 'Health Connect', none: 'Importado' },
     duration: '{hours} h {minutes} min',
     durationHours: '{hours} h',
     importedSleep: '{duration} · {source}',

@@ -1,11 +1,8 @@
 import { formatLongDate, profileNotices } from '@pt/core';
-import { tokens } from '@pt/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { BlockingState } from '@/components/BlockingState';
-import { Button } from '@/components/Button';
 import { CalibrationNotice } from '@/components/CalibrationNotice';
 import { ChallengeLine } from '@/components/ChallengeLine';
 import { CheckinRejectedNotice } from '@/components/CheckinRejectedNotice';
@@ -14,9 +11,11 @@ import { HealthTodayCard } from '@/components/HealthTodayCard';
 import { NotificationsTodayCard } from '@/components/NotificationsTodayCard';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
+import { RoundButton } from '@/components/RoundButton';
 import { SafetyNotices } from '@/components/SafetyNotices';
 import { Screen } from '@/components/Screen';
 import { SegmentedControl } from '@/components/SegmentedControl';
+import { TabHeader } from '@/components/TabHeader';
 import { TodayCheckin } from '@/components/TodayCheckin';
 import { TodayFoodCard } from '@/components/TodayFoodCard';
 import { TodayMealPlanJob } from '@/components/TodayMealPlanJob';
@@ -32,7 +31,6 @@ import { UndoToast } from '@/components/UndoToast';
 import { WeightCard } from '@/components/WeightCard';
 import { TodayReview } from '@/components/WeeklyReviewCard';
 import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNotices';
-import { VoiceButton } from '@/components/VoiceButton';
 import { WaterCard } from '@/components/WaterCard';
 import { WaterRejectedNotice } from '@/components/WaterRejectedNotice';
 import { useTabToasts } from '@/components/VoiceUndoToast';
@@ -77,7 +75,7 @@ export default function TodayScreen() {
   return (
     <Screen
       testID="today-screen"
-      floating={<VoiceButton />}
+      tab
       onRefresh={() =>
         Promise.allSettled([
           requestHealthSync('refresh'),
@@ -86,22 +84,22 @@ export default function TodayScreen() {
       }
       footer={toasts}
     >
-      <View style={styles.header}>
-        <View style={styles.headerText}>
-          <AppText variant="title">{t.today.title}</AppText>
-          <AppText tone="muted" testID="today-date">
+      <TabHeader
+        title={t.today.title}
+        overline={
+          <AppText variant="label" weight="regular" tone="muted" testID="today-date">
             {formatLongDate(today, locale)}
           </AppText>
-        </View>
+        }
+      >
         {/* The questions assistant (spec 015 AC1): opens the screen, sends nothing. */}
-        <Button
-          variant="secondary"
-          label={t.assistant.open}
-          accessibilityLabel={t.assistant.openA11y}
+        <RoundButton
+          icon="chat"
+          label={t.assistant.openA11y}
           onPress={() => router.push('/ask')}
           testID="today-ask"
         />
-      </View>
+      </TabHeader>
       <SegmentedControl<TodayView>
         label={t.today.dayWeek.label}
         options={[
@@ -150,8 +148,3 @@ export default function TodayScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm },
-  headerText: { flex: 1 },
-});

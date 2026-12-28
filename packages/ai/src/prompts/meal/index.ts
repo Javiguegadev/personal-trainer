@@ -104,7 +104,7 @@ function userContent(input: MealInput): Anthropic.ContentBlockParam[] {
   ];
 }
 
-function queriesOf(input: unknown): string[] {
+export function queriesOf(input: unknown): string[] {
   const queries = (input as { queries?: unknown } | null)?.queries;
   if (!Array.isArray(queries)) throw new Error('search_foods: no queries');
   return queries.filter((q): q is string => typeof q === 'string');

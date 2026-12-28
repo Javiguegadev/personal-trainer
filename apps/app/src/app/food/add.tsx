@@ -34,19 +34,19 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
-import { BarcodeScanner } from '@/components/BarcodeScanner';
 import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { ChoiceGroup } from '@/components/ChoiceGroup';
 import { CustomFoodForm } from '@/components/CustomFoodForm';
 import { DishLink } from '@/components/DishLink';
+import { FoodCamera } from '@/components/FoodCamera';
+import type { CameraMode } from '@/components/FoodCameraFallback';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
 import { FoodRow } from '@/components/FoodRow';
 import { MealDraftView } from '@/components/MealDraftView';
 import { MealTextInput } from '@/components/MealTextInput';
 import { Notice } from '@/components/Notice';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
-import { PlatePhotoPicker } from '@/components/PlatePhotoPicker';
 import { PortionSheet } from '@/components/PortionSheet';
 import { ProductNotFound, type ProductMiss } from '@/components/ProductNotFound';
 import { QuickAddForm } from '@/components/QuickAddForm';
@@ -91,14 +91,14 @@ type Step =
   /** `portion`: the one a daily-feedback suggestion brings (spec 008 AC16). */
   | { kind: 'portion'; food: Food; inputMethod: AddMethod; portion?: Portion }
   | { kind: 'quick'; name: string }
-  | { kind: 'scan' }
+  /** The camera (spec 038); `direct`: this screen opened on it, so closing it closes the screen. */
+  | { kind: 'camera'; mode: CameraMode; direct?: boolean }
   /** A scanned code without a food (spec 006 AC6, AC7). */
   | { kind: 'miss'; barcode: string; reason: ProductMiss }
   /** "Crear alimento": new (with the barcode of a scan, or a label photo already taken) or `food`. */
   | { kind: 'custom'; barcode: string | null; name: string; image?: LabelImage; food?: Food }
-  /** The shortcuts of spec 007: a sentence, a plate photo, the wait, the draft, or why there is none. */
+  /** The shortcuts of spec 007: a sentence, the wait, the draft, or why there is none. */
   | { kind: 'describe'; text: string }
-  | { kind: 'platePhoto' }
   | { kind: 'preparing'; run: number; source: DraftSource; text: string; photoUri: string | null }
   | {
       kind: 'draft';
@@ -153,6 +153,8 @@ export default function FoodAddRoute() {
     portion?: string;
     plan?: string;
     describe?: string;
+    photo?: string;
+    scan?: string;
     pick?: string;
     /**
      * `dish`: the food and portion come from a dish screen opened alone (spec 025 AC3); `community`:
@@ -204,6 +206,15 @@ export default function FoodAddRoute() {
       planMode={planMode}
       pickMode={pickMode}
       startDescribing={params.describe === '1' && !planMode && !pickMode}
+      startCamera={
+        planMode || pickMode
+          ? null
+          : params.photo === '1'
+            ? 'meal'
+            : params.scan === '1'
+              ? 'code'
+              : null
+      }
     />
   );
 }
@@ -246,6 +257,7 @@ function FoodAdd({
   planMode,
   pickMode,
   startDescribing,
+  startCamera,
 }: {
   date: string;
   today: string;
@@ -259,6 +271,8 @@ function FoodAdd({
   pickMode: boolean;
   /** `?describe=1`: opens on "Describe lo que has comido" (the assistant's data-entry reply, spec 015 AC9). */
   startDescribing: boolean;
+  /** `?photo=1` opens the camera on the meal (the + sheet), `?scan=1` on the barcode (spec 038). */
+  startCamera: CameraMode | null;
 }) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -283,7 +297,11 @@ function FoodAdd({
   const favourites = useFavouriteFoods(locale);
   const ownFoods = useCustomFoods(locale);
   const [step, setStep] = useState<Step>(() =>
-    startDescribing ? { kind: 'describe', text: '' } : { kind: 'search' },
+    startDescribing
+      ? { kind: 'describe', text: '' }
+      : startCamera
+        ? { kind: 'camera', mode: startCamera, direct: true }
+        : { kind: 'search' },
   );
   // A suggestion of the daily feedback opens its portion sheet once, with the suggested portion; the
   // food is in the cache already (the feedback card put it there). Nothing is logged until "Añadir".
@@ -450,12 +468,30 @@ function FoodAdd({
       />
     );
   }
-  if (step.kind === 'platePhoto') {
+  if (step.kind === 'camera') {
     return (
-      <PlatePhotoPicker
+      <FoodCamera
+        mode={step.mode}
+        onMode={(mode) => setStep({ ...step, mode })}
+        modes={pickMode ? ['code', 'label'] : ['meal', 'code', 'label']}
         online={online}
-        onPhoto={(image) => void prepareDraft('photo', { image })}
-        onCancel={toSearch}
+        busy={looking}
+        notice={
+          looking ? (
+            <Notice tone="info" message={s.looking} testID="barcode-looking" />
+          ) : online ? null : (
+            <Notice tone="info" message={s.offline} testID="barcode-offline" />
+          )
+        }
+        onCode={(barcode) => void findBarcode(barcode)}
+        onPhoto={(mode, image) =>
+          mode === 'meal'
+            ? void prepareDraft('photo', { image })
+            : setStep({ kind: 'custom', barcode: null, name: '', image })
+        }
+        onSearch={toSearch}
+        onDescribe={pickMode ? null : () => setStep({ kind: 'describe', text: '' })}
+        onClose={step.direct ? close : toSearch}
       />
     );
   }
@@ -499,7 +535,9 @@ function FoodAdd({
         <Button
           label={source === 'photo' ? t.food.draft.retakePhoto : t.food.draft.editText}
           onPress={() =>
-            setStep(source === 'photo' ? { kind: 'platePhoto' } : { kind: 'describe', text })
+            setStep(
+              source === 'photo' ? { kind: 'camera', mode: 'meal' } : { kind: 'describe', text },
+            )
           }
           testID="meal-draft-retry"
         />
@@ -629,22 +667,6 @@ function FoodAdd({
       />
     );
   }
-  if (step.kind === 'scan') {
-    return (
-      <BarcodeScanner
-        busy={looking}
-        notice={
-          looking ? (
-            <Notice tone="info" message={s.looking} testID="barcode-looking" />
-          ) : online ? null : (
-            <Notice tone="info" message={s.offline} testID="barcode-offline" />
-          )
-        }
-        onCode={(barcode) => void findBarcode(barcode)}
-        onCancel={toSearch}
-      />
-    );
-  }
   if (step.kind === 'miss') {
     const { barcode } = step;
     return (
@@ -658,7 +680,7 @@ function FoodAdd({
         onLabelPhoto={() => void photographLabel(barcode)}
         onByHand={() => setStep({ kind: 'custom', barcode, name: '' })}
         onQuickAdd={pickMode ? null : () => setStep({ kind: 'quick', name: '' })}
-        onScanAnother={() => setStep({ kind: 'scan' })}
+        onScanAnother={() => setStep({ kind: 'camera', mode: 'code' })}
         onCancel={toSearch}
       />
     );
@@ -901,7 +923,7 @@ function FoodAdd({
             variant="secondary"
             label={s.open}
             accessibilityLabel={s.openLabel}
-            onPress={() => setStep({ kind: 'scan' })}
+            onPress={() => setStep({ kind: 'camera', mode: 'code' })}
             testID="food-scan"
           />
         )}
@@ -913,7 +935,7 @@ function FoodAdd({
               variant="secondary"
               label={t.food.shortcuts.photo}
               accessibilityLabel={t.food.shortcuts.photoLabel}
-              onPress={() => setStep({ kind: 'platePhoto' })}
+              onPress={() => setStep({ kind: 'camera', mode: 'meal' })}
               disabled={!online}
               testID="food-plate-photo"
             />

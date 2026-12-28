@@ -1,6 +1,7 @@
 import { tokens, type Palette } from '@pt/ui';
-import { StyleSheet, Text, type TextProps } from 'react-native';
+import { Text, type TextProps } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import { fontStyle, type FontWeight } from '@/lib/fonts';
 
 type Variant = keyof typeof tokens.fontSize;
 type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'warning' | 'info' | 'success';
@@ -18,7 +19,7 @@ const TONE: Record<Tone, keyof Palette> = {
 export interface AppTextProps extends TextProps {
   variant?: Variant;
   tone?: Tone;
-  weight?: 'regular' | 'semibold' | 'bold';
+  weight?: FontWeight;
 }
 
 /** Text with the design-system sizes and theme colors. Titles are exposed as headers. */
@@ -31,30 +32,21 @@ export function AppText({
 }: AppTextProps) {
   const { colors } = useTheme();
   const isHeading = variant === 'title' || variant === 'display';
-  const fontWeight =
-    weight === 'bold' || (weight === undefined && isHeading)
-      ? '800'
-      : weight === 'semibold' || (weight === undefined && variant === 'label')
-        ? '600'
-        : '400';
+  const face = weight ?? (isHeading ? 'bold' : variant === 'label' ? 'semibold' : 'regular');
   return (
     <Text
       accessibilityRole={isHeading ? 'header' : undefined}
       style={[
-        styles.base,
         {
           color: colors[TONE[tone]],
           fontSize: tokens.fontSize[variant],
           lineHeight: Math.round(tokens.fontSize[variant] * (isHeading ? 1.2 : 1.45)),
-          fontWeight,
+          letterSpacing: isHeading ? -0.5 : 0,
         },
+        fontStyle(face),
         style,
       ]}
       {...rest}
     />
   );
 }
-
-const styles = StyleSheet.create({
-  base: { letterSpacing: 0 },
-});

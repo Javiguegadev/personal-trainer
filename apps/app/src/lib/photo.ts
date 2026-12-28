@@ -37,10 +37,19 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<PickedPho
   const asset = picked.canceled ? undefined : picked.assets[0];
   if (!asset) return { status: 'cancelled' };
 
+  return { status: 'ok', image: await preparePhoto(asset) };
+}
+
+/** A photo resized on the device to what the API takes, from the picker or the in-app camera (spec 038). */
+export async function preparePhoto(photo: {
+  uri: string;
+  width: number;
+  height: number;
+}): Promise<ImageUpload> {
   const side = LABEL_SCAN_LIMITS.imageSideMax;
-  const context = ImageManipulator.manipulate(asset.uri);
-  if (Math.max(asset.width, asset.height) > side) {
-    context.resize(asset.width >= asset.height ? { width: side } : { height: side });
+  const context = ImageManipulator.manipulate(photo.uri);
+  if (Math.max(photo.width, photo.height) > side) {
+    context.resize(photo.width >= photo.height ? { width: side } : { height: side });
   }
   const rendered = await context.renderAsync();
   const saved = await rendered.saveAsync({
@@ -49,6 +58,6 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<PickedPho
     base64: true,
   });
   const data = saved.base64 ?? dataUriBase64(saved.uri);
-  if (!data) throw new Error('pickPhoto: the image has no data');
-  return { status: 'ok', image: { mediaType: 'image/jpeg', data } };
+  if (!data) throw new Error('preparePhoto: the image has no data');
+  return { mediaType: 'image/jpeg', data };
 }

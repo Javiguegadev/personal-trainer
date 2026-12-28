@@ -10,6 +10,8 @@ import {
   type MealInput,
   type ReadLabel,
   type ReadMeal,
+  type ReadMealCorrection,
+  type MealCorrectionInput,
   type WordFeedback,
   type ReadWorkout,
   type ReadVoiceCommand,
@@ -38,6 +40,7 @@ import type {
   RecipeIngredient,
   FeedbackReading,
   LabelReading,
+  MealCorrectionReading,
   MealReading,
   VoiceReading,
   MealPlanAiOutput,
@@ -1763,7 +1766,7 @@ export function labelUsage(status: AiUsage['status'] = 'ok'): AiUsage {
 }
 
 export function mealUsage(
-  feature: 'meal_text' | 'meal_photo',
+  feature: 'meal_text' | 'meal_photo' | 'meal_correction',
   status: AiUsage['status'] = 'ok',
 ): AiUsage {
   return {
@@ -1802,6 +1805,13 @@ export interface FakeMealModel {
   answer: ((results: FakeToolResult[]) => MealReading) | AiUnavailableError | null;
   calls: MealInput[];
   toolResults: string[];
+}
+
+/** The correction model (spec 038), as `FakeMealModel`. */
+export interface FakeCorrectionModel {
+  searches: string[][];
+  answer: ((results: FakeToolResult[]) => MealCorrectionReading) | AiUnavailableError | null;
+  calls: MealCorrectionInput[];
 }
 
 /** The feedback model (spec 008): its answer, built from the input, and the inputs it received. */
@@ -2068,6 +2078,17 @@ export async function createTestApp(options: TestAppOptions = {}) {
     const feature = input.kind === 'photo' ? 'meal_photo' : 'meal_text';
     return { reading: meal.answer(results), usage: mealUsage(feature) };
   };
+  const correction: FakeCorrectionModel = { searches: [], answer: null, calls: [] };
+  const readMealCorrection: ReadMealCorrection = async (input, searchFoods) => {
+    correction.calls.push(input);
+    const results: FakeToolResult[] = [];
+    for (const queries of correction.searches) {
+      results.push(JSON.parse(await searchFoods(queries)) as FakeToolResult);
+    }
+    if (correction.answer === null) throw new Error('no fake correction answer set');
+    if (correction.answer instanceof AiUnavailableError) throw correction.answer;
+    return { reading: correction.answer(results), usage: mealUsage('meal_correction') };
+  };
   /** The feedback model: what it answers next and the inputs it received (spec 008). */
   const feedback: FakeFeedbackModel = { answer: null, calls: [] };
   const wordFeedback: WordFeedback = async (input) => {
@@ -2250,6 +2271,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     },
     readLabel,
     readMeal,
+    readMealCorrection,
     wordFeedback,
     readWorkout,
     askAssistant,
@@ -2310,6 +2332,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     off,
     label,
     meal,
+    correction,
     feedback,
     workout,
     assistant,

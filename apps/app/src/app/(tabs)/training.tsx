@@ -25,9 +25,9 @@ import { SessionInProgress } from '@/components/SessionInProgress';
 import { TrainingAdaptationCard } from '@/components/TrainingAdaptationCard';
 import { TrainingNotes } from '@/components/TrainingNotes';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
+import { TabHeader } from '@/components/TabHeader';
 import { UndoToast } from '@/components/UndoToast';
 import { WorkoutRow } from '@/components/WorkoutRow';
-import { VoiceButton } from '@/components/VoiceButton';
 import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useDraftGuard } from '@/hooks/useDraftGuard';
 import { useI18n } from '@/hooks/useI18n';
@@ -148,7 +148,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
   return (
     <Screen
       testID="training-screen"
-      floating={<VoiceButton />}
+      tab
       footer={
         // A deleted workout's undo stays under a record toast of the save before it.
         tabToasts || undo ? (
@@ -167,7 +167,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
         ) : undefined
       }
     >
-      <AppText variant="title">{tr.title}</AppText>
+      <TabHeader title={tr.title} />
       <OfflineBanner />
       <TrainingRejectedNotice />
       <TrainingNotes flags={flags} />

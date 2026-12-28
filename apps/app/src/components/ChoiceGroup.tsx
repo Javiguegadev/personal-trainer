@@ -57,9 +57,9 @@ export function ChoiceGroup<T extends string>({
             style={({ pressed }) => [
               layout === 'list' ? styles.row : styles.chip,
               {
-                backgroundColor: selected ? colors.surfaceMuted : colors.surface,
-                borderColor: selected ? colors.primary : error ? colors.danger : colors.border,
-                borderWidth: selected ? 2 : 1,
+                backgroundColor: selected ? colors.primarySurface : colors.surfaceMuted,
+                borderColor: selected ? colors.primary : error ? colors.danger : 'transparent',
+                borderWidth: 2,
                 opacity: pressed ? 0.85 : 1,
               },
             ]}

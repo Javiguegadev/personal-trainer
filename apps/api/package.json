@@ -35,6 +35,8 @@
     "eval:label-scan": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/label-scan.ts",
     "eval:meal-text": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-draft.ts text",
     "eval:meal-photo": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-draft.ts photo",
+    "eval:meal-correction": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-correction.ts",
+    "eval:meal-correction:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/meal-correction.ts --check",
     "eval:workout-text": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/workout-text.ts",
     "eval:workout-text:check": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/workout-text.ts --check",
     "eval:voice-command": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs evals/voice-command.ts",

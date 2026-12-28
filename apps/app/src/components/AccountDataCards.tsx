@@ -100,7 +100,6 @@ export function DeleteAccountCard() {
 
 const styles = StyleSheet.create({
   section: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.md,

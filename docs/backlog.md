@@ -24,3 +24,10 @@ fix when its turn comes; move it out of this list then, with the spec or commit 
   the user's permission.** Already planned: Apple Health and Health Connect import at the store launch
   (E9) and watch APIs such as Garmin later (E10), see ADR 007 and BLUEPRINT §7. It needs a development
   build (not Expo Go).
+
+## Paid evals waiting for the human's go-ahead
+
+- **Voice commands: the tab is called "Salud"** (spec 037, D5; asked on 2026-12-28). The prompt
+  (`packages/ai/src/prompts/voice/index.ts`) still names the tab "Progreso", so "abre Salud" may not be
+  understood. Change it, add cases to the eval of spec 021 and run it. The same run can cover the food
+  synonyms the voice command lacks.

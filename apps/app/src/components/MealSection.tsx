@@ -213,7 +213,6 @@ export function MealSection({
 
 const styles = StyleSheet.create({
   section: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     paddingHorizontal: tokens.space.md,
     paddingVertical: tokens.space.sm,

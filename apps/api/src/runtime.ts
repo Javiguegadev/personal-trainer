@@ -8,6 +8,7 @@ import {
   createFeedbackWriter,
   createLabelReader,
   createMemoryFinder,
+  createMealCorrectionReader,
   createMealReader,
   createVoiceCommandReader,
   createMealPlanChooser,
@@ -25,6 +26,7 @@ import {
   type StreamCoach,
   type ReadLabel,
   type ReadMeal,
+  type ReadMealCorrection,
   type WordFeedback,
   type WordInsights,
   createInsightsWriter,
@@ -74,6 +76,14 @@ function createReadMeal(apiKey: string | null): ReadMeal {
   if (apiKey) return createMealReader(createMessageFn(apiKey));
   return async (input) => {
     throw noApiKey(input.kind === 'photo' ? 'meal_photo' : 'meal_text');
+  };
+}
+
+/** Without an API key a correction answers 503; the draft is edited by taps. */
+function createReadMealCorrection(apiKey: string | null): ReadMealCorrection {
+  if (apiKey) return createMealCorrectionReader(createMessageFn(apiKey));
+  return async () => {
+    throw noApiKey('meal_correction');
   };
 }
 
@@ -204,6 +214,7 @@ function createDeps(config: ApiConfig, monitor: Monitor, background: Background)
     lookupProduct: createOffClient({ fetch, userAgent: offUserAgent(config) }),
     readLabel: createReadLabel(anthropicApiKey),
     readMeal: createReadMeal(anthropicApiKey),
+    readMealCorrection: createReadMealCorrection(anthropicApiKey),
     wordFeedback: createWordFeedback(anthropicApiKey),
     readWorkout: createReadWorkout(anthropicApiKey),
     askAssistant: createAskAssistant(anthropicApiKey),

@@ -556,7 +556,7 @@ const styles = StyleSheet.create({
   step: { flexDirection: 'row', gap: tokens.space.sm },
   grow: { flex: 1 },
   report: { alignSelf: 'flex-start' },
-  table: { borderWidth: 1, borderRadius: tokens.radius.lg, paddingHorizontal: tokens.space.md },
+  table: { borderRadius: tokens.radius.lg, paddingHorizontal: tokens.space.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm, paddingVertical: 6 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth },
   cellName: { flex: 1.2 },

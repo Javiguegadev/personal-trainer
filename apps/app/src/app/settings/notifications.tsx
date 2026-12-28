@@ -264,7 +264,6 @@ function Group({ testID, children }: { testID: string; children: ReactNode }) {
 
 const styles = StyleSheet.create({
   group: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.lg,
     gap: tokens.space.sm,

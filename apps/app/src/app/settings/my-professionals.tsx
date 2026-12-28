@@ -230,7 +230,6 @@ const styles = StyleSheet.create({
   row: {
     gap: tokens.space.sm,
     padding: tokens.space.md,
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
   },
 });

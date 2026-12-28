@@ -22,6 +22,7 @@ const STANDARD_CAPS = {
   label_scan: LABEL_SCAN_LIMITS.perDay,
   meal_photo: MEAL_DRAFT_LIMITS.photosPerDay,
   meal_text: MEAL_DRAFT_LIMITS.textsPerDay,
+  meal_correction: MEAL_DRAFT_LIMITS.correctionsPerDay,
   daily_feedback: FEEDBACK_LIMITS.aiPerDay,
   workout_text: WORKOUT_DRAFT_LIMITS.textsPerDay,
   assistant: ASSISTANT_LIMITS.perDay,

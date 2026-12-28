@@ -156,7 +156,6 @@ function AliasForm({ current }: { current: AliasResponse }) {
 const styles = StyleSheet.create({
   gap: { gap: tokens.space.sm },
   current: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.xs,

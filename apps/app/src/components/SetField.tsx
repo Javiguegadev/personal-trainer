@@ -2,6 +2,7 @@ import { tokens } from '@pt/ui';
 import { useState } from 'react';
 import { StyleSheet, TextInput, type KeyboardTypeOptions } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import { fontStyle } from '@/lib/fonts';
 
 interface SetFieldProps {
   value: number | null;
@@ -66,6 +67,7 @@ export function SetField({
       testID={testID}
       style={[
         styles.field,
+        fontStyle('bold'),
         width ? { width } : styles.flex,
         {
           color: colors.text,
@@ -87,7 +89,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     // 16 px or more: iOS Safari does not zoom into the field on focus.
     fontSize: tokens.fontSize.body,
-    fontWeight: '700',
   },
   flex: { flex: 1 },
 });

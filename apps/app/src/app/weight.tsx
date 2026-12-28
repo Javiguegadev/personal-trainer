@@ -23,6 +23,7 @@ import { TextField } from '@/components/TextField';
 import { useI18n } from '@/hooks/useI18n';
 import { useOnline } from '@/hooks/useOnline';
 import { useTheme } from '@/hooks/useTheme';
+import { fontStyle } from '@/lib/fonts';
 import { useToday } from '@/hooks/useToday';
 import { useWeightFormat } from '@/hooks/useWeightFormat';
 import { useDeleteWeight, useMe, useSaveWeight, useWeights } from '@/lib/api';
@@ -170,7 +171,7 @@ function WeightSheet({
             keyboardType="decimal-pad"
             inputMode="decimal"
             selectTextOnFocus
-            inputStyle={styles.input}
+            inputStyle={[styles.input, fontStyle('bold')]}
             testID="weight-input"
           />
         </View>
@@ -276,7 +277,7 @@ function StepButton({
 const styles = StyleSheet.create({
   fieldRow: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.space.sm },
   field: { flex: 1 },
-  input: { minHeight: 56, fontSize: tokens.fontSize.title, fontWeight: '700', textAlign: 'center' },
+  input: { minHeight: 56, fontSize: tokens.fontSize.title, textAlign: 'center' },
   step: {
     width: 56,
     height: 56,
