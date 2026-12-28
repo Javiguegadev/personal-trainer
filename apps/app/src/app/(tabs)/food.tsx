@@ -24,6 +24,7 @@ import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { DaySelector } from '@/components/DaySelector';
 import { FeedbackCard } from '@/components/FeedbackCard';
+import { FoodWeekChart } from '@/components/FoodWeekChart';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
 import { MealSection } from '@/components/MealSection';
 import { Notice } from '@/components/Notice';
@@ -148,6 +149,15 @@ function FoodLog({
           />
         ) : null}
         <TargetOverrideNotice override={override} compact />
+        {showNumbers ? (
+          <FoodWeekChart
+            items={items}
+            dates={lastDays(today, FOOD_LOG_DAYS - 1).reverse()}
+            selected={day}
+            onSelect={setDay}
+            targetKcal={targets?.kcal ?? null}
+          />
+        ) : null}
         <FeedbackCard
           key={day}
           localDate={day}

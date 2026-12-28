@@ -145,8 +145,8 @@ test.describe('plate photo and sentence (spec 007)', () => {
     await onboard(page, 'plate@example.com');
     const add = await openAdd(page);
     await add.getByTestId('food-plate-photo').click();
-    const picker = await screen(page, 'plate-photo');
-    await takePhoto(page, picker.getByTestId('plate-photo-pick'), 'photo');
+    const picker = await screen(page, 'food-camera');
+    await takePhoto(page, picker.getByTestId('food-camera-gallery'), 'photo');
 
     const draft = await screen(page, 'meal-draft');
     await expect(draft.getByTestId('draft-note')).toContainText('una foto no ve el aceite');
@@ -181,7 +181,7 @@ test.describe('plate photo and sentence (spec 007)', () => {
     await add.getByTestId('food-plate-photo').click();
     await takePhoto(
       page,
-      (await screen(page, 'plate-photo')).getByTestId('plate-photo-take'),
+      (await screen(page, 'food-camera')).getByTestId('food-camera-take'),
       'tiny',
     );
     let failed = await screen(page, 'meal-draft-failed');

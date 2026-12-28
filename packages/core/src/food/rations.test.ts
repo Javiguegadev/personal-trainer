@@ -19,6 +19,10 @@ describe('scalePortion (spec 038 AC11)', () => {
     });
   });
 
+  it('goes back to the same count with a ratio', () => {
+    expect(scalePortion(food, eggs(3), 1 / 1.5)).toEqual(eggs(2));
+  });
+
   it('turns a count the log cannot hold into grams', () => {
     // Half of half an egg is under the smallest count; 0.75 × 1.5 is not a step of a quarter.
     expect(scalePortion(food, eggs(0.5), 0.5)).toEqual({ kind: 'grams', grams: 15 });

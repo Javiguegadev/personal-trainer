@@ -100,6 +100,7 @@ export const {
   useDish,
   useMealPlanSources,
   useScanLabel,
+  useMealCorrection,
   useMealDraft,
   useWorkoutDraft,
   useExerciseCatalog,

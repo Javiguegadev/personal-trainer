@@ -119,7 +119,7 @@ test.describe('design system v2 and navigation (spec 037)', () => {
     sheet = await openAdd(page);
     await expect(sheet.getByRole('button').nth(1)).toHaveAccessibleName('Foto de la comida');
     await sheet.getByTestId('add-photo').click();
-    await screen(page, 'plate-photo');
+    await screen(page, 'food-camera');
     await page.goBack();
     await screen(page, 'progress-screen');
 

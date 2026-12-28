@@ -13,7 +13,8 @@ export function scalePortion(food: PortionFood, portion: Portion, factor: number
   const scaled = Math.round(grams * factor * 10) / 10;
   if (scaled < FOOD_LOG_LIMITS.gramsMin || scaled > FOOD_LOG_LIMITS.gramsMax) return null;
   if (portion.kind === 'serving') {
-    const servings = portion.servings * factor;
+    // Rounded: a ratio such as 1 / 1.5 must bring 3 servings back to exactly 2.
+    const servings = Math.round(portion.servings * factor * 1000) / 1000;
     const { servingsMin, servingsMax, servingsStep } = FOOD_LOG_LIMITS;
     if (
       servings >= servingsMin &&

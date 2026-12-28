@@ -81,7 +81,7 @@ async function openAdd(page: Page): Promise<Locator> {
 /** "Escanear" → the code typed by hand → whatever screen the lookup opens. */
 async function scan(page: Page, code: string, opens: string): Promise<Locator> {
   await (await screen(page, 'food-add-screen')).getByTestId('food-scan').click();
-  const scanner = await screen(page, 'barcode-scanner');
+  const scanner = await screen(page, 'food-camera');
   await scanner.getByTestId('barcode-input').fill(code);
   await scanner.getByTestId('barcode-submit').click();
   return screen(page, opens);
@@ -114,11 +114,11 @@ test.describe('barcode, own foods and label photo (spec 006)', () => {
 
     // AC2: a code with a wrong check digit is refused under the field, without a lookup.
     await add.getByTestId('food-scan').click();
-    const scanner = await screen(page, 'barcode-scanner');
+    const scanner = await screen(page, 'food-camera');
     await scanner.getByTestId('barcode-input').fill('3017620422004');
     await scanner.getByTestId('barcode-submit').click();
     await expect(scanner.getByRole('alert')).toBeVisible();
-    await scanner.getByTestId('barcode-back').click();
+    await scanner.getByTestId('food-camera-close').click();
     await screen(page, 'food-add-screen');
 
     // AC3–AC5: the product opens in the portion sheet with its brand, its serving and its notes.

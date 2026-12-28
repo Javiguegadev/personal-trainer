@@ -2,6 +2,7 @@ import {
   FOOD_LOG_LIMITS,
   MEAL_DRAFT_LIMITS,
   type DraftItem,
+  type MealCorrectionResponse,
   type Food,
   type Portion,
 } from '@pt/contracts';
@@ -12,17 +13,24 @@ import {
   initialPortion,
   portionForReplacement,
   portionPreview,
+  scalePortion,
+  scaleQuickAdd,
   type QuickAddValues,
 } from '@pt/core';
+import { isApiError } from '@pt/api-client';
 import { tokens } from '@pt/ui';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
-import { useFoodSearch } from '@/lib/api';
+import { useOnline } from '@/hooks/useOnline';
+import { useFoodSearch, useMealCorrection } from '@/lib/api';
+import { SHOWS_MEAL_CORRECTION } from '@/lib/features';
 import { AppText } from './AppText';
 import { Button } from './Button';
+import { DraftCorrection } from './DraftCorrection';
+import { DraftSummary } from './DraftSummary';
 import { Notice } from './Notice';
 import { PortionSheet } from './PortionSheet';
 import { QuickAddForm } from './QuickAddForm';
@@ -33,6 +41,52 @@ import { TextField } from './TextField';
 export type DraftEntry =
   | ({ key: string; kind: 'food' } & DraftItem)
   | { key: string; kind: 'quick'; values: QuickAddValues & { label: string } };
+
+/**
+ * A line with the portion it was given and the "Raciones" at that moment, so changing them scales from
+ * there: going up and down again always comes back to the same amounts (spec 038 AC11).
+ */
+type Line = {
+  /** The rations when the amount was set. */
+  at: number;
+  /** What the last correction did to it (AC13). */
+  corrected?: 'changed' | 'new';
+} & (
+  | (Extract<DraftEntry, { kind: 'food' }> & { base: Portion })
+  | (Extract<DraftEntry, { kind: 'quick' }> & {
+      base: Extract<DraftEntry, { kind: 'quick' }>['values'];
+    })
+);
+
+/** The line at other rations; null when it would leave the limits of the food log. */
+function scaled(line: Line, rations: number): Line | null {
+  const factor = rations / line.at;
+  if (line.kind === 'food') {
+    const portion = scalePortion(line.food, line.base, factor);
+    return portion && { ...line, portion };
+  }
+  const values = scaleQuickAdd(line.base, factor);
+  return values && { ...line, values };
+}
+
+function scaleAll(lines: readonly Line[], rations: number): Line[] | null {
+  const next = lines.map((line) => scaled(line, rations));
+  return next.every((line) => line !== null) ? next : null;
+}
+
+const foodLine = (item: DraftItem, at: number, key = nextKey()): Line => ({
+  ...item,
+  key,
+  kind: 'food',
+  base: item.portion,
+  at,
+});
+
+interface DraftState {
+  lines: Line[];
+  unresolved: Unresolved[];
+  rations: number;
+}
 
 interface Unresolved {
   key: string;
@@ -45,7 +99,8 @@ type View_ =
   | { kind: 'search'; purpose: 'add' }
   | { kind: 'search'; purpose: 'replace'; key: string }
   | { kind: 'search'; purpose: 'resolve'; key: string; mention: string }
-  | { kind: 'quick'; key: string; mention: string };
+  | { kind: 'quick'; key: string; mention: string }
+  | { kind: 'correct' };
 
 interface MealDraftViewProps {
   source: 'text' | 'photo';
@@ -69,7 +124,8 @@ const nextKey = () => `draft-${++counter}`;
 /**
  * The editable draft of a sentence or a plate photo (spec 007 AC4–AC8). Nothing is logged until
  * "Añadir N alimentos": every item can change its portion or its food, or go; a mention without a food
- * is searched or quick-added; "Añadir otro" adds a food from the search.
+ * is searched or quick-added; "Añadir otro" adds a food from the search. "Raciones" scales the whole
+ * meal and "Corregir" changes it with a sentence (spec 038 AC10–AC15).
  */
 export function MealDraftView({
   source,
@@ -86,33 +142,130 @@ export function MealDraftView({
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
   const d = t.food.draft;
-  const [entries, setEntries] = useState<DraftEntry[]>(() =>
-    items.map((item) => ({ ...item, key: nextKey(), kind: 'food' as const })),
-  );
-  const [unresolved, setUnresolved] = useState<Unresolved[]>(() =>
-    initialUnresolved.map((u) => ({ ...u, key: nextKey() })),
-  );
+  const [draft, setDraft] = useState<DraftState>(() => ({
+    lines: items.map((item) => foodLine(item, 1)),
+    unresolved: initialUnresolved.map((u) => ({ ...u, key: nextKey() })),
+    rations: 1,
+  }));
+  const { lines: entries, unresolved, rations } = draft;
   const [view, setView] = useState<View_>({ kind: 'list' });
   const toList = () => setView({ kind: 'list' });
+  const online = useOnline();
+  const correction = useMealCorrection();
+  /** The draft before the last correction, for "Deshacer"; an edit by hand ends it. */
+  const [previous, setPrevious] = useState<DraftState | null>(null);
+  const [correctionError, setCorrectionError] = useState<'no_change' | 'cap' | 'failed' | null>(
+    null,
+  );
+  /** Numbers each correction, so the answer of one the user left is dropped. */
+  const correctionRun = useRef(0);
 
-  const update = (key: string, change: (entry: DraftEntry) => DraftEntry) =>
-    setEntries((all) => all.map((e) => (e.key === key ? change(e) : e)));
-  const removeEntry = (key: string) => setEntries((all) => all.filter((e) => e.key !== key));
-  const resolve = (key: string) => setUnresolved((all) => all.filter((u) => u.key !== key));
-  const addFood = (food: Food, mention: string) =>
-    setEntries((all) => [
+  const edit = (change: (current: DraftState) => DraftState) => {
+    setPrevious(null);
+    setDraft(change);
+  };
+  const update = (key: string, change: (entry: Line) => Line) =>
+    edit((all) => ({ ...all, lines: all.lines.map((e) => (e.key === key ? change(e) : e)) }));
+  const removeEntry = (key: string) =>
+    edit((all) => ({ ...all, lines: all.lines.filter((e) => e.key !== key) }));
+  const addLine = (line: (at: number) => Line, resolved?: string) =>
+    edit((all) => ({
       ...all,
-      {
-        key: nextKey(),
-        kind: 'food',
-        food,
-        portion: initialPortion(food, null),
-        mention,
-        confidence: 'high',
-        quantityAssumed: false,
-        inferred: false,
-      },
-    ]);
+      lines: [...all.lines, line(all.rations)],
+      unresolved: all.unresolved.filter((u) => u.key !== resolved),
+    }));
+  const addFood = (food: Food, mention: string, resolved?: string) =>
+    addLine(
+      (at) =>
+        foodLine(
+          {
+            food,
+            portion: initialPortion(food, null),
+            mention,
+            confidence: 'high',
+            quantityAssumed: false,
+            inferred: false,
+          },
+          at,
+        ),
+      resolved,
+    );
+  const changeRations = (next: number) =>
+    edit((all) => {
+      const lines = scaleAll(all.lines, next);
+      return lines ? { ...all, lines, rations: next } : all;
+    });
+
+  const foods = entries.flatMap((e) => (e.kind === 'food' ? [e] : []));
+
+  /** The changes of "Corregir" on the draft as it is; what it does not name stays (AC14). */
+  const applyCorrection = (result: Extract<MealCorrectionResponse, { status: 'ok' }>) => {
+    const changes = new Map(
+      result.changes.flatMap((c) => (c.kind === 'add' ? [] : [[c.key, c] as const])),
+    );
+    const lines = entries.flatMap((line): Line[] => {
+      const change = changes.get(line.key);
+      if (!change) return [{ ...line, corrected: undefined }];
+      return change.kind === 'remove'
+        ? []
+        : [{ ...foodLine(change.item, rations, line.key), corrected: 'changed' }];
+    });
+    const added = result.changes.flatMap((c): Line[] =>
+      c.kind === 'add' ? [{ ...foodLine(c.item, rations), corrected: 'new' }] : [],
+    );
+    setPrevious(draft);
+    setDraft({
+      rations,
+      lines: [...lines, ...added],
+      unresolved: [...unresolved, ...result.unresolved.map((u) => ({ ...u, key: nextKey() }))],
+    });
+  };
+
+  const correct = async (text: string) => {
+    const run = ++correctionRun.current;
+    setCorrectionError(null);
+    try {
+      const result = await correction.mutateAsync({
+        text,
+        locale,
+        rows: foods.map((e) => ({
+          key: e.key,
+          foodId: e.food.id,
+          portion: e.portion,
+          mention: e.mention.slice(0, MEAL_DRAFT_LIMITS.mentionMax),
+        })),
+      });
+      if (run !== correctionRun.current) return;
+      if (result.status === 'no_change') return setCorrectionError('no_change');
+      applyCorrection(result);
+      toList();
+    } catch (error) {
+      if (run !== correctionRun.current) return;
+      setCorrectionError(isApiError(error, 'ai_cap_reached') ? 'cap' : 'failed');
+    }
+  };
+
+  if (view.kind === 'correct') {
+    const c = d.correction;
+    return (
+      <DraftCorrection
+        foods={foods.map((e) => e.food.name)}
+        online={online}
+        busy={correction.isPending}
+        error={
+          correctionError === null
+            ? null
+            : { no_change: c.noChange, cap: c.capReached, failed: c.failed }[correctionError]
+        }
+        canRetry={correctionError === 'failed'}
+        onSubmit={(text) => void correct(text)}
+        onCancel={() => {
+          correctionRun.current++;
+          toList();
+        }}
+      />
+    );
+  }
 
   if (view.kind === 'portion') {
     const entry = entries.find((e) => e.key === view.key);
@@ -128,7 +281,13 @@ export function MealDraftView({
         onSubmit={(portion: Portion) => {
           // A portion the user chose is no longer assumed nor doubtful.
           update(entry.key, (e) =>
-            e.kind === 'food' ? { ...e, portion, quantityAssumed: false, confidence: 'high' } : e,
+            e.kind === 'food'
+              ? foodLine(
+                  { ...e, portion, quantityAssumed: false, confidence: 'high' },
+                  rations,
+                  e.key,
+                )
+              : e,
           );
           toList();
         }}
@@ -172,12 +331,15 @@ export function MealDraftView({
           if (view.purpose === 'replace') {
             update(view.key, (e) =>
               e.kind === 'food'
-                ? { ...e, food, portion: portionForReplacement(e.portion, e.food, food) }
+                ? foodLine(
+                    { ...e, food, portion: portionForReplacement(e.portion, e.food, food) },
+                    rations,
+                    e.key,
+                  )
                 : e,
             );
           } else if (view.purpose === 'resolve') {
-            addFood(food, view.mention);
-            resolve(view.key);
+            addFood(food, view.mention, view.key);
           } else {
             addFood(food, food.name);
           }
@@ -193,8 +355,7 @@ export function MealDraftView({
       <QuickAddForm
         initialName={view.mention}
         onSubmit={(values) => {
-          setEntries((all) => [...all, { key: nextKey(), kind: 'quick', values }]);
-          resolve(view.key);
+          addLine((at) => ({ key: nextKey(), kind: 'quick', values, base: values, at }), view.key);
           toList();
         }}
         onCancel={toList}
@@ -202,9 +363,21 @@ export function MealDraftView({
     );
   }
 
-  const foods = entries.flatMap((e) => (e.kind === 'food' ? [e] : []));
-  const quickKcal = entries.reduce((sum, e) => sum + (e.kind === 'quick' ? e.values.kcal : 0), 0);
-  const totalKcal = draftTotals(foods).kcal + quickKcal;
+  const known = draftTotals(foods);
+  const totals = entries.reduce(
+    (sum, e) =>
+      e.kind === 'food'
+        ? sum
+        : {
+            kcal: sum.kcal + e.values.kcal,
+            proteinG: sum.proteinG + (e.values.proteinG ?? 0),
+            carbsG: sum.carbsG + (e.values.carbsG ?? 0),
+            fatG: sum.fatG + (e.values.fatG ?? 0),
+          },
+    { kcal: known.kcal, proteinG: known.proteinG, carbsG: known.carbsG, fatG: known.fatG },
+  );
+  const { rationsMax, rationsStep } = MEAL_DRAFT_LIMITS;
+  const atLimit = rations < rationsMax && scaleAll(entries, rations + rationsStep) === null;
   const count = entries.length;
 
   return (
@@ -212,11 +385,9 @@ export function MealDraftView({
       testID="meal-draft"
       footer={
         <>
-          {showNumbers && count > 0 ? (
-            <AppText variant="label" testID="draft-total">
-              {format(d.total, { kcal: formatNumber(totalKcal, locale, 0) })}
-            </AppText>
-          ) : null}
+          <AppText variant="caption" tone="muted" testID="draft-note">
+            {source === 'photo' ? d.photoNote : d.textNote}
+          </AppText>
           <Button
             label={count === 1 ? d.submitOne : format(d.submitOther, { count: String(count) })}
             onPress={() => onSave(entries)}
@@ -239,11 +410,27 @@ export function MealDraftView({
         />
       ) : null}
       {mealPicker}
-      <Notice
-        tone="info"
-        message={source === 'photo' ? d.photoNote : d.textNote}
-        testID="draft-note"
-      />
+      {previous ? (
+        <Notice tone="success" message={d.correction.done} testID="draft-corrected">
+          <Button
+            variant="secondary"
+            label={d.correction.undo}
+            onPress={() => {
+              setDraft(previous);
+              setPrevious(null);
+            }}
+            testID="draft-correction-undo"
+          />
+        </Notice>
+      ) : null}
+      {count > 0 ? (
+        <DraftSummary
+          totals={showNumbers ? totals : null}
+          rations={rations}
+          onRations={changeRations}
+          atLimit={atLimit}
+        />
+      ) : null}
       <View testID="draft-items">
         {entries.map((entry) =>
           entry.kind === 'food' ? (
@@ -307,6 +494,17 @@ export function MealDraftView({
           {d.empty}
         </AppText>
       ) : null}
+      {SHOWS_MEAL_CORRECTION && foods.length > 0 && foods.length <= MEAL_DRAFT_LIMITS.itemsMax ? (
+        <Button
+          variant="secondary"
+          label={d.correct}
+          onPress={() => {
+            setCorrectionError(null);
+            setView({ kind: 'correct' });
+          }}
+          testID="draft-correct"
+        />
+      ) : null}
       {count < MEAL_DRAFT_LIMITS.itemsMax ? (
         <Button
           variant="secondary"
@@ -326,7 +524,7 @@ function DraftFoodRow({
   source,
   onPress,
 }: {
-  entry: Extract<DraftEntry, { kind: 'food' }>;
+  entry: Extract<Line, { kind: 'food' }>;
   showNumbers: boolean;
   source: 'text' | 'photo';
   onPress: () => void;
@@ -337,6 +535,8 @@ function DraftFoodRow({
   const preview = portionPreview(entry.food, entry.portion);
   const portion = preview ? formatPortion(preview, locale) : null;
   const marks = [
+    entry.corrected === 'changed' ? d.correction.changed : null,
+    entry.corrected === 'new' ? d.correction.added : null,
     entry.inferred ? d.probable : null,
     entry.quantityAssumed ? d.assumed : null,
     // A sentence gives exact amounts: any estimate there is worth a look (domain review).
