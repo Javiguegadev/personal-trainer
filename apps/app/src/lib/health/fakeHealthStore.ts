@@ -26,6 +26,8 @@ export interface HealthFakeControl {
   settingsOpened: number;
   installOpened: number;
   addSleep: (sample: HealthSleepSample) => void;
+  /** A night that was there before its permission: a full read finds it, no change reports it. */
+  allowSleepLater: (sample: HealthSleepSample) => void;
   addWeight: (sample: HealthWeightSample) => void;
   addWorkout: (workout: RawHealthWorkout) => void;
   deleteWorkout: (externalId: string) => void;
@@ -75,6 +77,9 @@ export function fakeHealthStore(): HealthStore | null {
     addSleep: (sample) => {
       sleep.push(sample);
       log.push({ seq: ++seq, kind: 'sleep', sample });
+    },
+    allowSleepLater: (sample) => {
+      sleep.push(sample);
     },
     addWeight: (sample) => {
       weights.push(sample);

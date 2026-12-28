@@ -7,6 +7,7 @@
 import type { HealthImportRequest } from '@pt/contracts';
 import {
   buildHealthImportRequests,
+  healthFullReadDue,
   healthReadRange,
   healthRereadRange,
   healthSyncDue,
@@ -62,6 +63,13 @@ export async function healthAvailability(): Promise<{
   return { store, availability: store ? await store.availability() : 'unavailable' };
 }
 
+/** What the store had in the days of a full read, new or not. */
+const foundIn = (requests: readonly HealthImportRequest[]) => ({
+  nights: requests.reduce((sum, r) => sum + r.sleep.length, 0),
+  weights: requests.reduce((sum, r) => sum + r.weights.length, 0),
+  workouts: requests.reduce((sum, r) => sum + r.workouts.length, 0),
+});
+
 async function sync(store: HealthStore, input: HealthSyncInput): Promise<HealthSyncResult> {
   const state = getHealthState();
   const types: HealthReadTypes = { weight: state.weightRead && !input.hideWeight };
@@ -71,10 +79,12 @@ async function sync(store: HealthStore, input: HealthSyncInput): Promise<HealthS
   const permission = await store.permissionStatus(types);
   updateHealthState({ permissionRemoved: permission === 'removed' });
 
-  // Incremental when the anchors still hold; otherwise the 28 days again (D7, AC4).
+  // Incremental when the anchors still hold; otherwise, or once a day (D33), the 28 days again (D7, AC4).
   const changes = state.anchors ? await store.changes(state.anchors, types) : null;
   const anchors = changes ? changes.anchors : await store.startChanges(types);
-  const range = changes
+  const full =
+    !changes || healthFullReadDue({ reason: input.reason, lastFullAt: state.lastFullAt, now });
+  const range = !full
     ? healthRereadRange({ touched: changes.touched, now, today: input.today, clock: input.clock })
     : healthReadRange({ now, today: input.today });
   const read = range ? await store.read({ from: range.from, to: recordedAt }, types) : EMPTY_READ;
@@ -96,6 +106,7 @@ async function sync(store: HealthStore, input: HealthSyncInput): Promise<HealthS
   updateHealthState({
     anchors,
     lastSyncAt: recordedAt,
+    ...(full ? { lastFullAt: recordedAt, lastFound: foundIn(requests) } : {}),
     lastCounts: { nights: 0, weights: 0, workouts: 0 },
     countsFor: recordedAt,
   });

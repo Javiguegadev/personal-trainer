@@ -27,6 +27,8 @@ export function useHealthCopy() {
       : format(h.duration, { hours: String(hours), minutes: String(rest) });
   };
   return {
+    /** "7 h 18 min". */
+    duration,
     platformName: (platform: HealthPlatform | null | undefined) => h.platform[platform ?? 'none'],
     ago: (at: string, now = new Date()) => {
       const ago = syncAgo({ at, now });

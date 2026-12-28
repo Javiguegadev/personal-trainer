@@ -406,6 +406,16 @@ RLS: unchanged; users read only their own rows and every write goes through `app
     datos importados" (AC4–AC6, AC14); Android without Health Connect and a removed permission (AC2,
     AC5). AC7, AC8, AC10, AC13, AC16 and AC17 are covered by the core and API tests, AC18 by the
     contracts, API and E2E consent, AC20 by `expo config` and `expo-doctor` (D25).
+  - First use on a real iPhone (2026-12-27): workouts arrived after "Conectar", the sleep was not seen
+    anywhere. Three changes, with the human's request to be asked on every visit:
+  - D33: HealthKit reports no change for the older samples of a type allowed after "Conectar", so they
+    never came. "Leer ahora" reads the 28 days again, and so does the first sync of each day
+    (`healthFullReadDue`), keeping the anchors' deletions (AC16). "Salud conectada" says what the store
+    has in those days and warns when it has no night.
+  - D34: Progress has a "Sueño" card (`sleepHistory` in core): the nights of 28 days with their source
+    and the mean of the last 7 days. Until now a past night showed only on its day screen.
+  - D35 (human): the "Conecta Salud" card is the first on Today, in both views, each time the app opens
+    until it is connected; "Ahora no" hides it until the user comes back. It replaces the one-time card.
   - Left for the human: the iPhone and Android development builds (EAS) and the phone checks (the
     permission sheets read only, the first sync with real Salud and Health Connect data, the Health
     Connect rationale screen, pull-to-refresh on Today, a sync on return to the app, Expo Go showing

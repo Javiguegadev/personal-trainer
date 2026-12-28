@@ -5,14 +5,15 @@ import { StyleSheet, View } from 'react-native';
 import { useHealthAvailability } from '@/hooks/useHealthAvailability';
 import { useHealthCopy } from '@/hooks/useHealthCopy';
 import { useI18n } from '@/hooks/useI18n';
-import { updateHealthState, useHealthState } from '@/lib/health/state';
+import { hideHealthPrompt, useHealthPromptHidden } from '@/lib/health/prompt';
+import { useHealthState } from '@/lib/health/state';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
 
 /**
- * "Rellena tu sueño, peso y entrenamientos desde Salud" (spec 027 Assumptions): once on Today, in the
- * installed app only, until the user connects or taps "Ahora no".
+ * "Rellena tu sueño, peso y entrenamientos desde Salud" (spec 027 D35): first on Today, in the installed
+ * app only, each time the user opens it until they connect. "Ahora no" hides it for this visit.
  */
 export function HealthTodayCard({ profile }: { profile: Profile }) {
   const { t, format } = useI18n();
@@ -21,8 +22,9 @@ export function HealthTodayCard({ profile }: { profile: Profile }) {
   const router = useRouter();
   const { availability, store } = useHealthAvailability();
   const state = useHealthState();
+  const hidden = useHealthPromptHidden();
   if (!store || availability === null || availability === 'unavailable') return null;
-  if (state.platform !== null || state.cardDismissed) return null;
+  if (state.platform !== null || hidden) return null;
 
   const platform = copy.platformName(store.platform);
   const hideWeight = profile.safetyFlags.includes('ed_soft_stop');
@@ -39,7 +41,7 @@ export function HealthTodayCard({ profile }: { profile: Profile }) {
         <Button
           variant="ghost"
           label={c.later}
-          onPress={() => updateHealthState({ cardDismissed: true })}
+          onPress={hideHealthPrompt}
           testID="health-today-later"
         />
       </View>

@@ -6,10 +6,15 @@ import type { HealthDayClock } from './sleep';
 export const HEALTH_SYNC = {
   /** Coming back to the app syncs at most once in this many minutes. */
   foregroundMinutes: 15,
+  /** The whole window is read again this often: a permission given later brings no change (D33). */
+  fullReadHours: 24,
 } as const;
 
-/** Why a sync would run: the app came to the foreground, a pull-to-refresh on Today, or "Conectar". */
-export type HealthSyncReason = 'foreground' | 'refresh' | 'connect';
+/**
+ * Why a sync would run: the app came to the foreground, a pull-to-refresh on Today, "Conectar", or "Leer
+ * ahora", which reads the 28 days again.
+ */
+export type HealthSyncReason = 'foreground' | 'refresh' | 'connect' | 'full';
 
 export function healthSyncDue(input: {
   reason: HealthSyncReason;
@@ -23,6 +28,21 @@ export function healthSyncDue(input: {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether a sync reads the 28 days instead of what changed (D33). HealthKit neither says which types were
+ * refused nor reports the older samples of a type allowed after "Conectar": only a full read finds them.
+ */
+export function healthFullReadDue(input: {
+  reason: HealthSyncReason;
+  lastFullAt: string | null;
+  now: Date;
+}): boolean {
+  if (input.reason === 'full' || input.reason === 'connect' || input.lastFullAt === null)
+    return true;
+  const elapsed = input.now.getTime() - Date.parse(input.lastFullAt);
+  return elapsed < 0 || elapsed >= HEALTH_SYNC.fullReadHours * 60 * 60_000;
+}
 
 /**
  * A full read (the first sync, a lost anchor, an expired token; D7): samples from one day before the

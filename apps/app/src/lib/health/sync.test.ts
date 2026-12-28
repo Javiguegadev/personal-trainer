@@ -109,6 +109,27 @@ describe('health sync (spec 027 AC3, AC4, AC6)', () => {
     expect(sent).toHaveLength(before);
   });
 
+  it('finds the nights of a permission given after connecting: with "Leer ahora", and once a day (D33)', async () => {
+    const health = fake();
+    await connectHealth(input());
+    expect(getHealthState().lastFound).toEqual({ nights: 0, weights: 0, workouts: 0 });
+    // HealthKit reports no change for older samples: only a full read sees them.
+    health.allowSleepLater({ start: hoursAgo(12), end: hoursAgo(4), stage: 'asleep' });
+    health.deleteWorkout('w0');
+    await runHealthSync({ ...input(), reason: 'full' });
+    expect(sent.at(-1)!.sleep).toHaveLength(1);
+    // A full read keeps what the store deleted since the last one (AC16).
+    expect(sent.at(-1)!.deletedWorkoutIds).toEqual(['w0']);
+    expect(getHealthState().lastFound?.nights).toBe(1);
+
+    const before = sent.length;
+    await runHealthSync({ ...input(), reason: 'refresh' });
+    expect(sent).toHaveLength(before);
+    updateHealthState({ lastFullAt: hoursAgo(25) });
+    await runHealthSync({ ...input(), reason: 'refresh' });
+    expect(sent).toHaveLength(before + 1);
+  });
+
   it('reads the 28 days again after a lost anchor or an expired token', async () => {
     const health = fake();
     await connectHealth(input());

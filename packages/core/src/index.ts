@@ -12,6 +12,7 @@ export * from './nutrition/focus';
 export * from './nutrition/targets';
 export * from './checkin/adjust';
 export * from './checkin/checkin';
+export * from './checkin/sleep-history';
 export * from './checkin/readiness';
 export * from './context/snapshot';
 export * from './safety/profile';
