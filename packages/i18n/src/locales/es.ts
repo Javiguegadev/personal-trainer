@@ -314,8 +314,21 @@ export const es = {
     today: 'Hoy',
     food: 'Comida',
     training: 'Entreno',
-    progress: 'Progreso',
+    progress: 'Salud',
     profile: 'Perfil',
+  },
+  add: {
+    button: 'Añadir',
+    title: '¿Qué añades?',
+    close: 'Cerrar',
+    photo: 'Foto de la comida',
+    food: 'Buscar alimento',
+    workout: 'Empezar entreno',
+    continueWorkout: 'Continuar entreno',
+    activity: 'Registrar actividad',
+    water: 'Agua',
+    weight: 'Peso',
+    voice: 'Decirlo con la voz',
   },
   today: {
     title: 'Hoy',
@@ -663,7 +676,7 @@ export const es = {
     },
   },
   progress: {
-    title: 'Progreso',
+    title: 'Salud',
     sleep: {
       title: 'Sueño',
       average: 'Media de los últimos 7 días: {value}',
@@ -1043,7 +1056,7 @@ export const es = {
     toast: '{done} +{points} puntos',
     nextMonday: 'El lunes tendrás retos nuevos.',
     today: 'Tu reto: {progress}',
-    todayHint: 'Abre Progreso',
+    todayHint: 'Abre Salud',
     offline: 'Necesitas conexión para cambiarlo.',
     loadError: 'No hemos podido cargar tu reto.',
     kinds: {
@@ -1625,7 +1638,7 @@ export const es = {
       session: 'Sesión de hoy',
       readiness: 'Tu check-in',
       review: 'Revisión semanal',
-      weight_trend: 'Progreso',
+      weight_trend: 'Salud',
       profile: 'Lo que sé de ti',
       memory: 'Lo que recuerdo',
       history: 'Tus últimas semanas',
@@ -1642,7 +1655,7 @@ export const es = {
       medical:
         'Esto lo tiene que valorar un profesional sanitario: la medicación, una enfermedad o un síntoma quedan fuera de lo que puedo responder. Si mientras haces ejercicio notas dolor en el pecho, un mareo fuerte o te falta el aire de forma rara, para y llama al 112 si está pasando ahora o es intenso.',
       data_entry:
-        'Aquí no se apunta nada. Para registrarlo, toca el micrófono de abajo a la derecha en Hoy, Comida o Entreno y dilo o escríbelo, o descríbelo con una frase: te prepararé un borrador que puedes revisar antes de guardarlo.',
+        'Aquí no se apunta nada. Para registrarlo, toca el botón + de abajo, elige «Decirlo con la voz» y dilo o escríbelo, o descríbelo con una frase: te prepararé un borrador que puedes revisar antes de guardarlo.',
       out_of_scope:
         'Por ahora respondo sobre tus objetivos, tu comida y tu sesión de hoy y tu revisión semanal, y sobre proteína, fibra, hidratos para entrenar, agua, actividad física, descanso entre series y sueño. No preparo planes de comidas ni rutinas.',
       pregnancy:
@@ -1726,7 +1739,7 @@ export const es = {
         today: 'Hoy',
         food: 'Comida',
         training: 'Entreno',
-        progress: 'Progreso',
+        progress: 'Salud',
         profile: 'Perfil',
         week_view: 'La semana',
         my_week: 'Mi semana',
@@ -4008,16 +4021,16 @@ export const es = {
   health: {
     /** The store by its name on each platform (spec 027 Assumptions). */
     platform: {
-      apple_health: 'Salud',
+      apple_health: 'Apple Salud',
       health_connect: 'Health Connect',
       none: 'tu app de salud',
     },
     title: 'Salud conectada',
     checking: 'Comprobando…',
     unavailable:
-      'Disponible en la app instalada en tu móvil: rellena tu sueño, tu peso y tus entrenamientos desde Salud (iPhone) o Health Connect (Android).',
+      'Disponible en la app instalada en tu móvil: rellena tu sueño, tu peso y tus entrenamientos desde Apple Salud (iPhone) o Health Connect (Android).',
     unavailableNoWeight:
-      'Disponible en la app instalada en tu móvil: rellena tu sueño y tus entrenamientos desde Salud (iPhone) o Health Connect (Android).',
+      'Disponible en la app instalada en tu móvil: rellena tu sueño y tus entrenamientos desde Apple Salud (iPhone) o Health Connect (Android).',
     providerMissing: 'Para leer tus datos, este móvil necesita la app Health Connect.',
     install: 'Instalar Health Connect',
     intro:
@@ -4076,8 +4089,8 @@ export const es = {
       discardA11y: 'Descartar el peso del {date}, {weight}',
     },
     iosPermissions:
-      'Salud no dice a las apps qué permisos les has negado: si falta algún dato, revisa los permisos de Personal Trainer en Salud (tu perfil → Apps).',
-    openSalud: 'Abrir Salud',
+      'Apple Salud no dice a las apps qué permisos les has negado: si falta algún dato, revisa los permisos de Personal Trainer en la app Salud (tu perfil → Apps).',
+    openSalud: 'Abrir Apple Salud',
     permissionRemoved: 'Permiso retirado',
     permissionRemovedText:
       'Has quitado algún permiso en Health Connect y ya no podemos leer todos tus datos.',
@@ -4103,7 +4116,7 @@ export const es = {
       later: 'Ahora no',
     },
     /** The source lines (spec 027 AC9, AC12, AC15): a short word, then where it was imported from. */
-    source: { apple_health: 'Salud', health_connect: 'Health Connect', none: 'Importado' },
+    source: { apple_health: 'Apple Salud', health_connect: 'Health Connect', none: 'Importado' },
     duration: '{hours} h {minutes} min',
     durationHours: '{hours} h',
     importedSleep: '{duration} · {source}',

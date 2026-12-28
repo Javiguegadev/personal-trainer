@@ -1,6 +1,7 @@
 import { betaRefusal } from '@pt/api-client';
 import { IsRestoringProvider, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { BlockingState } from '@/components/BlockingState';
@@ -16,6 +17,7 @@ import { setAssistantPrefsUser } from '@/lib/assistantPrefs';
 import { setBetaAccessUser, useBetaRefusal } from '@/lib/betaAccess';
 import { setCheckinPrefsUser } from '@/lib/checkinPrefs';
 import { errorMessage } from '@/lib/errors';
+import { useAppFont } from '@/lib/fonts';
 import { setHealthUser } from '@/lib/health/state';
 import { setSessionUser } from '@/lib/liveSession';
 import { setMonitorUser, withMonitor } from '@/lib/monitor';
@@ -25,10 +27,14 @@ import { queryClient } from '@/lib/query';
 import { setReviewPrefsUser } from '@/lib/reviewPrefs';
 import { signOut } from '@/lib/session';
 
+// The splash stays until the font is there, or two seconds (spec 037 AC3).
+void SplashScreen.preventAutoHideAsync();
+
 export default withMonitor(RootLayout);
 
 function RootLayout() {
   const { scheme, colors } = useTheme();
+  const fontReady = useAppFont();
   const authState = useAuth();
   const userId = authState.status === 'signedIn' ? authState.session.userId : null;
   const restored = useOfflineCacheRestored(userId);
@@ -43,6 +49,11 @@ function RootLayout() {
     setBetaAccessUser(userId);
     setMonitorUser(userId);
   }, [userId]);
+  useEffect(() => {
+    if (fontReady) SplashScreen.hide();
+  }, [fontReady]);
+  if (!fontReady) return null;
+
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const theme = {
     ...base,
@@ -120,6 +131,11 @@ function RootNavigator() {
         </Stack.Protected>
         <Stack.Protected guard={allow(ready)} redirectTo={destination}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="add"
+            options={{ presentation: 'transparentModal', animation: 'fade' }}
+          />
+          <Stack.Screen name="profile" />
           <Stack.Screen name="weight" options={{ presentation: 'modal' }} />
           <Stack.Screen name="food/add" options={{ presentation: 'modal' }} />
           <Stack.Screen name="food/item/[id]" options={{ presentation: 'modal' }} />

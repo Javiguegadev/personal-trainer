@@ -11,13 +11,13 @@ const TABS: Partial<Record<VoiceScreenKey, Href>> = {
   food: '/food',
   training: '/training',
   progress: '/progress',
-  profile: '/profile',
-  // Signing out and the email live on the Profile tab.
-  settings: '/profile',
 };
 
 /** The stacked screens: they take the sheet's place, so "back" returns to the tab under it. */
 const STACKED: Partial<Record<VoiceScreenKey, Href>> = {
+  profile: '/profile',
+  // Signing out and the email live on Profile.
+  settings: '/profile',
   my_week: '/settings/week',
   routine: '/training/routine',
   weekly_review: '/review',

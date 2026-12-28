@@ -31,9 +31,9 @@ import { NutritionSummaryCard } from '@/components/NutritionSummaryCard';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
 import { Screen } from '@/components/Screen';
+import { TabHeader } from '@/components/TabHeader';
 import { TargetOverrideNotice } from '@/components/TargetOverrideNotice';
 import { UndoToast } from '@/components/UndoToast';
-import { VoiceButton } from '@/components/VoiceButton';
 import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
@@ -196,11 +196,8 @@ function FoodLog({
   }
 
   return (
-    <Screen testID="food-screen" floating={<VoiceButton />} footer={toasts}>
-      <View style={styles.titleRow}>
-        <AppText variant="title" style={styles.title}>
-          {f.title}
-        </AppText>
+    <Screen testID="food-screen" tab footer={toasts}>
+      <TabHeader title={f.title}>
         {/* Community recipes, the app's dishes and the saved ones (spec 026 AC5). */}
         <Button
           variant="secondary"
@@ -209,7 +206,7 @@ function FoodLog({
           onPress={() => router.push('/food/recipes')}
           testID="food-recipes"
         />
-      </View>
+      </TabHeader>
       <OfflineBanner />
       <FoodRejectedNotice />
       <PlanRejectedNotice />
@@ -229,8 +226,6 @@ function FoodLog({
 }
 
 const styles = StyleSheet.create({
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm, flexWrap: 'wrap' },
-  title: { flex: 1 },
   loading: { marginVertical: tokens.space.xl },
   gap: { gap: tokens.space.sm },
 });

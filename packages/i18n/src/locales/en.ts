@@ -313,8 +313,21 @@ export const en: DeepStringRecord<typeof es> = {
     today: 'Today',
     food: 'Food',
     training: 'Training',
-    progress: 'Progress',
+    progress: 'Health',
     profile: 'Profile',
+  },
+  add: {
+    button: 'Add',
+    title: 'What are you adding?',
+    close: 'Close',
+    photo: 'Photo of the meal',
+    food: 'Search food',
+    workout: 'Start a workout',
+    continueWorkout: 'Continue the workout',
+    activity: 'Log an activity',
+    water: 'Water',
+    weight: 'Weight',
+    voice: 'Say it',
   },
   today: {
     title: 'Today',
@@ -660,7 +673,7 @@ export const en: DeepStringRecord<typeof es> = {
     },
   },
   progress: {
-    title: 'Progress',
+    title: 'Health',
     sleep: {
       title: 'Sleep',
       average: 'Average of the last 7 days: {value}',
@@ -1031,7 +1044,7 @@ export const en: DeepStringRecord<typeof es> = {
     toast: '{done} +{points} points',
     nextMonday: 'You will have new challenges on Monday.',
     today: 'Your challenge: {progress}',
-    todayHint: 'Opens Progress',
+    todayHint: 'Opens Health',
     offline: 'You need a connection to change it.',
     loadError: 'We could not load your challenge.',
     kinds: {
@@ -1609,7 +1622,7 @@ export const en: DeepStringRecord<typeof es> = {
       session: 'Today’s session',
       readiness: 'Your check-in',
       review: 'Weekly review',
-      weight_trend: 'Progress',
+      weight_trend: 'Health',
       profile: 'What I know about you',
       memory: 'What I remember',
       history: 'Your last weeks',
@@ -1626,7 +1639,7 @@ export const en: DeepStringRecord<typeof es> = {
       medical:
         'A health professional needs to look at this: medication, a disease or a symptom are outside what I can answer. If you get chest pain, feel very dizzy or unusually short of breath while exercising, stop and call 112 or your local emergency number if it is happening now or is severe.',
       data_entry:
-        'Nothing is logged here. To log it, tap the microphone at the bottom right of Today, Food or Training and say it or type it, or describe it in a sentence: I’ll prepare a draft you can check before saving.',
+        'Nothing is logged here. To log it, tap the + button at the bottom, choose "Say it" and say it or type it, or describe it in a sentence: I’ll prepare a draft you can check before saving.',
       out_of_scope:
         'For now I answer questions about your targets, today’s food and session and your weekly review, and about protein, fibre, carbohydrates for training, water, physical activity, rest between sets and sleep. I don’t make meal plans or programs.',
       pregnancy:
@@ -1710,7 +1723,7 @@ export const en: DeepStringRecord<typeof es> = {
         today: 'Today',
         food: 'Food',
         training: 'Training',
-        progress: 'Progress',
+        progress: 'Health',
         profile: 'Profile',
         week_view: 'The week',
         my_week: 'My week',
@@ -3968,16 +3981,16 @@ export const en: DeepStringRecord<typeof es> = {
   },
   health: {
     platform: {
-      apple_health: 'Health',
+      apple_health: 'Apple Health',
       health_connect: 'Health Connect',
       none: 'your health app',
     },
     title: 'Connected health',
     checking: 'Checking…',
     unavailable:
-      'Available in the app installed on your phone: fill in your sleep, weight and workouts from Health (iPhone) or Health Connect (Android).',
+      'Available in the app installed on your phone: fill in your sleep, weight and workouts from Apple Health (iPhone) or Health Connect (Android).',
     unavailableNoWeight:
-      'Available in the app installed on your phone: fill in your sleep and workouts from Health (iPhone) or Health Connect (Android).',
+      'Available in the app installed on your phone: fill in your sleep and workouts from Apple Health (iPhone) or Health Connect (Android).',
     providerMissing: 'To read your data, this phone needs the Health Connect app.',
     install: 'Install Health Connect',
     intro:
@@ -4036,8 +4049,8 @@ export const en: DeepStringRecord<typeof es> = {
       discardA11y: 'Discard the weight of {date}, {weight}',
     },
     iosPermissions:
-      'Health does not tell apps which permissions you refused: if some data is missing, check the permissions of Personal Trainer in Health (your profile → Apps).',
-    openSalud: 'Open Health',
+      'Apple Health does not tell apps which permissions you refused: if some data is missing, check the permissions of Personal Trainer in the Health app (your profile → Apps).',
+    openSalud: 'Open Apple Health',
     permissionRemoved: 'Permission removed',
     permissionRemovedText:
       'You removed a permission in Health Connect, so we can no longer read all your data.',
@@ -4062,7 +4075,7 @@ export const en: DeepStringRecord<typeof es> = {
       connect: 'Connect',
       later: 'Not now',
     },
-    source: { apple_health: 'Health', health_connect: 'Health Connect', none: 'Imported' },
+    source: { apple_health: 'Apple Health', health_connect: 'Health Connect', none: 'Imported' },
     duration: '{hours} h {minutes} min',
     durationHours: '{hours} h',
     importedSleep: '{duration} · {source}',

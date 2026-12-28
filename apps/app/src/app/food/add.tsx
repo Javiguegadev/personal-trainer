@@ -153,6 +153,7 @@ export default function FoodAddRoute() {
     portion?: string;
     plan?: string;
     describe?: string;
+    photo?: string;
     pick?: string;
     /**
      * `dish`: the food and portion come from a dish screen opened alone (spec 025 AC3); `community`:
@@ -204,6 +205,7 @@ export default function FoodAddRoute() {
       planMode={planMode}
       pickMode={pickMode}
       startDescribing={params.describe === '1' && !planMode && !pickMode}
+      startPhoto={params.photo === '1' && !planMode && !pickMode}
     />
   );
 }
@@ -246,6 +248,7 @@ function FoodAdd({
   planMode,
   pickMode,
   startDescribing,
+  startPhoto,
 }: {
   date: string;
   today: string;
@@ -259,6 +262,8 @@ function FoodAdd({
   pickMode: boolean;
   /** `?describe=1`: opens on "Describe lo que has comido" (the assistant's data-entry reply, spec 015 AC9). */
   startDescribing: boolean;
+  /** `?photo=1`: opens on "Foto del plato" (the + sheet, spec 037 AC12). */
+  startPhoto: boolean;
 }) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -283,7 +288,11 @@ function FoodAdd({
   const favourites = useFavouriteFoods(locale);
   const ownFoods = useCustomFoods(locale);
   const [step, setStep] = useState<Step>(() =>
-    startDescribing ? { kind: 'describe', text: '' } : { kind: 'search' },
+    startDescribing
+      ? { kind: 'describe', text: '' }
+      : startPhoto
+        ? { kind: 'platePhoto' }
+        : { kind: 'search' },
   );
   // A suggestion of the daily feedback opens its portion sheet once, with the suggested portion; the
   // food is in the cache already (the feedback card put it there). Nothing is logged until "Añadir".

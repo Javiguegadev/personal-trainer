@@ -13,12 +13,12 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { ProgressReview } from '@/components/ProgressReview';
 import { Screen } from '@/components/Screen';
 import { SleepCard } from '@/components/SleepCard';
+import { TabHeader } from '@/components/TabHeader';
 import { TrendSummary } from '@/components/TrendSummary';
 import { WeeklyChallenge } from '@/components/WeeklyChallenge';
 import { WeightChart } from '@/components/WeightChart';
 import { WeightList } from '@/components/WeightList';
 import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNotices';
-import { VoiceButton } from '@/components/VoiceButton';
 import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -29,7 +29,7 @@ const RANGES = ['30', '90', '365'] as const;
 type Range = (typeof RANGES)[number];
 
 /**
- * Progress (spec 003 AC14–AC17, AC24): the logging streak and the weekly review (spec 014 AC9), the week's challenge (spec 036), the
+ * Salud (spec 037 AC9), at the path it had as Progreso (spec 003 AC14–AC17, AC24): the logging streak and the weekly review (spec 014 AC9), the week's challenge (spec 036), the
  * nights (spec 027 D34), chart,
  * trend and the list of entries.
  */
@@ -128,14 +128,17 @@ function Progress({ profile }: { profile: Profile }) {
   }
 
   return (
-    <Screen testID="progress-screen" floating={<VoiceButton />} footer={tabToasts}>
-      <AppText variant="title">{p.title}</AppText>
+    <Screen testID="progress-screen" tab footer={tabToasts}>
+      <TabHeader title={p.title} />
       <OfflineBanner />
       <WeightRejectedNotice />
       <TargetsChangeNotice withSafety />
       <ProgressReview today={today} />
       <WeeklyChallenge />
       <SleepCard />
+      <AppText variant="subtitle" weight="bold" accessibilityRole="header">
+        {t.weight.card.title}
+      </AppText>
       {body}
     </Screen>
   );

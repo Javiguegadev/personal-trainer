@@ -8,7 +8,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Notice } from './Notice';
-import { MicrophoneIcon } from './VoiceButton';
+import { Icon } from './Icon';
 
 /**
  * The footer of a command's summary (spec 021 AC15, AC17, AC18): the single listen for a yes or a no,
@@ -93,7 +93,7 @@ function ConfirmListening() {
         style={[styles.mic, { backgroundColor: colors.primary, opacity: pulse }]}
         importantForAccessibility="no-hide-descendants"
       >
-        <MicrophoneIcon color={colors.onPrimary} size={20} />
+        <Icon name="microphone" color={colors.onPrimary} size={20} />
       </Animated.View>
       <View style={styles.flex}>
         <AppText variant="label">{t.voice.command.confirmListening}</AppText>

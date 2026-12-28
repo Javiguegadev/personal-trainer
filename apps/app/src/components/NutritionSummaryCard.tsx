@@ -7,6 +7,7 @@ import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { AppText } from './AppText';
 import { Card } from './Card';
+import { RingGauge } from './RingGauge';
 
 interface NutritionSummaryCardProps {
   title: string;
@@ -27,8 +28,9 @@ interface NutritionSummaryCardProps {
 
 /**
  * What was eaten against the daily targets (spec 005 AC16): kcal eaten and left, and protein,
- * carbohydrates and fat as eaten / target with a bar. Neutral wording and colours: being above a target
- * is said in words, never in red (the bars share one colour), and every bar has its numbers beside it.
+ * carbohydrates and fat as eaten / target with a bar. The kcal left are in a ring (spec 037 AC5). Neutral
+ * wording and colours: being above a target is said in words, never with a warning colour, and every bar
+ * has its numbers beside it.
  */
 export function NutritionSummaryCard({
   title,
@@ -41,28 +43,35 @@ export function NutritionSummaryCard({
   leftLabel,
 }: NutritionSummaryCardProps) {
   const { t, format, locale } = useI18n();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const s = t.food.summary;
   const n = (value: number) => formatNumber(Math.round(value), locale);
   // From the rounded total, so the kcal eaten and the kcal left always add up to the target.
   const left = targets ? remaining(targets, { ...totals, kcal: Math.round(totals.kcal) }).kcal : 0;
 
+  const template = left >= 0 ? (leftLabel ?? s.left) : s.over;
+  const remainingText = format(template, { value: n(Math.abs(left)) });
+  const [before = '', after = ''] = template.split('{value}').map((part) => part.trim());
+
   const macros = [
     {
       key: 'protein',
       label: t.targets.protein,
+      color: tokens.macro[scheme].protein,
       eaten: totals.proteinG,
       target: targets?.proteinG,
     },
     {
       key: 'carbs',
       label: t.targets.carbs,
+      color: tokens.macro[scheme].carbs,
       eaten: totals.carbsG,
       target: targets?.carbsG,
     },
     {
       key: 'fat',
       label: t.targets.fat,
+      color: tokens.macro[scheme].fat,
       eaten: totals.fatG,
       target: targets?.fatG,
     },
@@ -84,52 +93,65 @@ export function NutritionSummaryCard({
             </AppText>
           ) : null}
         </View>
-        {targets ? (
-          <AppText weight="semibold" testID="summary-remaining">
-            {left >= 0
-              ? format(leftLabel ?? s.left, { value: n(left) })
-              : format(s.over, { value: n(-left) })}
-          </AppText>
-        ) : null}
       </View>
 
-      <View style={styles.macros}>
-        {macros.map((macro) => (
-          <View key={macro.key} style={styles.macro} testID={`targets-${macro.key}`}>
-            <View style={styles.macroHeader}>
-              <AppText variant="label">{macro.label}</AppText>
-              <AppText variant="label" weight="bold">
-                {macro.target === undefined
-                  ? format(s.macroEaten, { eaten: n(macro.eaten) })
-                  : format(s.macro, { eaten: n(macro.eaten), target: n(macro.target) })}
+      <View style={styles.figures}>
+        {targets ? (
+          <RingGauge progress={targetProgress(totals.kcal, targets.kcal)}>
+            <AppText
+              accessible
+              accessibilityLabel={remainingText}
+              maxFontSizeMultiplier={1.3}
+              variant="caption"
+              style={styles.centre}
+              testID="summary-remaining"
+            >
+              {before ? `${before}\n` : ''}
+              <AppText variant="title" accessibilityRole="none">
+                {n(Math.abs(left))}
               </AppText>
-            </View>
-            {macro.target === undefined ? null : (
-              <View
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={macro.target}
-                aria-valuenow={Math.round(macro.eaten)}
-                accessibilityLabel={format(s.macroProgress, {
-                  label: macro.label,
-                  eaten: n(macro.eaten),
-                  target: n(macro.target),
-                })}
-                style={[styles.track, { backgroundColor: colors.surfaceMuted }]}
-              >
-                <View
-                  style={[
-                    styles.fill,
-                    {
-                      backgroundColor: colors.primary,
-                      width: `${targetProgress(macro.eaten, macro.target) * 100}%`,
-                    },
-                  ]}
-                />
+              {`\n${after}`}
+            </AppText>
+          </RingGauge>
+        ) : null}
+        <View style={styles.macros}>
+          {macros.map((macro) => (
+            <View key={macro.key} style={styles.macro} testID={`targets-${macro.key}`}>
+              <View style={styles.macroHeader}>
+                <AppText variant="label">{macro.label}</AppText>
+                <AppText variant="label" weight="bold">
+                  {macro.target === undefined
+                    ? format(s.macroEaten, { eaten: n(macro.eaten) })
+                    : format(s.macro, { eaten: n(macro.eaten), target: n(macro.target) })}
+                </AppText>
               </View>
-            )}
-          </View>
-        ))}
+              {macro.target === undefined ? null : (
+                <View
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={macro.target}
+                  aria-valuenow={Math.round(macro.eaten)}
+                  accessibilityLabel={format(s.macroProgress, {
+                    label: macro.label,
+                    eaten: n(macro.eaten),
+                    target: n(macro.target),
+                  })}
+                  style={[styles.track, { backgroundColor: colors.surfaceMuted }]}
+                >
+                  <View
+                    style={[
+                      styles.fill,
+                      {
+                        backgroundColor: macro.color,
+                        width: `${targetProgress(macro.eaten, macro.target) * 100}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              )}
+            </View>
+          ))}
+        </View>
       </View>
 
       {!targets && noTargetsNote ? (
@@ -149,9 +171,16 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     columnGap: tokens.space.sm,
   },
-  macros: { gap: tokens.space.sm },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.space.md },
+  centre: { textAlign: 'center' },
+  macros: { gap: tokens.space.sm, flexGrow: 1, flexBasis: 165 },
   macro: { gap: tokens.space.xs },
-  macroHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: tokens.space.sm },
+  macroHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: tokens.space.xs,
+  },
   track: { height: 8, borderRadius: tokens.radius.full, overflow: 'hidden' },
   fill: { height: 8, borderRadius: tokens.radius.full },
 });
