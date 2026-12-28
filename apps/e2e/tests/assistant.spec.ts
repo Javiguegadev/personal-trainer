@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   acceptConsent,
+  challengesStored,
   confirmSummary,
   emulateOnlineState,
   fillForm,
@@ -50,6 +51,7 @@ async function assistantCalls(page: Page): Promise<number> {
  * storage on start).
  */
 async function seedAssistantCalls(page: Page, count: number): Promise<void> {
+  await challengesStored(page);
   await page.evaluate(
     ({ key, count: n, day }) => {
       const db = JSON.parse(localStorage.getItem(key) ?? '{}') as {

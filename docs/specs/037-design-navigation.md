@@ -1,6 +1,6 @@
 # 037 — Design system v2 and navigation
 
-- Status: draft
+- Status: approved 2026-12-28, implemented; the phone check is left
 - Phase: redesign, before E6 (`docs/plans/redesign-health-food.md`)
 - Tier: free
 - Mock-ups approved by the human on 2026-12-28: https://claude.ai/artifact/BScv8SN4i7aLUhnDgb1TTW (private)
@@ -108,6 +108,20 @@ None that block it. The human reads the copy of the **+** sheet on the phone.
 
 ## Progress
 
-- [ ] ui tokens · [ ] shared components and font · [ ] tab bar, Salud and Profile · [ ] + sheet ·
-      [ ] ring and macros · [ ] e2e · [ ] web and phone check
+- [x] ui tokens · [x] shared components and font · [x] tab bar, Salud and Profile · [x] + sheet ·
+      [x] ring and macros · [x] e2e (`navigation.spec.ts`) · [x] web check (390 dark and light, 360,
+      1280) · [ ] phone check
 - Decisions taken during implementation:
+  - **D1** Figtree ships as one file per weight (500, 600, 700) from `@expo-google-fonts/figtree`. A font
+    that arrives after the 2 s is not used until the next start, so a screen never mixes two fonts.
+  - **D2** `TabHeader` replaces the planned `ScreenHeader`: only the four tabs need it. `Icon` draws every
+    line icon, so `AreaIcon` was not needed; the sheet is the route `/add` and the macro bars stay inside
+    `NutritionSummaryCard`.
+  - **D3** The labels of the bar and the text inside the ring grow up to 1.3 times with large text, as the
+    system's own bar does; both have a full name for screen readers. Everything else grows without a cap.
+  - **D4** Fields and outlined rows keep a thin border: without it a field is not seen on its card. Notices
+    lose their side line and keep their ground and their words.
+  - **D5** The voice prompt still calls the tab "Progreso": changing a prompt needs its paid eval. Until
+    then "abre Salud" may not be understood; "abre mi progreso" is.
+- Left for the phone: the glass and "Reduce Transparency", the bar with the keyboard, 200 % text on the
+  five main screens, the long press on **+**, VoiceOver's action on it, and a read of the copy.

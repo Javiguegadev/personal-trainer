@@ -131,9 +131,30 @@ const TAB_SCREENS = {
   profile: 'profile-tab-screen',
 } as const;
 
-/** Spec 003 AC1: the tab bar (role "tab"). Returns the screen of that tab. */
+/**
+ * Spec 003 AC1: the tab bar (role "tab"). Returns the screen of that tab. Profile opens from the round
+ * button of the tabs (spec 037 AC10), and the way to a tab from it is "Volver".
+ */
 export async function openTab(page: Page, tab: keyof typeof TAB_SCREENS): Promise<Locator> {
-  const button = page.getByTestId(`tab-${tab}`);
+  const button = page.getByTestId(tab === 'profile' ? 'tab-today' : `tab-${tab}`);
+  const profile = page.getByTestId('profile-tab-screen').filter({ visible: true });
+  // A screen above may still be closing, or the app starting: wait for Profile or the bar.
+  await expect(profile.or(button.filter({ visible: true })).first()).toBeVisible();
+  if (tab === 'profile') {
+    if ((await profile.count()) === 0) {
+      // The tabs left behind stay mounted, each with its own button.
+      const selected = await page
+        .locator('[role="tab"][aria-selected="true"]')
+        .getAttribute('data-testid');
+      const from = selected?.replace('tab-', '') as keyof typeof TAB_SCREENS;
+      await page.getByTestId(TAB_SCREENS[from]).getByTestId('open-profile-screen').click();
+    }
+    return screen(page, TAB_SCREENS.profile);
+  }
+  if ((await profile.count()) > 0) {
+    await profile.getByTestId('back-link').click();
+    await expect(profile).toHaveCount(0);
+  }
   await button.click();
   await expect(button).toHaveAttribute('aria-selected', 'true');
   return screen(page, TAB_SCREENS[tab]);
@@ -158,6 +179,18 @@ export async function mockRecord<T>(page: Page): Promise<T | undefined> {
     >;
     return Object.values(db)[0];
   }) as Promise<T | undefined>;
+}
+
+/**
+ * Waits until Today's first read of the challenges has stored the week. A test that writes into the mock
+ * server's storage right after the onboarding calls it first: that late write would undo its own.
+ */
+export async function challengesStored(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () => (await mockRecord<{ challengeWeeks: unknown[] }>(page))?.challengeWeeks.length,
+    )
+    .toBeGreaterThan(0);
 }
 
 /**

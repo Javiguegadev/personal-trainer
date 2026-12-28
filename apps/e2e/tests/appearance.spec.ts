@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { acceptConsent, confirmSummary, fillForm, openTab, signInWithGoogle } from './app';
 
-const LIGHT_BACKGROUND = 'rgb(246, 248, 246)'; // tokens.palette.light.background
+const LIGHT_BACKGROUND = 'rgb(243, 246, 244)'; // tokens.palette.light.background
 const DARK_BACKGROUND = 'rgb(11, 15, 13)'; // tokens.palette.dark.background
 
 test.describe('appearance (Profile tab)', () => {

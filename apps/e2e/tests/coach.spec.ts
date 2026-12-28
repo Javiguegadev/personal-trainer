@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   acceptConsent,
+  challengesStored,
   confirmSummary,
   fillForm,
   mockRecord,
@@ -63,6 +64,7 @@ async function onboard(page: Page, email: string, plan?: 'beta_premium'): Promis
 
 /** Writes four weeks of gym sessions and `coachCalls` answers of today into the mock server. */
 async function seed(page: Page, coachCalls: number): Promise<void> {
+  await challengesStored(page);
   await page.evaluate(
     ({ key, dates, id, count, day }) => {
       const db = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<
