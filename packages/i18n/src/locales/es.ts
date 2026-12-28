@@ -664,6 +664,13 @@ export const es = {
   },
   progress: {
     title: 'Progreso',
+    sleep: {
+      title: 'Sueño',
+      average: 'Media de los últimos 7 días: {value}',
+      empty: 'Aún no hay noches de las últimas 4 semanas.',
+      more: 'Ver las últimas 4 semanas',
+      less: 'Ver menos',
+    },
     range: 'Periodo',
     ranges: { days30: '30 días', days90: '90 días', days365: '1 año' },
     chartLabel:
@@ -4046,6 +4053,10 @@ export const es = {
       workoutsOne: '1 entrenamiento',
       workoutsOther: '{count} entrenamientos',
     },
+    found: 'En los últimos 28 días, {platform} tiene {items}.',
+    noSleep: 'No nos llega tu sueño',
+    noSleepText:
+      'En los últimos 28 días, {platform} no nos ha dado ninguna noche de 3 horas o más. Revisa que Personal Trainer tenga permiso para leer el sueño y que tu reloj lo guarde en {platform}. Después pulsa «Leer ahora».',
     syncNow: 'Leer ahora',
     syncError: 'No hemos podido leer {platform}.',
     retry: 'Reintentar',

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   HEALTH_SYNC,
+  healthFullReadDue,
   healthReadRange,
   healthRereadRange,
   healthSyncDue,
@@ -32,6 +33,18 @@ describe('healthSyncDue (spec 027 AC4)', () => {
   it('syncs again when the clock went back (a last sync in the future)', () => {
     const future = new Date(NOW.getTime() + 60 * 60_000).toISOString();
     expect(healthSyncDue({ reason: 'foreground', lastSyncAt: future, now: NOW })).toBe(true);
+  });
+});
+
+describe('healthFullReadDue (spec 027 D33)', () => {
+  it('reads everything when asked, the first time and once a day', () => {
+    const due = (reason: 'full' | 'refresh' | 'foreground', lastFullAt: string | null) =>
+      healthFullReadDue({ reason, lastFullAt, now: NOW });
+    expect(due('full', minutesAgo(1))).toBe(true);
+    expect(due('foreground', null)).toBe(true);
+    expect(due('refresh', minutesAgo(23 * 60))).toBe(false);
+    expect(due('foreground', minutesAgo(24 * 60))).toBe(true);
+    expect(due('foreground', minutesAgo(-60))).toBe(true);
   });
 });
 

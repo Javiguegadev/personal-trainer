@@ -186,6 +186,15 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
     const threeDaysAgo = await daysAgo(page, 3);
     const yesterday = await daysAgo(page, 1);
     const day = await localToday(page);
+
+    // D35: "Ahora no" hides the card for this visit only; the next time the app opens it is back.
+    const card = today.getByTestId('health-today-card');
+    await expect(card).toContainText('Conecta Salud');
+    await card.getByTestId('health-today-later').click();
+    await expect(card).toBeHidden();
+    await expect.poll(() => hasSavedAccount(page)).toBe(true);
+    await page.reload();
+    await expect(card).toContainText('Conecta Salud');
     // 61.4 kg is within 3 % of the profile weight; 64.5 kg is 5 % above it, so it waits (AC11).
     await store.add({
       night: true,
@@ -195,10 +204,6 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
       ],
       workouts: [{ id: 'run-1', daysAgo: 1, type: RUNNING, minutes: 48, app: 'Garmin Connect' }],
     });
-
-    // The one-time card opens "Salud conectada" (Assumptions).
-    const card = today.getByTestId('health-today-card');
-    await expect(card).toContainText('Conecta Salud');
     await card.getByTestId('health-today-connect').click();
     const health = await screen(page, 'health-screen');
     await expect(health.getByTestId('health-reads')).toContainText('Sueño');
@@ -256,6 +261,8 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
     const progress = await openTab(page, 'progress');
     await expect(progress.getByTestId(`weight-row-${threeDaysAgo}-source`)).toHaveText('Salud');
     await expect(progress.getByTestId(`weight-row-${yesterday}-source`)).toBeHidden();
+    // D34: the night shows in the sleep history.
+    await expect(progress.getByTestId(`sleep-night-${day}`)).toContainText('7 h 18 min · Salud');
   });
 
   test('a new workout comes with the next read, a lost anchor reads the 28 days again; "Desconectar" stops reading and "Borrar los datos importados" removes them (AC4–AC6)', async ({
@@ -273,8 +280,10 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
     await expect(health.getByTestId('health-brought')).toHaveText(
       'Trajo 1 noche y 1 entrenamiento.',
     );
+    await expect(health.getByTestId('health-found')).toContainText('1 noche y 1 entrenamiento');
+    await expect(health.getByTestId('health-no-sleep')).toBeHidden();
 
-    // AC4: the next read asks only for what changed.
+    // "Leer ahora" reads the 28 days again (D33): only the new ride is written.
     await store.add({
       workouts: [{ id: 'ride-1', daysAgo: 2, type: CYCLING, minutes: 75, app: 'Strava' }],
     });

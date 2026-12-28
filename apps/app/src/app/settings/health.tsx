@@ -208,7 +208,8 @@ function Connected({
   const apiErrors: Record<string, string> = t.errors;
   const now = useMinuteClock();
   const brought = state.lastCounts ? copy.counts(state.lastCounts, hideWeight) : null;
-  const sync = () => void requestHealthSync('refresh');
+  const sync = () => void requestHealthSync('full');
+  const found = state.lastFound ? copy.counts(state.lastFound, hideWeight) : null;
 
   return (
     <>
@@ -223,6 +224,11 @@ function Connected({
         {state.lastCounts && status !== 'syncing' ? (
           <AppText tone="muted" testID="health-brought">
             {brought ? format(h.brought, { items: brought }) : h.broughtNothing}
+          </AppText>
+        ) : null}
+        {found && status !== 'syncing' ? (
+          <AppText variant="caption" tone="muted" testID="health-found">
+            {format(h.found, { platform, items: found })}
           </AppText>
         ) : null}
         {pending > 0 ? (
@@ -240,6 +246,14 @@ function Connected({
           />
         </View>
       </Card>
+      {state.lastFound?.nights === 0 && status === 'idle' ? (
+        <Notice
+          tone="warning"
+          title={h.noSleep}
+          message={format(h.noSleepText, { platform })}
+          testID="health-no-sleep"
+        />
+      ) : null}
       {status === 'error' ? (
         <Notice
           tone="danger"

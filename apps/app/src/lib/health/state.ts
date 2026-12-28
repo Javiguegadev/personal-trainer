@@ -1,8 +1,7 @@
 /**
  * What the health import keeps on the device (spec 027), one copy per user, never sent to the API:
  * the connected store, its anchors or changes token (AC4), the last sync and what it brought (AC5),
- * the held weights waiting for "Añadir" or "Descartar" and the discarded ones (AC11, D4), and the
- * dismissed Today card. Deleted on sign-out (spec 003 AC22). Read and written in try/catch through
+ * the held weights waiting for "Añadir" or "Descartar" and the discarded ones (AC11, D4). Deleted on sign-out (spec 003 AC22). Read and written in try/catch through
  * `storage`: without storage the device reads the 28 days again, which imports nothing twice.
  */
 import {
@@ -32,6 +31,9 @@ export interface HealthDeviceState {
   /** Null means the next sync reads the 28 days (D7, AC4). */
   anchors: HealthAnchors | null;
   lastSyncAt: string | null;
+  /** The last read of the 28 days, and what the store had in them (D33). */
+  lastFullAt: string | null;
+  lastFound: HealthCounts | null;
   /** What the last sync brought (AC5), counted as its writes reach the API. */
   lastCounts: HealthCounts | null;
   /** The device time of the last sync, which its writes carry. */
@@ -41,8 +43,6 @@ export interface HealthDeviceState {
   held: HealthHeldWeight[];
   /** Held weights the user discarded, by `heldKey`: a 28-day read again does not ask twice (D4). */
   discarded: string[];
-  /** The one-time card on Today (UI). */
-  cardDismissed: boolean;
 }
 
 const KEY_PREFIX = 'pt.health.v1.';
@@ -51,12 +51,13 @@ const EMPTY: HealthDeviceState = {
   weightRead: false,
   anchors: null,
   lastSyncAt: null,
+  lastFullAt: null,
+  lastFound: null,
   lastCounts: null,
   countsFor: null,
   permissionRemoved: false,
   held: [],
   discarded: [],
-  cardDismissed: false,
 };
 
 /** A held weight is the same one when its day and value are. */
@@ -102,6 +103,8 @@ function parse(text: string | null): HealthDeviceState {
       weightRead: raw.weightRead === true,
       anchors: parseAnchors(raw.anchors),
       lastSyncAt: isTime(raw.lastSyncAt) ? raw.lastSyncAt : null,
+      lastFullAt: isTime(raw.lastFullAt) ? raw.lastFullAt : null,
+      lastFound: parseCounts(raw.lastFound),
       lastCounts: parseCounts(raw.lastCounts),
       countsFor: isTime(raw.countsFor) ? raw.countsFor : null,
       permissionRemoved: raw.permissionRemoved === true,
@@ -112,7 +115,6 @@ function parse(text: string | null): HealthDeviceState {
           })
         : [],
       discarded: Array.isArray(raw.discarded) ? raw.discarded.filter(isString) : [],
-      cardDismissed: raw.cardDismissed === true,
     };
   } catch {
     return EMPTY;
@@ -142,8 +144,7 @@ export function updateHealthState(change: Partial<HealthDeviceState>): void {
 }
 
 /**
- * "Conectar" (AC3): a new connection reads the 28 days. The discarded weights stay discarded (D4), and
- * the Today card is no longer needed.
+ * "Conectar" (AC3): a new connection reads the 28 days. The discarded weights stay discarded (D4).
  */
 export function connectHealthState(platform: HealthPlatform, weightRead: boolean): void {
   updateHealthState({
@@ -151,11 +152,12 @@ export function connectHealthState(platform: HealthPlatform, weightRead: boolean
     weightRead,
     anchors: null,
     lastSyncAt: null,
+    lastFullAt: null,
+    lastFound: null,
     lastCounts: null,
     countsFor: null,
     permissionRemoved: false,
     held: [],
-    cardDismissed: true,
   });
 }
 
@@ -166,6 +168,8 @@ export function disconnectHealthState(): void {
     weightRead: false,
     anchors: null,
     lastSyncAt: null,
+    lastFullAt: null,
+    lastFound: null,
     lastCounts: null,
     countsFor: null,
     permissionRemoved: false,

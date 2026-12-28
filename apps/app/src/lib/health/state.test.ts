@@ -67,7 +67,6 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
         lastCounts: { nights: 1, weights: -1, workouts: 0 },
         held: [held('2026-12-15', 75), { localDate: 'x' }],
         discarded: ['2026-12-01|80', 4],
-        cardDismissed: true,
       }),
     );
     setHealthUser('user-3');
@@ -76,12 +75,13 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
       weightRead: false,
       anchors: null,
       lastSyncAt: null,
+      lastFullAt: null,
+      lastFound: null,
       lastCounts: null,
       countsFor: null,
       permissionRemoved: false,
       held: [held('2026-12-15', 75)],
       discarded: ['2026-12-01|80'],
-      cardDismissed: true,
     });
     memory.set('pt.health.v1.user-4', '{not json');
     setHealthUser('user-4');
@@ -170,7 +170,6 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
       anchors: null,
       lastSyncAt: null,
       discarded: ['2026-12-10|80'],
-      cardDismissed: true,
     });
   });
 });

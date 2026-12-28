@@ -661,6 +661,13 @@ export const en: DeepStringRecord<typeof es> = {
   },
   progress: {
     title: 'Progress',
+    sleep: {
+      title: 'Sleep',
+      average: 'Average of the last 7 days: {value}',
+      empty: 'No nights in the last 4 weeks yet.',
+      more: 'See the last 4 weeks',
+      less: 'See less',
+    },
     range: 'Period',
     ranges: { days30: '30 days', days90: '90 days', days365: '1 year' },
     chartLabel: 'Weight chart of the last {days} days: {count} entries, between {min} and {max}.',
@@ -4006,6 +4013,10 @@ export const en: DeepStringRecord<typeof es> = {
       workoutsOne: '1 workout',
       workoutsOther: '{count} workouts',
     },
+    found: 'In the last 28 days, {platform} has {items}.',
+    noSleep: 'Your sleep is not reaching us',
+    noSleepText:
+      'In the last 28 days, {platform} gave us no night of 3 hours or more. Check that Personal Trainer may read your sleep and that your watch saves it in {platform}. Then tap “Read now”.',
     syncNow: 'Read now',
     syncError: 'We could not read {platform}.',
     retry: 'Retry',

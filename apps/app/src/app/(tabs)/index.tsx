@@ -51,7 +51,7 @@ import { setTodayView, useTodayView, type TodayView } from '@/lib/todayView';
  * switches to the week view (spec 010 AC7), remembered on the device. The day view opens with the
  * weekly review while it waits for a decision (spec 014 AC1). The water card follows the targets (spec
  * 023 AC5). Pulling down reads Apple Health or Health Connect and refetches what the screen shows
- * (spec 027 AC4); the week's challenge shows once chosen (spec 036); a one-time card offers to connect them.
+ * (spec 027 AC4); the week's challenge shows once chosen (spec 036); a card offers to connect them until the user does (spec 027 D35).
  */
 export default function TodayScreen() {
   const { t, locale } = useI18n();
@@ -121,6 +121,7 @@ export default function TodayScreen() {
       <CheckinRejectedNotice />
       <PlanRejectedNotice />
       <WaterRejectedNotice units={profile.units} />
+      <HealthTodayCard profile={profile} />
       {view === 'week' ? (
         <TodayWeek profile={profile} targets={targets} />
       ) : (
@@ -129,7 +130,6 @@ export default function TodayScreen() {
           <TodayProposals />
           <TodayMealPlanJob profile={profile} hasTargets={targets !== null} />
           <TodayProgramJob profile={profile} />
-          <HealthTodayCard profile={profile} />
           <NotificationsTodayCard profile={profile} />
           <TodayReview profile={profile} today={today} />
           <TrainingAdaptationCard profile={profile} />

@@ -12,6 +12,7 @@ import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { ProgressReview } from '@/components/ProgressReview';
 import { Screen } from '@/components/Screen';
+import { SleepCard } from '@/components/SleepCard';
 import { TrendSummary } from '@/components/TrendSummary';
 import { WeeklyChallenge } from '@/components/WeeklyChallenge';
 import { WeightChart } from '@/components/WeightChart';
@@ -28,7 +29,8 @@ const RANGES = ['30', '90', '365'] as const;
 type Range = (typeof RANGES)[number];
 
 /**
- * Progress (spec 003 AC14–AC17, AC24): the logging streak and the weekly review (spec 014 AC9), the week's challenge (spec 036), chart,
+ * Progress (spec 003 AC14–AC17, AC24): the logging streak and the weekly review (spec 014 AC9), the week's challenge (spec 036), the
+ * nights (spec 027 D34), chart,
  * trend and the list of entries.
  */
 export default function ProgressScreen() {
@@ -133,6 +135,7 @@ function Progress({ profile }: { profile: Profile }) {
       <TargetsChangeNotice withSafety />
       <ProgressReview today={today} />
       <WeeklyChallenge />
+      <SleepCard />
       {body}
     </Screen>
   );
