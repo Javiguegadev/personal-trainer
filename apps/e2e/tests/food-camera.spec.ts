@@ -199,9 +199,8 @@ test.describe('food camera, result and correction (spec 038)', () => {
     await expect(week.getByRole('radio').last()).toBeChecked();
     await expect(week.getByRole('radio').last()).toHaveAccessibleName(/\d+ kcal\. Proteína \d+/);
     await expect(week.getByRole('radio').first()).toHaveAccessibleName(/nada registrado/);
-    // The average counts only the day with food.
-    const eaten = (await food.getByTestId('summary-kcal').innerText()).replace(/\D/g, '');
-    await expect(week.getByTestId('food-week-average')).toHaveText(`Media: ${eaten} kcal al día`);
+    // Today is still incomplete: it is not an average yet.
+    await expect(week.getByTestId('food-week-average')).toHaveText('La media sale mañana');
     await week.getByRole('radio').first().click();
     await expect(week.getByRole('radio').first()).toBeChecked();
     await expect(food.getByTestId('summary-kcal')).toHaveText('0 kcal');

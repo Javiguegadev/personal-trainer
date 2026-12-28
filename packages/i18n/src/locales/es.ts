@@ -1420,7 +1420,8 @@ export const es = {
     week: {
       title: 'Últimos 7 días',
       average: 'Media: {kcal} kcal al día',
-      averageHint: 'Solo cuentan los días con algo registrado.',
+      noAverage: 'La media sale mañana',
+      averageHint: 'Cuentan los días con algo registrado, sin el de hoy.',
       target: 'Objetivo',
       other: 'Sin desglose',
       day: '{day}: {kcal} kcal. Proteína {protein}, hidratos {carbs}, grasa {fat} kcal.',

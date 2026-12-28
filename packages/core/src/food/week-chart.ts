@@ -15,7 +15,7 @@ export interface FoodDayBar {
 
 export interface FoodWeek {
   days: FoodDayBar[];
-  /** Mean kcal of the days with something logged; null when there is none. */
+  /** Mean kcal of the finished days with something logged; null when there is none. */
   averageKcal: number | null;
 }
 
@@ -26,10 +26,12 @@ const LABEL_TOLERANCE = 0.2;
  * The kcal of each day split by macro, at 4, 4 and 9 kcal per gram. Small differences of a label are
  * shared among the macros; a larger rest (the alcohol of a wine, a quick add with only its protein) is
  * energy with no known macro, so the chart never shows protein nobody ate. The parts add up to the day.
+ * Today is not in the average: it is still incomplete.
  */
 export function foodWeek(
   items: readonly Pick<MealItem, 'localDate' | 'nutrients'>[],
   dates: readonly string[],
+  today: string,
 ): FoodWeek {
   const days = dates.map((date): FoodDayBar => {
     const ofDay = items.filter((item) => item.localDate === date);
@@ -57,7 +59,7 @@ export function foodWeek(
     }
     return bar;
   });
-  const logged = days.filter((day) => day.logged);
+  const logged = days.filter((day) => day.logged && day.date !== today);
   return {
     days,
     averageKcal:

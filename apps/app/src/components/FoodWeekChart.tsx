@@ -11,6 +11,7 @@ interface FoodWeekChartProps {
   items: readonly MealItem[];
   /** The seven days, oldest first. */
   dates: readonly string[];
+  today: string;
   /** The day the screen shows. */
   selected: string;
   onSelect: (date: string) => void;
@@ -29,6 +30,7 @@ const MIN_SEGMENT = 2;
 export function FoodWeekChart({
   items,
   dates,
+  today,
   selected,
   onSelect,
   targetKcal,
@@ -36,8 +38,8 @@ export function FoodWeekChart({
   const { t, format, locale } = useI18n();
   const { colors, scheme } = useTheme();
   const w = t.food.week;
-  const { days, averageKcal } = foodWeek(items, dates);
-  if (averageKcal === null) return null;
+  const { days, averageKcal } = foodWeek(items, dates, today);
+  if (!days.some((day) => day.logged)) return null;
 
   const n = (value: number) => formatNumber(value, locale, 0);
   const top = Math.max(targetKcal ?? 0, ...days.map((day) => day.kcal), 1) * 1.05;
@@ -76,7 +78,7 @@ export function FoodWeekChart({
     <Card title={w.title} testID="food-week">
       <View>
         <AppText weight="bold" testID="food-week-average">
-          {format(w.average, { kcal: n(averageKcal) })}
+          {averageKcal === null ? w.noAverage : format(w.average, { kcal: n(averageKcal) })}
         </AppText>
         <AppText variant="caption" tone="muted">
           {w.averageHint}

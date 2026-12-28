@@ -1406,7 +1406,8 @@ export const en: DeepStringRecord<typeof es> = {
     week: {
       title: 'Last 7 days',
       average: 'Average: {kcal} kcal a day',
-      averageHint: 'Only days with something logged count.',
+      noAverage: 'Your average starts tomorrow',
+      averageHint: 'Days with something logged count, today not included.',
       target: 'Target',
       other: 'No breakdown',
       day: '{day}: {kcal} kcal. Protein {protein}, carbs {carbs}, fat {fat} kcal.',

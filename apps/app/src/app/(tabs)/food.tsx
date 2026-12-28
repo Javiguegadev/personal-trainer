@@ -153,6 +153,7 @@ function FoodLog({
           <FoodWeekChart
             items={items}
             dates={lastDays(today, FOOD_LOG_DAYS - 1).reverse()}
+            today={today}
             selected={day}
             onSelect={setDay}
             targetKcal={targets?.kcal ?? null}

@@ -71,7 +71,7 @@ All free.
 **Week in Comida**
 
 - **AC19** — Comida shows the last 7 days as bars of kcal split in protein, carbohydrate and fat, with the
-  target as a line and the average of the days with something logged. A tap on a bar selects that day. A day
+  target as a line and the average of the days with something logged, today left out (human, 2026-12-28). A tap on a bar selects that day. A day
   with nothing logged shows as empty, never as zero in the average. A day of only quick adds without macros
   shows its kcal in one neutral colour.
 - **AC20** — The chart has a sentence per day for screen readers and a legend in words. Days over the target
@@ -120,8 +120,6 @@ None: no migration and no new column. `ai_usage.feature` is text; the new value 
 
 ## Open questions
 
-- The average of the week counts today while it is still incomplete (AC19): the human decides whether to
-  leave it out.
 - The weighed plates of spec 007 (AC14) are still needed to know how good the photo is.
 
 ## Progress
