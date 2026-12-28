@@ -225,7 +225,6 @@ export function ExerciseCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     paddingHorizontal: tokens.space.xs,
     paddingVertical: tokens.space.sm,

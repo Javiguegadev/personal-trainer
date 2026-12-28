@@ -45,7 +45,6 @@ export function SessionInProgress({ session, label }: { session: LiveSession; la
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     flexDirection: 'row',

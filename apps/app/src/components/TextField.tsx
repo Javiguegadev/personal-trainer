@@ -9,6 +9,7 @@ import {
   type TextStyle,
 } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import { fontStyle } from '@/lib/fonts';
 import { AppText } from './AppText';
 
 export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
@@ -34,6 +35,7 @@ export function TextField({ label, error, hint, inputStyle, ...input }: TextFiel
         placeholderTextColor={colors.textMuted}
         style={[
           styles.input,
+          fontStyle('regular'),
           {
             color: colors.text,
             backgroundColor: colors.surface,

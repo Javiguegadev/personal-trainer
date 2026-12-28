@@ -539,7 +539,6 @@ export function RecipeForm({
 const styles = StyleSheet.create({
   section: { gap: tokens.space.sm },
   preview: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.xs,

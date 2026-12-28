@@ -233,7 +233,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     width: '100%',
     gap: tokens.space.sm,
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
   },

@@ -147,7 +147,6 @@ export function CommunityRecipeCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.xs,

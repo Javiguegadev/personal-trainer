@@ -193,7 +193,6 @@ export function RecipeCommunitySection({
 const styles = StyleSheet.create({
   section: { gap: tokens.space.sm },
   state: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.xs,

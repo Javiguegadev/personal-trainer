@@ -9,6 +9,8 @@ export interface Palette {
   /** Primary actions (filled buttons, links, focus). `onPrimary` is the text on top of it. */
   primary: string;
   onPrimary: string;
+  /** The ground of what is chosen: a selected chip, tab or segment. */
+  primarySurface: string;
   danger: string;
   dangerSurface: string;
   warning: string;
@@ -20,14 +22,15 @@ export interface Palette {
 }
 
 const light: Palette = {
-  background: '#f6f8f6',
+  background: '#f3f6f4',
   surface: '#ffffff',
-  surfaceMuted: '#eef2ef',
+  surfaceMuted: '#e3e9e5',
   text: '#111827',
   textMuted: '#4b5650',
   border: '#cfd8d2',
   primary: '#15803d',
   onPrimary: '#ffffff',
+  primarySurface: '#dff3e6',
   danger: '#b91c1c',
   dangerSurface: '#fdecec',
   warning: '#92400e',
@@ -40,13 +43,14 @@ const light: Palette = {
 
 const dark: Palette = {
   background: '#0b0f0d',
-  surface: '#141a17',
-  surfaceMuted: '#1b2420',
+  surface: '#161d19',
+  surfaceMuted: '#26302b',
   text: '#f4f6f4',
   textMuted: '#a3ada7',
-  border: '#2f3a34',
+  border: '#3b4841',
   primary: '#22c55e',
   onPrimary: '#052e16',
+  primarySurface: '#12331f',
   danger: '#f87171',
   dangerSurface: '#2a1515',
   warning: '#fbbf24',
@@ -58,13 +62,32 @@ const dark: Palette = {
 };
 
 export const tokens = {
-  color: {
-    brand: '#16a34a',
-    brandForeground: '#ffffff',
-    protein: '#2563eb',
-    carbs: '#f59e0b',
-    fat: '#e11d48',
-    calories: '#16a34a',
+  /**
+   * One colour per area of the app (spec 037 AC2), for icons and graphics only: 3:1 on a card (WCAG
+   * 1.4.11), and always beside a word.
+   */
+  area: {
+    light: {
+      food: '#15803d',
+      training: '#a85a08',
+      sleep: '#4657c9',
+      recovery: '#0f766e',
+      heart: '#c42747',
+      water: '#1f64c8',
+    },
+    dark: {
+      food: '#22c55e',
+      training: '#f7b84b',
+      sleep: '#93a5ff',
+      recovery: '#3fd3c0',
+      heart: '#ff8096',
+      water: '#6cb2ff',
+    },
+  },
+  /** The macros in bars and swatches, always beside their name and grams. */
+  macro: {
+    light: { protein: '#2563eb', carbs: '#b86a06', fat: '#d11f4a' },
+    dark: { protein: '#6ea2ff', carbs: '#f7b84b', fat: '#ff7a93' },
   },
   palette: { light, dark },
   /**
@@ -88,9 +111,10 @@ export const tokens = {
     diamond: { fill: '#bfdbfe', text: '#1e3a8a', border: '#60a5fa' },
     elite: { fill: '#7c3aed', text: '#ffffff', border: '#5b21b6' },
   },
-  radius: { sm: 6, md: 10, lg: 16, full: 999 },
+  /** Marks and small boxes, fields and notices, cards and sheets, pills (spec 037 AC1, AC4). */
+  radius: { sm: 8, md: 14, lg: 24, full: 999 },
   space: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
-  fontSize: { caption: 13, body: 16, label: 15, subtitle: 18, title: 28, display: 34 },
+  fontSize: { caption: 13, body: 16, label: 15, subtitle: 18, title: 32, display: 36 },
   layout: {
     /** Content width cap on web and tablets (mobile-first: phones use the full width). */
     maxContentWidth: 560,

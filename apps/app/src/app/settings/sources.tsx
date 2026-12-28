@@ -129,7 +129,6 @@ function GuidelineSources() {
 
 const styles = StyleSheet.create({
   source: {
-    borderWidth: 1,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.xs,

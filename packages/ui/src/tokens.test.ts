@@ -21,6 +21,10 @@ const PAIRS: [keyof Palette, keyof Palette][] = [
   ['text', 'surfaceMuted'],
   ['textMuted', 'background'],
   ['textMuted', 'surface'],
+  ['textMuted', 'surfaceMuted'],
+  ['text', 'primarySurface'],
+  ['textMuted', 'primarySurface'],
+  ['primary', 'background'],
   ['onPrimary', 'primary'],
   ['primary', 'surface'],
   ['danger', 'surface'],
@@ -35,6 +39,16 @@ describe.each(['light', 'dark'] as const)('%s palette', (scheme) => {
   it.each(PAIRS)('%s on %s meets WCAG AA (4.5:1)', (fg, bg) => {
     expect(contrast(palette[fg], palette[bg])).toBeGreaterThanOrEqual(4.5);
   });
+});
+
+describe.each(['light', 'dark'] as const)('%s graphics (spec 037 AC2)', (scheme) => {
+  const { surface } = tokens.palette[scheme];
+  it.each(Object.entries({ ...tokens.area[scheme], ...tokens.macro[scheme] }))(
+    '%s stands out on a card (3:1)',
+    (_, color) => {
+      expect(contrast(color, surface)).toBeGreaterThanOrEqual(3);
+    },
+  );
 });
 
 describe('league badges', () => {

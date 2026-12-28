@@ -2,6 +2,7 @@ import { tokens, type Palette } from '@pt/ui';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
+import { fontStyle } from '@/lib/fonts';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
@@ -26,7 +27,7 @@ function variantColors(variant: Variant, colors: Palette) {
     case 'danger':
       return { background: colors.danger, text: colors.onPrimary, border: colors.danger };
     case 'secondary':
-      return { background: colors.surface, text: colors.text, border: colors.border };
+      return { background: colors.surfaceMuted, text: colors.text, border: 'transparent' };
     case 'ghost':
       return { background: 'transparent', text: colors.primary, border: 'transparent' };
   }
@@ -70,7 +71,7 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={palette.text} /> : icon}
-      <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
+      <Text style={[styles.label, fontStyle('bold'), { color: palette.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -78,7 +79,7 @@ export function Button({
 const styles = StyleSheet.create({
   button: {
     minHeight: tokens.layout.minTouchTarget,
-    borderRadius: tokens.radius.md,
+    borderRadius: tokens.radius.full,
     borderWidth: 1,
     paddingHorizontal: tokens.space.lg,
     paddingVertical: tokens.space.sm,
@@ -87,5 +88,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: tokens.space.sm,
   },
-  label: { fontSize: tokens.fontSize.body, fontWeight: '700', textAlign: 'center' },
+  label: { fontSize: tokens.fontSize.body, textAlign: 'center' },
 });

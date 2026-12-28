@@ -25,7 +25,7 @@ export function SegmentedControl<T extends string>({
     <View
       role="radiogroup"
       aria-label={label}
-      style={[styles.row, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+      style={[styles.row, { backgroundColor: colors.surfaceMuted }]}
       testID={testID}
     >
       {options.map((option) => {
@@ -55,7 +55,6 @@ export function SegmentedControl<T extends string>({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    borderWidth: 1,
     borderRadius: tokens.radius.full,
     padding: 2,
     gap: 2,
