@@ -109,8 +109,7 @@ None that block it. The human reads the copy of the **+** sheet on the phone.
 ## Progress
 
 - [x] ui tokens · [x] shared components and font · [x] tab bar, Salud and Profile · [x] + sheet ·
-      [x] ring and macros · [x] e2e (`navigation.spec.ts`) · [x] web check (390 dark and light, 360,
-      1280) · [ ] phone check
+      [x] ring and macros · [x] e2e (`navigation.spec.ts`) · [x] web check (390 dark and light, 360, 1280) · [ ] phone check
 - Decisions taken during implementation:
   - **D1** Figtree ships as one file per weight (500, 600, 700) from `@expo-google-fonts/figtree`. A font
     that arrives after the 2 s is not used until the next start, so a screen never mixes two fonts.
