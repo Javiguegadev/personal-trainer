@@ -1,6 +1,6 @@
 # 038 — Food camera, result card and "Corregir"
 
-- Status: draft
+- Status: approved 2026-12-28, in progress
 - Phase: redesign, before E6 (`docs/plans/redesign-health-food.md`, part 038a)
 - Tier: free
 - Mock-ups approved by the human on 2026-12-28: https://claude.ai/artifact/BScv8SN4i7aLUhnDgb1TTW (private)

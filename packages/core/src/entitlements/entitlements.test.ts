@@ -25,6 +25,7 @@ describe('canUse and the beta plan (spec 014 AC14)', () => {
       label_scan: LABEL_SCAN_LIMITS.perDay,
       meal_photo: MEAL_DRAFT_LIMITS.photosPerDay,
       meal_text: MEAL_DRAFT_LIMITS.textsPerDay,
+      meal_correction: 20,
       daily_feedback: FEEDBACK_LIMITS.aiPerDay,
       workout_text: WORKOUT_DRAFT_LIMITS.textsPerDay,
       assistant: ASSISTANT_LIMITS.perDay,

@@ -13,6 +13,12 @@ export const MEAL_DRAFT_LIMITS = {
   /** Abuse guard per user and UTC day, one counter per shortcut (AC12). */
   photosPerDay: 20,
   textsPerDay: 40,
+  /** "Corregir" (spec 038 AC16). */
+  correctionsPerDay: 20,
+  /** "Raciones": how many times the plate was eaten (spec 038 AC11). */
+  rationsMin: 0.5,
+  rationsMax: 5,
+  rationsStep: 0.5,
   /** The whole draft, tool rounds included (AC11). */
   timeoutMs: 20_000,
   /** Tool rounds before the draft fails as `ai_unavailable` (AC11). */
@@ -97,3 +103,71 @@ export const MealDraftResponseSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('unreadable'), reason: MealUnreadableReasonSchema }),
 ]);
 export type MealDraftResponse = z.infer<typeof MealDraftResponseSchema>;
+
+/** One food of the draft as the user has it now (spec 038 AC17). */
+export const MealCorrectionRowSchema = z.object({
+  /** The app's name for the row; the answer points to it. */
+  key: z.string().min(1).max(40),
+  foodId: z.uuid(),
+  portion: PortionSchema,
+  mention: z.string().max(MEAL_DRAFT_LIMITS.mentionMax),
+});
+export type MealCorrectionRow = z.infer<typeof MealCorrectionRowSchema>;
+
+/** `POST /me/food-log/drafts/correct`: "eran dos huevos, sin pan" (spec 038 AC13). */
+export const MealCorrectionRequestSchema = z.object({
+  text: z.string().trim().min(MEAL_DRAFT_LIMITS.textMin).max(MEAL_DRAFT_LIMITS.textMax),
+  rows: z
+    .array(MealCorrectionRowSchema)
+    .max(MEAL_DRAFT_LIMITS.itemsMax)
+    .refine((rows) => new Set(rows.map((r) => r.key)).size === rows.length, {
+      message: 'duplicate_key',
+    }),
+  locale: LocaleSchema.default('es'),
+});
+export type MealCorrectionRequest = z.infer<typeof MealCorrectionRequestSchema>;
+
+/**
+ * One change the sentence asks for, as the model returns it (spec 038 AC14). A quantity comes as a
+ * serving count, as grams or as a factor ("el doble"), and `core` computes the portion.
+ */
+export const MealCorrectionOperationSchema = z.object({
+  action: z.enum(['set_portion', 'swap', 'remove', 'add']),
+  /** The row it changes; null for `add`. */
+  row: z.string().nullable(),
+  /** The words of the sentence it comes from. */
+  mention: z.string(),
+  /** The new food of a `swap` or an `add`; null when the search found none. */
+  foodId: z.string().nullable(),
+  servingId: z.string().nullable(),
+  servings: z.number().nullable(),
+  grams: z.number().nullable(),
+  /** Times the current portion: 2 for "el doble", 0.5 for "la mitad". */
+  factor: z.number().nullable(),
+});
+export type MealCorrectionOperation = z.infer<typeof MealCorrectionOperationSchema>;
+
+export const MealCorrectionReadingSchema = z.object({
+  /** `no_change`: the sentence asks for no change of the meal (AC15). */
+  status: z.enum(['ok', 'no_change']),
+  operations: z.array(MealCorrectionOperationSchema),
+});
+export type MealCorrectionReading = z.infer<typeof MealCorrectionReadingSchema>;
+
+/** A checked change of the draft, for the app to apply (and undo). */
+export const MealCorrectionChangeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('update'), key: z.string(), item: DraftItemSchema }),
+  z.object({ kind: z.literal('remove'), key: z.string() }),
+  z.object({ kind: z.literal('add'), item: DraftItemSchema }),
+]);
+export type MealCorrectionChange = z.infer<typeof MealCorrectionChangeSchema>;
+
+export const MealCorrectionResponseSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('ok'),
+    changes: z.array(MealCorrectionChangeSchema),
+    unresolved: z.array(UnresolvedMentionSchema),
+  }),
+  z.object({ status: z.literal('no_change') }),
+]);
+export type MealCorrectionResponse = z.infer<typeof MealCorrectionResponseSchema>;
