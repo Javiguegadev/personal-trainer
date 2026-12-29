@@ -62,7 +62,7 @@ export const en: DeepStringRecord<typeof es> = {
     intro:
       'To calculate your targets we need some health data. Before you continue, this is what we do with it:',
     points: {
-      what: 'We store your profile (sex, date of birth, height, weight, goal, diet, allergies and injuries), what your job is like, your work and training hours, your weekly training and your routine, your weight log, what you eat (your food log and the foods you create), the water you drink, the workouts and activities you log (with the exercises you create), the meals and workouts you plan and, if you fill them in, your sleep and stress check-ins. If you connect Health (iPhone) or Health Connect (Android), your phone reads only your sleep, weight and workouts and summarises them before sending them: the hours of sleep of each night, the first weight of each day and each workout with its type, time, length and the app that recorded it. We never read your steps, calories or heart rate, and never write anything to those apps.',
+      what: 'We store your profile (sex, date of birth, height, weight, goal, diet, allergies and injuries), what your job is like, your work and training hours, your weekly training and your routine, your weight log, what you eat (your food log and the foods you create), the water you drink, the workouts and activities you log (with the exercises you create), the meals and workouts you plan and, if you fill them in, your sleep and stress check-ins. If you connect Health (iPhone) or Health Connect (Android), your phone reads only your sleep, weight, workouts, resting heart rate, heart rate variability and the heart rate of your workouts, and summarises them before sending them: of each night, the hours of sleep, when it starts and ends, its phases and your awakenings; of each day, the first weight, the resting heart rate and the variability of the night; and of each workout, its type, time, length, distance, your average and maximum heart rate, the time in each zone and the app that recorded it. The sleep phases, the times your sleep starts and ends, the heart rate, the variability and the distance are shown only to you: they are not sent to the AI provider and your professional does not see them. If you are under 18 we do not read your heart rate or variability. We never read your steps, your calories, your heart rate outside workouts or your route, and never write anything to those apps.',
       where:
         'It is stored on servers in the European Union and only you can see it. If you give a verified nutritionist or trainer access, they see only the data of the part you allow (nutrition, training or both), never your email, your questions to the assistant or what the app knows about you, and they only propose changes: nothing changes until you accept it. You can remove their access at any time. If you publish a recipe in the community, other users see its name, ingredients and amounts, description and steps with your alias, never your name or email; your ratings and what you save only count in the totals, and nobody but us sees your reports.',
       use: 'We use it to calculate your targets and adapt your recommendations. To compare you with other users (your strength percentile and league), we use your best mark in each exercise and your weight anonymously and in aggregate: nobody sees your numbers or anyone else’s, and you can turn it off in Settings → Privacy. If you take a photo of a product label or of your plate, or describe a meal or a workout in a sentence, an AI provider (Anthropic) reads it, along with the names of the exercises you created: the photo and the sentence are not stored and travel without your profile or your targets. If you ask for the notes on your day, the same provider receives a summary of that day (what is missing or above your targets), the names of the foods you usually eat, your diet type, your allergies and your dislikes, to word them; it does not receive your name, age, weight or goal, and nothing is stored. If you ask the assistant a question, the same provider receives your question, the earlier ones of the conversation and a summary of your data to answer it: sex, age, height, weight, goal, activity, diet, allergies and dislikes, whether you have injuries (not which), your targets and how they are calculated, what you logged today, today’s session and check-in, your last weekly review and your weight trend; it does not receive your name or email, and nothing is stored. If your plan includes the coach, to answer you it may also receive weekly summaries of your last 12 weeks, calculated by the app: averages of what you eat (calories, macros and fibre), your weight, your workouts (how many, minutes, effort, sets per muscle and the names of the exercises you log most), your progress in the exercise you ask about, and your sleep and stress; it does not receive the list of what you ate, and nothing is stored either. If you say what you did or will do with the microphone, or write it ("I had salmon for dinner", "move legs to Thursday"), your voice is transcribed on your phone and never sent; the same provider receives the text, your phone’s date and time and what it needs to understand it: names of foods and exercises, what you logged in the last few days and what you have planned (names and amounts), and a summary of your routine and your week; it does not receive your name, email, age, weight or targets, and nothing is stored. If you ask for an AI menu, the same provider receives the days and meals you want to fill, your targets for those days, the app’s dishes that fit your diet and allergies (names, ingredients and values), the foods you log most, the dishes you rated, your recipes if you ask to use them (names and values), your dislikes, the time you have and the preference you write; it does not receive your name, email, age, weight or your allergies. What it receives and the menu it proposes are kept for 30 days so you can see it, then deleted. If you ask for an AI workout program, the same provider receives your goal, your experience, where you train, your age range, the days, times and minutes you train, your other activities, your work hours, the areas that bother you, the exercises that suit you, the ones you log most and the preference you write; it does not receive your name, email, exact age or weight, and it is kept for 30 days like the menu. If your plan includes the weekly proposal for your training, the app computes the changes from your log and, when you open it, the same provider receives those changes to explain them (exercises, weights, reps and times), your goal, your experience, your age range, the average effort of your sessions and how many days of the week you slept little or had high stress; it does not receive your name, email, exact age, body weight, injuries or hours of sleep, and it is kept for 30 days. If your plan includes the weekly summary with AI, the app looks for what stands out in your last eight weeks with its own rules and, when you open “Your week”, the same provider receives those facts to word them (average sleep, stress, effort and training minutes, sessions done out of the planned ones, and protein and fibre), with your goal, your focus and your age range; it does not receive your name, email, exact age, weight, calories or what you ate. The text is kept with your week until you delete your account. The app can remember your tastes and habits (for example, “you prefer dumbbells”), only if you confirm it. To suggest them, the same provider reads the question or preference you wrote, and the app looks for habits in your logs of the last four weeks without using AI. What it remembers is sent to the provider when you ask the assistant, ask for an AI menu or program or open the weekly proposal for your training, and the copy that goes with them is deleted after 30 days. We do not keep health data there, and you can change it, delete it or turn it off in “What I know about you”. No AI provider processes the rest of your data; if that changes, we will ask for your consent again.',
@@ -752,6 +752,22 @@ export const en: DeepStringRecord<typeof es> = {
       empty: 'No nights in the last 4 weeks yet.',
       more: 'See the last 4 weeks',
       less: 'See less',
+      night: {
+        hint: 'Opens or closes the details of the night',
+        loading: 'Loading the data from your watch…',
+        failed: 'We could not load the data from your watch.',
+        offline: 'The data from your watch will show when you are online.',
+        empty: 'Your watch kept no more data for this night.',
+        fromWatch: 'According to your watch',
+        times: 'You slept',
+        timesValue: 'from {from} to {to}',
+        phases: { deep: 'Deep sleep', light: 'Light sleep', rem: 'REM sleep', awake: 'Awake' },
+        awakenings: 'Awakenings of 5 min or more',
+        restingHr: 'Resting heart rate',
+        hrv: 'Variability',
+        hrvValue: '{value} ms ({method})',
+        hrvMethod: { sdnn: 'SDNN', rmssd: 'RMSSD' },
+      },
     },
     range: 'Period',
     ranges: { days30: '30 days', days90: '90 days', days365: '1 year' },
@@ -2152,6 +2168,18 @@ export const en: DeepStringRecord<typeof es> = {
     },
   },
   training: {
+    /** What the watch measured in a workout (spec 040 AC16). */
+    metrics: {
+      title: 'Data from your watch',
+      failed: 'We could not load the data from your watch.',
+      distance: 'Distance',
+      avgHr: 'Average heart rate',
+      maxHr: 'Maximum heart rate',
+      zone: 'Zone {zone} · {from}–{to} bpm',
+      lastZone: 'Zone {zone} · {from} bpm or more',
+      underMinute: 'under 1 min',
+      zonesNote: 'Zones calculated with a maximum estimated from your age ({value} bpm).',
+    },
     title: 'Training',
     start: 'Start workout',
     logActivity: 'Log activity',
@@ -3511,7 +3539,7 @@ export const en: DeepStringRecord<typeof es> = {
     title: 'Privacy and data',
     export: {
       title: 'Download my data',
-      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities (with their origin if you imported them from Health or Health Connect), exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, what you asked to remember, the phones that get notices, consents and assistant usage.',
+      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities (with their origin if you imported them from Health or Health Connect), the nights, heart rate, variability and distance we read from those apps, exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, what you asked to remember, the phones that get notices, consents and assistant usage.',
       button: 'Download my data',
       done: 'File ready: {file}',
     },
@@ -4112,9 +4140,58 @@ export const en: DeepStringRecord<typeof es> = {
     intro:
       'We read your data from {platform} so you do not have to type it. Any imported value can be changed or deleted.',
     reads: 'What we read',
-    readItems: { sleep: 'Sleep', weight: 'Weight', workouts: 'Workouts' },
+    readItems: {
+      sleep: {
+        name: 'Sleep',
+        use: 'The hours fill in your check-in. The phases and awakenings, if your watch keeps them, show on each night.',
+      },
+      weight: { name: 'Weight', use: 'It fills in your weight log.' },
+      workouts: { name: 'Workouts', use: 'They fill in your training week.' },
+      distance: { name: 'Distance of your workouts', use: 'It shows on each workout.' },
+      heartRate: {
+        name: 'Heart rate during your workouts',
+        use: 'For the average, the maximum and the time in each zone.',
+      },
+      restingHr: { name: 'Resting heart rate', use: 'It shows with the night of each day.' },
+      hrv: { name: 'Heart rate variability', use: 'It shows with the night of each day.' },
+    },
     neverReads: 'What we never read',
-    neverItems: 'Steps, calories and heart rate.',
+    neverItems: 'Steps, calories, your heart rate outside workouts and the route.',
+    more: {
+      title: 'Now we can also read…',
+      text: 'Your resting heart rate, your variability, and the heart rate and distance of your workouts. {platform} will ask you what you allow; if you prefer not to, everything stays as it is.',
+      textDistance:
+        'The distance of your workouts. If you prefer not to, everything stays as it is.',
+      allow: 'Allow',
+    },
+    bpm: '{value} bpm',
+    help: {
+      open: 'What is this?',
+      close: 'Hide the explanation',
+      topics: {
+        phases: {
+          title: 'Sleep phases',
+          text: 'Your watch estimates whether you sleep lightly, deeply or in REM from your movement and heart rate. It is an estimate: it changes from one watch to another and from night to night.',
+        },
+        restingHr: {
+          title: 'Resting heart rate',
+          text: 'The beats per minute of your heart when you are calm. Everyone has their own, and it changes with rest, heat or a cold.',
+        },
+        hrv: {
+          title: 'Heart rate variability',
+          text: 'It measures how much the time between one beat and the next changes while you sleep. It differs a lot between people, so comparing yours with anyone else’s says nothing.',
+        },
+        heartRate: {
+          title: 'Workout heart rate',
+          text: 'The average and the highest value your watch measured while you trained. A watch on the wrist can be wrong, above all with weights or a loose strap.',
+        },
+        zones: {
+          title: 'Zones',
+          text: 'They split the time of the workout by how close your heart rate was to a maximum estimated from your age. That maximum is often off by 10 beats or more, and does not hold if you take medicine that slows the heart.',
+        },
+      },
+      notDiagnosis: 'It is not a diagnosis. If a value worries you, talk to your doctor.',
+    },
     neverWrites: 'We never write anything to {platform}.',
     connect: 'Connect',
     denied: 'You did not allow reading any data. You can try again whenever you like.',
@@ -4176,9 +4253,9 @@ export const en: DeepStringRecord<typeof es> = {
       'Disconnected: nothing is read any more. What was imported stays; you can delete it here.',
     deleteImported: 'Delete imported data',
     deleteConfirm:
-      'This deletes the imported weights and workouts you have not changed and the imported sleep of your check-ins. What you typed or changed stays. This cannot be undone.',
+      'This deletes the imported weights and workouts you have not changed and the imported sleep of your check-ins. Also the data from your watch (nights, heart rate, variability and distance), even of workouts you changed. Anything else you typed or changed stays. This cannot be undone.',
     deleteConfirmNoWeight:
-      'This deletes the imported workouts you have not changed and the imported sleep of your check-ins. What you typed or changed stays. This cannot be undone.',
+      'This deletes the imported workouts you have not changed and the imported sleep of your check-ins. Also the data from your watch (nights, heart rate, variability and distance), even of workouts you changed. Anything else you typed or changed stays. This cannot be undone.',
     deleteYes: 'Yes, delete',
     cancel: 'Cancel',
     deleted: 'Deleted: {items}.',

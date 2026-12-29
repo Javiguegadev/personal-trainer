@@ -131,6 +131,7 @@ export * from './professional/professional';
 export * from './professional/proposals';
 export * from './professional/plan-draft';
 export * from './professional/routine-draft';
+export * from './health/display';
 export * from './health/heart';
 export * from './health/plan';
 export * from './health/read-types';

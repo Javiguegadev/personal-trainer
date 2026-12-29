@@ -1,5 +1,5 @@
 import type { HealthHeldWeight, HealthPlatform, Profile } from '@pt/contracts';
-import { formatShortDate } from '@pt/core';
+import { formatShortDate, healthReadTypes } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -8,6 +8,7 @@ import { BackLink } from '@/components/BackLink';
 import { BlockingState } from '@/components/BlockingState';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { HealthMoreCard } from '@/components/HealthMoreCard';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
@@ -29,7 +30,7 @@ import {
 import { errorMessage } from '@/lib/errors';
 import { heldKey, settleHeldWeight, useHealthState } from '@/lib/health/state';
 import { connectHealth, disconnectHealth, useHealthSyncStatus } from '@/lib/health/sync';
-import type { HealthStore } from '@/lib/health/types';
+import type { HealthReadTypes, HealthStore } from '@/lib/health/types';
 
 /**
  * "Salud conectada" (spec 027 AC1–AC6, AC11): what is read and what never is, "Conectar", and once
@@ -147,25 +148,13 @@ function NotConnected({
     });
   };
 
-  const reads = [
-    h.readItems.sleep,
-    ...(hideWeight ? [] : [h.readItems.weight]),
-    h.readItems.workouts,
-  ];
   return (
     <>
       {disconnected ? (
         <Notice tone="success" message={h.disconnected} testID="health-disconnected" />
       ) : null}
       <AppText testID="health-intro">{format(h.intro, { platform })}</AppText>
-      <Card title={h.reads} testID="health-reads">
-        {reads.map((item) => (
-          <AppText key={item}>{`• ${item}`}</AppText>
-        ))}
-      </Card>
-      <Card title={h.neverReads} testID="health-never-reads">
-        <AppText>{h.neverItems}</AppText>
-      </Card>
+      <ReadList types={input.allowed} />
       {outcome ? (
         <Notice
           tone={outcome === 'denied' ? 'warning' : 'danger'}
@@ -186,6 +175,36 @@ function NotConnected({
   );
 }
 
+/** Each type read with what it is for, and what is never read (spec 040 AC4). */
+function ReadList({ types }: { types: HealthReadTypes }) {
+  const { t } = useI18n();
+  const h = t.health;
+  const items = [
+    h.readItems.sleep,
+    ...(types.weight ? [h.readItems.weight] : []),
+    h.readItems.workouts,
+    ...(types.distance ? [h.readItems.distance] : []),
+    ...(types.heart ? [h.readItems.heartRate, h.readItems.restingHr, h.readItems.hrv] : []),
+  ];
+  return (
+    <>
+      <Card title={h.reads} testID="health-reads">
+        {items.map((item) => (
+          <View key={item.name}>
+            <AppText weight="semibold">{item.name}</AppText>
+            <AppText variant="label" tone="muted">
+              {item.use}
+            </AppText>
+          </View>
+        ))}
+      </Card>
+      <Card title={h.neverReads} testID="health-never-reads">
+        <AppText>{h.neverItems}</AppText>
+      </Card>
+    </>
+  );
+}
+
 function Connected({
   store,
   profile,
@@ -202,6 +221,12 @@ function Connected({
   const copy = useHealthCopy();
   const state = useHealthState();
   const status = useHealthSyncStatus();
+  const today = useToday();
+  const allowed = healthReadTypes({
+    safetyFlags: profile.safetyFlags,
+    birthDate: profile.birthDate,
+    today,
+  });
   const pending = usePendingHealthImports();
   const { rejected, dismiss } = useRejectedHealthImport();
   const platform = copy.platformName(store.platform);
@@ -246,6 +271,7 @@ function Connected({
           />
         </View>
       </Card>
+      <HealthMoreCard profile={profile} />
       {state.lastFound?.nights === 0 && status === 'idle' ? (
         <Notice
           tone="warning"
@@ -290,6 +316,13 @@ function Connected({
       {!hideWeight && state.held.length > 0 ? (
         <HeldWeights held={state.held} profile={profile} />
       ) : null}
+      <ReadList
+        types={{
+          weight: state.weightRead && allowed.weight,
+          heart: state.heartRead && allowed.heart,
+          distance: state.distanceRead && allowed.distance,
+        }}
+      />
       {store.platform === 'apple_health' ? (
         <IosPermissions store={store} platform={store.platform} />
       ) : null}

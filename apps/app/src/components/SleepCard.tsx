@@ -2,16 +2,18 @@ import { formatShortDate, sleepHistory, type SleepNight } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useCheckinList } from '@/hooks/useCheckin';
 import { useHealthAvailability } from '@/hooks/useHealthAvailability';
 import { useHealthCopy } from '@/hooks/useHealthCopy';
+import { useHealthMetricsView } from '@/hooks/useHealthMetrics';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useHealthState } from '@/lib/health/state';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
+import { NightDetails } from './NightDetails';
 
 /** Nights shown before "Ver las últimas 4 semanas". */
 const FIRST_NIGHTS = 7;
@@ -20,7 +22,8 @@ const BAR_MINUTES = 10 * 60;
 
 /**
  * "Sueño" on Progress (spec 027 D34): the nights of the last 4 weeks, imported or from the check-ins,
- * with the mean of the last 7 days. Without nights it offers to connect Salud where that is possible.
+ * with the mean of the last 7 days. A tap on a night opens in place what the watch kept of it (spec 040
+ * AC15). Without nights it offers to connect Salud where that is possible.
  */
 export function SleepCard() {
   const { t, format } = useI18n();
@@ -31,6 +34,9 @@ export function SleepCard() {
   const { store, availability } = useHealthAvailability();
   const connected = useHealthState().platform !== null;
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  // Loaded with the card, so a night opens at once and offline.
+  useHealthMetricsView();
   if (!settled) return null;
 
   const { nights, averageMinutes } = sleepHistory(checkins, today);
@@ -62,7 +68,14 @@ export function SleepCard() {
       ) : null}
       <View style={styles.list}>
         {(all ? nights : nights.slice(0, FIRST_NIGHTS)).map((night) => (
-          <NightRow key={night.localDate} night={night} />
+          <View key={night.localDate}>
+            <NightRow
+              night={night}
+              open={open === night.localDate}
+              onPress={() => setOpen(open === night.localDate ? null : night.localDate)}
+            />
+            {open === night.localDate ? <NightDetails night={night} /> : null}
+          </View>
         ))}
       </View>
       {nights.length > FIRST_NIGHTS ? (
@@ -77,16 +90,27 @@ export function SleepCard() {
   );
 }
 
-function NightRow({ night }: { night: SleepNight }) {
-  const { locale } = useI18n();
+function NightRow({
+  night,
+  open,
+  onPress,
+}: {
+  night: SleepNight;
+  open: boolean;
+  onPress: () => void;
+}) {
+  const { t, locale } = useI18n();
   const { colors } = useTheme();
   const copy = useHealthCopy();
   const imported = night.imported ? copy.importedSleep(night.minutes) : null;
   const value = imported?.text ?? copy.duration(night.minutes);
   const date = formatShortDate(night.localDate, locale);
   return (
-    <View
-      accessible
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityHint={t.progress.sleep.night.hint}
+      aria-expanded={open}
       accessibilityLabel={`${date}: ${imported?.a11y ?? value}`}
       style={styles.night}
       testID={`sleep-night-${night.localDate}`}
@@ -106,13 +130,14 @@ function NightRow({ night }: { night: SleepNight }) {
           ]}
         />
       </View>
-    </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   list: { gap: tokens.space.md },
-  night: { gap: tokens.space.xs },
+  // At least 44 px of touch height with its text.
+  night: { gap: tokens.space.xs, minHeight: 44, justifyContent: 'center' },
   text: {
     flexDirection: 'row',
     justifyContent: 'space-between',

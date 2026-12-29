@@ -31,7 +31,7 @@ import {
 } from '@pt/core';
 import { queryOptions, skipToken, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
-import { meKey, reviewKey, strengthKey, waterKey } from './keys';
+import { healthMetricsKey, meKey, reviewKey, strengthKey, waterKey } from './keys';
 import { cachedWeekWorkout, cancelWeekLogs, invalidateWeekLogs, setWeekWorkout } from './week';
 import { isRejected } from './weights';
 
@@ -306,6 +306,8 @@ export function registerTrainingMutations(queryClient: QueryClient, api: ApiClie
         queryClient.invalidateQueries({ queryKey: waterKey }),
         // The best sets of the 12 months, so the percentiles and leagues (spec 024 AC6).
         queryClient.invalidateQueries({ queryKey: strengthKey }),
+        // A deleted workout takes its heart rate and distance with it (spec 040).
+        queryClient.invalidateQueries({ queryKey: healthMetricsKey }),
       ]);
     },
   };

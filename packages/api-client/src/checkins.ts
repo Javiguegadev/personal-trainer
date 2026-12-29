@@ -7,7 +7,7 @@ import type { CheckinSaveResponse, CheckinUpsertRequest, DailyCheckin } from '@p
 import { WEEK_VIEW, addDays, weekStartOf } from '@pt/core';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { isApiError, type ApiClient } from './client';
-import { challengesKey } from './keys';
+import { challengesKey, healthMetricsKey } from './keys';
 import { isRejected } from './weights';
 
 export const checkinKeys = {
@@ -140,6 +140,8 @@ export function registerCheckinMutations(queryClient: QueryClient, api: ApiClien
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: checkinKeys.list }),
         queryClient.invalidateQueries({ queryKey: challengesKey }),
+        // A deleted check-in takes its night with it (spec 040 AC7).
+        queryClient.invalidateQueries({ queryKey: healthMetricsKey }),
       ]);
     },
   };

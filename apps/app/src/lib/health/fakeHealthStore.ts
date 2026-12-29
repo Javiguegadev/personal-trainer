@@ -177,8 +177,9 @@ export function fakeHealthStore(): HealthStore | null {
     read: (range, types) => {
       failIfAsked();
       control.reads.push('full');
-      // HealthKit gives no samples of a type never asked for; Health Connect, of one not granted.
-      const can = (permission: HealthPermission) => granted.includes(permission);
+      // Health Connect gives no samples of a type not granted; HealthKit never says.
+      const can = (permission: HealthPermission) =>
+        config.platform !== 'health_connect' || granted.includes(permission);
       const inRange = (reading: HealthReading) =>
         reading.at >= range.from && reading.at <= range.to;
       return Promise.resolve({

@@ -59,7 +59,7 @@ export const es = {
     intro:
       'Para calcular tus objetivos necesitamos algunos datos de salud. Antes de seguir, esto es lo que hacemos con ellos:',
     points: {
-      what: 'Guardamos tu perfil (sexo, fecha de nacimiento, altura, peso, objetivo, dieta, alergias y lesiones), cómo es tu trabajo, tu horario de trabajo y de entrenamiento, tu entrenamiento semanal y tu rutina, tu registro de peso, lo que comes (tu registro de comidas y los alimentos que creas), el agua que bebes, los entrenamientos y actividades que registras (con los ejercicios que creas), las comidas y entrenamientos que planificas y, si los rellenas, tus registros de sueño y estrés. Si conectas Salud (iPhone) o Health Connect (Android), tu móvil lee solo tu sueño, tu peso y tus entrenamientos y los resume antes de enviarlos: las horas de sueño de cada noche, el primer peso de cada día y cada entrenamiento con su tipo, su hora, su duración y la app que lo registró. Nunca leemos tus pasos, calorías ni pulso, ni escribimos nada en esas apps.',
+      what: 'Guardamos tu perfil (sexo, fecha de nacimiento, altura, peso, objetivo, dieta, alergias y lesiones), cómo es tu trabajo, tu horario de trabajo y de entrenamiento, tu entrenamiento semanal y tu rutina, tu registro de peso, lo que comes (tu registro de comidas y los alimentos que creas), el agua que bebes, los entrenamientos y actividades que registras (con los ejercicios que creas), las comidas y entrenamientos que planificas y, si los rellenas, tus registros de sueño y estrés. Si conectas Salud (iPhone) o Health Connect (Android), tu móvil lee solo tu sueño, tu peso, tus entrenamientos, tu pulso en reposo, tu variabilidad cardiaca y las pulsaciones de tus entrenamientos, y los resume antes de enviarlos: de cada noche, las horas de sueño, cuándo empieza y acaba, sus fases y tus despertares; de cada día, el primer peso, el pulso en reposo y la variabilidad de la noche; y de cada entrenamiento, su tipo, su hora, su duración, su distancia, tus pulsaciones media y máxima, el tiempo en cada zona y la app que lo registró. Las fases del sueño, las horas a las que empieza y acaba, el pulso, la variabilidad y la distancia solo te los enseñamos a ti: no se envían al proveedor de IA ni los ve tu profesional. Si eres menor de 18 años no leemos el pulso ni la variabilidad. Nunca leemos tus pasos, tus calorías, tu pulso fuera de los entrenamientos ni tu ruta, ni escribimos nada en esas apps.',
       where:
         'Se guardan en servidores de la Unión Europea y solo tú puedes verlos. Si das acceso a un nutricionista o a un entrenador verificado, ve solo los datos de la parte que le permitas (nutrición, entrenamiento o ambas), nunca tu email, tus preguntas al asistente ni lo que la app sabe de ti, y solo te propone cambios: nada cambia hasta que tú lo aceptas. Puedes quitarle el acceso cuando quieras. Si publicas una receta en la comunidad, los demás usuarios ven su nombre, sus ingredientes y cantidades, su descripción y sus pasos con tu alias, nunca tu nombre ni tu email; tus valoraciones y lo que guardas solo cuentan en los totales, y tus denuncias no las ve nadie más que nosotros.',
       use: 'Los usamos para calcular tus objetivos y adaptar tus recomendaciones. Para compararte con otros usuarios (tu percentil y tu liga de fuerza), usamos tu mejor marca de cada ejercicio y tu peso de forma anónima y agregada: nadie ve tus cifras ni las de otra persona, y puedes desactivarlo en Ajustes → Privacidad. Si haces una foto a la etiqueta de un producto o a tu plato, o describes una comida o un entreno con una frase, la lee un proveedor de IA (Anthropic), junto con los nombres de los ejercicios que hayas creado: la foto y la frase no se guardan y viajan sin tu perfil ni tus objetivos. Si pides las notas de tu día, el mismo proveedor recibe un resumen de ese día (lo que te falta o te sobra frente a tus objetivos), los nombres de los alimentos que sueles comer, tu tipo de dieta, tus alergias y lo que no te gusta, para redactarlas; no recibe tu nombre, edad, peso ni objetivo, y no se guarda nada. Si haces una pregunta al asistente, el mismo proveedor recibe tu pregunta, las anteriores de la conversación y un resumen de tus datos para responderla: sexo, edad, altura, peso, objetivo, actividad, dieta, alergias y lo que no te gusta, si tienes lesiones (no cuáles), tus objetivos y cómo se calculan, lo que has registrado hoy, tu sesión y tu check-in de hoy, tu última revisión semanal y la tendencia de tu peso; no recibe tu nombre ni tu email, y no se guarda nada. Si tu plan incluye el coach, para responderte puede recibir además resúmenes por semana de tus últimas 12 semanas, calculados por la app: medias de lo que comes (calorías, macros y fibra), tu peso, tus entrenos (cuántos, minutos, esfuerzo, series por músculo y los nombres de los ejercicios que más registras), tu progreso en el ejercicio por el que preguntes, y tu sueño y estrés; no recibe la lista de lo que has comido, y tampoco se guarda nada. Si dices con el micrófono lo que has hecho o harás, o lo escribes («he cenado salmón», «pasa la pierna al jueves»), tu voz se transcribe en tu móvil y no se envía; el mismo proveedor recibe el texto, la fecha y la hora de tu móvil y lo que necesita para entenderlo: nombres de alimentos y ejercicios, lo que has registrado en los últimos días y lo que tienes planificado (nombres y cantidades), y un resumen de tu rutina y de tu semana; no recibe tu nombre, email, edad, peso ni objetivos, y no se guarda nada. Si pides un menú con IA, el mismo proveedor recibe los días y las comidas que quieres llenar, tus objetivos de esos días, los platos de la app que encajan con tu dieta y tus alergias (nombres, ingredientes y valores), los alimentos que más registras, los platos que has valorado, tus recetas si pides usarlas (nombres y valores), lo que no te gusta, el tiempo que tienes y la preferencia que escribas; no recibe tu nombre, email, edad, peso ni tus alergias. Lo que recibe y el menú que propone se guardan 30 días para que puedas verlo y después se borran. Si pides un programa de entrenamiento con IA, el mismo proveedor recibe tu objetivo, tu experiencia, dónde entrenas, tu franja de edad, los días, horas y minutos en que entrenas, tus otras actividades, tu horario de trabajo, las zonas que te molestan, los ejercicios que encajan contigo, los que más registras y la preferencia que escribas; no recibe tu nombre, email, edad exacta ni peso, y se guarda 30 días igual que el menú. Si tu plan incluye la propuesta semanal para tu entreno, la app calcula los cambios con tus registros y, cuando la abres, el mismo proveedor recibe esos cambios para explicarlos (ejercicios, pesos, repeticiones y tiempos), tu objetivo, tu experiencia, tu franja de edad, el esfuerzo medio de tus sesiones y cuántos días de la semana has dormido poco o has tenido mucho estrés; no recibe tu nombre, email, edad exacta, peso corporal, lesiones ni horas de sueño, y se guarda 30 días. Si tu plan incluye el resumen semanal con IA, la app busca con sus reglas lo que destaca en tus últimas ocho semanas y, cuando abres «Tu semana», el mismo proveedor recibe esos datos para redactarlos (medias de sueño, estrés, esfuerzo y minutos de entreno, sesiones hechas de las previstas, y proteína y fibra), con tu objetivo, tu enfoque y tu franja de edad; no recibe tu nombre, email, edad exacta, peso, calorías ni lo que has comido. El texto se guarda con tu semana hasta que borres tu cuenta. La app puede recordar gustos y costumbres tuyos (por ejemplo, «prefieres mancuernas»), solo si tú lo confirmas. Para proponértelos, el mismo proveedor lee la pregunta o la preferencia que has escrito, y la app busca costumbres en tus registros de las últimas cuatro semanas sin usar la IA. Lo que recuerda se envía al proveedor cuando preguntas al asistente, pides un menú o un programa con IA o abres la propuesta semanal para tu entreno, y la copia que los acompaña se borra a los 30 días. No guardamos ahí datos de salud, y puedes cambiarlo, borrarlo o apagarlo en «Lo que sé de ti». Ningún proveedor de IA procesa el resto de tus datos; si eso cambia, te pediremos de nuevo el consentimiento.',
@@ -759,6 +759,27 @@ export const es = {
       empty: 'Aún no hay noches de las últimas 4 semanas.',
       more: 'Ver las últimas 4 semanas',
       less: 'Ver menos',
+      night: {
+        hint: 'Abre o cierra los detalles de la noche',
+        loading: 'Cargando los datos de tu reloj…',
+        failed: 'No hemos podido cargar los datos de tu reloj.',
+        offline: 'Los datos de tu reloj se verán cuando haya conexión.',
+        empty: 'Tu reloj no guardó más datos de esta noche.',
+        fromWatch: 'Según tu reloj',
+        times: 'Dormiste',
+        timesValue: 'de {from} a {to}',
+        phases: {
+          deep: 'Sueño profundo',
+          light: 'Sueño ligero',
+          rem: 'Fase REM',
+          awake: 'Sin dormir',
+        },
+        awakenings: 'Despertares de 5 min o más',
+        restingHr: 'Pulso en reposo',
+        hrv: 'Variabilidad',
+        hrvValue: '{value} ms ({method})',
+        hrvMethod: { sdnn: 'SDNN', rmssd: 'RMSSD' },
+      },
     },
     range: 'Periodo',
     ranges: { days30: '30 días', days90: '90 días', days365: '1 año' },
@@ -2176,6 +2197,18 @@ export const es = {
     },
   },
   training: {
+    /** What the watch measured in a workout (spec 040 AC16). */
+    metrics: {
+      title: 'Datos de tu reloj',
+      failed: 'No hemos podido cargar los datos de tu reloj.',
+      distance: 'Distancia',
+      avgHr: 'Pulsaciones medias',
+      maxHr: 'Pulsaciones máximas',
+      zone: 'Zona {zone} · {from}–{to} ppm',
+      lastZone: 'Zona {zone} · {from} ppm o más',
+      underMinute: 'menos de 1 min',
+      zonesNote: 'Zonas calculadas con un máximo estimado por tu edad ({value} ppm).',
+    },
     title: 'Entreno',
     start: 'Empezar entreno',
     logActivity: 'Registrar actividad',
@@ -3546,7 +3579,7 @@ export const es = {
     title: 'Privacidad y datos',
     export: {
       title: 'Descargar mis datos',
-      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, lo que has pedido recordar, los móviles que reciben avisos, consentimientos y uso del asistente.',
+      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), las noches, el pulso, la variabilidad y la distancia que leímos de esas apps, ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, lo que has pedido recordar, los móviles que reciben avisos, consentimientos y uso del asistente.',
       button: 'Descargar mis datos',
       done: 'Archivo preparado: {file}',
     },
@@ -4158,9 +4191,59 @@ export const es = {
     intro:
       'Leemos tus datos de {platform} para que no tengas que escribirlos. Cualquier valor importado se puede cambiar o borrar.',
     reads: 'Lo que leemos',
-    readItems: { sleep: 'Sueño', weight: 'Peso', workouts: 'Entrenamientos' },
+    readItems: {
+      sleep: {
+        name: 'Sueño',
+        use: 'Las horas rellenan tu check-in. Las fases y los despertares, si tu reloj los guarda, se ven en cada noche.',
+      },
+      weight: { name: 'Peso', use: 'Rellena tu registro de peso.' },
+      workouts: { name: 'Entrenamientos', use: 'Rellenan tu semana de entreno.' },
+      distance: { name: 'Distancia de tus entrenamientos', use: 'Se ve en cada entrenamiento.' },
+      heartRate: {
+        name: 'Pulsaciones durante tus entrenamientos',
+        use: 'Para la media, la máxima y el tiempo en cada zona.',
+      },
+      restingHr: { name: 'Pulso en reposo', use: 'Se ve junto a la noche de cada día.' },
+      hrv: { name: 'Variabilidad cardiaca', use: 'Se ve junto a la noche de cada día.' },
+    },
     neverReads: 'Lo que nunca leemos',
-    neverItems: 'Pasos, calorías y pulso.',
+    neverItems: 'Pasos, calorías, el pulso fuera de tus entrenamientos y la ruta.',
+    more: {
+      title: 'Ahora también podemos leer…',
+      text: 'Tu pulso en reposo, tu variabilidad y las pulsaciones y la distancia de tus entrenamientos. {platform} te preguntará qué permites; si no quieres, todo sigue como hasta ahora.',
+      textDistance:
+        'La distancia de tus entrenamientos. Si no quieres, todo sigue como hasta ahora.',
+      allow: 'Permitir',
+    },
+    /** Beats per minute (spec 040). */
+    bpm: '{value} ppm',
+    help: {
+      open: '¿Qué es esto?',
+      close: 'Ocultar la explicación',
+      topics: {
+        phases: {
+          title: 'Fases del sueño',
+          text: 'Tu reloj estima si duermes ligero, profundo o en fase REM por tu movimiento y tu pulso. Es una estimación: cambia de un reloj a otro y de una noche a otra.',
+        },
+        restingHr: {
+          title: 'Pulso en reposo',
+          text: 'Son los latidos por minuto de tu corazón cuando estás en calma. Cada persona tiene el suyo, y cambia con el descanso, el calor o un resfriado.',
+        },
+        hrv: {
+          title: 'Variabilidad cardiaca',
+          text: 'Mide cuánto cambia el tiempo entre un latido y el siguiente mientras duermes. Es muy distinta de una persona a otra, así que no sirve compararla con la de nadie.',
+        },
+        heartRate: {
+          title: 'Pulsaciones del entrenamiento',
+          text: 'Son la media y el valor más alto que midió tu reloj mientras entrenabas. Un reloj en la muñeca puede equivocarse, sobre todo con pesas o si va flojo.',
+        },
+        zones: {
+          title: 'Zonas',
+          text: 'Reparten el tiempo del entrenamiento según lo cerca que estuvo tu pulso de un máximo estimado por tu edad. Ese máximo se equivoca a menudo en 10 pulsaciones o más, y no vale si tomas medicación que frena el corazón.',
+        },
+      },
+      notDiagnosis: 'No es un diagnóstico. Si algún valor te preocupa, coméntalo con tu médico.',
+    },
     neverWrites: 'Nunca escribimos nada en {platform}.',
     connect: 'Conectar',
     denied: 'No has dado permiso para leer ningún dato. Puedes volver a intentarlo cuando quieras.',
@@ -4222,9 +4305,9 @@ export const es = {
       'Desconectado: ya no leemos nada. Lo que se importó se queda; puedes borrarlo aquí.',
     deleteImported: 'Borrar los datos importados',
     deleteConfirm:
-      'Se borrarán los pesos y entrenamientos importados que no hayas cambiado y el sueño importado de tus check-ins. Lo que escribiste o cambiaste tú se queda. No se puede deshacer.',
+      'Se borrarán los pesos y entrenamientos importados que no hayas cambiado y el sueño importado de tus check-ins. También los datos de tu reloj (noches, pulso, variabilidad y distancia), incluso los de entrenamientos que cambiaste. Lo demás que escribiste o cambiaste tú se queda. No se puede deshacer.',
     deleteConfirmNoWeight:
-      'Se borrarán los entrenamientos importados que no hayas cambiado y el sueño importado de tus check-ins. Lo que escribiste o cambiaste tú se queda. No se puede deshacer.',
+      'Se borrarán los entrenamientos importados que no hayas cambiado y el sueño importado de tus check-ins. También los datos de tu reloj (noches, pulso, variabilidad y distancia), incluso los de entrenamientos que cambiaste. Lo demás que escribiste o cambiaste tú se queda. No se puede deshacer.',
     deleteYes: 'Sí, borrar',
     cancel: 'Cancelar',
     deleted: 'Borrado: {items}.',

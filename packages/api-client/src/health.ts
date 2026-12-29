@@ -12,14 +12,14 @@ import type {
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { checkinKeys, checkinRange } from './checkins';
 import { isApiError, type ApiClient } from './client';
-import { meKey, reviewKey, strengthKey, waterKey } from './keys';
+import { healthMetricsKey, meKey, reviewKey, strengthKey, waterKey } from './keys';
 import { trainingKeys } from './training';
 import { invalidateWeekLogs } from './week';
 import { isRejected, weightKeys } from './weights';
 
 export const healthKeys = {
   /** The nights, heart values and workout metrics (spec 040), 12 weeks back as the check-ins. */
-  metrics: ['health-metrics'] as const,
+  metrics: healthMetricsKey,
   /** The last import the API refused, until the user dismisses it. */
   rejected: ['health-rejected'] as const,
   /** Prefix of both mutations. */
@@ -139,7 +139,10 @@ export function registerHealthMutations(
       if (response.targetsChange)
         queryClient.setQueryData(weightKeys.targetsChange, response.targetsChange);
       events.imported?.(response, request);
-      await refetchImported(queryClient, healthImportChanges(response));
+      const changes = healthImportChanges(response);
+      // A workout the store deleted takes its values with it, also from a session that stays (AC14).
+      const metrics = changes.metrics || request.deletedWorkoutIds.length > 0;
+      await refetchImported(queryClient, { ...changes, metrics });
     },
   });
 }

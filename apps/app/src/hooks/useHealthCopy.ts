@@ -1,5 +1,5 @@
 import type { HealthPlatform, Workout } from '@pt/contracts';
-import { formatList, syncAgo } from '@pt/core';
+import { formatList, formatMinuteOfDay, syncAgo } from '@pt/core';
 import { deviceHealthPlatform } from '@/lib/health/source';
 import { useHealthState, type HealthCounts } from '@/lib/health/state';
 import { useI18n } from './useI18n';
@@ -29,6 +29,11 @@ export function useHealthCopy() {
   return {
     /** "7 h 18 min". */
     duration,
+    /** A moment as this phone's clock shows it: "23:20". */
+    clock: (at: string) => {
+      const date = new Date(at);
+      return formatMinuteOfDay(date.getHours() * 60 + date.getMinutes(), locale);
+    },
     platformName: (platform: HealthPlatform | null | undefined) => h.platform[platform ?? 'none'],
     ago: (at: string, now = new Date()) => {
       const ago = syncAgo({ at, now });
