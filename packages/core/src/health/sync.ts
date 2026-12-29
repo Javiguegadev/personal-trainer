@@ -8,6 +8,8 @@ export const HEALTH_SYNC = {
   foregroundMinutes: 15,
   /** The whole window is read again this often: a permission given later brings no change (D33). */
   fullReadHours: 24,
+  /** The daily read looks again at the heart rate of the workouts this recent: it may come late. */
+  recentMetricsDays: 3,
 } as const;
 
 /**
@@ -57,6 +59,23 @@ export function healthReadRange(input: { now: Date; today: string }): {
     from: new Date(input.now.getTime() - (days + 1) * DAY_MS).toISOString(),
     firstDay: addDays(input.today, -(days - 1)),
   };
+}
+
+/**
+ * Workouts started from here get their heart rate and distance read (spec 040): every one of the
+ * read, but only the last 3 days in the daily read of the 28 days, which is many samples.
+ */
+export function healthMetricsFrom(input: {
+  reason: HealthSyncReason;
+  full: boolean;
+  firstFull: boolean;
+  from: string;
+  now: Date;
+}): string {
+  if (!input.full || input.firstFull || input.reason === 'full' || input.reason === 'connect')
+    return input.from;
+  const recent = input.now.getTime() - HEALTH_SYNC.recentMetricsDays * DAY_MS;
+  return new Date(Math.max(recent, Date.parse(input.from))).toISOString();
 }
 
 /**

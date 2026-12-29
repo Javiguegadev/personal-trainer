@@ -182,3 +182,17 @@ RLS: users read only their own rows; every write goes through `apps/api`.
 
 - [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] native build · [ ] e2e · [ ] phone check
 - Decisions taken during implementation:
+  - D1 (db): the route `GET /me/health/metrics` and the export read the two tables; a deleted check-in or
+    workout deletes its rows for good, and a workout brought back gets them on the next full read.
+  - Domain review of the core step (2026-12-29), all applied:
+  - D2: a workout of the watch gives its values to a logged session only if it fills at least half of it, so a
+    warm-up run does not stand for the gym session (AC13).
+  - D3: no average or maximum when the readings cover less than half of the workout (AC10), and no zones when
+    they go on through its pauses (AC11). The source is the one that covers most of the workout.
+  - D4: no phases either when the phases and the time awake leave more than 20 % of the night without a
+    sample: missing hours are not "0 min awake" (AC6).
+  - D5: the resting heart rate goes by calendar day, not by the user's day start (AC8): stores stamp the daily
+    value around midnight.
+  - D6: a variability stays with its night: another main sleep for that day drops it. A day of one store without
+    a night never replaces the night of the other store.
+  - D7: after the 18th birthday, heart values from before it are not taken (AC20).

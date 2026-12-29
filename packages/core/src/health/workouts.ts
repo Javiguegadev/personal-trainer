@@ -7,6 +7,7 @@ import {
   type HealthWorkout,
 } from '@pt/contracts';
 import { localToday } from '../dates';
+import { workoutMetrics, type RawWorkoutMetrics } from './heart';
 import type { HealthDayClock } from './sleep';
 
 /**
@@ -306,6 +307,8 @@ export interface RawHealthWorkout {
   minutes: number | null;
   /** The app that recorded it, when the store names one. */
   originName: string | null;
+  /** Its distance and heart rate, when this sync read them (spec 040 AC10). */
+  metrics?: RawWorkoutMetrics;
 }
 
 /**
@@ -317,6 +320,8 @@ export function toHealthWorkout(
   raw: RawHealthWorkout,
   clock: HealthDayClock,
   nameOf: (key: HealthWorkoutNameKey) => string,
+  /** The estimated maximum of the zones; null without zones (spec 040 AC11). */
+  maxHr: number | null = null,
 ): HealthWorkout | null {
   const mapping = mapHealthWorkout(platform, raw.type);
   if (!mapping) return null;
@@ -333,6 +338,13 @@ export function toHealthWorkout(
   }
   const origin = raw.originName?.trim().slice(0, HEALTH_IMPORT_LIMITS.originNameMax).trim() ?? '';
   const name = mapping.nameKey ? nameOf(mapping.nameKey).slice(0, WORKOUT_LIMITS.nameMax) : null;
+  const metrics = raw.metrics
+    ? workoutMetrics(
+        raw.metrics,
+        { startedAt: raw.startedAt, endedAt: raw.endedAt, minutes },
+        maxHr,
+      )
+    : null;
   return {
     externalId: raw.externalId,
     localDate: localToday(new Date(start), clock.dayStartMinute, clock.timeZone),
@@ -342,22 +354,31 @@ export function toHealthWorkout(
     activity: mapping.activity,
     name,
     originName: origin === '' ? null : origin,
+    ...(metrics ? { metrics } : {}),
   };
 }
 
 const MINUTE_MS = 60_000;
+
+/** The minutes two workouts share. */
+export function overlapMinutes(
+  a: { startedAt: string; minutes: number },
+  b: { startedAt: string; minutes: number },
+): number {
+  const aStart = Date.parse(a.startedAt);
+  const bStart = Date.parse(b.startedAt);
+  const aEnd = aStart + a.minutes * MINUTE_MS;
+  const bEnd = bStart + b.minutes * MINUTE_MS;
+  return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart)) / MINUTE_MS;
+}
 
 /** At least half of the shorter of the two workouts overlaps the other (spec 027 AC14). */
 export function workoutsOverlap(
   a: { startedAt: string; minutes: number },
   b: { startedAt: string; minutes: number },
 ): boolean {
-  const aStart = Date.parse(a.startedAt);
-  const bStart = Date.parse(b.startedAt);
-  const aEnd = aStart + a.minutes * MINUTE_MS;
-  const bEnd = bStart + b.minutes * MINUTE_MS;
-  const overlap = Math.min(aEnd, bEnd) - Math.max(aStart, bStart);
-  return overlap > 0 && overlap >= Math.min(a.minutes, b.minutes) * MINUTE_MS * 0.5;
+  const overlap = overlapMinutes(a, b);
+  return overlap > 0 && overlap >= Math.min(a.minutes, b.minutes) * 0.5;
 }
 
 /** Whether an imported workout is one of the user's logged workouts already (spec 027 AC14). */

@@ -169,3 +169,56 @@ describe('buildHealthImportRequests (spec 027 AC4, AC7, AC10, AC13)', () => {
     expect(requests[0]!.workouts[0]!.externalId).toBe('w0');
   });
 });
+
+describe('the values of spec 040 in the requests', () => {
+  const heart = {
+    resting: [{ at: '2026-12-16T07:30:00.000Z', value: 52 }],
+    hrv: { method: 'sdnn' as const, readings: [{ at: '2026-12-16T02:00:00.000Z', value: 47 }] },
+  };
+  const measured: RawHealthWorkout = {
+    ...run('w2', '2026-12-15T17:00:00.000Z'),
+    metrics: {
+      distanceM: 7400,
+      heart: Array.from({ length: 12 }, (_, i) => ({
+        at: new Date(Date.parse('2026-12-15T17:00:00.000Z') + i * 120_000).toISOString(),
+        value: 150,
+      })),
+    },
+  };
+  const build = (overrides: Partial<HealthStoreRead>, maxHr: number | null = 180) =>
+    buildHealthImportRequests({
+      ...base,
+      read: read(overrides),
+      firstDay: '2026-12-15',
+      deletedWorkoutIds: [],
+      maxHr,
+    });
+
+  it('sends the night, the heart values of the day and the metrics of a workout', () => {
+    const [request] = build({ heart, workouts: [measured] });
+    expect(HealthImportRequestSchema.safeParse(request).success).toBe(true);
+    expect(request!.sleep[1]!.night).toEqual({
+      startedAt: '2026-12-15T22:00:00.000Z',
+      endedAt: '2026-12-16T06:00:00.000Z',
+      phases: null,
+    });
+    expect(request!.sleep[1]).not.toHaveProperty('source');
+    expect(request!.heartDays).toEqual([
+      { localDate: '2026-12-16', restingHr: 52, hrv: { ms: 47, method: 'sdnn' } },
+    ]);
+    expect(request!.workouts[0]!.metrics).toEqual({
+      distanceM: 7400,
+      avgHr: 150,
+      maxHr: 150,
+      zones: null,
+    });
+  });
+
+  it('leaves them out when they were not read, and sends a day with only heart values', () => {
+    const [request] = build({});
+    expect(request).not.toHaveProperty('heartDays');
+    expect(request!.workouts[0]).not.toHaveProperty('metrics');
+    const [alone] = build({ heart, sleep: [], weights: null, workouts: [] });
+    expect(alone!.heartDays).toEqual([{ localDate: '2026-12-16', restingHr: 52, hrv: null }]);
+  });
+});

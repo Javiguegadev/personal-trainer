@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   HEALTH_SYNC,
   healthFullReadDue,
+  healthMetricsFrom,
   healthReadRange,
   healthRereadRange,
   healthSyncDue,
@@ -140,5 +141,19 @@ describe('syncAgo (spec 027 AC5: "Hace 5 min")', () => {
       value: 23,
     });
     expect(syncAgo({ at: minutesAgo(3 * 24 * 60), now: NOW })).toEqual({ unit: 'days', value: 3 });
+  });
+});
+
+describe('healthMetricsFrom (spec 040)', () => {
+  const now = new Date('2026-12-29T08:00:00.000Z');
+  const from = '2026-11-30T08:00:00.000Z';
+  const base = { reason: 'foreground' as const, full: true, firstFull: false, from, now };
+
+  it('looks at 3 days in the daily read, and at everything read otherwise', () => {
+    expect(healthMetricsFrom(base)).toBe('2026-12-26T08:00:00.000Z');
+    expect(healthMetricsFrom({ ...base, firstFull: true })).toBe(from);
+    expect(healthMetricsFrom({ ...base, reason: 'full' })).toBe(from);
+    expect(healthMetricsFrom({ ...base, reason: 'connect' })).toBe(from);
+    expect(healthMetricsFrom({ ...base, full: false })).toBe(from);
   });
 });

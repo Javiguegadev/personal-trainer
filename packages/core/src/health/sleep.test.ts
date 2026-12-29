@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAIN_SLEEP, mainSleepByDay, type HealthSleepSample } from './sleep';
+import { MAIN_SLEEP, mainNightsByDay, mainSleepByDay, type HealthSleepSample } from './sleep';
 
 const TZ = 'Europe/Madrid';
 const midnight = { dayStartMinute: 0, timeZone: TZ };
@@ -116,5 +116,79 @@ describe('mainSleepByDay (spec 027 AC7)', () => {
     ];
     expect(mainSleepByDay(samples, midnight)).toEqual(expected);
     expect(mainSleepByDay([...samples].reverse(), midnight)).toEqual(expected);
+  });
+});
+
+describe('mainNightsByDay (spec 040 AC5, AC6)', () => {
+  const p = (
+    start: string,
+    end: string,
+    phase: HealthSleepSample['phase'],
+    source = 'watch',
+  ): HealthSleepSample => ({ ...s(start, end), phase, source });
+  const awake = (start: string, end: string, source = 'watch'): HealthSleepSample => ({
+    ...s(start, end, 'awake'),
+    source,
+  });
+  const watch = [
+    p('2026-12-14T23:30', '2026-12-15T01:00', 'light'),
+    p('2026-12-15T01:00', '2026-12-15T02:00', 'deep'),
+    awake('2026-12-15T02:00', '2026-12-15T02:05'),
+    p('2026-12-15T02:05', '2026-12-15T04:00', 'light'),
+    awake('2026-12-15T04:00', '2026-12-15T04:04'),
+    p('2026-12-15T04:04', '2026-12-15T07:00', 'rem'),
+  ];
+
+  it('gives the times, the phases and the awakenings of 5 min or more', () => {
+    const [night] = mainNightsByDay(watch, midnight);
+    expect(night).toEqual({
+      ...mainSleepByDay(watch, midnight)[0],
+      source: 'watch',
+      night: {
+        startedAt: '2026-12-14T22:30:00.000Z',
+        endedAt: '2026-12-15T06:00:00.000Z',
+        phases: {
+          lightMinutes: 205,
+          deepMinutes: 60,
+          remMinutes: 176,
+          awakeMinutes: 9,
+          awakenings: 1,
+        },
+      },
+    });
+  });
+
+  it('takes the phases of one source only, the one with most of them', () => {
+    const ring = [
+      p('2026-12-14T23:30', '2026-12-15T03:00', 'deep', 'ring'),
+      awake('2026-12-15T03:00', '2026-12-15T03:30', 'ring'),
+    ];
+    const [both] = mainNightsByDay([...ring, ...watch], midnight);
+    expect(both!.source).toBe('watch');
+    expect(both!.night.phases).toMatchObject({ deepMinutes: 60, awakeMinutes: 9 });
+  });
+
+  it('leaves the phases out when they cover under 80 % of the night, and keeps its times', () => {
+    const phone = { ...s('2026-12-14T21:00', '2026-12-15T07:00'), source: 'phone' };
+    const [night] = mainNightsByDay([...watch, phone], midnight);
+    expect(night!.night).toEqual({
+      startedAt: '2026-12-14T20:00:00.000Z',
+      endedAt: '2026-12-15T06:00:00.000Z',
+      phases: null,
+    });
+    expect(night).not.toHaveProperty('source');
+  });
+
+  it('leaves the phases out when hours of the night have no sample', () => {
+    const holed = [
+      p('2026-12-14T23:00', '2026-12-15T02:00', 'light'),
+      p('2026-12-15T04:00', '2026-12-15T07:00', 'deep'),
+    ];
+    expect(mainNightsByDay(holed, midnight)[0]!.night.phases).toBeNull();
+  });
+
+  it('counts only what is inside the main sleep, not the phases of a nap', () => {
+    const nap = p('2026-12-15T16:00', '2026-12-15T17:00', 'deep');
+    expect(mainNightsByDay([...watch, nap], midnight)[0]!.night.phases!.deepMinutes).toBe(60);
   });
 });
