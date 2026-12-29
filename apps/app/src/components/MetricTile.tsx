@@ -120,7 +120,7 @@ export function EmptyTile({
 }
 
 /** With large text the tiles of a row go one under the other (AC2). */
-const useStacked = () => useWindowDimensions().fontScale >= 1.3;
+export const useStacked = () => useWindowDimensions().fontScale >= 1.3;
 
 /** Two tiles side by side; one under the other with large text (AC2). */
 export function TileRow({ children }: { children: ReactNode }) {

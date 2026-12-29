@@ -14,7 +14,7 @@ import { useWeightFormat } from '@/hooks/useWeightFormat';
 import { usePendingWeightDates, useWeights } from '@/lib/api';
 import { AppText } from './AppText';
 import { Button } from './Button';
-import { MetricTile, TileRow, useTileSentence } from './MetricTile';
+import { MetricTile, TileRow, useStacked, useTileSentence } from './MetricTile';
 import { Notice } from './Notice';
 import { SyncBadge } from './SyncBadge';
 import { WaterSummary } from './WaterSummary';
@@ -35,6 +35,7 @@ function WaterWeight({ profile, today }: { profile: Profile; today: string }) {
   const undo = useWaterUndo(actions, profile.units);
   const fmt = useWaterFormat(profile.units);
   const [refused, setRefused] = useState(false);
+  const stacked = useStacked();
   const c = t.water.card;
   const openWater = () => router.push({ pathname: '/water/[date]', params: { date: today } });
   const max = fmt.parts(WATER_LIMITS.dayMaxMl);
@@ -48,7 +49,10 @@ function WaterWeight({ profile, today }: { profile: Profile; today: string }) {
   return (
     <View style={styles.group}>
       <TileRow>
-        <View style={[styles.tile, { backgroundColor: colors.surface }]} testID="water-card">
+        <View
+          style={[styles.tile, !stacked && styles.half, { backgroundColor: colors.surface }]}
+          testID="water-card"
+        >
           <View style={styles.title}>
             <View style={[styles.dot, { backgroundColor: tokens.area[scheme].water }]} />
             <AppText variant="label" tone="muted">
@@ -202,10 +206,8 @@ function WeightTile({ profile, today }: { profile: Profile; today: string }) {
 
 const styles = StyleSheet.create({
   group: { gap: tokens.space.sm },
+  half: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   tile: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
     borderRadius: tokens.radius.lg,
     padding: tokens.space.md,
     gap: tokens.space.sm,
