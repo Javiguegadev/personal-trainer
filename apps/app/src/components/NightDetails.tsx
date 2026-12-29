@@ -1,3 +1,4 @@
+import type { HealthNight } from '@pt/contracts';
 import { formatHoursMinutes, formatNumber, nightSegments, type SleepNight } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { StyleSheet, View } from 'react-native';
@@ -20,8 +21,6 @@ const STRENGTH = { deep: 1, light: 0.4, rem: 0.7, awake: null } as const;
 export function NightDetails({ night }: { night: SleepNight }) {
   const { t, format, locale } = useI18n();
   const n = t.progress.sleep.night;
-  const area = tokens.area[useTheme().scheme];
-  const copy = useHealthCopy();
   const { data, loading, failed, retry } = useHealthMetricsView();
   const testID = `sleep-details-${night.localDate}`;
 
@@ -51,41 +50,11 @@ export function NightDetails({ night }: { night: SleepNight }) {
   ];
   return (
     <View style={styles.details} testID={testID}>
-      {night.imported ? null : (
-        <AppText variant="label" weight="semibold" testID="night-from-watch">
-          {n.fromWatch}
-        </AppText>
-      )}
       {day.night ? (
-        <ValueRow
-          label={n.times}
-          value={format(n.timesValue, {
-            from: copy.clock(day.night.startedAt),
-            to: copy.clock(day.night.endedAt),
-          })}
-          testID="night-times"
-        />
-      ) : null}
-      {day.night && phases ? (
-        <>
-          <PartsBar
-            color={area.sleep}
-            parts={nightSegments(day.night).map(({ key, minutes }) => ({
-              key,
-              label: n.phases[key],
-              value: formatHoursMinutes(minutes),
-              amount: minutes,
-              strength: STRENGTH[key],
-            }))}
-            testID="night-phases"
-          />
-          <ValueRow
-            label={n.awakenings}
-            value={formatNumber(phases.awakenings, locale)}
-            testID="night-awakenings"
-          />
-        </>
-      ) : null}
+        <NightTimesAndPhases night={day.night} fromWatch={!night.imported} />
+      ) : night.imported ? null : (
+        <FromWatch />
+      )}
       {day.restingHr !== null ? (
         <ValueRow
           label={n.restingHr}
@@ -105,6 +74,80 @@ export function NightDetails({ night }: { night: SleepNight }) {
       ) : null}
       <HealthHelp topics={topics} />
     </View>
+  );
+}
+
+function FromWatch() {
+  const { t } = useI18n();
+  return (
+    <AppText variant="label" weight="semibold" testID="night-from-watch">
+      {t.progress.sleep.night.fromWatch}
+    </AppText>
+  );
+}
+
+/** The values of a night in words, for the rows and for a screen reader. */
+export function useNightText() {
+  const { t, format, locale } = useI18n();
+  const copy = useHealthCopy();
+  const n = t.progress.sleep.night;
+  const rows = (night: HealthNight) => ({
+    times: format(n.timesValue, {
+      from: copy.clock(night.startedAt),
+      to: copy.clock(night.endedAt),
+    }),
+    awakenings: night.phases ? formatNumber(night.phases.awakenings, locale) : null,
+  });
+  return {
+    rows,
+    /** One sentence per value: the last night card is one button (spec 041 AC3). */
+    sentences(night: HealthNight): string[] {
+      const { times, awakenings } = rows(night);
+      return [
+        `${n.times} ${times}.`,
+        ...nightSegments(night).map(
+          ({ key, minutes }) => `${n.phases[key]}: ${formatHoursMinutes(minutes)}.`,
+        ),
+        ...(awakenings === null ? [] : [`${n.awakenings}: ${awakenings}.`]),
+      ];
+    },
+  };
+}
+
+/** Start and end, the phases as one bar and the awakenings; a missing value has no row. */
+export function NightTimesAndPhases({
+  night,
+  fromWatch,
+}: {
+  night: HealthNight;
+  /** The hours are the user's own: these values are the watch's (spec 040 AC7). */
+  fromWatch: boolean;
+}) {
+  const { t } = useI18n();
+  const n = t.progress.sleep.night;
+  const area = tokens.area[useTheme().scheme];
+  const { times, awakenings } = useNightText().rows(night);
+  return (
+    <>
+      {fromWatch ? <FromWatch /> : null}
+      <ValueRow label={n.times} value={times} testID="night-times" />
+      {awakenings !== null ? (
+        <>
+          <PartsBar
+            color={area.sleep}
+            parts={nightSegments(night).map(({ key, minutes }) => ({
+              key,
+              label: n.phases[key],
+              value: formatHoursMinutes(minutes),
+              amount: minutes,
+              strength: STRENGTH[key],
+            }))}
+            testID="night-phases"
+          />
+          <ValueRow label={n.awakenings} value={awakenings} testID="night-awakenings" />
+        </>
+      ) : null}
+    </>
   );
 }
 

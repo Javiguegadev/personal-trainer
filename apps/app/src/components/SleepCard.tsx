@@ -21,7 +21,7 @@ const FIRST_NIGHTS = 7;
 const BAR_MINUTES = 10 * 60;
 
 /**
- * "Sueño" on Progress (spec 027 D34): the nights of the last 4 weeks, imported or from the check-ins,
+ * "Tus noches" on the sleep screen (spec 027 D34, spec 041 AC7): the nights of the last 4 weeks, imported or from the check-ins,
  * with the mean of the last 7 days. A tap on a night opens in place what the watch kept of it (spec 040
  * AC15). Without nights it offers to connect Salud where that is possible.
  */
@@ -42,7 +42,7 @@ export function SleepCard() {
   const { nights, averageMinutes } = sleepHistory(checkins, today);
   if (nights.length === 0) {
     return (
-      <Card title={s.title} testID="sleep-card">
+      <Card title={t.healthTab.sleep.list} testID="sleep-card">
         <AppText tone="muted">{s.empty}</AppText>
         {store && availability === 'available' ? (
           <Button
@@ -60,7 +60,7 @@ export function SleepCard() {
     );
   }
   return (
-    <Card title={s.title} testID="sleep-card">
+    <Card title={t.healthTab.sleep.list} testID="sleep-card">
       {averageMinutes !== null ? (
         <AppText testID="sleep-average">
           {format(s.average, { value: copy.duration(averageMinutes) })}
@@ -100,7 +100,7 @@ function NightRow({
   onPress: () => void;
 }) {
   const { t, locale } = useI18n();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const copy = useHealthCopy();
   const imported = night.imported ? copy.importedSleep(night.minutes) : null;
   const value = imported?.text ?? copy.duration(night.minutes);
@@ -124,7 +124,7 @@ function NightRow({
           style={[
             styles.bar,
             {
-              backgroundColor: colors.primary,
+              backgroundColor: tokens.area[scheme].sleep,
               width: `${Math.min(100, (100 * night.minutes) / BAR_MINUTES)}%`,
             },
           ]}

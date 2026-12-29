@@ -92,7 +92,8 @@ export function EmptyTile({
   testID,
 }: {
   title: string;
-  area: Area;
+  /** None for the weight, as in `MetricTile`. */
+  area?: Area;
   text: string;
   onPress: () => void;
   testID: string;
@@ -109,7 +110,7 @@ export function EmptyTile({
         { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 },
       ]}
     >
-      <View style={[styles.dot, { backgroundColor: tokens.area[scheme][area] }]} />
+      {area ? <View style={[styles.dot, { backgroundColor: tokens.area[scheme][area] }]} /> : null}
       <AppText variant="label" weight="regular" style={styles.grow}>
         <AppText variant="label">{title}</AppText>
         {` · ${text}`}

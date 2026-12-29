@@ -61,7 +61,8 @@ test.describe('weight log (spec 003)', () => {
     await expect(today.getByTestId('targets-change-notice')).toHaveCount(0);
 
     // AC14: the entry is in Progress.
-    const progress = await openTab(page, 'progress');
+    await (await openTab(page, 'progress')).getByTestId('weight-open').click();
+    const progress = await screen(page, 'weight-screen');
     const row = progress.getByTestId(`weight-row-${day}`);
     await expect(row.getByTestId(`weight-row-${day}-value`)).toHaveText('69,5 kg');
     await expect(progress.getByTestId('weight-chart')).toBeVisible();
@@ -71,7 +72,7 @@ test.describe('weight log (spec 003)', () => {
     sheet = await screen(page, 'weight-sheet');
     await sheet.getByTestId('weight-input').fill('69,2');
     await sheet.getByTestId('save-weight').click();
-    await screen(page, 'progress-screen');
+    await screen(page, 'weight-screen');
     await expect(row.getByTestId(`weight-row-${day}-value`)).toHaveText('69,2 kg');
     await expect(
       progress.locator('[data-testid^="weight-row-"][data-testid$="-value"]'),
@@ -87,13 +88,15 @@ test.describe('weight log (spec 003)', () => {
     await sheet.getByTestId('cancel-weight').click();
 
     // AC9, AC17: deleting the only entry leaves the empty state; the profile weight stays.
-    await screen(page, 'progress-screen');
+    await screen(page, 'weight-screen');
     await row.getByTestId(`weight-row-${day}-delete`).click();
     await row.getByTestId(`weight-row-${day}-delete-yes`).click();
     await expect(progress.getByTestId('progress-empty')).toBeVisible();
     await expect.poll(() => storedWeights(page)).toEqual([]);
 
     // AC4: with no entry today, "Today" invites to log the weight.
+    await progress.getByTestId('back-link').click();
+    await expect(page.getByTestId('weight-empty')).toBeVisible();
     const back = await openTab(page, 'today');
     await expect(back.getByTestId('log-weight')).toBeVisible();
     await expect(back.getByTestId('weight-card-value')).toHaveText('69,2 kg');
@@ -159,7 +162,8 @@ test.describe('weight log (spec 003)', () => {
       .toEqual([expect.objectContaining({ localDate: day, weightKg: 79.4 })]);
 
     await page.reload();
-    const progress = await openTab(page, 'progress');
+    await (await openTab(page, 'progress')).getByTestId('weight-open').click();
+    const progress = await screen(page, 'weight-screen');
     await expect(progress.getByTestId(`weight-row-${day}-value`)).toHaveText('79,4 kg');
     await expect(progress.getByTestId('sync-badge')).toHaveCount(0);
   });
