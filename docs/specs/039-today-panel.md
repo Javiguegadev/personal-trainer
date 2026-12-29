@@ -65,7 +65,7 @@ above it.
 ### Load
 
 - **AC13** — Given the workouts of the last 35 days, then `trainingLoad` in `@pt/core` returns the last 7
-  days (today included) and the usual week: the mean of the 4 weeks before them. The load of a workout is
+  days (today included) and the usual week: the mean of the weeks with a workout among the 4 before them. The load of a workout is
   its minutes × its effort (1–10). _(free)_
 - **AC14** — Given less than 80 % of the minutes of either period with an effort, then the comparison uses
   minutes in both periods and the tile says "Comparado por minutos". The two are never mixed. _(free)_
@@ -78,8 +78,9 @@ above it.
 - **AC17** — Given a workout imported in the last 3 days without effort, then under the load tile the app asks
   "¿Cómo de duro fue?" with "Suave", "Medio", "Duro" and "Muy duro" (3, 5, 7, 9) and "Ahora no". One tap
   saves it, offline too, with "Deshacer". `/training/load` lists the others of the 35 days. _(free)_
-- **AC18** — Given an effort added this way, then only the effort changes, the workout keeps its source line,
-  and the next sync neither duplicates it nor removes the effort. _(free)_
+- **AC18** — Given an effort added this way, then the workout keeps its source line, and the next sync neither
+  duplicates it nor removes the effort. Like any edit of an imported workout (spec 027 AC15), it becomes the
+  user's: "Borrar los datos importados" keeps it. _(free)_
 
 ### Today's training, water and weight
 
@@ -108,7 +109,7 @@ None. The effort is saved with the existing `PUT` of a workout (spec 009 AC19).
 
 ## Safety & edge cases
 
-- `ed_soft_stop`: no load figures, state or effort question, and no food suggestion; food stays as spec 005 AC18
+- `ed_soft_stop`: no load figures, state or effort question, and no food or training suggestion; food stays as spec 005 AC18
   and spec 017 say. Exercise can be part of the disorder.
 - Pregnancy: the week's minutes without a state, and suggestion 3 does not apply.
 - "Por debajo" is neutral: no warning colour and no invitation to train more.
@@ -134,9 +135,18 @@ None. The effort is saved with the existing `PUT` of a workout (spec 009 AC19).
 
 ## Open questions
 
-- Professional review: the load states and their words, suggestion 3, and the four effort values.
+- Professional review: the load states and their words, suggestion 3, the four effort values, the usual week
+  over trained weeks only, and whether `injury`, `high_training_load`, `low_bmi` or `low_target_bmi` should
+  also stop the training suggestion or the load states.
 
 ## Progress
 
 - [ ] core · [ ] ui · [ ] e2e · [ ] phone check
 - Decisions taken during implementation:
+  - D1: domain review (2026-12-28). A week off is not part of the usual week (AC13); with `ed_soft_stop`
+    nothing suggests training (Safety); a workout of the same kind logged or imported today does today's
+    training, and another kind does not; the effort question is refused in `core` for the profiles that
+    see no comparison.
+  - D2: up to 20 % of the minutes without an effort count at the mean effort of their period, so a missing
+    answer does not look like less training (AC14).
+  - D3: an activity of the typical week without days never makes "Hoy toca …" (AC5), as it is on no day.

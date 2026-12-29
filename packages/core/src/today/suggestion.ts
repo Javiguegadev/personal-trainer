@@ -46,7 +46,8 @@ function firstSuggestion(input: Parameters<typeof todaySuggestion>[0]): TodaySug
       return { kind: 'readiness', line: readinessLine(readiness, plan, true) };
     }
     if (input.loadState === 'above' && loadView(flags) === 'full') return { kind: 'load' };
-    return { kind: 'training' };
+    // Exercise can be part of an eating disorder: nothing here asks for a session (Safety).
+    return loadView(flags) === 'hidden' ? null : { kind: 'training' };
   }
   if (
     input.foodLogged === false &&

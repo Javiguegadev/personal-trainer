@@ -46,8 +46,9 @@ describe('todaySuggestion (spec 039 AC5, AC6)', () => {
     expect(kind({ ...food, flags: ['ed_soft_stop'] })).toBeNull();
   });
 
-  it('never speaks of load with an eating-disorder signal or in pregnancy', () => {
-    expect(kind({ loadState: 'above', flags: ['ed_soft_stop'] })).toBe('training');
+  it('never speaks of load in pregnancy, nor asks for training with an eating-disorder signal', () => {
+    expect(kind({ loadState: 'above', flags: ['ed_soft_stop'] })).toBeNull();
+    expect(kind({ flags: ['ed_soft_stop'] })).toBeNull();
     expect(kind({ loadState: 'above', flags: ['pregnancy'] })).toBe('training');
   });
 

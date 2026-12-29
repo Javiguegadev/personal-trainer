@@ -9,7 +9,7 @@ import { canRewriteWorkout } from './view';
  */
 export const LOAD_RULES = {
   days: 7,
-  /** The usual week: the mean of the weeks before the last 7 days. */
+  /** The usual week: the mean of the trained weeks among those before the last 7 days. */
   baseWeeks: 4,
   /** Weeks with a workout, of those, to know what is usual. */
   minBaseWeeks: 3,
@@ -44,7 +44,7 @@ export interface TrainingLoad {
   days: { date: string; value: number; minutes: number }[];
   week: number;
   weekMinutes: number;
-  /** The mean of the earlier weeks; null while the usual week is not known. */
+  /** The mean of the earlier weeks with a workout; null while the usual week is not known. */
   usual: number | null;
   state: LoadState | null;
   /** Workouts of the last 7 days without an effort. */
@@ -89,7 +89,9 @@ export function trainingLoad(workouts: readonly LoadWorkout[], today: string): T
   const weeksTrained = new Set(earlier.map((w) => Math.floor(age(w) / LOAD_RULES.days))).size;
   const usual =
     weeksTrained >= LOAD_RULES.minBaseWeeks
-      ? sum(earlier, earlierValue) / LOAD_RULES.baseWeeks
+      ? // A week off (or before the first import) is not a usual week: with it, steady training would read
+        // as above the usual.
+        sum(earlier, earlierValue) / weeksTrained
       : null;
   const ratio = usual ? week / usual : null;
   const state: LoadState | null =
@@ -138,13 +140,22 @@ export function workoutsWithoutEffort<
     .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 }
 
-/** The imported workout Today asks about (AC17): recent, without an effort, not put off. */
+/**
+ * The imported workout Today asks about (AC17): recent, without an effort, not put off. Never when the
+ * comparison it serves is not shown (Safety).
+ */
 export function effortQuestion<
   W extends Pick<
     Workout,
     'id' | 'localDate' | 'startedAt' | 'sessionRpe' | 'exercises' | 'importPlatform'
   >,
->(workouts: readonly W[], today: string, putOff: readonly string[]): W | null {
+>(
+  workouts: readonly W[],
+  today: string,
+  putOff: readonly string[],
+  flags: readonly SafetyFlag[],
+): W | null {
+  if (loadView(flags) !== 'full') return null;
   return (
     workoutsWithoutEffort(workouts, today).find(
       (w) =>

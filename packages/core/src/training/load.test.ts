@@ -33,9 +33,10 @@ describe('trainingLoad (spec 039 AC13–AC15)', () => {
     expect(state(79)).toBe('above');
   });
 
-  it('counts a week without training in the mean, and an empty current week as below', () => {
+  it('leaves a week off out of the usual week, and reads an empty current week as below', () => {
     const load = trainingLoad(USUAL.slice(0, 3), TODAY);
-    expect(load).toMatchObject({ week: 0, usual: 225, state: 'below' });
+    expect(load).toMatchObject({ week: 0, usual: 300, state: 'below' });
+    expect(trainingLoad([w(1, 60, 5), ...USUAL.slice(0, 3)], TODAY).state).toBe('usual');
   });
 
   it('has no usual week with workouts in fewer than 3 of the 4', () => {
@@ -75,10 +76,12 @@ describe('trainingLoad (spec 039 AC13–AC15)', () => {
 describe('the effort question (AC17)', () => {
   it('asks about the newest imported workout of the last 3 days', () => {
     const list = [w(2, 30, null), w(1, 30, null), w(0, 30, 5)];
-    expect(effortQuestion(list, TODAY, [])?.id).toBe('w1');
-    expect(effortQuestion(list, TODAY, ['w1'])?.id).toBe('w2');
-    expect(effortQuestion([w(3, 30, null)], TODAY, [])).toBeNull();
-    expect(effortQuestion([{ ...w(1, 30, null), importPlatform: null }], TODAY, [])).toBeNull();
+    expect(effortQuestion(list, TODAY, [], [])?.id).toBe('w1');
+    expect(effortQuestion(list, TODAY, ['w1'], [])?.id).toBe('w2');
+    expect(effortQuestion([w(3, 30, null)], TODAY, [], [])).toBeNull();
+    expect(effortQuestion([{ ...w(1, 30, null), importPlatform: null }], TODAY, [], [])).toBeNull();
+    expect(effortQuestion(list, TODAY, [], ['ed_soft_stop'])).toBeNull();
+    expect(effortQuestion(list, TODAY, [], ['pregnancy'])).toBeNull();
   });
 
   it('lists every workout of the window without an effort that can be written again', () => {

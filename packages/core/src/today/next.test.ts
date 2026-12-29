@@ -12,9 +12,11 @@ const gym = {
   days: [{ weekday: 1, startMinute: null, isMatch: false }],
 } as PlannedActivity;
 const session = { id: 's1', name: 'Pierna', exercises: [] } as unknown as ProgramSession;
-const planned = { id: 'p1', localDate: MONDAY, startMinute: null } as PlannedWorkout;
+const planned = { id: 'p1', kind: 'gym', localDate: MONDAY, startMinute: null } as PlannedWorkout;
 const done = {
   id: 'w1',
+  kind: 'gym',
+  importPlatform: null,
   localDate: MONDAY,
   programSessionId: null,
   plannedWorkoutId: null,
@@ -41,6 +43,16 @@ describe('nextTrainingToday (spec 039 AC5)', () => {
   it('takes the routine on its gym day, or the activity without a routine', () => {
     expect(next()).toEqual({ type: 'routine', session });
     expect(next({ program: null })).toMatchObject({ type: 'activity', slot: { kind: 'strength' } });
+  });
+
+  it('takes a workout of the same kind as done, linked or imported, and not another kind', () => {
+    const imported = { ...done, kind: 'other', importPlatform: 'apple_health' } as Workout;
+    const walk = { ...done, kind: 'cardio', importPlatform: 'apple_health' } as Workout;
+    for (const list of [[], [planned]]) {
+      expect(next({ planned: list, workouts: [done] })).toBeNull();
+      expect(next({ planned: list, workouts: [imported] })).toBeNull();
+      expect(next({ planned: list, workouts: [walk] })).not.toBeNull();
+    }
   });
 
   it('has nothing on another day, after a workout, or for an activity without days', () => {
