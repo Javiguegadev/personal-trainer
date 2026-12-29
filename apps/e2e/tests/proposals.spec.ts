@@ -4,6 +4,7 @@ import {
   confirmSummary,
   fillForm,
   localToday,
+  openNotices,
   openTab,
   screen,
   signInWithEmail,
@@ -212,6 +213,7 @@ test.describe('proposals (spec 022, part b)', () => {
       'Tienes 4 propuestas pendientes de tus profesionales.',
     );
     // Spec 034 AC1, AC4: a link offers the notices, and "Propuestas" is among them.
+    await openNotices(today);
     await today.getByTestId('notifications-card-choose').click();
     const notices = await screen(page, 'notifications-screen');
     await notices.getByTestId('notifications-proposal-switch').click();

@@ -160,6 +160,12 @@ export async function openTab(page: Page, tab: keyof typeof TAB_SCREENS): Promis
   return screen(page, TAB_SCREENS[tab]);
 }
 
+/** Opens the notices of Today folded behind "2 avisos más" (spec 039 AC7), when there are any. */
+export async function openNotices(today: Locator): Promise<void> {
+  await expect(today.getByTestId('today-notices')).toBeVisible();
+  await today.getByTestId('notices-more').click();
+}
+
 /** The user's day in the test time zone (Europe/Madrid, see playwright.config.ts). */
 export async function localToday(page: Page): Promise<string> {
   return page.evaluate(() => {

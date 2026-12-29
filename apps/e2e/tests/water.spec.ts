@@ -4,7 +4,7 @@ import {
   confirmSummary,
   emulateOnlineState,
   fillForm,
-  hasSavedWrites,
+  savedWrites,
   mockRecord,
   openTab,
   screen,
@@ -128,9 +128,13 @@ test.describe('water (spec 023)', () => {
     // AC5: one tap adds 250 ml at once, with "Deshacer" for a few seconds.
     await card.getByTestId('water-glass').click();
     await expect(card.getByTestId('water-total')).toHaveText('0,3 de 2,3 L');
-    await expect(card.getByTestId('undo-toast')).toContainText('Añadidos 250 ml');
-    await card.getByTestId('undo').click();
+    await expect(today.getByTestId('undo-toast')).toContainText('Añadidos 250 ml');
+    await today.getByTestId('undo').click();
     await expect(card.getByTestId('water-total')).toHaveText('0,0 de 2,3 L');
+
+    // The other amounts and the hot day are one tap away, on the day's detail (spec 039 AC20).
+    await card.getByTestId('water-open-detail').click();
+    card = await screen(page, 'water-screen');
 
     // "+ Botella", then "Otra cantidad" in L: above 2 L it says why; 0,6 L is taken.
     await card.getByTestId('water-bottle').click();
@@ -156,6 +160,11 @@ test.describe('water (spec 023)', () => {
       .poll(async () => (await stored(page)).waterDays.map((d) => [d.localDate, d.hotDay]))
       .toEqual([[TODAY, false]]);
 
+    await card.getByTestId('back-link').click();
+    today = await screen(page, 'today-screen');
+    // AC10: the caution shows on Today too.
+    await expect(today.getByTestId('water-caution')).toBeVisible();
+
     // AC6: a glass of milk counts, apart; a beer does not (alcohol).
     await logDrink(page, 'lunch', 'leche', 'c-leche-semidesnatada');
     await logDrink(page, 'lunch', 'cerveza', 'e-cerveza');
@@ -167,7 +176,11 @@ test.describe('water (spec 023)', () => {
     );
 
     // AC9: reached, the bar is full and the card says so once, without "Te faltan".
-    await addOther(card, '1000');
+    await card.getByTestId('water-open-detail').click();
+    let detail = await screen(page, 'water-screen');
+    await addOther(detail, '1000');
+    await detail.getByTestId('back-link').click();
+    await screen(page, 'today-screen');
     await expect(card.getByTestId('water-total')).toHaveText('2,4 de 2,3 L');
     await expect(card.getByTestId('water-reached')).toHaveText('✓ Objetivo cumplido');
     await expect(card.getByTestId('water-left')).toHaveCount(0);
@@ -182,7 +195,7 @@ test.describe('water (spec 023)', () => {
 
     // AC7: the day's detail opens from the card.
     await card.getByTestId('water-open-detail').click();
-    let detail = await screen(page, 'water-screen');
+    detail = await screen(page, 'water-screen');
     await expect(detail.getByTestId('water-entries').getByText(/· (500|600|1000) ml/)).toHaveCount(
       3,
     );
@@ -259,13 +272,14 @@ test.describe('water (spec 023)', () => {
     await expect(card.getByTestId('water-total')).toHaveText('0,0 de 2,3 L');
 
     await setOffline(page, true);
-    await card.getByTestId('water-bottle').click();
+    await card.getByTestId('water-glass').click();
+    await card.getByTestId('water-glass').click();
     await expect(card.getByTestId('water-total')).toHaveText('0,5 de 2,3 L');
     await expect(card.getByTestId('sync-badge')).toBeVisible();
     expect(await liveEntries(page)).toEqual([]);
 
-    // The queue is saved on the device; the app opens again offline with the entry.
-    await expect.poll(() => hasSavedWrites(page)).toBe(true);
+    // The queue is saved on the device; the app opens again offline with the entries.
+    await expect.poll(() => savedWrites(page)).toBe(2);
     await page.reload();
     today = await openTab(page, 'today');
     card = today.getByTestId('water-card');
@@ -274,7 +288,12 @@ test.describe('water (spec 023)', () => {
 
     await setOffline(page, false);
     await expect(card.getByTestId('sync-badge')).toHaveCount(0);
-    await expect.poll(() => liveEntries(page)).toEqual([[TODAY, 500]]);
+    await expect
+      .poll(() => liveEntries(page))
+      .toEqual([
+        [TODAY, 250],
+        [TODAY, 250],
+      ]);
     await expect(card.getByTestId('water-total')).toHaveText('0,5 de 2,3 L');
   });
 
@@ -290,24 +309,26 @@ test.describe('water (spec 023)', () => {
 
     await expect(card.getByTestId('water-total')).toHaveText('0,0 L');
     await expect(card.getByTestId('water-bar')).toHaveCount(0);
-    await expect(card.getByTestId('water-no-target')).toContainText(
+    // Its own target and why there is none are on the day's detail (spec 039 AC20).
+    await card.getByTestId('water-open-detail').click();
+    const detail = await screen(page, 'water-screen');
+    await expect(detail.getByTestId('water-no-target')).toContainText(
       'Si tu matrona o tu médico te han indicado cuánto beber, sigue su indicación.',
     );
-    await expect(card.getByTestId('water-hot-day')).toHaveCount(0);
+    await expect(detail.getByTestId('water-hot-day')).toHaveCount(0);
 
-    await card.getByTestId('water-set-target').click();
-    const form = card.getByTestId('water-target-form');
+    await detail.getByTestId('water-set-target').click();
+    const form = detail.getByTestId('water-target-form');
     await form.getByTestId('water-target-form-field').fill('6');
     await form.getByTestId('water-target-form-submit').click();
     await expect(form).toContainText('Como máximo 5 L.');
     await form.getByTestId('water-target-form-field').fill('1,8');
     await form.getByTestId('water-target-form-submit').click();
+    await expect(detail.getByTestId('water-total')).toHaveText('0,0 de 1,8 L');
+    await expect(detail.getByTestId('water-own-target')).toHaveText('Tu propio objetivo');
     await expect(card.getByTestId('water-total')).toHaveText('0,0 de 1,8 L');
-    await expect(card.getByTestId('water-own-target')).toHaveText('Tu propio objetivo');
     await expect.poll(async () => (await stored(page)).waterTargetMl).toBe(1800);
 
-    await card.getByTestId('water-open-detail').click();
-    const detail = await screen(page, 'water-screen');
     await expect(detail.getByTestId('water-why-custom')).toHaveText(
       'Es tu propio objetivo: 1,8 L.',
     );
@@ -336,14 +357,18 @@ test.describe('water (spec 023)', () => {
     await expect(card.getByTestId('water-total')).toHaveText('0,0 de 2,3 L');
     await expect(card.getByTestId('water-left')).toHaveCount(0);
 
-    await addOther(card, '1500');
-    await addOther(card, '1000');
+    await card.getByTestId('water-open-detail').click();
+    let detail = await screen(page, 'water-screen');
+    await addOther(detail, '1500');
+    await addOther(detail, '1000');
+    await detail.getByTestId('back-link').click();
+    today = await screen(page, 'today-screen');
     await expect(card.getByTestId('water-total')).toHaveText('2,5 de 2,3 L');
     await expect(card.getByTestId('water-reached')).toHaveCount(0);
-    await expect(card.getByTestId('water-caution')).toBeVisible();
+    await expect(today.getByTestId('water-caution')).toBeVisible();
 
     await card.getByTestId('water-open-detail').click();
-    const detail = await screen(page, 'water-screen');
+    detail = await screen(page, 'water-screen');
     await expect(detail.getByTestId('water-part-base')).toHaveText('Base por tu perfil: 2,3 L');
     await expect(detail.getByTestId('water-week')).toHaveCount(0);
     await expect(detail.getByTestId('water-caution')).toBeVisible();

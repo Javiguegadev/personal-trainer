@@ -64,9 +64,11 @@ test.describe('onboarding (spec 001, spec 002)', () => {
 
     const today = await confirmSummary(page);
     await expect(today.getByTestId('targets-kcal')).toContainText('2530');
-    // Spec 003 AC3: the planned training of the week, under the targets.
-    await expect(today.getByTestId('training-line')).toContainText('3 sesiones');
-    await expect(today.getByTestId('training-line')).toContainText('180');
+    // Spec 003 AC3: the planned training of the week, on Entreno since spec 039 AC19.
+    const training = await openTab(page, 'training');
+    await expect(training.getByTestId('training-line')).toContainText('3 sesiones');
+    await expect(training.getByTestId('training-line')).toContainText('180');
+    await openTab(page, 'today');
 
     // AC4: the session and the profile survive a reload.
     await page.reload();
