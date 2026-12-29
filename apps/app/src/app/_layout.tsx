@@ -165,6 +165,9 @@ function RootNavigator() {
           <Stack.Screen name="day/[date]" />
           <Stack.Screen name="checkin/[date]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="water/[date]" />
+          <Stack.Screen name="health/sleep" />
+          <Stack.Screen name="health/heart" />
+          <Stack.Screen name="health/weight" />
           <Stack.Screen name="plan/item/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/workout" options={{ presentation: 'modal' }} />
           <Stack.Screen name="plan/copy" options={{ presentation: 'modal' }} />

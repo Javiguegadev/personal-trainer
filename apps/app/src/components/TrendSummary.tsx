@@ -20,7 +20,16 @@ import { Notice } from './Notice';
  * The trend under the chart (spec 003 AC15, AC16, AC24): 7-day average and change per week, distance to
  * the target weight, and the "losing fast" notice. Protected profiles see none of it.
  */
-export function TrendSummary({ trend, profile }: { trend: WeightTrend; profile: Profile }) {
+export function TrendSummary({
+  trend,
+  profile,
+  withLast = true,
+}: {
+  trend: WeightTrend;
+  profile: Profile;
+  /** False where the last weight is already beside it. */
+  withLast?: boolean;
+}) {
   const { t, format, locale } = useI18n();
   const router = useRouter();
   const fmt = useWeightFormat(profile.units);
@@ -44,12 +53,14 @@ export function TrendSummary({ trend, profile }: { trend: WeightTrend; profile: 
       ))}
       {trend.averageKg === null ? (
         <>
-          <AppText testID="trend-last">
-            {format(p.last, {
-              value: fmt.weight(trend.last.weightKg),
-              date: formatShortDate(trend.last.localDate, locale),
-            })}
-          </AppText>
+          {withLast ? (
+            <AppText testID="trend-last">
+              {format(p.last, {
+                value: fmt.weight(trend.last.weightKg),
+                date: formatShortDate(trend.last.localDate, locale),
+              })}
+            </AppText>
+          ) : null}
           <AppText variant="caption" tone="muted">
             {p.needsEntries}
           </AppText>

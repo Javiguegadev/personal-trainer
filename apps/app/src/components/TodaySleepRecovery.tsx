@@ -2,7 +2,6 @@ import type { DailyCheckin, Readiness } from '@pt/contracts';
 import {
   lastDays,
   readinessHeadline,
-  readinessLine,
   sleepHistory,
   sleepStressNotice,
   type ReadinessPlan,
@@ -12,7 +11,7 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useHealthCopy } from '@/hooks/useHealthCopy';
 import { useI18n } from '@/hooks/useI18n';
-import { useReadinessText } from '@/hooks/useReadinessText';
+import { useRecoveryText } from '@/hooks/useRecoveryText';
 import { useTheme } from '@/hooks/useTheme';
 import { usePendingCheckinDates } from '@/lib/api';
 import { updateCheckinPrefs, useCheckinPrefs } from '@/lib/checkinPrefs';
@@ -46,7 +45,7 @@ export function TodaySleepRecovery({
   const { scheme } = useTheme();
   const router = useRouter();
   const copy = useHealthCopy();
-  const readinessText = useReadinessText();
+  const recoveryText = useRecoveryText();
   const sentence = useTileSentence();
   const prefs = useCheckinPrefs();
   const pending = usePendingCheckinDates().includes(today);
@@ -72,11 +71,7 @@ export function TodaySleepRecovery({
   const night = nights.find((n) => n.localDate === today);
   const slept = night ? copy.duration(night.minutes) : tile.noDataToday;
   const source = night ? (night.imported ? copy.importedWeight().text : tile.fromCheckin) : null;
-  const state =
-    readiness.level === 'unknown' ? tile.noDataToday : tile.recoveryState[readiness.level];
-  const reason = checkin
-    ? readinessText.line(readinessLine(readiness, plan, checkin.sleepMinutes !== null))
-    : tile.addCheckin;
+  const { state, reason } = recoveryText(checkin, readiness, plan);
   const pattern = checkin ? sleepStressNotice(checkins, today) : null;
 
   return (
@@ -96,8 +91,8 @@ export function TodaySleepRecovery({
           }
           graphic={<MiniBars values={week} color={tokens.area[scheme].sleep} />}
           a11y={sentence(tile.sleep, slept, source)}
-          hint={tile.openHealth}
-          onPress={() => router.navigate('/progress')}
+          hint={t.healthTab.night.open}
+          onPress={() => router.push('/health/sleep')}
           testID="sleep-tile"
           pressTestID="sleep-tile-open"
         />

@@ -381,7 +381,6 @@ export const es = {
       noDataToday: 'Sin datos de hoy',
       fromCheckin: 'De tu check-in',
       addCheckin: 'Hacer el check-in',
-      openHealth: 'Abre Salud',
       recoveryState: { normal: 'Buena', reduced: 'Algo baja', low: 'Baja' },
     },
   },
@@ -749,6 +748,62 @@ export const es = {
       in_future: 'El día no puede ser futuro.',
       too_old: 'Ese día es demasiado antiguo.',
       implausible: 'Revisa la fecha y la hora del móvil.',
+    },
+  },
+  healthTab: {
+    night: {
+      lastNight: 'Anoche',
+      nightOf: 'Última noche con datos: {date}',
+      noLastNight: 'Sin datos de anoche. Ver tus noches',
+      empty: 'Haz el check-in para ver cómo duermes',
+      open: 'Abre tus noches',
+    },
+    sleep: {
+      barsTitle: 'Últimas 4 semanas',
+      list: 'Tus noches',
+      barsLabel:
+        'Gráfico de sueño de las últimas 4 semanas: {count} noches con datos, entre {min} y {max}.',
+    },
+    regularity: {
+      title: 'Tus horarios',
+      asleep: 'Te duermes',
+      awake: 'Te despiertas',
+      time: 'sobre las {time}, ± {minutes} min',
+      how: '8 de cada 10 noches caen dentro de ese margen. Calculado con las noches de las últimas 2 semanas en las que tu reloj guardó las horas.',
+      varied:
+        'Tus horas de sueño cambian mucho de un día a otro, así que no hay una hora habitual que contar.',
+      missingOne: 'Con 1 noche más con horas de tu reloj en 2 semanas sabremos tus horarios.',
+      missingOther:
+        'Con {nights} noches más con horas de tu reloj en 2 semanas sabremos tus horarios.',
+    },
+    heart: {
+      title: 'Corazón',
+      names: { restingHr: 'Pulso en reposo', hrv: 'Variabilidad cardiaca' },
+      ms: '{value} ms',
+      today: 'Hoy',
+      states: {
+        inside: 'Dentro de lo habitual en ti',
+        above: 'Por encima de lo habitual en ti',
+        below: 'Por debajo de lo habitual en ti',
+      },
+      missingOne: 'Con 1 día más con datos en 4 semanas sabremos lo habitual en ti',
+      missingOther: 'Con {days} días más con datos en 4 semanas sabremos lo habitual en ti',
+      range: 'Lo habitual en ti: de {low} a {high}.',
+      noEffect: 'De momento no cambian tu recuperación ni tu entreno.',
+      open: 'Abre el detalle de tu corazón',
+      failed: 'No hemos podido cargar los datos de tu corazón.',
+      empty:
+        'Aquí verás tu pulso en reposo y tu variabilidad cuando tu reloj los guarde en la app de salud de tu móvil.',
+      chartLabel: 'Gráfico de las últimas 4 semanas: {count} días con datos, entre {min} y {max}.',
+      chartHint: 'Toca el gráfico para ver un día.',
+      how: 'Lo habitual es donde caen 8 de cada 10 de tus valores de los 28 días anteriores. Por eso es normal que alrededor de 1 día de cada 5 quede fuera. Se mueve contigo, así que no detecta un cambio lento de varios meses.',
+      howRestingHr: 'Es el último valor de cada día que guardó tu reloj.',
+      howHrv:
+        'Es la media de lo que midió tu reloj mientras dormías. Un reloj nuevo puede dar valores distintos.',
+    },
+    weight: {
+      empty: 'Apunta tu peso para ver cómo evoluciona',
+      open: 'Abre tu registro de peso',
     },
   },
   progress: {

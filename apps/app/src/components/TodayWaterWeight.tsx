@@ -154,7 +154,7 @@ function WeightTile({ profile, today }: { profile: Profile; today: string }) {
         variant="ghost"
         label={c.logShort}
         accessibilityLabel={c.log}
-        onPress={() => router.navigate('/progress')}
+        onPress={() => router.push('/health/weight')}
         testID="weight-log-link"
       />
     );
@@ -194,8 +194,8 @@ function WeightTile({ profile, today }: { profile: Profile; today: string }) {
         </>
       }
       a11y={sentence(c.title, value, when)}
-      hint={t.today.tiles.openHealth}
-      onPress={() => router.navigate('/progress')}
+      hint={t.healthTab.weight.open}
+      onPress={() => router.push('/health/weight')}
       testID="weight-card"
       pressTestID="weight-card-open"
     >

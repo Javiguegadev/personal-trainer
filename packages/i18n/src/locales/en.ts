@@ -380,7 +380,6 @@ export const en: DeepStringRecord<typeof es> = {
       noDataToday: 'No data today',
       fromCheckin: 'From your check-in',
       addCheckin: 'Do the check-in',
-      openHealth: 'Opens Health',
       recoveryState: { normal: 'Good', reduced: 'A bit low', low: 'Low' },
     },
   },
@@ -742,6 +741,62 @@ export const en: DeepStringRecord<typeof es> = {
       in_future: 'The day cannot be in the future.',
       too_old: 'That day is too far back.',
       implausible: "Check your phone's date and time.",
+    },
+  },
+  healthTab: {
+    night: {
+      lastNight: 'Last night',
+      nightOf: 'Latest night with data: {date}',
+      noLastNight: 'No data for last night. See your nights',
+      empty: 'Do the check-in to see how you sleep',
+      open: 'Opens your nights',
+    },
+    sleep: {
+      barsTitle: 'Last 4 weeks',
+      list: 'Your nights',
+      barsLabel:
+        'Sleep chart of the last 4 weeks: {count} nights with data, between {min} and {max}.',
+    },
+    regularity: {
+      title: 'Your sleep times',
+      asleep: 'You fall asleep',
+      awake: 'You wake up',
+      time: 'around {time}, ± {minutes} min',
+      how: '8 out of 10 nights fall within that margin. Worked out from the nights of the last 2 weeks in which your watch kept the times.',
+      varied: 'Your sleep times change a lot from day to day, so there is no usual time to tell.',
+      missingOne:
+        'With 1 more night with times from your watch in 2 weeks we will know your sleep times.',
+      missingOther:
+        'With {nights} more nights with times from your watch in 2 weeks we will know your sleep times.',
+    },
+    heart: {
+      title: 'Heart',
+      names: { restingHr: 'Resting heart rate', hrv: 'Heart rate variability' },
+      ms: '{value} ms',
+      today: 'Today',
+      states: {
+        inside: 'Within what is usual for you',
+        above: 'Above what is usual for you',
+        below: 'Below what is usual for you',
+      },
+      missingOne: 'With 1 more day with data in 4 weeks we will know what is usual for you',
+      missingOther: 'With {days} more days with data in 4 weeks we will know what is usual for you',
+      range: 'Usual for you: {low} to {high}.',
+      noEffect: 'For now they do not change your recovery or your training.',
+      open: 'Opens the details of your heart values',
+      failed: 'We could not load your heart data.',
+      empty:
+        'Your resting heart rate and variability will show here once your watch saves them in your phone’s health app.',
+      chartLabel: 'Chart of the last 4 weeks: {count} days with data, between {min} and {max}.',
+      chartHint: 'Tap the chart to see a day.',
+      how: 'Usual is where 8 out of 10 of your values of the 28 days before fall. So it is normal for about 1 day in 5 to be outside it. It moves with you, so it does not detect a slow change over months.',
+      howRestingHr: 'It is the last value of each day that your watch saved.',
+      howHrv:
+        'It is the average of what your watch measured while you slept. A new watch can give different values.',
+    },
+    weight: {
+      empty: 'Log your weight to see how it changes',
+      open: 'Opens your weight log',
     },
   },
   progress: {
