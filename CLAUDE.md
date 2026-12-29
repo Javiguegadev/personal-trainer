@@ -314,4 +314,10 @@ pnpm format
   or by minutes, with its screen `/training/load`; the effort of a watch workout with one tap): done with E2E on
   2026-12-29 on `feat/spec-039-today-panel` (from the spec 038 branch); no migration, no consent change, no new
   native module. Left: the phone check, a read of the copy, the professional review (Open questions).
-- Next (ADR 003, ADR 006, ADR 007, plans above): specs 040–042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 040 (more from Apple Health and Health Connect, ADR 010: sleep phases, resting heart rate, variability, and the
+  distance, heart rate and zones of workouts, shown as plain data and never sent to the AI nor to a professional;
+  "Permitir" for connections made before; no heart data under 18, nor distance with `ed_soft_stop`): done with E2E on
+  2026-12-29 on `feat/spec-040-health-data` (from the spec 039 branch); migration `0034` applied on dev; consent
+  `2026-12-v24`; app version 0.4.0 (new permissions). Left: `0034` on production, an EAS build, the phone check, a read
+  of the copy and the consent text, the store declarations and the legal check, the professional review (Open questions).
+- Next (ADR 003, ADR 006, ADR 007, plans above): specs 041–042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).

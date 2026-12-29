@@ -180,7 +180,8 @@ RLS: users read only their own rows; every write goes through `apps/api`.
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] native build · [ ] e2e · [ ] phone check
+- [x] contracts · [x] db (`0034` applied on dev) · [x] core · [x] api · [x] client · [x] ui · [ ] native build ·
+      [x] e2e (`health-data.spec.ts`) · [ ] phone check
 - Decisions taken during implementation:
   - D1 (db): the route `GET /me/health/metrics` and the export read the two tables; a deleted check-in or
     workout deletes its rows for good, and a workout brought back gets them on the next full read.
@@ -196,3 +197,9 @@ RLS: users read only their own rows; every write goes through `apps/api`.
   - D6: a variability stays with its night: another main sleep for that day drops it. A day of one store without
     a night never replaces the night of the other store.
   - D7: after the 18th birthday, heart values from before it are not taken (AC20).
+  - D8 (native): the pulse of workouts and the distance have no change feed (they are written all day): they are
+    read with each workout. On Android the distance is the one the workout's own app wrote.
+  - D9: on iOS the distance is read only after "Conectar" or "Permitir" too, although it needs no permission of its
+    own, so nothing new is read before the user agrees.
+  - D10 (ui): the app applies `visibleHealthMetrics` again to the copy kept for offline use, which may be older than
+    a flag that hides values. The explanation opens in place instead of in a sheet.

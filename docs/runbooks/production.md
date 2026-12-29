@@ -292,6 +292,13 @@ From `apps/app` (`cd apps/app`), with `npx eas-cli@latest login` done once.
    - expo.dev → Access tokens: create a token, put it on the Vercel API as `EXPO_ACCESS_TOKEN`, redeploy,
      and only then turn on "Enhanced security for push notifications" in the Expo project.
 
+9. **More health data** (spec 040), version 0.4.0. Apply migration `0034` first. It needs a new build, not an EAS
+   Update: the permission texts change and Android asks for four more types. Before submitting:
+   - App Store Connect: the App Review notes and the privacy answers name heart rate, resting heart rate,
+     variability, sleep phases and workout distance, read only and shown to the user.
+   - Play Console → Health apps declaration: add heart rate, resting heart rate, heart rate variability and distance.
+   - The privacy policy names the same data and says that it is not sent to the AI provider.
+
 ## 8. Legal pages
 
 Write the privacy policy and the beta terms (es and en), ideally checked by a lawyer. They name every
