@@ -309,4 +309,9 @@ pnpm format
   migration, no consent change, no new native module. The correction eval passed on 2026-12-28
   (78 of 79 cases, 0.0005 USD each). Left: the phone check (live camera, torch,
   background), a read of the copy.
-- Next (ADR 003, ADR 006, ADR 007, plans above): specs 039–042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 039 (Today as a panel: one suggestion picked by `core`, one notice open and the rest folded, tiles for
+  sleep, recovery, load, water and weight; the training load of 7 days against the user's usual week, by effort
+  or by minutes, with its screen `/training/load`; the effort of a watch workout with one tap): done with E2E on
+  2026-12-29 on `feat/spec-039-today-panel` (from the spec 038 branch); no migration, no consent change, no new
+  native module. Left: the phone check, a read of the copy, the professional review (Open questions).
+- Next (ADR 003, ADR 006, ADR 007, plans above): specs 040–042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).

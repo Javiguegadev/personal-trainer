@@ -101,8 +101,8 @@ None. The effort is saved with the existing `PUT` of a workout (spec 009 AC19).
 
 ## UI
 
-- `MetricTile`, `MiniBars` and `SectionHeader` in `apps/app/src/components`; the ring is spec 037's.
-- Hooks: `useTodayNotices` (which cards wait, in order), `useTodaySuggestion`, `useTrainingLoad`.
+- `MetricTile` and `MiniBars` in `apps/app/src/components`; the ring is spec 037's.
+- `TodayNotices` (which cards wait, in order), `TodaySuggestion`; hooks `useTrainingLoad`, `useEffortAnswer`.
 - Route: `/training/load`. States: loading (tiles of the final size), no data, offline (cached), error with
   retry.
 - i18n: `today.suggestion.*`, `today.notices.*`, `today.tiles.*`, `load.*`, in es and en.
@@ -141,7 +141,9 @@ None. The effort is saved with the existing `PUT` of a workout (spec 009 AC19).
 
 ## Progress
 
-- [ ] core · [ ] ui · [ ] e2e · [ ] phone check
+- [x] core · [x] ui · [x] e2e · [ ] phone check (Expo Go: large text, the tiles at 360 px, dark mode)
+- 2026-12-29: full E2E 179 of 183; two tests reloaded before their writes were stored (fixed) and two failed
+  only under the full load; the four files then passed 63 of 63 (three times each).
 - Decisions taken during implementation:
   - D1: domain review (2026-12-28). A week off is not part of the usual week (AC13); with `ed_soft_stop`
     nothing suggests training (Safety); a workout of the same kind logged or imported today does today's
@@ -150,3 +152,4 @@ None. The effort is saved with the existing `PUT` of a workout (spec 009 AC19).
   - D2: up to 20 % of the minutes without an effort count at the mean effort of their period, so a missing
     answer does not look like less training (AC14).
   - D3: an activity of the typical week without days never makes "Hoy toca …" (AC5), as it is on no day.
+  - D4: "¿Cómo se calcula?" and "¿Por qué este objetivo?" are on the summary of Comida (AC12).
