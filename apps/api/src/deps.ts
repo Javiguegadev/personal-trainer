@@ -89,6 +89,7 @@ import type {
   StrengthGroup,
   StrengthReference,
   HealthImportRequest,
+  HealthMetricsResponse,
   RecordSource,
   MemoryCategory,
   MemorySource,
@@ -200,6 +201,8 @@ export interface HealthImportRead extends Omit<
   'weightsIgnored' | 'holdAllWeights'
 > {
   safetyFlags: SafetyFlag[];
+  /** Heart data is not taken under 18 (spec 040 AC20). */
+  birthDate: string;
 }
 
 export interface HealthImportWriteResult {
@@ -533,7 +536,7 @@ export interface Store {
    * In one transaction (spec 027 AC17): locks the profile; reads the check-ins of the request's sleep
    * days, the weight log from 7 days before its first weight day, its workouts (a day around each)
    * and every row with one of its store ids; asks `plan` what to write and writes it (new workouts
-   * get a random id); when a weight was written, the profile follows the most recent one as in
+   * get a random id), with the nights, heart values and workout metrics of spec 040; when a weight was written, the profile follows the most recent one as in
    * `writeWeight`. Returns null when the user has no profile (nothing is written).
    */
   importHealth(
@@ -544,10 +547,16 @@ export interface Store {
     at: Date,
   ): Promise<HealthImportWriteResult | null>;
   /**
+   * The nights and heart values of the days from `from` to `to`, and the metrics of their live
+   * workouts, as stored: the caller hides what the profile's flags do not allow (spec 040).
+   */
+  listHealthMetrics(userId: string, from: string, to: string): Promise<HealthMetricsResponse>;
+  /**
    * "Borrar los datos importados" in one transaction (spec 027 AC6, D7): deletes the imported weights
    * (the profile follows the log as after a weight delete), clears imported sleep (`clearImportedSleep`
    * of @pt/core: a check-in left with nothing is deleted for good) and deletes for good the imported
-   * workouts the user never edited, tombstones included. Null when the user has no profile.
+   * workouts the user never edited, tombstones included, and every night, heart value and workout
+   * metric, also of workouts the user edited or logged (spec 040 AC19). Null when the user has no profile.
    */
   deleteImportedHealth(
     userId: string,

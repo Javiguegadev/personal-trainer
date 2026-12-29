@@ -87,7 +87,7 @@ describe.skipIf(!enabled)('health import on the dev database (spec 027 AC6, AC16
     return store.importHealth(
       userId,
       request,
-      ({ safetyFlags, ...state }) =>
+      ({ safetyFlags, birthDate: _, ...state }) =>
         planHealthImport(request, {
           ...state,
           weightsIgnored: safetyFlags.includes('ed_soft_stop'),
@@ -110,7 +110,25 @@ describe.skipIf(!enabled)('health import on the dev database (spec 027 AC6, AC16
   const tomorrow = addDays(TODAY, 1);
   const request: HealthImportRequest = {
     platform: 'health_connect',
-    sleep: [{ localDate: yesterday, minutes: 401, endedAt: iso(yesterday, '06:30') }],
+    sleep: [
+      {
+        localDate: yesterday,
+        minutes: 401,
+        endedAt: iso(yesterday, '06:30'),
+        night: {
+          startedAt: iso(addDays(yesterday, -1), '23:20'),
+          endedAt: iso(yesterday, '06:30'),
+          phases: {
+            lightMinutes: 240,
+            deepMinutes: 61,
+            remMinutes: 100,
+            awakeMinutes: 20,
+            awakenings: 2,
+          },
+        },
+      },
+    ],
+    heartDays: [{ localDate: yesterday, restingHr: 52, hrv: { ms: 48.3, method: 'rmssd' } }],
     weights: [
       {
         localDate: addDays(TODAY, -3),
@@ -129,6 +147,12 @@ describe.skipIf(!enabled)('health import on the dev database (spec 027 AC6, AC16
         activity: 'running',
         name: null,
         originName: 'Garmin Connect',
+        metrics: {
+          distanceM: 8012,
+          avgHr: 145,
+          maxHr: 172,
+          zones: { seconds: [0, 300, 1200, 900, 60], estimatedMaxHr: 183 },
+        },
       },
     ],
     deletedWorkoutIds: [],
@@ -160,16 +184,41 @@ describe.skipIf(!enabled)('health import on the dev database (spec 027 AC6, AC16
         minutes: 42,
       });
 
+      // The night, the heart values and the metrics come back as sent (spec 040).
+      const metrics = await store.listHealthMetrics(userId, yesterday, yesterday);
+      expect(metrics.days).toEqual([
+        {
+          ...request.heartDays![0],
+          platform: 'health_connect',
+          night: {
+            ...request.sleep[0]!.night,
+            startedAt: new Date(request.sleep[0]!.night!.startedAt).toISOString(),
+            endedAt: new Date(request.sleep[0]!.night!.endedAt).toISOString(),
+          },
+        },
+      ]);
+      expect(metrics.workouts).toEqual([
+        {
+          ...request.workouts[0]!.metrics,
+          workoutId: run!.id,
+          localDate: yesterday,
+          platform: 'health_connect',
+        },
+      ]);
+
       const before = await store.exportUser(userId);
       const second = await sync(userId, request);
       expect(second?.plan.sleep.insert).toEqual([]);
       expect(second?.plan.sleep.update).toEqual([]);
       expect(second?.plan.weights.upsert).toEqual([]);
       expect(second?.plan.workouts.insert).toEqual([]);
+      expect(second?.plan.days).toEqual([]);
+      expect(second?.plan.metrics).toEqual({ delete: [], set: [] });
       const after = await store.exportUser(userId);
       expect(after.weights).toEqual(before.weights);
       expect(after.checkins).toEqual(before.checkins);
       expect(after.workouts).toEqual(before.workouts);
+      expect(after.healthMetrics).toEqual(metrics);
       expect(after.workouts.map((w) => w.externalId)).toEqual(['hc-run-1']);
 
       // Imported rows keep no streak and leave the user room for their own 10 (D18, D21).
@@ -204,6 +253,7 @@ describe.skipIf(!enabled)('health import on the dev database (spec 027 AC6, AC16
         deletedWorkoutIds: ['hc-run-1'],
       });
       expect(gone?.plan.workouts.delete.map((d) => d.externalId)).toEqual(['hc-run-1']);
+      expect(gone?.plan.metrics.delete.map((d) => d.externalId)).toEqual(['hc-run-1']);
       expect(await store.listWorkouts(userId, yesterday, yesterday)).toEqual([]);
       // The tombstone keeps the store id: the next sync does not bring it back (AC14).
       const again = await sync(userId, request);
@@ -212,6 +262,7 @@ describe.skipIf(!enabled)('health import on the dev database (spec 027 AC6, AC16
       const follow = latestWeightFollow(tomorrow);
       const removed = await store.deleteImportedHealth(userId, follow, now);
       expect(removed).toEqual({ sleepDays: 1, weights: 2, workouts: 0 });
+      expect((await store.exportUser(userId)).healthMetrics).toEqual({ days: [], workouts: [] });
       expect(await profileWeight(userId)).toBe(70);
       const data = await store.exportUser(userId);
       expect(data.weights.map((w) => [w.localDate, w.source])).toEqual([[TODAY, 'manual']]);

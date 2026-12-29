@@ -1,8 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { SafetyFlagSchema } from '@pt/contracts';
-import { addDays, clearImportedSleep, type StoredWorkoutForImport } from '@pt/core';
+import {
+  SafetyFlagSchema,
+  type HealthMetricsDay,
+  type HealthMetricsResponse,
+  type HealthWorkoutMetrics,
+} from '@pt/contracts';
+import {
+  addDays,
+  clearImportedSleep,
+  type StoredWorkoutForImport,
+  type StoredWorkoutMetrics,
+} from '@pt/core';
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
@@ -18,7 +29,7 @@ import {
 } from '@pt/db';
 import type { LatestWeightFollow, Store } from '../deps';
 
-const { bodyMeasurements, dailyCheckins, profiles, workouts } = schema;
+const { bodyMeasurements, dailyCheckins, healthDays, profiles, workoutMetrics, workouts } = schema;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type ProfileRow = typeof profiles.$inferSelect;
@@ -32,13 +43,118 @@ export type FollowLatestWeight = (
   at: Date,
 ) => Promise<unknown>;
 
+type Reader = Pick<Db, 'select'>;
+
+const toHealthDay = (row: typeof healthDays.$inferSelect): HealthMetricsDay => ({
+  localDate: row.localDate,
+  platform: row.platform,
+  night:
+    row.sleepStartedAt && row.sleepEndedAt
+      ? {
+          startedAt: row.sleepStartedAt.toISOString(),
+          endedAt: row.sleepEndedAt.toISOString(),
+          // The five come together (`health_days_phases`).
+          phases:
+            row.lightMinutes === null
+              ? null
+              : {
+                  lightMinutes: row.lightMinutes,
+                  deepMinutes: row.deepMinutes!,
+                  remMinutes: row.remMinutes!,
+                  awakeMinutes: row.awakeMinutes!,
+                  awakenings: row.awakenings!,
+                },
+        }
+      : null,
+  restingHr: row.restingHr,
+  hrv:
+    row.hrvMs !== null && row.hrvMethod
+      ? { ms: Math.round(row.hrvMs * 10) / 10, method: row.hrvMethod }
+      : null,
+});
+
+const fromHealthDay = (day: HealthMetricsDay) => ({
+  platform: day.platform,
+  sleepStartedAt: day.night ? new Date(day.night.startedAt) : null,
+  sleepEndedAt: day.night ? new Date(day.night.endedAt) : null,
+  lightMinutes: day.night?.phases?.lightMinutes ?? null,
+  deepMinutes: day.night?.phases?.deepMinutes ?? null,
+  remMinutes: day.night?.phases?.remMinutes ?? null,
+  awakeMinutes: day.night?.phases?.awakeMinutes ?? null,
+  awakenings: day.night?.phases?.awakenings ?? null,
+  restingHr: day.restingHr,
+  hrvMs: day.hrv?.ms ?? null,
+  hrvMethod: day.hrv?.method ?? null,
+});
+
+const toMetrics = (row: typeof workoutMetrics.$inferSelect): HealthWorkoutMetrics => ({
+  distanceM: row.distanceM,
+  avgHr: row.avgHr,
+  maxHr: row.maxHr,
+  zones:
+    row.zoneSeconds && row.zoneMaxHr !== null
+      ? { seconds: row.zoneSeconds, estimatedMaxHr: row.zoneMaxHr }
+      : null,
+});
+
+const fromMetrics = (metrics: HealthWorkoutMetrics) => ({
+  distanceM: metrics.distanceM,
+  avgHr: metrics.avgHr,
+  maxHr: metrics.maxHr,
+  zoneSeconds: metrics.zones?.seconds ?? null,
+  zoneMaxHr: metrics.zones?.estimatedMaxHr ?? null,
+});
+
+/** The nights, heart values and metrics of the live workouts (spec 040), oldest first; no range: all. */
+export async function readHealthMetrics(
+  db: Reader,
+  userId: string,
+  range?: { from: string; to: string },
+): Promise<HealthMetricsResponse> {
+  const [days, metrics] = await Promise.all([
+    db
+      .select()
+      .from(healthDays)
+      .where(
+        and(
+          eq(healthDays.userId, userId),
+          range && gte(healthDays.localDate, range.from),
+          range && lte(healthDays.localDate, range.to),
+        ),
+      )
+      .orderBy(asc(healthDays.localDate)),
+    db
+      .select({ metrics: workoutMetrics, localDate: workouts.localDate })
+      .from(workoutMetrics)
+      .innerJoin(workouts, eq(workouts.id, workoutMetrics.workoutId))
+      .where(
+        and(
+          eq(workoutMetrics.userId, userId),
+          isNull(workouts.deletedAt),
+          range && gte(workouts.localDate, range.from),
+          range && lte(workouts.localDate, range.to),
+        ),
+      )
+      .orderBy(asc(workouts.startedAt)),
+  ]);
+  return {
+    days: days.map(toHealthDay),
+    workouts: metrics.map((row) => ({
+      ...toMetrics(row.metrics),
+      workoutId: row.metrics.workoutId,
+      localDate: row.localDate,
+      platform: row.metrics.platform,
+    })),
+  };
+}
+
 const sortedDays = (days: readonly string[]) => [...new Set(days)].sort();
 
 /** The health import of spec 027: one transaction per sync, rules in `planHealthImport` of @pt/core. */
 export function createHealthStore(
   db: Db,
   followLatestWeight: FollowLatestWeight,
-): Pick<Store, 'importHealth' | 'deleteImportedHealth'> {
+): Pick<Store, 'importHealth' | 'deleteImportedHealth' | 'listHealthMetrics'> {
   const lockProfile = async (tx: Tx, userId: string) => {
     // The row lock serialises the writes of one user (two syncs, a sync and a weight).
     const [profile] = await tx.select().from(profiles).where(eq(profiles.id, userId)).for('update');
@@ -46,12 +162,17 @@ export function createHealthStore(
   };
 
   return {
+    listHealthMetrics: (userId, from, to) => readHealthMetrics(db, userId, { from, to }),
+
     async importHealth(userId, request, plan, follow, at) {
       return db.transaction(async (tx) => {
         const profile = await lockProfile(tx, userId);
         if (!profile) return null;
 
-        const sleepDays = sortedDays(request.sleep.map((d) => d.localDate));
+        // The check-ins of the heart days too: a deleted one keeps its day empty (spec 040 AC7).
+        const metricDays = sortedDays(
+          [...request.sleep, ...(request.heartDays ?? [])].map((d) => d.localDate),
+        );
         const weightDays = sortedDays(request.weights.map((d) => d.localDate));
         const workoutDays = sortedDays(request.workouts.map((w) => w.localDate));
         const storeIds = [
@@ -77,8 +198,8 @@ export function createHealthStore(
           );
         }
 
-        const [checkins, weights, before, workoutList] = await Promise.all([
-          sleepDays.length === 0
+        const [checkins, storedDays, weights, before, workoutList] = await Promise.all([
+          metricDays.length === 0
             ? []
             : tx
                 .select()
@@ -86,8 +207,16 @@ export function createHealthStore(
                 .where(
                   and(
                     eq(dailyCheckins.userId, userId),
-                    inArray(dailyCheckins.localDate, sleepDays),
+                    inArray(dailyCheckins.localDate, metricDays),
                   ),
+                ),
+          metricDays.length === 0
+            ? []
+            : tx
+                .select()
+                .from(healthDays)
+                .where(
+                  and(eq(healthDays.userId, userId), inArray(healthDays.localDate, metricDays)),
                 ),
           weightDays.length === 0
             ? []
@@ -132,7 +261,34 @@ export function createHealthStore(
                 .where(and(eq(workouts.userId, userId), or(...workoutRows))),
         ]);
 
+        const workoutIds = workoutList.map((w) => w.id);
+        const metricRows: SQL[] = [];
+        if (workoutIds.length > 0) metricRows.push(inArray(workoutMetrics.workoutId, workoutIds));
+        if (storeIds.length > 0) {
+          metricRows.push(
+            and(
+              eq(workoutMetrics.platform, request.platform),
+              inArray(workoutMetrics.externalId, storeIds),
+            )!,
+          );
+        }
+        const metricList =
+          metricRows.length === 0
+            ? []
+            : await tx
+                .select()
+                .from(workoutMetrics)
+                .where(and(eq(workoutMetrics.userId, userId), or(...metricRows)));
+
         const written = plan({
+          birthDate: profile.birthDate,
+          days: storedDays.map(toHealthDay),
+          metrics: metricList.map((row): StoredWorkoutMetrics => ({
+            ...toMetrics(row),
+            workoutId: row.workoutId,
+            platform: row.platform,
+            externalId: row.externalId,
+          })),
           safetyFlags: profile.safetyFlags.flatMap((v) => {
             const flag = SafetyFlagSchema.safeParse(v);
             return flag.success ? [flag.data] : [];
@@ -207,8 +363,9 @@ export function createHealthStore(
               setWhere: eq(bodyMeasurements.source, 'health_import'),
             });
         }
+        const newIds = new Map<string | null, string>();
         if (written.workouts.insert.length > 0) {
-          await tx
+          const inserted = await tx
             .insert(workouts)
             .values(
               written.workouts.insert.map((w) => ({
@@ -229,7 +386,9 @@ export function createHealthStore(
               })),
             )
             // Another sync that imported the same store id first keeps it (AC14).
-            .onConflictDoNothing();
+            .onConflictDoNothing()
+            .returning({ id: workouts.id, externalId: workouts.externalId });
+          for (const row of inserted) newIds.set(row.externalId, row.id);
         }
         const deleted = written.workouts.delete.map((d) => d.id);
         if (deleted.length > 0) {
@@ -245,6 +404,38 @@ export function createHealthStore(
                 isNull(workouts.deletedAt),
               ),
             );
+        }
+
+        for (const day of written.days) {
+          const values = fromHealthDay(day);
+          await tx
+            .insert(healthDays)
+            .values({ userId, localDate: day.localDate, ...values })
+            .onConflictDoUpdate({
+              target: [healthDays.userId, healthDays.localDate],
+              set: { ...values, updatedAt: at },
+            });
+        }
+        // Deletes first: a store id may move from one workout to another.
+        const cleared = written.metrics.delete.map((m) => m.workoutId);
+        if (cleared.length > 0) {
+          await tx
+            .delete(workoutMetrics)
+            .where(
+              and(eq(workoutMetrics.userId, userId), inArray(workoutMetrics.workoutId, cleared)),
+            );
+        }
+        for (const { workoutId, insertedFrom, externalId, ...metrics } of written.metrics.set) {
+          const id = workoutId ?? newIds.get(insertedFrom);
+          if (!id) continue;
+          const values = { platform: request.platform, externalId, ...fromMetrics(metrics) };
+          await tx
+            .insert(workoutMetrics)
+            .values({ workoutId: id, userId, ...values })
+            .onConflictDoUpdate({
+              target: workoutMetrics.workoutId,
+              set: { ...values, updatedAt: at },
+            });
         }
 
         if (written.weights.upsert.length > 0) {
@@ -287,6 +478,10 @@ export function createHealthStore(
               .set({ ...change, updatedAt: at })
               .where(day);
         }
+
+        // Every value the watch gave, also on workouts the user edited or logged (spec 040 AC19).
+        await tx.delete(healthDays).where(eq(healthDays.userId, userId));
+        await tx.delete(workoutMetrics).where(eq(workoutMetrics.userId, userId));
 
         // Tombstones too (D7); a workout the user edited is theirs (`activity`) and stays.
         const removed = await tx

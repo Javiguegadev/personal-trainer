@@ -212,6 +212,8 @@ export function createReviewStore(
         .update(dailyCheckins)
         .set({ deletedAt: at, recordedAt: at })
         .where(and(eq(dailyCheckins.userId, userId), isNull(dailyCheckins.deletedAt)));
+      // Their nights and heart values too (spec 040 AC7).
+      await db.delete(schema.healthDays).where(eq(schema.healthDays.userId, userId));
     },
   };
 }

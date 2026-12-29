@@ -33,7 +33,7 @@ import { createInsightStore, exportWeeklyInsights } from './insight-store';
 import { createReviewStore, exportWeeklyReviews } from './review-store';
 import { createCommunityStore, exportCommunity } from './community-store';
 import { createDishStore } from './dish-store';
-import { createHealthStore } from './health-store';
+import { createHealthStore, readHealthMetrics } from './health-store';
 import { createFoodStore, exportFoodLog } from './food-store';
 import { createPlanStore, exportPlan } from './plan-store';
 import { createProStore, exportProfessionals } from './pro-store';
@@ -739,7 +739,7 @@ export function createDrizzleStore(db: Db): Store {
         ...(await exportFoodLog(db, userId)),
         ...(await exportTrainingLog(db, userId)),
         checkins: await exportCheckins(db, userId),
-        healthMetrics: { days: [], workouts: [] },
+        healthMetrics: await readHealthMetrics(db, userId),
         ...(await exportWater(db, userId)),
         strengthComparison: await exportStrengthComparison(db, userId),
         community: await exportCommunity(db, userId),

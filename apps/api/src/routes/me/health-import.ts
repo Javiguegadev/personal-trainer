@@ -5,12 +5,14 @@ import {
   HealthImportedDeleteResponseSchema,
   HealthImportRequestSchema,
   HealthImportResponseSchema,
+  HealthMetricsQuerySchema,
+  HealthMetricsResponseSchema,
 } from '@pt/contracts';
 import { checkClientDates, checkHealthImport } from '@pt/core';
 import type { Deps } from '../../deps';
 import { apiError, createRouter } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
-import { deleteImportedHealth, importHealth } from '../../services/health-import';
+import { deleteImportedHealth, getHealthMetrics, importHealth } from '../../services/health-import';
 
 const error = (description: string) => ({
   description,
@@ -45,6 +47,23 @@ export function healthImportRoutes(deps: Deps) {
     },
   });
 
+  const getMetrics = createRoute({
+    method: 'get',
+    path: '/me/health/metrics',
+    tags: ['health'],
+    middleware: [auth, consent] as const,
+    request: { query: HealthMetricsQuerySchema },
+    responses: {
+      200: {
+        description: 'The nights, heart values and workout metrics read from the health app',
+        content: { 'application/json': { schema: HealthMetricsResponseSchema } },
+      },
+      400: error('Invalid or too long range, or no profile yet'),
+      401: error('Unauthenticated'),
+      403: error('Not invited, or consent required'),
+    },
+  });
+
   const deleteImported = createRoute({
     method: 'delete',
     path: '/me/health/imported',
@@ -68,6 +87,11 @@ export function healthImportRoutes(deps: Deps) {
       const invalid = checkHealthImport(body, deps.now());
       if (invalid) return apiError(c, 400, 'validation_error', invalid);
       const result = await importHealth(deps, c.var.user.userId, body);
+      if (!result) return apiError(c, 400, 'validation_error', { profile: 'required' });
+      return c.json(result, 200);
+    })
+    .openapi(getMetrics, async (c) => {
+      const result = await getHealthMetrics(deps, c.var.user.userId, c.req.valid('query'));
       if (!result) return apiError(c, 400, 'validation_error', { profile: 'required' });
       return c.json(result, 200);
     })
