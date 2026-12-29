@@ -5,6 +5,7 @@ import {
   ExportResponseSchema,
   HealthImportedDeleteResponseSchema,
   HealthImportResponseSchema,
+  HealthMetricsResponseSchema,
   MeResponseSchema,
   WeightListResponseSchema,
   WeightSaveResponseSchema,
@@ -89,6 +90,7 @@ const checkinBody = (overrides: Record<string, unknown> = {}) => ({
 
 const ROUTES = [
   ['POST', '/me/health/import', request()],
+  ['GET', `/me/health/metrics?from=${TODAY}&to=${TODAY}`, undefined],
   ['DELETE', `/me/health/imported?today=${TODAY}`, undefined],
 ] as const;
 
@@ -647,5 +649,136 @@ describe('domain review fixes (D17, D18, D21)', () => {
       stress: 'normal',
       source: 'manual',
     });
+  });
+});
+
+describe('nights, heart values and workout metrics (spec 040)', () => {
+  beforeEach(() => onboard());
+
+  const night = {
+    startedAt: '2026-11-10T22:40:00.000Z',
+    endedAt: '2026-11-11T06:00:00.000Z',
+    phases: {
+      lightMinutes: 240,
+      deepMinutes: 60,
+      remMinutes: 100,
+      awakeMinutes: 12,
+      awakenings: 1,
+    },
+  };
+  const sleep = [{ localDate: TODAY, minutes: 400, endedAt: night.endedAt, night }];
+  const heartDays = [
+    { localDate: TODAY, restingHr: 52, hrv: { ms: 48.3, method: 'sdnn' as const } },
+  ];
+  const metrics = {
+    distanceM: 8000,
+    avgHr: 145,
+    maxHr: 172,
+    zones: { seconds: [0, 300, 1200, 900, 60], estimatedMaxHr: 184 },
+  };
+  const full = () => request({ sleep, heartDays, workouts: [workout({ metrics })] });
+  const read = async (app = t) =>
+    HealthMetricsResponseSchema.parse(
+      await (await app.call('GET', `/me/health/metrics?from=2026-11-01&to=${TODAY}`)).json(),
+    );
+  const withFlag = (flag: 'ed_soft_stop' | 'pregnancy') => {
+    t.store.rows(USER_ID).profile!.safetyFlags = [flag];
+  };
+
+  it('stores them once and gives them back; 0.3.0 sends none and still imports (AC20)', async () => {
+    const first = await sync(full());
+    expect(first.metrics).toEqual({ days: [TODAY], workouts: ['hk-run-1'] });
+    const [run] = await workouts();
+    expect(await read()).toEqual({
+      days: [{ ...heartDays[0], platform: 'apple_health', night }],
+      workouts: [
+        { ...metrics, workoutId: run!.id, localDate: '2026-11-09', platform: 'apple_health' },
+      ],
+    });
+    expect((await sync(full())).metrics).toEqual({ days: [], workouts: [] });
+    const old = await sync(
+      request({
+        workouts: [
+          workout({
+            externalId: 'hk-2',
+            startedAt: '2026-11-08T07:00:00.000Z',
+            localDate: '2026-11-08',
+          }),
+        ],
+      }),
+    );
+    expect(old.workouts.written).toEqual(['hk-2']);
+    expect((await read()).workouts).toHaveLength(1);
+  });
+
+  it('refuses a range over 92 days or backwards', async () => {
+    for (const range of ['from=2026-08-01&to=2026-11-11', 'from=2026-11-11&to=2026-11-10'])
+      expect((await t.call('GET', `/me/health/metrics?${range}`)).status).toBe(400);
+  });
+
+  it('keeps them out of the check-ins and the training log (ADR 010)', async () => {
+    await sync(full());
+    const text = JSON.stringify([await checkins(), await workouts()]);
+    expect(text).not.toMatch(/restingHr|hrv|avgHr|maxHr|zones|distanceM|phases/);
+  });
+
+  it('keeps a typed sleep and the night beside it; deleting the check-in deletes it (AC7)', async () => {
+    await t.call('PUT', `/me/checkins/${TODAY}`, checkinBody());
+    await sync(full());
+    expect((await checkins())[0]!.sleepMinutes).toBe(420);
+    expect((await read()).days[0]!.night).toEqual(night);
+    await t.call(
+      'DELETE',
+      `/me/checkins/${TODAY}?recordedAt=${encodeURIComponent(at(300))}&today=${TODAY}`,
+    );
+    expect((await read()).days).toEqual([]);
+    expect((await sync(full())).metrics.days).toEqual([]);
+  });
+
+  it('ignores the heart values and the distance with ed_soft_stop, and hides the stored ones (AC20)', async () => {
+    await sync(full());
+    withFlag('ed_soft_stop');
+    const hidden = await read();
+    expect(hidden.days).toEqual([
+      { localDate: TODAY, platform: 'apple_health', night, restingHr: null, hrv: null },
+    ]);
+    expect(hidden.workouts).toEqual([]);
+    const next = request({ heartDays: [{ ...heartDays[0]!, restingHr: 70 }] });
+    expect((await sync(next)).metrics.days).toEqual([]);
+  });
+
+  it('shows no zones in a pregnancy', async () => {
+    await sync(full());
+    withFlag('pregnancy');
+    expect((await read()).workouts[0]).toMatchObject({ avgHr: 145, zones: null });
+  });
+
+  it('exports them, and "Borrar los datos importados" removes them from edited workouts too (AC18, AC19)', async () => {
+    await sync(full());
+    const [run] = await workouts();
+    const { id, ...rest } = run!;
+    const edited = await t.call('PUT', `/me/workouts/${id}`, {
+      ...rest,
+      inputMethod: 'activity',
+      sessionRpe: 6,
+      recordedAt: at(400),
+      today: TODAY,
+    });
+    expect(edited.status).toBe(200);
+    expect((await read()).workouts).toHaveLength(1);
+    const data = ExportResponseSchema.parse(await (await t.call('GET', '/me/export')).json());
+    expect(data.healthMetrics.days).toHaveLength(1);
+    expect(data.healthMetrics.workouts).toHaveLength(1);
+    await t.call('DELETE', `/me/health/imported?today=${TODAY}`);
+    expect(await read()).toEqual({ days: [], workouts: [] });
+    expect((await workouts()).map((w) => w.id)).toEqual([id]);
+  });
+
+  it('forgets the metrics of a workout the user deletes', async () => {
+    await sync(full());
+    const [run] = await workouts();
+    await t.call('DELETE', `/me/workouts/${run!.id}?recordedAt=${encodeURIComponent(at(400))}`);
+    expect((await read()).workouts).toEqual([]);
+    expect((await sync(full())).metrics.workouts).toEqual([]);
   });
 });

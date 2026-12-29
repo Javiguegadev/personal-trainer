@@ -2,9 +2,11 @@ import {
   HEALTH_IMPORT_LIMITS,
   type HealthImportRequest,
   type HealthPlatform,
+  type HrvMethod,
   type HealthWorkout,
 } from '@pt/contracts';
-import { mainSleepByDay, type HealthDayClock, type HealthSleepSample } from './sleep';
+import { heartDays, type HealthReading } from './heart';
+import { mainNightsByDay, type HealthDayClock, type HealthSleepSample } from './sleep';
 import { dailyWeights, type HealthWeightSample } from './weight';
 import { toHealthWorkout, type HealthWorkoutNameKey, type RawHealthWorkout } from './workouts';
 
@@ -13,6 +15,11 @@ export interface HealthStoreRead {
   sleep: readonly HealthSleepSample[];
   weights: readonly HealthWeightSample[] | null;
   workouts: readonly RawHealthWorkout[];
+  /** Resting heart rate and variability; left out when heart data is not read (spec 040 AC1). */
+  heart?: {
+    resting: readonly HealthReading[];
+    hrv: { method: HrvMethod; readings: readonly HealthReading[] };
+  };
 }
 
 const validId = (id: string) => id.length > 0 && id.length <= HEALTH_IMPORT_LIMITS.externalIdMax;
@@ -39,11 +46,24 @@ export function buildHealthImportRequests(input: {
   recordedAt: string;
   clock: HealthDayClock;
   nameOf: (key: HealthWorkoutNameKey) => string;
+  /** `zoneMaxHeartRate` of the user (spec 040 AC11). */
+  maxHr?: number | null;
 }): HealthImportRequest[] {
   const { firstDay, today } = input;
   const inRange = (day: string) => firstDay !== null && day >= firstDay && day <= today;
 
-  const sleep = mainSleepByDay(input.read.sleep, input.clock).filter((d) => inRange(d.localDate));
+  const nights = mainNightsByDay(input.read.sleep, input.clock).filter((d) => inRange(d.localDate));
+  const sleep = nights.map(({ localDate, minutes, endedAt, night }) => ({
+    localDate,
+    minutes,
+    endedAt,
+    night,
+  }));
+  const heart = input.read.heart
+    ? heartDays({ ...input.read.heart, nights, clock: input.clock }).filter((d) =>
+        inRange(d.localDate),
+      )
+    : [];
   const weights = input.read.weights
     ? dailyWeights(input.read.weights, input.clock).filter((d) => inRange(d.localDate))
     : [];
@@ -51,7 +71,13 @@ export function buildHealthImportRequests(input: {
   const byId = new Map<string, HealthWorkout>();
   for (const raw of input.read.workouts) {
     if (!validId(raw.externalId) || byId.has(raw.externalId)) continue;
-    const workout = toHealthWorkout(input.platform, raw, input.clock, input.nameOf);
+    const workout = toHealthWorkout(
+      input.platform,
+      raw,
+      input.clock,
+      input.nameOf,
+      input.maxHr ?? null,
+    );
     if (workout && inRange(workout.localDate)) byId.set(raw.externalId, workout);
   }
   const workouts = [...byId.values()].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
@@ -64,7 +90,8 @@ export function buildHealthImportRequests(input: {
   const workoutChunks = chunks(workouts, HEALTH_IMPORT_LIMITS.workoutsMax);
   const deletedChunks = chunks(deleted, HEALTH_IMPORT_LIMITS.deletedWorkoutIdsMax);
   const count = Math.max(workoutChunks.length, deletedChunks.length, 1);
-  if (sleep.length + weights.length + workouts.length + deleted.length === 0) return [];
+  if (sleep.length + weights.length + workouts.length + deleted.length + heart.length === 0)
+    return [];
 
   return Array.from({ length: count }, (_, i) => ({
     platform: input.platform,
@@ -72,6 +99,7 @@ export function buildHealthImportRequests(input: {
     weights: i === 0 ? weights : [],
     workouts: workoutChunks[i] ?? [],
     deletedWorkoutIds: deletedChunks[i] ?? [],
+    ...(i === 0 && heart.length > 0 ? { heartDays: heart } : {}),
     recordedAt: input.recordedAt,
     today,
   }));

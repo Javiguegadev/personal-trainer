@@ -15,7 +15,12 @@ import {
 import { healthSummaryCounts } from '@pt/core';
 import { useSyncExternalStore } from 'react';
 import { storage } from '../storage';
-import type { HealthAnchors } from './types';
+import {
+  HEALTH_PERMISSIONS,
+  type HealthAnchors,
+  type HealthPermission,
+  type HealthReadTypes,
+} from './types';
 
 export interface HealthCounts {
   nights: number;
@@ -28,6 +33,13 @@ export interface HealthDeviceState {
   platform: HealthPlatform | null;
   /** Whether weight was asked for: never under `ed_soft_stop` (AC3). */
   weightRead: boolean;
+  /** Whether the heart data and the distance were asked for (spec 040 AC2): not before 0.4.0. */
+  heartRead: boolean;
+  distanceRead: boolean;
+  /** Health Connect: the permissions given at any time, so only one of them can be "retirado" (AC3). */
+  granted: HealthPermission[];
+  /** "Ahora no" on the "Ahora también podemos leer…" card of Today: for good (spec 040 AC2). */
+  moreDismissed: boolean;
   /** Null means the next sync reads the 28 days (D7, AC4). */
   anchors: HealthAnchors | null;
   lastSyncAt: string | null;
@@ -46,9 +58,12 @@ export interface HealthDeviceState {
 }
 
 const KEY_PREFIX = 'pt.health.v1.';
-const EMPTY: HealthDeviceState = {
-  platform: null,
+/** What a connection starts from, and what "Desconectar" leaves. */
+const NOT_READ = {
   weightRead: false,
+  heartRead: false,
+  distanceRead: false,
+  granted: [],
   anchors: null,
   lastSyncAt: null,
   lastFullAt: null,
@@ -57,6 +72,11 @@ const EMPTY: HealthDeviceState = {
   countsFor: null,
   permissionRemoved: false,
   held: [],
+} satisfies Partial<HealthDeviceState>;
+const EMPTY: HealthDeviceState = {
+  platform: null,
+  ...NOT_READ,
+  moreDismissed: false,
   discarded: [],
 };
 
@@ -101,6 +121,12 @@ function parse(text: string | null): HealthDeviceState {
     return {
       platform: platform.success ? platform.data : null,
       weightRead: raw.weightRead === true,
+      heartRead: raw.heartRead === true,
+      distanceRead: raw.distanceRead === true,
+      granted: Array.isArray(raw.granted)
+        ? HEALTH_PERMISSIONS.filter((p) => (raw.granted as unknown[]).includes(p))
+        : [],
+      moreDismissed: raw.moreDismissed === true,
       anchors: parseAnchors(raw.anchors),
       lastSyncAt: isTime(raw.lastSyncAt) ? raw.lastSyncAt : null,
       lastFullAt: isTime(raw.lastFullAt) ? raw.lastFullAt : null,
@@ -146,35 +172,19 @@ export function updateHealthState(change: Partial<HealthDeviceState>): void {
 /**
  * "Conectar" (AC3): a new connection reads the 28 days. The discarded weights stay discarded (D4).
  */
-export function connectHealthState(platform: HealthPlatform, weightRead: boolean): void {
+export function connectHealthState(platform: HealthPlatform, types: HealthReadTypes): void {
   updateHealthState({
+    ...NOT_READ,
     platform,
-    weightRead,
-    anchors: null,
-    lastSyncAt: null,
-    lastFullAt: null,
-    lastFound: null,
-    lastCounts: null,
-    countsFor: null,
-    permissionRemoved: false,
-    held: [],
+    weightRead: types.weight,
+    heartRead: types.heart,
+    distanceRead: types.distance,
   });
 }
 
 /** "Desconectar" (AC6): no more reads, the anchors go; what was imported stays on the server. */
 export function disconnectHealthState(): void {
-  updateHealthState({
-    platform: null,
-    weightRead: false,
-    anchors: null,
-    lastSyncAt: null,
-    lastFullAt: null,
-    lastFound: null,
-    lastCounts: null,
-    countsFor: null,
-    permissionRemoved: false,
-    held: [],
-  });
+  updateHealthState({ ...NOT_READ, platform: null });
 }
 
 /** "Añadir" saved a held weight, or "Descartar" set it aside for good (AC11, D4). */

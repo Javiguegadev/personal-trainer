@@ -1,5 +1,5 @@
 import type { HealthPlatform } from '@pt/contracts';
-import type { HealthStoreRead } from '@pt/core';
+import type { HealthReadTypes, HealthStoreRead } from '@pt/core';
 
 /**
  * Apple Health or Health Connect as the app reads it (spec 027). Each platform has its source
@@ -14,10 +14,29 @@ import type { HealthStoreRead } from '@pt/core';
  */
 export type HealthAvailability = 'available' | 'unavailable' | 'provider_missing';
 
-/** What is read: weight never under `ed_soft_stop` (AC3, AC10). Sleep and workouts always. */
-export interface HealthReadTypes {
-  weight: boolean;
-}
+/** What is read, decided by `healthReadTypes` in `@pt/core`. Sleep and workouts always. */
+export type { HealthReadTypes };
+
+/** Each permission of the stores, by our name. */
+export const HEALTH_PERMISSIONS = [
+  'sleep',
+  'workouts',
+  'weight',
+  'restingHr',
+  'hrv',
+  'heartRate',
+  'distance',
+] as const;
+export type HealthPermission = (typeof HEALTH_PERMISSIONS)[number];
+
+/** The permissions that reading `types` needs. */
+export const permissionsFor = (types: HealthReadTypes): HealthPermission[] => [
+  'sleep',
+  'workouts',
+  ...(types.weight ? (['weight'] as const) : []),
+  ...(types.heart ? (['restingHr', 'hrv', 'heartRate'] as const) : []),
+  ...(types.distance ? (['distance'] as const) : []),
+];
 
 /**
  * Where the store's change feeds stand (HealthKit anchors per type, Health Connect's changes token).
@@ -27,18 +46,21 @@ export type HealthAnchors = Readonly<Record<string, string>>;
 
 /** What changed in the store since the anchors. */
 export interface HealthChanges {
-  /** The time that dates each changed sample: a sleep's end, a weight's reading, a workout's start. */
+  /**
+   * The time that dates each changed sample: a sleep's end, a weight's or a heart value's reading, a
+   * workout's start. The heart rate inside workouts is not followed: it is read with each workout.
+   */
   touched: string[];
   /** Store ids of workouts the store deleted (AC16). */
   deletedWorkoutIds: string[];
   anchors: HealthAnchors;
 }
 
-/**
- * Android tells which permissions are granted: `removed` once one asked for was taken away (AC5).
- * HealthKit never says whether reading was refused: `unknown`.
- */
-export type HealthPermissionStatus = 'granted' | 'removed' | 'unknown';
+export interface HealthRange {
+  from: string;
+  to: string;
+  metricsFrom: string;
+}
 
 export interface HealthStore {
   platform: HealthPlatform;
@@ -48,13 +70,17 @@ export interface HealthStore {
    * was granted (Android only; HealthKit does not tell).
    */
   requestPermissions(types: HealthReadTypes): Promise<boolean>;
-  permissionStatus(types: HealthReadTypes): Promise<HealthPermissionStatus>;
+  /** The permissions the user gives now; null on HealthKit, which never says what was refused. */
+  granted(): Promise<HealthPermission[] | null>;
   /** Opens the change feeds at this moment, before a full read, so nothing written meanwhile is lost. */
   startChanges(types: HealthReadTypes): Promise<HealthAnchors>;
   /** What changed since `anchors`, or null when an anchor was lost or a token expired (AC4). */
   changes(anchors: HealthAnchors, types: HealthReadTypes): Promise<HealthChanges | null>;
-  /** Every sample from `from` to `to`; the types without permission come back empty. */
-  read(range: { from: string; to: string }, types: HealthReadTypes): Promise<HealthStoreRead>;
+  /**
+   * Every sample from `from` to `to`; the types without permission come back empty. The workouts that
+   * started from `metricsFrom` bring their heart rate and distance (spec 040).
+   */
+  read(range: HealthRange, types: HealthReadTypes): Promise<HealthStoreRead>;
   /** "Desconectar" (AC6): Health Connect lets the app give its permissions back; HealthKit does not. */
   revoke(): Promise<void>;
   /** Health Connect, or the Salud app on iOS (an app cannot open its own page in Salud). */

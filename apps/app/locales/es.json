@@ -1,10 +1,10 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Personal Trainer usa la cámara para leer el código de barras y la etiqueta nutricional de un producto.",
-    "NSPhotoLibraryUsageDescription": "Personal Trainer abre tus fotos solo cuando eliges la imagen de una etiqueta.",
+    "NSCameraUsageDescription": "Personal Trainer usa la cámara para leer un plato, un código de barras o la etiqueta nutricional de un producto.",
+    "NSPhotoLibraryUsageDescription": "Personal Trainer abre tus fotos solo cuando eliges la imagen de un plato o de una etiqueta.",
     "NSMicrophoneUsageDescription": "Personal Trainer usa el micrófono solo mientras dictas, para escribir lo que dices.",
     "NSSpeechRecognitionUsageDescription": "Personal Trainer convierte tu voz en texto en tu móvil; el audio no se envía ni se guarda.",
-    "NSHealthShareUsageDescription": "Personal Trainer lee tu sueño, tu peso y tus entrenamientos de Salud para rellenar tu check-in, tu registro de peso y tu semana. Nunca escribe en Salud ni lee nada más.",
+    "NSHealthShareUsageDescription": "Personal Trainer lee de Salud tu sueño, tu peso, tus entrenamientos con su distancia y sus pulsaciones, tu pulso en reposo y tu variabilidad, para rellenar tu diario y enseñártelos. Nunca escribe en Salud ni lee nada más.",
     "NSHealthUpdateUsageDescription": "Personal Trainer solo lee de Salud y nunca escribe en ella. Apple exige este texto porque la librería de Salud que usa también permite escribir."
   }
 }

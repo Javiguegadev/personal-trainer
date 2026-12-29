@@ -2,13 +2,22 @@ import type { HealthPlatform } from '@pt/contracts';
 import {
   healthConnectOriginName,
   healthConnectSleepSamples,
+  type HealthReading,
   type HealthStoreRead,
   type RawHealthWorkout,
 } from '@pt/core';
 import { Linking, TurboModuleRegistry } from 'react-native';
 import type * as HealthConnectModule from 'react-native-health-connect';
 import type { Permission, RecordType } from 'react-native-health-connect';
-import type { HealthAnchors, HealthChanges, HealthReadTypes, HealthStore } from './types';
+import {
+  HEALTH_PERMISSIONS,
+  permissionsFor,
+  type HealthAnchors,
+  type HealthChanges,
+  type HealthPermission,
+  type HealthReadTypes,
+  type HealthStore,
+} from './types';
 
 /**
  * Health Connect on Android (`react-native-health-connect`, spec 027), read only. The package looks
@@ -49,22 +58,41 @@ async function client(): Promise<HealthConnect> {
   return hc;
 }
 
+const RECORD_TYPES = {
+  sleep: 'SleepSession',
+  workouts: 'ExerciseSession',
+  weight: 'Weight',
+  restingHr: 'RestingHeartRate',
+  hrv: 'HeartRateVariabilityRmssd',
+  heartRate: 'HeartRate',
+  distance: 'Distance',
+} as const satisfies Record<HealthPermission, RecordType>;
+
 const askedTypes = (types: HealthReadTypes): RecordType[] =>
-  types.weight
-    ? ['SleepSession', 'Weight', 'ExerciseSession']
-    : ['SleepSession', 'ExerciseSession'];
+  permissionsFor(types).map((permission) => RECORD_TYPES[permission]);
+
+/** Written every few seconds or minutes all day long: read inside the workouts, never followed. */
+const NOT_FOLLOWED: readonly RecordType[] = ['HeartRate', 'Distance'];
 
 const readPermissions = (types: HealthReadTypes): Permission[] =>
   askedTypes(types).map((recordType) => ({ accessType: 'read', recordType }));
 
-/** The asked types the user still lets the app read. */
-async function grantedTypes(hc: HealthConnect, types: HealthReadTypes): Promise<RecordType[]> {
-  const granted = new Set(
+async function allGranted(hc: HealthConnect): Promise<Set<string>> {
+  return new Set(
     (await hc.getGrantedPermissions())
       .filter((p) => p.accessType === 'read')
       .map((p) => p.recordType),
   );
+}
+
+/** The asked types the user still lets the app read. */
+async function grantedTypes(hc: HealthConnect, types: HealthReadTypes): Promise<RecordType[]> {
+  const granted = await allGranted(hc);
   return askedTypes(types).filter((type) => granted.has(type));
+}
+
+async function followedTypes(hc: HealthConnect, types: HealthReadTypes): Promise<RecordType[]> {
+  return (await grantedTypes(hc, types)).filter((type) => !NOT_FOLLOWED.includes(type));
 }
 
 /** A changes token is for one set of types: another set needs a full read. */
@@ -87,6 +115,34 @@ async function readAll<T extends RecordType>(
     pageToken = page.pageToken || undefined;
   } while (pageToken);
   return records;
+}
+
+async function heartRateIn(
+  hc: HealthConnect,
+  range: { from: string; to: string },
+): Promise<HealthReading[]> {
+  return (await readAll(hc, 'HeartRate', range)).flatMap((record) =>
+    record.samples.map((sample) => ({
+      at: sample.time,
+      value: sample.beatsPerMinute,
+      source: record.metadata?.dataOrigin,
+    })),
+  );
+}
+
+/** The distance the workout's own app wrote during it, in metres. */
+async function distanceOf(
+  hc: HealthConnect,
+  range: { from: string; to: string },
+  origin: string | undefined,
+): Promise<number | null> {
+  if (!origin) return null;
+  const total = await hc.aggregateRecord({
+    recordType: 'Distance',
+    timeRangeFilter: { operator: 'between', startTime: range.from, endTime: range.to },
+    dataOriginFilter: [origin],
+  });
+  return total.DISTANCE?.inMeters || null;
 }
 
 const store: HealthStore = {
@@ -113,15 +169,14 @@ const store: HealthStore = {
     return granted.some((p) => p.accessType === 'read');
   },
 
-  async permissionStatus(types) {
-    const hc = await client();
-    const granted = await grantedTypes(hc, types);
-    return granted.length === askedTypes(types).length ? 'granted' : 'removed';
+  async granted() {
+    const granted = await allGranted(await client());
+    return HEALTH_PERMISSIONS.filter((permission) => granted.has(RECORD_TYPES[permission]));
   },
 
   async startChanges(types): Promise<HealthAnchors> {
     const hc = await client();
-    const recordTypes = await grantedTypes(hc, types);
+    const recordTypes = await followedTypes(hc, types);
     if (recordTypes.length === 0) return {};
     // Without a token the module asks for a new one: the feed starts now.
     const { nextChangesToken } = await hc.getChanges({ recordTypes });
@@ -131,7 +186,7 @@ const store: HealthStore = {
   async changes(anchors, types): Promise<HealthChanges | null> {
     if (!anchors.token) return null;
     const hc = await client();
-    const recordTypes = await grantedTypes(hc, types);
+    const recordTypes = await followedTypes(hc, types);
     if (typesKey(recordTypes) !== anchors.types) return null;
     const touched: string[] = [];
     const deletedWorkoutIds: string[] = [];
@@ -143,7 +198,12 @@ const store: HealthStore = {
         if (page.changesTokenExpired) return null;
         for (const { record } of page.upsertionChanges) {
           if (record.recordType === 'SleepSession') touched.push(record.endTime);
-          else if (record.recordType === 'Weight') touched.push(record.time);
+          else if (
+            record.recordType === 'Weight' ||
+            record.recordType === 'RestingHeartRate' ||
+            record.recordType === 'HeartRateVariabilityRmssd'
+          )
+            touched.push(record.time);
           else if (record.recordType === 'ExerciseSession') touched.push(record.startTime);
         }
         // A deletion does not say its type: an id that is not an imported workout changes nothing.
@@ -160,10 +220,16 @@ const store: HealthStore = {
   async read(range, types) {
     const hc = await client();
     const granted = new Set(await grantedTypes(hc, types));
-    const [sessions, weights, exercises] = await Promise.all([
+    const [sessions, weights, exercises, resting, hrv] = await Promise.all([
       granted.has('SleepSession') ? readAll(hc, 'SleepSession', range) : Promise.resolve([]),
       granted.has('Weight') ? readAll(hc, 'Weight', range) : Promise.resolve([]),
       granted.has('ExerciseSession') ? readAll(hc, 'ExerciseSession', range) : Promise.resolve([]),
+      granted.has('RestingHeartRate')
+        ? readAll(hc, 'RestingHeartRate', range)
+        : Promise.resolve([]),
+      granted.has('HeartRateVariabilityRmssd')
+        ? readAll(hc, 'HeartRateVariabilityRmssd', range)
+        : Promise.resolve([]),
     ]);
     const workouts: RawHealthWorkout[] = [];
     for (const exercise of exercises) {
@@ -177,14 +243,52 @@ const store: HealthStore = {
         // Health Connect gives no active time: start and end decide.
         minutes: null,
         originName: healthConnectOriginName(exercise.metadata?.dataOrigin),
+        ...(Date.parse(exercise.startTime) >= Date.parse(range.metricsFrom) &&
+        (granted.has('HeartRate') || granted.has('Distance'))
+          ? {
+              metrics: {
+                distanceM: granted.has('Distance')
+                  ? await distanceOf(
+                      hc,
+                      { from: exercise.startTime, to: exercise.endTime },
+                      exercise.metadata?.dataOrigin,
+                    )
+                  : null,
+                heart: granted.has('HeartRate')
+                  ? await heartRateIn(hc, { from: exercise.startTime, to: exercise.endTime })
+                  : [],
+              },
+            }
+          : {}),
       });
     }
     const read: HealthStoreRead = {
-      sleep: sessions.flatMap((session) => healthConnectSleepSamples(session)),
+      sleep: sessions.flatMap((session) =>
+        healthConnectSleepSamples(session, session.metadata?.dataOrigin),
+      ),
       weights: types.weight
         ? weights.map((w) => ({ measuredAt: w.time, kg: w.weight.inKilograms }))
         : null,
       workouts,
+      ...(types.heart
+        ? {
+            heart: {
+              resting: resting.map((r) => ({
+                at: r.time,
+                value: r.beatsPerMinute,
+                source: r.metadata?.dataOrigin,
+              })),
+              hrv: {
+                method: 'rmssd' as const,
+                readings: hrv.map((r) => ({
+                  at: r.time,
+                  value: r.heartRateVariabilityMillis,
+                  source: r.metadata?.dataOrigin,
+                })),
+              },
+            },
+          }
+        : {}),
     };
     return read;
   },

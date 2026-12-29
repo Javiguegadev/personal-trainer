@@ -22,6 +22,7 @@ const {
   updateHealthState,
 } = await import('./state');
 
+const TYPES = { weight: true, heart: false, distance: false };
 const RECORDED = '2026-12-16T08:00:00.000Z';
 const request = (recordedAt = RECORDED) => ({ recordedAt }) as HealthImportRequest;
 const held = (localDate: string, weightKg: number) => ({
@@ -34,6 +35,7 @@ const response = (change: Partial<HealthImportResponse> = {}): HealthImportRespo
   sleep: { written: [], skipped: [] },
   weights: { written: [], skipped: [], held: [] },
   workouts: { written: [], skipped: [], deleted: [] },
+  metrics: { days: [], workouts: [] },
   weightsIgnored: false,
   targetsChange: null,
   ...change,
@@ -47,7 +49,7 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
   });
 
   it('keeps one copy per user and deletes it on sign-out', () => {
-    connectHealthState('apple_health', true);
+    connectHealthState('apple_health', TYPES);
     setHealthUser('user-2');
     expect(getHealthState().platform).toBeNull();
     setHealthUser('user-1');
@@ -62,6 +64,7 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
       'pt.health.v1.user-3',
       JSON.stringify({
         platform: 'fitbit',
+        granted: ['heartRate', 'steps', 3],
         anchors: { sleep: 'a', weight: 3 },
         lastSyncAt: 'yesterday',
         lastCounts: { nights: 1, weights: -1, workouts: 0 },
@@ -73,6 +76,10 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
     expect(getHealthState()).toEqual({
       platform: null,
       weightRead: false,
+      heartRead: false,
+      distanceRead: false,
+      granted: ['heartRate'],
+      moreDismissed: false,
       anchors: null,
       lastSyncAt: null,
       lastFullAt: null,
@@ -89,7 +96,7 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
   });
 
   it('lists the held weights of an import, one per day, without the discarded ones', () => {
-    connectHealthState('apple_health', true);
+    connectHealthState('apple_health', TYPES);
     settleHeldWeight(held('2026-12-10', 80), true);
     onHealthImported(
       response({
@@ -109,7 +116,7 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
   });
 
   it('drops a held weight once its day is written, or the user adds or discards it', () => {
-    connectHealthState('apple_health', true);
+    connectHealthState('apple_health', TYPES);
     onHealthImported(
       response({
         weights: {
@@ -130,7 +137,7 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
   });
 
   it("counts what the last sync brought across its requests, not an older sync's", () => {
-    connectHealthState('health_connect', true);
+    connectHealthState('health_connect', TYPES);
     updateHealthState({ lastCounts: { nights: 0, weights: 0, workouts: 0 }, countsFor: RECORDED });
     const brought = response({
       sleep: { written: ['2026-12-15', '2026-12-16'], skipped: [] },
@@ -143,7 +150,7 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
   });
 
   it('reads the 28 days again after a refused import, and ignores answers after "Desconectar"', () => {
-    connectHealthState('apple_health', true);
+    connectHealthState('apple_health', TYPES);
     updateHealthState({ anchors: { sleep: 'a', workouts: 'b' } });
     onHealthRejected();
     expect(getHealthState().anchors).toBeNull();
@@ -159,11 +166,11 @@ describe('health device state (spec 027 AC5, AC6, AC11, D4)', () => {
   });
 
   it('starts a new connection from zero but keeps the discarded weights (D4)', () => {
-    connectHealthState('apple_health', true);
+    connectHealthState('apple_health', TYPES);
     settleHeldWeight(held('2026-12-10', 80), true);
     updateHealthState({ anchors: { sleep: 'a' }, lastSyncAt: RECORDED });
     disconnectHealthState();
-    connectHealthState('apple_health', false);
+    connectHealthState('apple_health', { ...TYPES, weight: false });
     expect(getHealthState()).toMatchObject({
       platform: 'apple_health',
       weightRead: false,

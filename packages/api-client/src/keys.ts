@@ -39,3 +39,9 @@ export const strengthKey = ['strength'] as const;
  * refetch it.
  */
 export const communityKey = ['community'] as const;
+
+/**
+ * `GET /me/health/metrics` (spec 040): the night of a day goes with its check-in and the heart rate of a
+ * workout with the workout, so those deletions refetch it.
+ */
+export const healthMetricsKey = ['health-metrics'] as const;

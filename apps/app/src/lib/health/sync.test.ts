@@ -16,7 +16,8 @@ let store: HealthStore | null = null;
 vi.mock('./source', () => ({ loadHealthStore: () => Promise.resolve(store) }));
 
 const { fakeHealthStore } = await import('./fakeHealthStore');
-const { connectHealth, disconnectHealth, runHealthSync } = await import('./sync');
+const { allowMoreHealth, connectHealth, disconnectHealth, healthMoreToAllow, runHealthSync } =
+  await import('./sync');
 const { getHealthState, setHealthUser, updateHealthState } = await import('./state');
 
 const globals = globalThis as { __ptHealthFake?: HealthFakeConfig; __ptHealth?: HealthFakeControl };
@@ -25,10 +26,13 @@ const TODAY = new Date().toISOString().slice(0, 10);
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 
 let sent: HealthImportRequest[] = [];
-const input = (hideWeight = false) => ({
+const ALL = { weight: true, heart: true, distance: true };
+const QUIET = { weight: false, heart: false, distance: false };
+const input = (allowed = ALL) => ({
   today: TODAY,
   clock: { dayStartMinute: 0, timeZone: 'UTC' },
-  hideWeight,
+  allowed,
+  maxHr: 180,
   nameOf: (key: string) => key,
   send: (request: HealthImportRequest) => {
     sent.push(request);
@@ -54,7 +58,7 @@ describe('health sync (spec 027 AC3, AC4, AC6)', () => {
     health.addSleep({ start: hoursAgo(12), end: hoursAgo(4), stage: 'asleep' });
     health.addWeight({ measuredAt: hoursAgo(3), kg: 72.4 });
     expect(await connectHealth(input())).toBe('connected');
-    expect(health.permissionRequests).toEqual([{ weight: true }]);
+    expect(health.permissionRequests).toEqual([ALL]);
     expect(health.reads).toEqual(['full']);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.sleep).toHaveLength(1);
@@ -64,11 +68,11 @@ describe('health sync (spec 027 AC3, AC4, AC6)', () => {
     expect(getHealthState().lastSyncAt).not.toBeNull();
   });
 
-  it('neither asks for nor reads weight under ed_soft_stop', async () => {
+  it('neither asks for nor reads weight, heart data or distance under ed_soft_stop', async () => {
     const health = fake();
     health.addWeight({ measuredAt: hoursAgo(3), kg: 72.4 });
-    await connectHealth(input(true));
-    expect(health.permissionRequests).toEqual([{ weight: false }]);
+    await connectHealth(input(QUIET));
+    expect(health.permissionRequests).toEqual([QUIET]);
     expect(sent).toEqual([]);
   });
 
@@ -168,5 +172,90 @@ describe('health sync (spec 027 AC3, AC4, AC6)', () => {
     fake({ platform: 'health_connect' });
     updateHealthState({ platform: 'apple_health' });
     expect(await runHealthSync({ ...input(), reason: 'refresh' })).toBe('skipped');
+  });
+});
+
+describe('nights, heart values and workout metrics (spec 040)', () => {
+  beforeEach(() => {
+    memory.clear();
+    sent = [];
+    setHealthUser(null);
+    setHealthUser('user-1');
+  });
+
+  const run = {
+    externalId: 'run',
+    type: 37,
+    startedAt: hoursAgo(120),
+    endedAt: hoursAgo(119),
+    minutes: 60,
+    originName: 'Garmin Connect',
+    metrics: {
+      distanceM: 10_000,
+      heart: Array.from({ length: 60 }, (_, i) => ({
+        at: new Date(Date.parse(hoursAgo(120)) + i * 60_000 + 1000).toISOString(),
+        value: 150,
+      })),
+    },
+  };
+
+  /** A device connected with 0.3.0: weight asked for, nothing else kept (AC2). */
+  async function connectedBefore(config: HealthFakeConfig = {}) {
+    const health = fake(config);
+    await connectHealth(input({ weight: true, heart: false, distance: false }));
+    sent = [];
+    return health;
+  }
+
+  it('goes on as before until "Permitir", then reads the 28 days with the new types (AC2)', async () => {
+    const health = await connectedBefore();
+    health.addWorkout(run);
+    health.addRestingHr({ at: hoursAgo(30), value: 52 });
+    await runHealthSync({ ...input(), reason: 'full' });
+    expect(health.permissionRequests).toHaveLength(1);
+    expect(sent.at(-1)!.workouts[0]!.metrics).toBeUndefined();
+    expect(sent.at(-1)!.heartDays).toBeUndefined();
+    expect(healthMoreToAllow(getHealthState(), ALL)).toEqual({ heart: true, distance: true });
+    expect(healthMoreToAllow(getHealthState(), QUIET)).toBeNull();
+
+    expect(await allowMoreHealth(input())).toBe('allowed');
+    expect(health.permissionRequests).toHaveLength(2);
+    expect(sent.at(-1)!.workouts[0]!.metrics).toMatchObject({ distanceM: 10_000, avgHr: 150 });
+    expect(sent.at(-1)!.heartDays?.[0]).toMatchObject({ restingHr: 52 });
+    expect(healthMoreToAllow(getHealthState(), ALL)).toBeNull();
+  });
+
+  it('reads the heart rate of older workouts only in a read the user asked for', async () => {
+    const health = fake();
+    health.addWorkout(run);
+    await connectHealth(input());
+    expect(sent.at(-1)!.workouts[0]!.metrics?.avgHr).toBe(150);
+    updateHealthState({ lastFullAt: hoursAgo(25) });
+    await runHealthSync({ ...input(), reason: 'refresh' });
+    expect(sent.at(-1)!.workouts[0]!.metrics).toBeUndefined();
+    await runHealthSync({ ...input(), reason: 'full' });
+    expect(sent.at(-1)!.workouts[0]!.metrics?.avgHr).toBe(150);
+  });
+
+  it('stops reading a type once it is no longer allowed', async () => {
+    const health = fake();
+    health.addWorkout(run);
+    await connectHealth(input());
+    await runHealthSync({ ...input(QUIET), reason: 'full' });
+    expect(sent.at(-1)!.workouts[0]!.metrics).toBeUndefined();
+  });
+
+  it('says "Permiso retirado" only for a type granted before (AC3)', async () => {
+    const health = await connectedBefore({
+      platform: 'health_connect',
+      refused: ['hrv', 'distance'],
+    });
+    health.addWorkout(run);
+    await allowMoreHealth(input());
+    expect(getHealthState().permissionRemoved).toBe(false);
+    expect(sent.at(-1)!.workouts[0]!.metrics).toMatchObject({ distanceM: null, avgHr: 150 });
+    health.removePermission('restingHr');
+    await runHealthSync({ ...input(), reason: 'refresh' });
+    expect(getHealthState().permissionRemoved).toBe(true);
   });
 });

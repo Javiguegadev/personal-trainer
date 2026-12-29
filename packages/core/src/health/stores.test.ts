@@ -3,6 +3,7 @@ import {
   healthConnectOriginName,
   healthConnectSleepSamples,
   healthKitOriginName,
+  healthKitSleepPhase,
   healthKitSleepStage,
   healthKitWorkoutMinutes,
 } from './stores';
@@ -13,6 +14,17 @@ describe('healthKitSleepStage (spec 027 AC7, review: stages mapped explicitly)',
     expect(healthKitSleepStage(0)).toBe('in_bed');
     for (const value of [1, 3, 4, 5]) expect(healthKitSleepStage(value)).toBe('asleep');
     expect(healthKitSleepStage(2)).toBe('awake');
+  });
+
+  it('says the phase of core, deep and REM sleep only (spec 040 AC5)', () => {
+    expect([0, 1, 2, 3, 4, 5].map(healthKitSleepPhase)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      'light',
+      'deep',
+      'rem',
+    ]);
   });
 
   it('ignores a value it does not know', () => {
@@ -45,9 +57,9 @@ describe('healthConnectSleepSamples (spec 027 AC7)', () => {
     expect(healthConnectSleepSamples({ ...session, stages })).toEqual([
       { start: session.startTime, end: session.endTime, stage: 'in_bed' },
       { start: at(0), end: at(1), stage: 'asleep' },
-      { start: at(1), end: at(2), stage: 'asleep' },
-      { start: at(2), end: at(3), stage: 'asleep' },
-      { start: at(3), end: at(4), stage: 'asleep' },
+      { start: at(1), end: at(2), stage: 'asleep', phase: 'light' },
+      { start: at(2), end: at(3), stage: 'asleep', phase: 'deep' },
+      { start: at(3), end: at(4), stage: 'asleep', phase: 'rem' },
       { start: at(4), end: at(5), stage: 'awake' },
       { start: at(5), end: at(6), stage: 'awake' },
       { start: at(6), end: at(7), stage: 'awake' },

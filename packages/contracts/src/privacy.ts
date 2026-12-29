@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CONSENT_VERSION } from './consent-version';
 import { ExportedCheckinSchema } from './checkin';
+import { HealthMetricsResponseSchema } from './health-import';
 import { CommunityExportSchema } from './community';
 import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profile';
 import { WeightEntrySchema } from './weight';
@@ -65,6 +66,8 @@ export const ExportResponseSchema = z.object({
   programs: z.array(ProgramSchema.extend({ deletedAt: datetime.nullable() })),
   /** The daily check-ins, oldest first, deleted ones included with their date (spec 011 AC16). */
   checkins: z.array(ExportedCheckinSchema),
+  /** The nights, heart values and distances read from the phone's health app (spec 040 AC18). */
+  healthMetrics: HealthMetricsResponseSchema,
   /** The planned meals and sessions, deleted ones included with their date (spec 013 AC25). */
   plan: ExportedPlanSchema,
   /** The weekly reviews with their numbers and decisions, oldest first (spec 014 AC16). */

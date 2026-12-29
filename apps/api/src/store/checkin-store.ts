@@ -2,7 +2,7 @@ import type { DailyCheckin } from '@pt/contracts';
 import { and, asc, eq, gte, isNull, lte, schema, sql, type Db } from '@pt/db';
 import type { Store } from '../deps';
 
-const { dailyCheckins } = schema;
+const { dailyCheckins, healthDays } = schema;
 
 type CheckinRow = typeof dailyCheckins.$inferSelect;
 type Reader = Pick<Db, 'select'>;
@@ -93,7 +93,14 @@ export function createCheckinStore(
           },
           setWhere: sql`${dailyCheckins.recordedAt} <= ${recordedAt}::timestamptz`,
         });
-      return liveCheckin(db, userId, localDate);
+      const live = await liveCheckin(db, userId, localDate);
+      // The night and heart values of a day go with its check-in, for good (spec 040 AC7).
+      if (!live) {
+        await db
+          .delete(healthDays)
+          .where(and(eq(healthDays.userId, userId), eq(healthDays.localDate, localDate)));
+      }
+      return live;
     },
   };
 }

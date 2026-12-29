@@ -1,4 +1,9 @@
-import { HEALTH_IMPORT_LIMITS, type HealthSleepDay } from '@pt/contracts';
+import {
+  HEALTH_IMPORT_LIMITS,
+  type HealthNight,
+  type HealthSleepDay,
+  type HealthSleepPhases,
+} from '@pt/contracts';
 import { localToday } from '../dates';
 
 /**
@@ -11,6 +16,10 @@ export interface HealthSleepSample {
   start: string;
   end: string;
   stage: 'asleep' | 'in_bed' | 'awake';
+  /** The phase of an asleep sample, when the store says it (spec 040 AC5). */
+  phase?: 'light' | 'deep' | 'rem';
+  /** The app or device that wrote it: phases of two sources are never mixed (AC6). */
+  source?: string;
 }
 
 /** Rules of the main sleep (Assumptions; for the professional review). */
@@ -19,6 +28,14 @@ export const MAIN_SLEEP = {
   gapMinutes: 180,
   minMinutes: HEALTH_IMPORT_LIMITS.sleepMinutesMin,
   maxMinutes: HEALTH_IMPORT_LIMITS.sleepMinutesMax,
+} as const;
+
+/** Rules of the phases (spec 040 AC5, AC6; for the professional review). */
+export const SLEEP_PHASES = {
+  /** Phases that cover less of the night than this are left out (spec 040 AC6). */
+  coverageMin: 0.8,
+  /** Time awake that counts as an awakening (spec 040 AC5). */
+  awakeningMinutes: 5,
 } as const;
 
 /** Where the user's day starts (spec 010 AC6); `timeZone` is for tests, the device omits it. */
@@ -54,6 +71,7 @@ const meets = (a: Interval, b: Interval) => a[0] <= b[1] && b[0] <= a[1];
 
 interface Block {
   minutes: number;
+  start: number;
   end: number;
 }
 
@@ -68,6 +86,17 @@ export function mainSleepByDay(
   samples: readonly HealthSleepSample[],
   clock: HealthDayClock,
 ): HealthSleepDay[] {
+  return mainBlocks(samples, clock).map(([localDate, b]) => ({
+    localDate,
+    minutes: b.minutes,
+    endedAt: new Date(b.end).toISOString(),
+  }));
+}
+
+function mainBlocks(
+  samples: readonly HealthSleepSample[],
+  clock: HealthDayClock,
+): [localDate: string, block: Block][] {
   const asleep = union(intervals(samples.filter((s) => s.stage === 'asleep')));
   const inBed = union(intervals(samples.filter((s) => s.stage === 'in_bed'))).filter(
     (bed) => !asleep.some((a) => meets(a, bed)),
@@ -75,17 +104,19 @@ export function mainSleepByDay(
   const merged = union([...asleep, ...inBed]);
 
   const blocks: Block[] = [];
-  let current: { ms: number; end: number } | null = null;
+  let current: { ms: number; start: number; end: number } | null = null;
+  const close = (b: { ms: number; start: number; end: number }) =>
+    blocks.push({ minutes: Math.round(b.ms / MINUTE_MS), start: b.start, end: b.end });
   for (const [start, end] of merged) {
     if (current && start - current.end < MAIN_SLEEP.gapMinutes * MINUTE_MS) {
       current.ms += end - start;
       current.end = end;
     } else {
-      if (current) blocks.push({ minutes: Math.round(current.ms / MINUTE_MS), end: current.end });
-      current = { ms: end - start, end };
+      if (current) close(current);
+      current = { ms: end - start, start, end };
     }
   }
-  if (current) blocks.push({ minutes: Math.round(current.ms / MINUTE_MS), end: current.end });
+  if (current) close(current);
 
   const byDay = new Map<string, Block>();
   for (const block of blocks) {
@@ -100,10 +131,100 @@ export function mainSleepByDay(
 
   return [...byDay.entries()]
     .filter(([, b]) => b.minutes >= MAIN_SLEEP.minMinutes && b.minutes <= MAIN_SLEEP.maxMinutes)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([localDate, b]) => ({
+    .sort(([a], [b]) => a.localeCompare(b));
+}
+
+/** A day's main sleep with its night, and the source its phases came from. */
+export interface MainNight extends HealthSleepDay {
+  night: HealthNight;
+  source?: string;
+}
+
+const minutesOf = (list: readonly Interval[]) =>
+  Math.round(list.reduce((sum, [start, end]) => sum + end - start, 0) / MINUTE_MS);
+
+/** The union of the samples inside the block, cut at its ends. */
+function inside(samples: readonly HealthSleepSample[], block: Block): Interval[] {
+  return union(
+    intervals(samples)
+      .map(([start, end]): Interval => [Math.max(start, block.start), Math.min(end, block.end)])
+      .filter(([start, end]) => end > start),
+  );
+}
+
+function phasesOf(
+  samples: readonly HealthSleepSample[],
+  block: Block,
+): { phases: HealthSleepPhases; source: string } | null {
+  const phased = samples.filter((s) => s.stage === 'asleep' && s.phase !== undefined);
+  let best: { source: string; minutes: number } | null = null;
+  for (const source of [...new Set(phased.map((s) => s.source ?? ''))].sort()) {
+    const minutes = minutesOf(
+      inside(
+        phased.filter((s) => (s.source ?? '') === source),
+        block,
+      ),
+    );
+    if (!best || minutes > best.minutes) best = { source, minutes };
+  }
+  if (!best || best.minutes < SLEEP_PHASES.coverageMin * block.minutes) return null;
+
+  const { source } = best;
+  const own = samples.filter((s) => (s.source ?? '') === source);
+  const minutesIn = (phase: HealthSleepSample['phase']) =>
+    minutesOf(
+      inside(
+        own.filter((s) => s.stage === 'asleep' && s.phase === phase),
+        block,
+      ),
+    );
+  const awake = inside(
+    own.filter((s) => s.stage === 'awake'),
+    block,
+  );
+  // Hours without any sample are not "0 min awake": the source must account for the night.
+  const accounted = minutesOf(
+    inside(
+      own.filter((s) => s.stage === 'awake' || (s.stage === 'asleep' && s.phase !== undefined)),
+      block,
+    ),
+  );
+  if (accounted < (SLEEP_PHASES.coverageMin * (block.end - block.start)) / MINUTE_MS) return null;
+  return {
+    source,
+    phases: {
+      lightMinutes: minutesIn('light'),
+      deepMinutes: minutesIn('deep'),
+      remMinutes: minutesIn('rem'),
+      awakeMinutes: minutesOf(awake),
+      awakenings: awake.filter(
+        ([start, end]) => end - start >= SLEEP_PHASES.awakeningMinutes * MINUTE_MS,
+      ).length,
+    },
+  };
+}
+
+/**
+ * The days of `mainSleepByDay` with their night (spec 040 AC5, AC6): when the main sleep started and
+ * ended, and the phases of the source with most of them, null when they cover under 80 % of the sleep.
+ */
+export function mainNightsByDay(
+  samples: readonly HealthSleepSample[],
+  clock: HealthDayClock,
+): MainNight[] {
+  return mainBlocks(samples, clock).map(([localDate, block]) => {
+    const phases = phasesOf(samples, block);
+    const endedAt = new Date(block.end).toISOString();
+    return {
       localDate,
-      minutes: b.minutes,
-      endedAt: new Date(b.end).toISOString(),
-    }));
+      minutes: block.minutes,
+      endedAt,
+      night: {
+        startedAt: new Date(block.start).toISOString(),
+        endedAt,
+        phases: phases?.phases ?? null,
+      },
+      ...(phases ? { source: phases.source } : {}),
+    };
+  });
 }

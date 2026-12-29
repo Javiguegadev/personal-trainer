@@ -106,6 +106,7 @@ import {
   deleteImportedMutationOptions,
   dismissHealthRejection,
   healthKeys,
+  healthMetricsQueryOptions,
   type DeleteImportedVariables,
   type HealthImportVariables,
   type RejectedHealthImport,
@@ -433,6 +434,10 @@ export function createApiHooks(api: ApiClient) {
       });
       return { rejected: data, dismiss: () => dismissCheckinRejection(queryClient) };
     },
+
+    /** The nights, heart values and workout metrics read from the health app (spec 040). */
+    useHealthMetrics: (today: string, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...healthMetricsQueryOptions(api, today), enabled: options.enabled ?? true }),
 
     /**
      * Sends what a sync read from Apple Health or Health Connect (spec 027 AC4). Offline-safe: the

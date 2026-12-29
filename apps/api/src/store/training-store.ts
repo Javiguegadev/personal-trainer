@@ -476,10 +476,15 @@ export function createTrainingStore(db: Db): TrainingStore {
     async deleteWorkout(userId, id, recordedAt) {
       const at = new Date(recordedAt);
       // The sets stay with the tombstone: they no longer count, since every read joins live workouts.
-      await db
+      const deleted = await db
         .update(workouts)
         .set({ deletedAt: sql`now()`, recordedAt: at, updatedAt: sql`now()` })
-        .where(and(eq(workouts.id, id), eq(workouts.userId, userId), lte(workouts.recordedAt, at)));
+        .where(and(eq(workouts.id, id), eq(workouts.userId, userId), lte(workouts.recordedAt, at)))
+        .returning({ id: workouts.id });
+      // Its heart rate and distance go for good (spec 040); a restored workout gets them on the next read.
+      if (deleted.length > 0) {
+        await db.delete(schema.workoutMetrics).where(eq(schema.workoutMetrics.workoutId, id));
+      }
     },
 
     async listExerciseSetRows(userId, exerciseId) {

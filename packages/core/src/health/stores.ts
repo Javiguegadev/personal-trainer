@@ -22,6 +22,18 @@ export function healthKitSleepStage(value: number): HealthSleepSample['stage'] |
   }
 }
 
+/** The phase of an asleep value of HealthKit; Apple's "core" sleep is light sleep (spec 040 AC5). */
+export function healthKitSleepPhase(value: number): HealthSleepSample['phase'] {
+  return value === 3 ? 'light' : value === 4 ? 'deep' : value === 5 ? 'rem' : undefined;
+}
+
+/** The phases among Health Connect's `SleepStageType`. */
+const HEALTH_CONNECT_PHASES: Readonly<Record<number, HealthSleepSample['phase']>> = {
+  4: 'light',
+  5: 'deep',
+  6: 'rem',
+};
+
 /** Health Connect's `SleepStageType`. */
 const HEALTH_CONNECT_SLEEP_STAGES: Readonly<Record<number, HealthSleepSample['stage']>> = {
   1: 'awake', // AWAKE
@@ -44,13 +56,25 @@ export interface HealthConnectSleepSession {
  * any, say when the user slept (an unknown stage says nothing). In-bed time counts only where no
  * source recorded asleep samples (D12), so a session with stages counts its sleep stages.
  */
-export function healthConnectSleepSamples(session: HealthConnectSleepSession): HealthSleepSample[] {
+export function healthConnectSleepSamples(
+  session: HealthConnectSleepSession,
+  source?: string,
+): HealthSleepSample[] {
+  const from = source === undefined ? {} : { source };
   const samples: HealthSleepSample[] = [
-    { start: session.startTime, end: session.endTime, stage: 'in_bed' },
+    { start: session.startTime, end: session.endTime, stage: 'in_bed', ...from },
   ];
   for (const stage of session.stages ?? []) {
     const mapped = HEALTH_CONNECT_SLEEP_STAGES[stage.stage];
-    if (mapped) samples.push({ start: stage.startTime, end: stage.endTime, stage: mapped });
+    const phase = HEALTH_CONNECT_PHASES[stage.stage];
+    if (mapped)
+      samples.push({
+        start: stage.startTime,
+        end: stage.endTime,
+        stage: mapped,
+        ...(phase ? { phase } : {}),
+        ...from,
+      });
   }
   return samples;
 }

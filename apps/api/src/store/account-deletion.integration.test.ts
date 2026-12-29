@@ -40,6 +40,9 @@ const COVERED_USER_TABLES = [
   // Spec 009: the training log and the user's own exercises (`owner_id`).
   'exercises',
   'workouts',
+  // Spec 040: what the watch says of a day and of a workout.
+  'health_days',
+  'workout_metrics',
   'workout_sets',
   // Spec 010: the typical week and the routine.
   'work_blocks',
@@ -1855,6 +1858,15 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       publications: [{ recipeId, status: 'published' }],
       reports: [{ foodId: otherRecipe, reason: 'spam' }],
     });
+
+    // Spec 040: the night, the heart values and a workout's metrics.
+    await db
+      .insert(schema.healthDays)
+      .values({ userId: id, localDate: TODAY, platform: 'apple_health', restingHr: 52 });
+    await db
+      .insert(schema.workoutMetrics)
+      .values({ workoutId, userId: id, platform: 'apple_health', externalId: 'hk-1', avgHr: 140 });
+    expect((await store.exportUser(id)).healthMetrics.days).toHaveLength(1);
 
     // Spec 002 AC16: the list of user tables comes from the database, so a new table with a user
     // column that is not covered below fails this test.

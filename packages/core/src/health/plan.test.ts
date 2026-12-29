@@ -29,6 +29,8 @@ const empty: HealthImportState = {
   checkins: [],
   weights: [],
   workouts: [],
+  days: [],
+  metrics: [],
   profileWeightKg: 70,
   weightsIgnored: false,
   holdAllWeights: false,
@@ -349,6 +351,7 @@ describe('healthImportResponse', () => {
       sleep: { written: [TODAY], skipped: [] },
       weights: { written: [], skipped: [], held: [] },
       workouts: { written: ['hk-run'], skipped: [], deleted: ['hk-old'] },
+      metrics: { days: [], workouts: [] },
       weightsIgnored: false,
       targetsChange: null,
     });
@@ -395,5 +398,193 @@ describe('clearImportedSleep (spec 027 AC6)', () => {
       source: 'manual',
     });
     expect(clearImportedSleep(checkin({ source: 'manual' }))).toBe('keep');
+  });
+});
+
+describe('nights, heart values and workout metrics (spec 040)', () => {
+  const YESTERDAY = '2026-12-15';
+  const night = {
+    startedAt: '2026-12-15T22:00:00.000Z',
+    endedAt: '2026-12-16T06:00:00.000Z',
+    phases: { lightMinutes: 250, deepMinutes: 60, remMinutes: 90, awakeMinutes: 10, awakenings: 1 },
+  };
+  const withNight = { ...sleepDay(TODAY, 400), night };
+  const heartDay = { localDate: TODAY, restingHr: 52, hrv: { ms: 48, method: 'sdnn' as const } };
+  const metrics = {
+    distanceM: 8000,
+    avgHr: 145,
+    maxHr: 172,
+    zones: { seconds: [0, 300, 1200, 900, 60], estimatedMaxHr: 180 },
+  };
+  const measured = (overrides: Partial<HealthWorkout> = {}) => run({ metrics, ...overrides });
+  const logged = (overrides: Partial<StoredWorkoutForImport> = {}): StoredWorkoutForImport => ({
+    id: 'gym',
+    localDate: YESTERDAY,
+    startedAt: '2026-12-15T17:05:00.000Z',
+    minutes: 60,
+    inputMethod: 'manual',
+    importPlatform: null,
+    externalId: null,
+    deleted: false,
+    ...overrides,
+  });
+  const imported = (overrides: Partial<StoredWorkoutForImport> = {}) =>
+    logged({
+      id: 'copy',
+      startedAt: '2026-12-15T17:00:00.000Z',
+      minutes: 45,
+      inputMethod: 'health_import',
+      importPlatform: 'apple_health',
+      externalId: 'hk-run',
+      ...overrides,
+    });
+  const held = (workoutId: string, externalId = 'hk-run') => ({
+    ...metrics,
+    workoutId,
+    externalId,
+    platform: 'apple_health' as const,
+  });
+  const idOf = (w: HealthWorkout) => `new-${w.externalId}`;
+  /** The state a request leaves; the same request again must write nothing (AC20). */
+  const settle = (body: HealthImportRequest, state: HealthImportState) => {
+    const next = applyHealthImportPlan(state, planHealthImport(body, state), 'apple_health', idOf);
+    const again = planHealthImport(body, next);
+    expect(again.days).toEqual([]);
+    expect(again.metrics).toEqual({ delete: [], set: [] });
+    return next;
+  };
+
+  it('stores the night and the heart values of a day, once', () => {
+    const body = request({ sleep: [withNight], heartDays: [heartDay] });
+    const next = settle(body, empty);
+    expect(next.days).toEqual([{ ...heartDay, platform: 'apple_health', night }]);
+    expect(healthImportResponse(planHealthImport(body, empty), null).metrics.days).toEqual([TODAY]);
+  });
+
+  it('keeps the total the user typed and stores the night beside it (AC7)', () => {
+    const typed = { ...empty, checkins: [checkin({ sleepMinutes: 420 })] };
+    const next = settle(request({ sleep: [withNight] }), typed);
+    expect(next.checkins[0]!.sleepMinutes).toBe(420);
+    expect(next.days[0]!.night).toEqual(night);
+  });
+
+  it('writes nothing on a day whose check-in was deleted (AC7)', () => {
+    const state = { ...empty, checkins: [checkin({ deleted: true })] };
+    expect(
+      planHealthImport(request({ sleep: [withNight], heartDays: [heartDay] }), state).days,
+    ).toEqual([]);
+  });
+
+  it('keeps a stored value the sync does not bring, but not one of another platform', () => {
+    const day = { ...heartDay, platform: 'apple_health' as const, night };
+    const body = request({ heartDays: [{ ...heartDay, restingHr: 50, hrv: null }] });
+    expect(planHealthImport(body, { ...empty, days: [day] }).days).toEqual([
+      { ...day, restingHr: 50 },
+    ]);
+    const other = { ...day, platform: 'health_connect' as const, night: null };
+    expect(planHealthImport(body, { ...empty, days: [other] }).days).toEqual([
+      { ...day, restingHr: 50, night: null, hrv: null },
+    ]);
+    // Nor does it replace the night the other store gave.
+    expect(planHealthImport(body, { ...empty, days: [{ ...other, night }] }).days).toEqual([]);
+  });
+
+  it('forgets the variability of a night that is no longer the day’s main sleep', () => {
+    const day = { ...heartDay, platform: 'apple_health' as const, night };
+    const later = {
+      ...night,
+      startedAt: '2026-12-16T12:00:00.000Z',
+      endedAt: '2026-12-16T18:00:00.000Z',
+    };
+    const body = request({ sleep: [{ ...withNight, night: later }] });
+    expect(planHealthImport(body, { ...empty, days: [day] }).days).toEqual([
+      { ...day, night: later, hrv: null },
+    ]);
+  });
+
+  it('gives a new import its values', () => {
+    const next = settle(request({ workouts: [measured()] }), empty);
+    expect(next.metrics).toEqual([held('new-hk-run')]);
+  });
+
+  it('adds them to a workout imported before, also one the user edited (AC12)', () => {
+    for (const inputMethod of ['health_import', 'activity'] as const) {
+      const state = { ...empty, workouts: [imported({ inputMethod })] };
+      const next = settle(request({ workouts: [measured()] }), state);
+      expect(next.workouts).toEqual(state.workouts);
+      expect(next.metrics).toEqual([held('copy')]);
+    }
+  });
+
+  it('adds them to a session logged in the app, which is not imported again (AC13)', () => {
+    const state = { ...empty, workouts: [logged()] };
+    const next = settle(request({ workouts: [measured()] }), state);
+    expect(next.workouts).toEqual([logged()]);
+    expect(next.metrics).toEqual([held('gym')]);
+  });
+
+  it('gives nothing to a workout the user deleted', () => {
+    const state = { ...empty, workouts: [imported({ deleted: true })] };
+    expect(planHealthImport(request({ workouts: [measured()] }), state).metrics.set).toEqual([]);
+  });
+
+  it('takes the values of its own store workout before those of a copy from another app', () => {
+    const strava = measured({ externalId: 'strava', metrics: { ...metrics, avgHr: 139 } });
+    const both = settle(request({ workouts: [strava, measured()] }), empty);
+    expect(both.metrics).toHaveLength(1);
+    // The first one reached the app: the copy only fills one that has none.
+    const bare = settle(request({ workouts: [run(), strava] }), empty);
+    expect(bare.metrics).toEqual([{ ...held('new-hk-run', 'strava'), avgHr: 139 }]);
+    const later = settle(request({ workouts: [measured(), strava] }), bare);
+    expect(later.metrics).toEqual([held('new-hk-run')]);
+  });
+
+  it('keeps the stored heart rate when a read brings only the distance', () => {
+    const state = { ...empty, workouts: [imported()], metrics: [held('copy')] };
+    const only = { distanceM: 8100, avgHr: null, maxHr: null, zones: null };
+    expect(settle(request({ workouts: [measured({ metrics: only })] }), state).metrics).toEqual([
+      { ...held('copy'), distanceM: 8100 },
+    ]);
+  });
+
+  it('gives a gym session the values of the strength workout, not of its warm-up', () => {
+    const warmUp = measured({
+      externalId: 'warm-up',
+      startedAt: '2026-12-15T17:05:00.000Z',
+      minutes: 10,
+    });
+    const strength = measured({
+      externalId: 'strength',
+      startedAt: '2026-12-15T17:15:00.000Z',
+      minutes: 50,
+    });
+    const state = { ...empty, workouts: [logged()] };
+    const next = settle(request({ workouts: [warmUp, strength] }), state);
+    expect(next.metrics).toEqual([held('gym', 'strength')]);
+    expect(planHealthImport(request({ workouts: [warmUp] }), state).metrics.set).toEqual([]);
+  });
+
+  it('keeps the stored zones while the heart rate is the same (pregnancy)', () => {
+    const state = { ...empty, workouts: [imported()], metrics: [held('copy')] };
+    const body = request({ workouts: [measured({ metrics: { ...metrics, zones: null } })] });
+    expect(settle(body, state).metrics).toEqual([held('copy')]);
+  });
+
+  it('deletes them with the store workout, also when ours stays (AC14)', () => {
+    const state = { ...empty, workouts: [logged()], metrics: [held('gym')] };
+    const body = request({ deletedWorkoutIds: ['hk-run'] });
+    const next = settle(body, state);
+    expect(next.workouts).toEqual([logged()]);
+    expect(next.metrics).toEqual([]);
+    expect(healthImportResponse(planHealthImport(body, state), null).metrics.workouts).toEqual([
+      'hk-run',
+    ]);
+  });
+
+  it('refuses a heart day in the future', () => {
+    const body = request({ heartDays: [{ ...heartDay, localDate: '2026-12-17' }] });
+    expect(checkHealthImport(body, new Date(RECORDED))).toEqual({
+      'heartDays.0.localDate': 'in_future',
+    });
   });
 });

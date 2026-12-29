@@ -1,6 +1,19 @@
 import type { HealthPlatform } from '@pt/contracts';
-import type { HealthSleepSample, HealthWeightSample, RawHealthWorkout } from '@pt/core';
-import type { HealthAvailability, HealthChanges, HealthReadTypes, HealthStore } from './types';
+import type {
+  HealthReading,
+  HealthSleepSample,
+  HealthWeightSample,
+  RawHealthWorkout,
+} from '@pt/core';
+import {
+  HEALTH_PERMISSIONS,
+  permissionsFor,
+  type HealthAvailability,
+  type HealthChanges,
+  type HealthPermission,
+  type HealthReadTypes,
+  type HealthStore,
+} from './types';
 
 /**
  * A scripted Apple Health or Health Connect for the web mock build (spec 027 AC19), as the fake
@@ -15,6 +28,8 @@ export interface HealthFakeConfig {
   availability?: HealthAvailability;
   /** Whether the permissions are granted when asked (default true). */
   permission?: boolean;
+  /** Health Connect: permissions the user leaves out on the sheet (spec 040 AC3). */
+  refused?: HealthPermission[];
 }
 
 export interface HealthFakeControl {
@@ -29,10 +44,13 @@ export interface HealthFakeControl {
   /** A night that was there before its permission: a full read finds it, no change reports it. */
   allowSleepLater: (sample: HealthSleepSample) => void;
   addWeight: (sample: HealthWeightSample) => void;
+  /** With `metrics`, the distance and the heart rate of the workout (spec 040). */
   addWorkout: (workout: RawHealthWorkout) => void;
+  addRestingHr: (reading: HealthReading) => void;
+  addHrv: (reading: HealthReading) => void;
   deleteWorkout: (externalId: string) => void;
-  /** Health Connect: the user takes a permission away in its settings (AC5). */
-  removePermission: () => void;
+  /** Health Connect: the user takes a permission away in its settings, or all of them (AC5). */
+  removePermission: (permission?: HealthPermission) => void;
   /** The next change read finds its anchor lost or its token expired (AC4). */
   expireAnchors: () => void;
   /** The next read fails, as a store that does not answer. */
@@ -50,6 +68,7 @@ type Change =
   | { seq: number; kind: 'sleep'; sample: HealthSleepSample }
   | { seq: number; kind: 'weight'; sample: HealthWeightSample }
   | { seq: number; kind: 'workout'; workout: RawHealthWorkout }
+  | { seq: number; kind: 'heart'; reading: HealthReading }
   | { seq: number; kind: 'deleted'; externalId: string };
 
 const overlaps = (start: string, end: string, range: { from: string; to: string }) =>
@@ -62,9 +81,11 @@ export function fakeHealthStore(): HealthStore | null {
   const sleep: HealthSleepSample[] = [];
   const weights: HealthWeightSample[] = [];
   const workouts = new Map<string, RawHealthWorkout>();
+  const resting: HealthReading[] = [];
+  const hrv: HealthReading[] = [];
   const log: Change[] = [];
   let seq = 0;
-  let granted = false;
+  let granted: HealthPermission[] = [];
   let expired = false;
   let failRead = false;
 
@@ -89,12 +110,20 @@ export function fakeHealthStore(): HealthStore | null {
       workouts.set(workout.externalId, workout);
       log.push({ seq: ++seq, kind: 'workout', workout });
     },
+    addRestingHr: (reading) => {
+      resting.push(reading);
+      log.push({ seq: ++seq, kind: 'heart', reading });
+    },
+    addHrv: (reading) => {
+      hrv.push(reading);
+      log.push({ seq: ++seq, kind: 'heart', reading });
+    },
     deleteWorkout: (externalId) => {
       workouts.delete(externalId);
       log.push({ seq: ++seq, kind: 'deleted', externalId });
     },
-    removePermission: () => {
-      granted = false;
+    removePermission: (permission) => {
+      granted = permission ? granted.filter((p) => p !== permission) : [];
     },
     expireAnchors: () => {
       expired = true;
@@ -116,14 +145,14 @@ export function fakeHealthStore(): HealthStore | null {
     availability: () => Promise.resolve(config.availability ?? 'available'),
     requestPermissions: (types) => {
       control.permissionRequests.push(types);
-      granted = config.permission ?? true;
+      if (config.permission ?? true) {
+        const given = permissionsFor(types).filter((p) => !config.refused?.includes(p));
+        granted = HEALTH_PERMISSIONS.filter((p) => granted.includes(p) || given.includes(p));
+      }
       control.revoked = false;
-      return Promise.resolve(granted || config.platform !== 'health_connect');
+      return Promise.resolve(granted.length > 0 || config.platform !== 'health_connect');
     },
-    permissionStatus: () =>
-      Promise.resolve(
-        config.platform === 'health_connect' ? (granted ? 'granted' : 'removed') : 'unknown',
-      ),
+    granted: () => Promise.resolve(config.platform === 'health_connect' ? granted : null),
     startChanges: () => Promise.resolve({ seq: String(seq) }),
     changes: (anchors, types): Promise<HealthChanges | null> => {
       if (expired || anchors.seq === undefined) {
@@ -139,6 +168,7 @@ export function fakeHealthStore(): HealthStore | null {
         if (change.seq <= after) continue;
         if (change.kind === 'sleep') touched.push(change.sample.end);
         else if (change.kind === 'weight' && types.weight) touched.push(change.sample.measuredAt);
+        else if (change.kind === 'heart' && types.heart) touched.push(change.reading.at);
         else if (change.kind === 'workout') touched.push(change.workout.startedAt);
         else if (change.kind === 'deleted') deletedWorkoutIds.push(change.externalId);
       }
@@ -147,22 +177,49 @@ export function fakeHealthStore(): HealthStore | null {
     read: (range, types) => {
       failIfAsked();
       control.reads.push('full');
-      const readable = granted || config.platform !== 'health_connect';
+      // Health Connect gives no samples of a type not granted; HealthKit never says.
+      const can = (permission: HealthPermission) =>
+        config.platform !== 'health_connect' || granted.includes(permission);
+      const inRange = (reading: HealthReading) =>
+        reading.at >= range.from && reading.at <= range.to;
       return Promise.resolve({
-        sleep: readable ? sleep.filter((s) => overlaps(s.start, s.end, range)) : [],
+        sleep: can('sleep') ? sleep.filter((s) => overlaps(s.start, s.end, range)) : [],
         weights: types.weight
-          ? readable
+          ? can('weight')
             ? weights.filter((w) => w.measuredAt >= range.from && w.measuredAt <= range.to)
             : []
           : null,
-        workouts: readable
-          ? [...workouts.values()].filter((w) => overlaps(w.startedAt, w.endedAt, range))
+        workouts: can('workouts')
+          ? [...workouts.values()]
+              .filter((w) => overlaps(w.startedAt, w.endedAt, range))
+              .map(({ metrics, ...workout }) =>
+                metrics && workout.startedAt >= range.metricsFrom
+                  ? {
+                      ...workout,
+                      metrics: {
+                        distanceM: types.distance && can('distance') ? metrics.distanceM : null,
+                        heart: types.heart && can('heartRate') ? metrics.heart : [],
+                      },
+                    }
+                  : workout,
+              )
           : [],
+        ...(types.heart
+          ? {
+              heart: {
+                resting: can('restingHr') ? resting.filter(inRange) : [],
+                hrv: {
+                  method: config.platform === 'health_connect' ? 'rmssd' : 'sdnn',
+                  readings: can('hrv') ? hrv.filter(inRange) : [],
+                },
+              },
+            }
+          : {}),
       });
     },
     revoke: () => {
       control.revoked = true;
-      granted = false;
+      granted = [];
       return Promise.resolve();
     },
     openSettings: () => {

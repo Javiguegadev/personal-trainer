@@ -58,6 +58,7 @@ import type {
   ProfileInput,
   WeightEntry,
   CustomExerciseUpsertRequest,
+  HealthMetricsDay,
   PlanDelete,
   PlannedMealItem,
   PlannedWorkout,
@@ -80,6 +81,7 @@ import {
   resolvePlannedOrigin,
   type ExerciseSetRow,
   type ReviewDraft,
+  type StoredWorkoutMetrics,
 } from '@pt/core';
 import { randomUUID } from 'node:crypto';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
@@ -143,6 +145,9 @@ interface UserRows {
   /** The training log, with deleted workouts kept as tombstones (spec 009 AC23); `externalId`: the
    * store's id of an imported workout (spec 027). */
   workouts: (Workout & { deleted: boolean; externalId?: string | null })[];
+  /** The nights, heart values and workout metrics of the health import (spec 040). */
+  healthDays: HealthMetricsDay[];
+  workoutMetrics: StoredWorkoutMetrics[];
   /** Routines, oldest first, with deleted ones kept as tombstones (spec 010 AC22). */
   programs: (Program & { deletedAt: string | null })[];
   /** Daily check-ins, with deleted ones kept as tombstones (spec 011 AC15). */
@@ -340,6 +345,8 @@ export class FakeStore implements Store {
         workouts: [],
         programs: [],
         checkins: [],
+        healthDays: [],
+        workoutMetrics: [],
         plannedMealItems: [],
         plannedWorkouts: [],
         planContainers: [],
@@ -460,12 +467,17 @@ export class FakeStore implements Store {
   ) {
     const rows = this.rows(userId);
     if (!rows.profile) return null;
-    const sleepDays = new Set(request.sleep.map((d) => d.localDate));
+    const metricDays = new Set(
+      [...request.sleep, ...(request.heartDays ?? [])].map((d) => d.localDate),
+    );
     const written = plan({
+      birthDate: rows.profile.birthDate,
+      days: rows.healthDays.filter((d) => metricDays.has(d.localDate)),
+      metrics: rows.workoutMetrics,
       safetyFlags: rows.profile.safetyFlags,
       profileWeightKg: rows.profile.weightKg,
       checkins: rows.checkins
-        .filter((c) => sleepDays.has(c.localDate))
+        .filter((c) => metricDays.has(c.localDate))
         .map((c) => ({ ...c, deleted: c.deletedAt !== null })),
       weights: rows.weights.map(({ localDate, weightKg, source }) => ({
         localDate,
@@ -544,8 +556,43 @@ export class FakeStore implements Store {
       if (stored && !stored.deleted && stored.inputMethod === 'health_import')
         stored.deleted = true;
     }
+    for (const day of written.days) {
+      rows.healthDays = [...rows.healthDays.filter((d) => d.localDate !== day.localDate), day];
+    }
+    for (const { workoutId } of written.metrics.delete) this.dropMetrics(rows, workoutId);
+    for (const { workoutId, insertedFrom, ...metrics } of written.metrics.set) {
+      const id =
+        workoutId ??
+        rows.workouts.find(
+          (w) => w.importPlatform === request.platform && w.externalId === insertedFrom,
+        )!.id;
+      this.dropMetrics(rows, id);
+      rows.workoutMetrics.push({ ...metrics, workoutId: id, platform: request.platform });
+    }
     if (written.weights.upsert.length > 0) this.followLatestWeight(rows, follow, at);
     return { plan: written };
+  }
+
+  private dropMetrics(rows: UserRows, workoutId: string) {
+    rows.workoutMetrics = rows.workoutMetrics.filter((m) => m.workoutId !== workoutId);
+  }
+
+  async listHealthMetrics(userId: string, from = '0000-01-01', to = '9999-12-31') {
+    const rows = this.rows(userId);
+    const inRange = (day: string) => day >= from && day <= to;
+    return {
+      days: rows.healthDays
+        .filter((d) => inRange(d.localDate))
+        .sort((a, b) => a.localDate.localeCompare(b.localDate)),
+      workouts: rows.workouts
+        .filter((w) => !w.deleted && inRange(w.localDate))
+        .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+        .flatMap((w) =>
+          rows.workoutMetrics
+            .filter((m) => m.workoutId === w.id)
+            .map(({ externalId: _, ...metrics }) => ({ ...metrics, localDate: w.localDate })),
+        ),
+    };
   }
 
   async deleteImportedHealth(userId: string, follow: LatestWeightFollow, at: Date) {
@@ -564,6 +611,8 @@ export class FakeStore implements Store {
       (w) => w.inputMethod === 'health_import' && !w.deleted,
     ).length;
     rows.workouts = rows.workouts.filter((w) => w.inputMethod !== 'health_import');
+    rows.healthDays = [];
+    rows.workoutMetrics = [];
     if (weights > 0) this.followLatestWeight(rows, follow, at);
     return { sleepDays, weights, workouts };
   }
@@ -1074,6 +1123,9 @@ export class FakeStore implements Store {
       stored.deletedAt = NOW.toISOString();
       stored.recordedAt = iso;
     }
+    if (!this.liveCheckin(userId, localDate)) {
+      rows.healthDays = rows.healthDays.filter((d) => d.localDate !== localDate);
+    }
     return this.liveCheckin(userId, localDate);
   }
 
@@ -1082,6 +1134,7 @@ export class FakeStore implements Store {
     if (stored && Date.parse(stored.recordedAt) <= Date.parse(recordedAt)) {
       stored.deleted = true;
       stored.recordedAt = new Date(recordedAt).toISOString();
+      this.dropMetrics(this.rows(userId), id);
     }
   }
 
@@ -1458,6 +1511,7 @@ export class FakeStore implements Store {
 
   async deleteAllCheckins(userId: string, at: Date) {
     const iso = at.toISOString();
+    this.rows(userId).healthDays = [];
     for (const c of this.rows(userId).checkins) {
       if (c.deletedAt === null) {
         c.deletedAt = iso;
@@ -1474,6 +1528,7 @@ export class FakeStore implements Store {
     const rows = this.rows(userId);
     return {
       programs: structuredClone(rows.programs),
+      healthMetrics: await this.listHealthMetrics(userId),
       checkins: [...rows.checkins]
         .sort((a, b) => a.localDate.localeCompare(b.localDate))
         .map((c) => ({ ...c })),

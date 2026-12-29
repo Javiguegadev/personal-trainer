@@ -135,6 +135,7 @@ export const {
   useRejectedStrengthWrite,
   useApplySetToStanding,
   useHealthImport,
+  useHealthMetrics,
   useDeleteImported,
   usePendingHealthImports,
   useRejectedHealthImport,

@@ -283,6 +283,7 @@ describe('createApiClient', () => {
             safetyEvents: [],
             waterEntries: [],
             waterDays: [],
+            healthMetrics: { days: [], workouts: [] },
             waterTargetMl: null,
             strengthComparison: null,
             community: {
@@ -352,9 +353,16 @@ describe('createApiClient', () => {
             sleep: { written: ['2026-11-11'], skipped: [] },
             weights: { written: [], skipped: [], held: [] },
             workouts: { written: [], skipped: [], deleted: [] },
+            metrics: { days: [], workouts: [] },
             weightsIgnored: false,
             targetsChange: null,
           }),
+      },
+      {
+        run: (a: Api) => a.getHealthMetrics({ from: '2026-11-01', to: '2026-11-11' }),
+        method: 'GET',
+        path: '/me/health/metrics?from=2026-11-01&to=2026-11-11',
+        res: () => Response.json({ days: [], workouts: [] }),
       },
       {
         run: (a: Api) => a.deleteImportedHealth({ today: '2026-11-11' }),

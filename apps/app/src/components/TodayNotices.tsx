@@ -10,6 +10,7 @@ import { useToday } from '@/hooks/useToday';
 import { useProposals } from '@/lib/api';
 import { useDismissedAdaptationWeek } from '@/lib/reviewPrefs';
 import { Button } from './Button';
+import { HealthMoreCard, useHealthMoreOffer } from './HealthMoreCard';
 import { HealthTodayCard, useHealthOffer } from './HealthTodayCard';
 import { NotificationsTodayCard, useNotificationsOffer } from './NotificationsTodayCard';
 import { TodayMealPlanJob, useMealPlanJobCard } from './TodayMealPlanJob';
@@ -62,6 +63,12 @@ export function TodayNotices({ profile, hasTargets }: { profile: Profile; hasTar
       key: 'health',
       waits: useHealthOffer() !== null,
       card: <HealthTodayCard profile={profile} />,
+    },
+    {
+      // For a device connected before spec 040: never together with the card above.
+      key: 'health-more',
+      waits: useHealthMoreOffer(profile),
+      card: <HealthMoreCard profile={profile} onToday />,
     },
     {
       key: 'notifications',

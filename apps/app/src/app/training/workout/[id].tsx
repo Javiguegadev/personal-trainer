@@ -13,6 +13,7 @@ import { Notice } from '@/components/Notice';
 import { Screen } from '@/components/Screen';
 import { SyncBadge } from '@/components/SyncBadge';
 import { TextField } from '@/components/TextField';
+import { WorkoutMetrics } from '@/components/WorkoutMetrics';
 import { useHealthCopy } from '@/hooks/useHealthCopy';
 import { useI18n } from '@/hooks/useI18n';
 import { useSetFormat } from '@/hooks/useSetFormat';
@@ -139,6 +140,7 @@ function WorkoutEditor({
       </View>
       {pending ? <SyncBadge /> : null}
       {editable ? null : <Notice tone="info" message={w.locked} testID="workout-locked" />}
+      <WorkoutMetrics workout={workout} profile={profile} />
       {gym ? (
         <View style={styles.gap} testID="workout-exercises">
           {workout.exercises.map((exercise, index) => (
