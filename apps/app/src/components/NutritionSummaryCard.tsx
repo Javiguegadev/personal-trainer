@@ -24,6 +24,8 @@ interface NutritionSummaryCardProps {
   testID?: string;
   /** "Le quedan {value} kcal" on a client's day for their professional (spec 022). */
   leftLabel?: string;
+  /** Today's panel (spec 039 AC12): the same figures in less height. */
+  compact?: boolean;
 }
 
 /**
@@ -41,6 +43,7 @@ export function NutritionSummaryCard({
   children,
   testID = 'nutrition-summary',
   leftLabel,
+  compact = false,
 }: NutritionSummaryCardProps) {
   const { t, format, locale } = useI18n();
   const { colors, scheme } = useTheme();
@@ -80,11 +83,13 @@ export function NutritionSummaryCard({
   return (
     <Card title={title} aside={aside} testID={testID}>
       <View>
-        <AppText variant="caption" tone="muted">
-          {s.eaten}
-        </AppText>
+        {compact ? null : (
+          <AppText variant="caption" tone="muted">
+            {s.eaten}
+          </AppText>
+        )}
         <View style={styles.kcal}>
-          <AppText variant="display" testID="summary-kcal">
+          <AppText variant={compact ? 'figure' : 'display'} weight="bold" testID="summary-kcal">
             {format(t.food.kcal, { value: n(totals.kcal) })}
           </AppText>
           {targets ? (
@@ -97,7 +102,10 @@ export function NutritionSummaryCard({
 
       <View style={styles.figures}>
         {targets ? (
-          <RingGauge progress={targetProgress(totals.kcal, targets.kcal)}>
+          <RingGauge
+            progress={targetProgress(totals.kcal, targets.kcal)}
+            size={compact ? 116 : 140}
+          >
             <AppText
               accessible
               accessibilityLabel={remainingText}
@@ -107,7 +115,11 @@ export function NutritionSummaryCard({
               testID="summary-remaining"
             >
               {before ? `${before}\n` : ''}
-              <AppText variant="title" accessibilityRole="none">
+              <AppText
+                variant={compact ? 'figure' : 'title'}
+                weight="bold"
+                accessibilityRole="none"
+              >
                 {n(Math.abs(left))}
               </AppText>
               {`\n${after}`}

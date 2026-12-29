@@ -2,6 +2,7 @@ import { removeAssistantPrefs } from './assistantPrefs';
 import { auth } from './auth';
 import { removeBetaAccess } from './betaAccess';
 import { removeCheckinPrefs } from './checkinPrefs';
+import { removeTodayPrefs } from './todayPrefs';
 import { removeHealthState } from './health/state';
 import { removeSessions } from './liveSession';
 import { removeNotificationState } from './notifications/state';
@@ -42,6 +43,7 @@ async function endSession(): Promise<void> {
     removeSessions(user);
     removeCheckinPrefs(user);
     removeReviewPrefs(user);
+    removeTodayPrefs(user);
     removeBetaAccess(user);
     removeAssistantPrefs(user);
     removeHealthState(user);

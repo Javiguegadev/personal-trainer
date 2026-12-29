@@ -114,7 +114,7 @@ export const tokens = {
   /** Marks and small boxes, fields and notices, cards and sheets, pills (spec 037 AC1, AC4). */
   radius: { sm: 8, md: 14, lg: 24, full: 999 },
   space: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
-  fontSize: { caption: 13, body: 16, label: 15, subtitle: 18, title: 32, display: 36 },
+  fontSize: { caption: 13, body: 16, label: 15, subtitle: 18, figure: 22, title: 32, display: 36 },
   layout: {
     /** Content width cap on web and tablets (mobile-first: phones use the full width). */
     maxContentWidth: 560,

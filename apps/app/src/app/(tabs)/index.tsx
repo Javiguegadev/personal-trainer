@@ -8,7 +8,6 @@ import { ChallengeLine } from '@/components/ChallengeLine';
 import { CheckinRejectedNotice } from '@/components/CheckinRejectedNotice';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
 import { HealthTodayCard } from '@/components/HealthTodayCard';
-import { NotificationsTodayCard } from '@/components/NotificationsTodayCard';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { PlanRejectedNotice } from '@/components/PlanRejectedNotice';
 import { RoundButton } from '@/components/RoundButton';
@@ -18,20 +17,15 @@ import { SegmentedControl } from '@/components/SegmentedControl';
 import { TabHeader } from '@/components/TabHeader';
 import { TodayCheckin } from '@/components/TodayCheckin';
 import { TodayFoodCard } from '@/components/TodayFoodCard';
-import { TodayMealPlanJob } from '@/components/TodayMealPlanJob';
-import { TodayProLinks } from '@/components/TodayProLinks';
-import { TodayProgramJob } from '@/components/TodayProgramJob';
-import { TodayProposals } from '@/components/TodayProposals';
+import { TodayNotices } from '@/components/TodayNotices';
+import { TodaySuggestion } from '@/components/TodaySuggestion';
+import { TodayWaterWeight } from '@/components/TodayWaterWeight';
 import { TodayWeek } from '@/components/TodayWeek';
 import { TodayWorkoutCard } from '@/components/TodayWorkoutCard';
-import { TrainingAdaptationCard } from '@/components/TrainingAdaptationCard';
-import { TrainingLine } from '@/components/TrainingLine';
+import { TrainingLoadTile } from '@/components/TrainingLoadTile';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
 import { UndoToast } from '@/components/UndoToast';
-import { WeightCard } from '@/components/WeightCard';
-import { TodayReview } from '@/components/WeeklyReviewCard';
 import { TargetsChangeNotice, WeightRejectedNotice } from '@/components/WeightNotices';
-import { WaterCard } from '@/components/WaterCard';
 import { WaterRejectedNotice } from '@/components/WaterRejectedNotice';
 import { useTabToasts } from '@/components/VoiceUndoToast';
 import { requestHealthSync } from '@/hooks/useHealthSync';
@@ -43,13 +37,11 @@ import { usePlanUndo } from '@/lib/planUndo';
 import { setTodayView, useTodayView, type TodayView } from '@/lib/todayView';
 
 /**
- * "Today" (spec 003 AC3–AC5): the date, what was eaten against the daily targets (spec 005 AC17), the
- * weight, the workouts of the day (spec 009 AC21) and the planned training. Offline it shows the last
- * data received. The daily check-in sits above the workouts (spec 011 AC1, AC4). "Día" / "Semana"
- * switches to the week view (spec 010 AC7), remembered on the device. The day view opens with the
- * weekly review while it waits for a decision (spec 014 AC1). The water card follows the targets (spec
- * 023 AC5). Pulling down reads Apple Health or Health Connect and refetches what the screen shows
- * (spec 027 AC4); the week's challenge shows once chosen (spec 036); a card offers to connect them until the user does (spec 027 D35).
+ * "Today" as a panel (spec 039 AC1): what needs attention, one suggestion, one open notice, then sleep and
+ * recovery (or the check-in while it is due), food, load and today's training, water and weight. Offline it
+ * shows the last data received. "Día" / "Semana" switches to the week view (spec 010 AC7), remembered on
+ * the device. Pulling down reads Apple Health or Health Connect and refetches what the screen shows (spec
+ * 027 AC4); the week's challenge shows once chosen (spec 036).
  */
 export default function TodayScreen() {
   const { t, locale } = useI18n();
@@ -119,30 +111,26 @@ export default function TodayScreen() {
       <CheckinRejectedNotice />
       <PlanRejectedNotice />
       <WaterRejectedNotice units={profile.units} />
-      <HealthTodayCard profile={profile} />
       {view === 'week' ? (
-        <TodayWeek profile={profile} targets={targets} />
+        <>
+          <HealthTodayCard profile={profile} />
+          <TodayWeek profile={profile} targets={targets} />
+        </>
       ) : (
         <>
-          <TodayProLinks />
-          <TodayProposals />
-          <TodayMealPlanJob profile={profile} hasTargets={targets !== null} />
-          <TodayProgramJob profile={profile} />
-          <NotificationsTodayCard profile={profile} />
-          <TodayReview profile={profile} today={today} />
-          <TrainingAdaptationCard profile={profile} />
+          <TodaySuggestion profile={profile} />
+          <TodayNotices profile={profile} hasTargets={targets !== null} />
           <ChallengeLine />
+          <TodayCheckin profile={profile} />
           <TodayFoodCard profile={profile} targets={targets} override={me.data.targetOverride} />
           <SafetyNotices
             notices={notices}
             // A clamped target is exactly the safety minimum (rounded up to 10 kcal).
             floorKcal={targets?.clampedReason === 'calorie_floor' ? targets.kcal : undefined}
           />
-          <WaterCard profile={profile} />
-          <WeightCard profile={profile} />
-          <TodayCheckin profile={profile} />
+          <TrainingLoadTile profile={profile} />
           <TodayWorkoutCard profile={profile} />
-          <TrainingLine activities={profile.plannedActivities} focus={profile.trainingFocus} />
+          <TodayWaterWeight profile={profile} />
         </>
       )}
     </Screen>

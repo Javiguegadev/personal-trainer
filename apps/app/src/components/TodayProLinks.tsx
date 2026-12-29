@@ -6,6 +6,11 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
 
+/** The requests of professionals that wait for a decision. */
+export function usePendingProLinks() {
+  return useProLinks().data?.links.filter((link) => link.status === 'pending') ?? [];
+}
+
 /**
  * A professional asks to see the data (spec 022 AC5): who, and "Revisar y decidir", which opens the
  * request (or "Mis profesionales" when several ask). Nothing without a pending request.
@@ -14,8 +19,7 @@ export function TodayProLinks() {
   const { t, format } = useI18n();
   const router = useRouter();
   const text = useProText();
-  const links = useProLinks();
-  const pending = links.data?.links.filter((link) => link.status === 'pending') ?? [];
+  const pending = usePendingProLinks();
   const [first] = pending;
   if (!first) return null;
   const k = t.pro.today;

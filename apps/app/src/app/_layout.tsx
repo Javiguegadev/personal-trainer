@@ -26,6 +26,7 @@ import { startOfflineCache, useOfflineCacheRestored } from '@/lib/offline';
 import { queryClient } from '@/lib/query';
 import { setReviewPrefsUser } from '@/lib/reviewPrefs';
 import { signOut } from '@/lib/session';
+import { setTodayPrefsUser } from '@/lib/todayPrefs';
 
 // The splash stays until the font is there, or two seconds (spec 037 AC3).
 void SplashScreen.preventAutoHideAsync();
@@ -44,6 +45,7 @@ function RootLayout() {
     setCheckinPrefsUser(userId);
     setHealthUser(userId);
     setReviewPrefsUser(userId);
+    setTodayPrefsUser(userId);
     setNotificationUser(userId);
     setAssistantPrefsUser(userId);
     setBetaAccessUser(userId);
@@ -152,6 +154,7 @@ function RootNavigator() {
           <Stack.Screen name="training/exercises/[id]" />
           <Stack.Screen name="training/exercises/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="training/leagues" />
+          <Stack.Screen name="training/load" />
           <Stack.Screen name="training/routine/index" />
           <Stack.Screen name="training/routine/new" />
           <Stack.Screen name="settings" />

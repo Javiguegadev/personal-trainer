@@ -11,6 +11,14 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
 
+/** The card of the AI menu, or null. Following the job here keeps it going while the card is folded. */
+export function useMealPlanJobCard(profile: Profile, hasTargets: boolean) {
+  const followed = useAiJob(useFollowedMealPlanJob());
+  const unseen = useUnseenAiJobs();
+  const card = mealPlanJobCard(unseen.data, followed.data);
+  return mealPlanAvailability(profile.safetyFlags, hasTargets) === 'ok' ? card : null;
+}
+
 /**
  * The AI menu on Today (spec 025 part c, spec 028 AC4): "Preparando tu menú con IA" while the one
  * this device asked for runs (followed here, so leaving the wait loses nothing), then "Tu menú con IA
@@ -26,11 +34,9 @@ export function TodayMealPlanJob({
 }) {
   const { t, format } = useI18n();
   const router = useRouter();
-  const followed = useAiJob(useFollowedMealPlanJob());
-  const unseen = useUnseenAiJobs();
   const { mutate: markSeen } = useMarkAiJobSeen();
-  const card = mealPlanJobCard(unseen.data, followed.data);
-  if (!card || mealPlanAvailability(profile.safetyFlags, hasTargets) !== 'ok') return null;
+  const card = useMealPlanJobCard(profile, hasTargets);
+  if (!card) return null;
 
   const k = t.mealPlan.ai.today;
   const { job } = card;
