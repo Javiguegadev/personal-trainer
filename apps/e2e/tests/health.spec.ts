@@ -27,7 +27,7 @@ interface HealthFake {
 }
 
 interface HealthControl {
-  permissionRequests: { weight: boolean }[];
+  permissionRequests: { weight: boolean; heart: boolean; distance: boolean }[];
   reads: ('full' | 'changes')[];
   revoked: boolean;
   settingsOpened: number;
@@ -208,7 +208,9 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
     const health = await screen(page, 'health-screen');
     await expect(health.getByTestId('health-reads')).toContainText('Sueño');
     await expect(health.getByTestId('health-reads')).toContainText('Peso');
-    await expect(health.getByTestId('health-never-reads')).toContainText('Pasos, calorías y pulso');
+    await expect(health.getByTestId('health-never-reads')).toContainText(
+      'Pasos, calorías, el pulso fuera de tus entrenamientos',
+    );
 
     // AC3: read only, weight included; the first sync runs at once (AC5).
     await health.getByTestId('health-connect').click();
@@ -217,7 +219,9 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
       'Trajo 1 noche, 1 peso y 1 entrenamiento.',
     );
     await expect(health.getByTestId('health-last-sync')).toHaveText('Última lectura: ahora mismo');
-    expect((await store.state()).permissionRequests).toEqual([{ weight: true }]);
+    expect((await store.state()).permissionRequests).toEqual([
+      { weight: true, heart: true, distance: true },
+    ]);
     // iOS: Salud does not say what was refused (AC5).
     await expect(health.getByTestId('health-permissions-apple_health')).toBeVisible();
 
