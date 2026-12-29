@@ -283,6 +283,7 @@ describe('createApiClient', () => {
             safetyEvents: [],
             waterEntries: [],
             waterDays: [],
+            healthMetrics: { days: [], workouts: [] },
             waterTargetMl: null,
             strengthComparison: null,
             community: {
