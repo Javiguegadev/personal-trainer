@@ -1,6 +1,6 @@
 # 042 — Entreno tab: the month, heart-rate zones and the workout screen
 
-- Status: approved (2026-12-29)
+- Status: implemented (2026-12-29)
 - Phase: redesign before E6 (`docs/plans/redesign-health-food.md`), last one, after spec 041
 - Tier: free (no AI)
 
@@ -147,7 +147,7 @@ spec 040; without it the tab works and those rows do not show.
 
 ## Progress
 
-- [x] core (2026-12-29) · [ ] ui · [ ] e2e · [ ] phone check
+- [x] core (2026-12-29) · [x] ui (2026-12-29) · [x] e2e (2026-12-29, 198 of 198) · [ ] phone check
 - Decisions taken during implementation:
   - D1 (domain review): no comparison when this period has imported workouts and the first 7 days of the earlier one have
     none. Connecting a watch records more; it would read as training more.
@@ -157,3 +157,6 @@ spec 040; without it the tab works and those rows do not show.
   - D3 (domain review): the pace needs 10 minutes, not 5, as the log keeps whole minutes, and it is labelled as an average.
   - D4 (domain review): the zones card says "entrenos con zonas", as a workout can have a heart rate without zones, and
     "¿Qué es esto?" says that very easy time is in no zone.
+  - D5: an activity logged by hand shows its day without a start time: the log keeps the time it was written down at.
+  - D6: an edit that waits for a connection keeps where the workout was imported from, so its start time and pace stay.
+  - D7: without any workout, the tab shows one line in place of the load and the month.

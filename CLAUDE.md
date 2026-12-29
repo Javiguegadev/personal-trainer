@@ -325,4 +325,9 @@ pnpm format
   and `/health/weight`; the heart values change nothing until the professional review): done with E2E on 2026-12-29
   on `feat/spec-041-health-tab` (from the spec 040 branch); no migration, no consent change, same build 0.4.0. Left:
   the phone check, a read of the copy, the professional review (Open questions).
-- Next (ADR 003, ADR 006, ADR 007, plans above): spec 042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 042 (the Entreno tab: starting first, then the load, the last 30 days beside the 30 before with 5 weeks of circles,
+  the time in heart rate zones, league and achievements, the last 5 workouts; `/training/history` with the 60 days; a
+  workout opens to be read, with pace, zones and a one-tap effort, and "Editar" opens the form): done with E2E on
+  2026-12-29 on `feat/spec-042-training-tab` (from the spec 041 branch); no migration, no consent change, same build
+  0.4.0. Left: the phone check, a read of the copy, the professional review (Open questions). The redesign is complete.
+- Next (ADR 003, ADR 006, ADR 007, plans above): E6 payments → E9 launch → E10 (watch APIs such as Garmin).
