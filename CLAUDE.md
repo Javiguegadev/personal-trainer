@@ -320,4 +320,9 @@ pnpm format
   2026-12-29 on `feat/spec-040-health-data` (from the spec 039 branch); migration `0034` applied on dev; consent
   `2026-12-v24`; app version 0.4.0 (new permissions). Left: `0034` on production, an EAS build, the phone check, a read
   of the copy and the consent text, the store declarations and the legal check, the professional review (Open questions).
-- Next (ADR 003, ADR 006, ADR 007, plans above): specs 041–042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).
+- Spec 041 (the Salud tab as summary cards: last night, recovery with resting heart rate and variability against the
+  user's own usual range, weight, streak and challenge; screens `/health/sleep` with the usual times, `/health/heart`
+  and `/health/weight`; the heart values change nothing until the professional review): done with E2E on 2026-12-29
+  on `feat/spec-041-health-tab` (from the spec 040 branch); no migration, no consent change, same build 0.4.0. Left:
+  the phone check, a read of the copy, the professional review (Open questions).
+- Next (ADR 003, ADR 006, ADR 007, plans above): spec 042, then E6 payments → E9 launch → E10 (watch APIs such as Garmin).

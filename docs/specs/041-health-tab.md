@@ -143,7 +143,8 @@ Only JavaScript, but it builds on spec 040, so it goes in the same native build 
 
 ## Progress
 
-- [x] core · [ ] ui · [ ] e2e · [ ] phone check
+- [x] core · [x] ui · [x] e2e (`health-tab.spec.ts`; full suite 192 of 192) · [ ] phone check (large text, 360 px, screen
+      reader, real data of the watch)
 - Decisions taken during implementation:
   - D1 (core): usual times and how much they vary are told in steps of 5 minutes, for a watch is not exact to the
     minute (AC8, AC9).
@@ -154,3 +155,5 @@ Only JavaScript, but it builds on spec 040, so it goes in the same native build 
     who sleeps 3 hours longer every weekend; over 3 hours there is no usual time (AC8, AC9).
   - D4: "Faltan {n} días" read as a countdown, but the window moves and may never fill: the text names the 4 weeks (AC13).
   - D5: the percentiles use the (n + 1)p rule, so 8 of 10 days are inside also with only 14 of them (AC12).
+  - D6 (ui): how the usual range is computed is told once, at the end of the heart screen.
+  - D7 (ui): with `ed_soft_stop` or a pregnancy the weight card has no line either, for a line is a trend (AC16).
