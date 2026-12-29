@@ -196,15 +196,15 @@ test.describe('Nights, heart values and workout metrics (spec 040)', () => {
     await progress.getByTestId('back-link').click();
     const [run] = (await stored(page)).workouts;
     const sheet = await openWorkout(page, run!.id);
-    const metrics = sheet.getByTestId('workout-metrics');
-    await expect(metrics.getByTestId('workout-distance')).toContainText('8,01 km');
-    await expect(metrics.getByTestId('workout-avg-hr')).toContainText('150 ppm');
-    await expect(metrics.getByTestId('workout-max-hr')).toContainText('150 ppm');
-    await expect(metrics.getByTestId('workout-zones-4')).toContainText('48 min');
-    await expect(metrics.getByTestId('workout-zones-note')).toHaveText(
+    await expect(sheet.getByTestId('workout-distance')).toContainText('8,01 km');
+    await expect(sheet.getByTestId('workout-avg-hr')).toContainText('150 ppm');
+    await expect(sheet.getByTestId('workout-max-hr')).toContainText('150 ppm');
+    await expect(sheet.getByTestId('workout-zones-4')).toContainText('48 min');
+    await expect(sheet.getByTestId('workout-zones-note')).toHaveText(
       'Zonas calculadas con un máximo estimado por tu edad (184 ppm).',
     );
     // Edited by the user: it stays after the delete, without the watch's values (AC19).
+    await sheet.getByTestId('workout-edit').click();
     await sheet.getByTestId('workout-rpe-6').click();
     await sheet.getByTestId('workout-save').click();
     await screen(page, 'training-screen');
@@ -224,8 +224,9 @@ test.describe('Nights, heart values and workout metrics (spec 040)', () => {
       .toEqual([0, 0, 1]);
     await leaveHealth(page, health, 'training');
     const after = await openWorkout(page, run!.id);
-    await expect(after.getByTestId('workout-minutes')).toHaveValue('48');
-    await expect(after.getByTestId('workout-metrics')).toBeHidden();
+    await expect(after.getByTestId('workout-duration')).toContainText('48 min');
+    for (const id of ['workout-distance', 'workout-avg-hr', 'workout-max-hr', 'workout-zones-card'])
+      await expect(after.getByTestId(id)).toHaveCount(0);
   });
 
   test('a typed sleep keeps its total beside "Según tu reloj"; a logged gym session gets the watch’s heart rate (AC7, AC13)', async ({
@@ -256,6 +257,7 @@ test.describe('Nights, heart values and workout metrics (spec 040)', () => {
     await expect.poll(async () => (await stored(page)).workouts.length).toBe(1);
     const [gym] = (await stored(page)).workouts;
     const sheet = await openWorkout(page, gym!.id);
+    await sheet.getByTestId('workout-edit').click();
     await sheet.getByTestId('workout-minutes').fill('45');
     await sheet.getByTestId('workout-save').click();
     await expect.poll(async () => (await stored(page)).workouts[0]!.minutes).toBe(45);
@@ -288,7 +290,7 @@ test.describe('Nights, heart values and workout metrics (spec 040)', () => {
     await expect(detail.getByTestId('workout-avg-hr')).toContainText('150 ppm');
     await expect(detail.getByTestId('workout-distance')).toBeHidden();
     await expect(detail.getByTestId('workout-exercises')).toContainText('40');
-    await expect(detail.getByTestId('workout-minutes')).toHaveValue('45');
+    await expect(detail.getByTestId('workout-duration')).toContainText('45 min');
   });
 
   test('a device connected before is offered the new types; only "Permitir" opens the sheet (AC2)', async ({

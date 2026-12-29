@@ -198,6 +198,7 @@ test('an activity for yesterday, edited, then deleted and undone (AC16, AC19)', 
   const [stored] = await storedWorkouts(page);
   await tab.getByTestId(`workout-${stored!.id}`).click();
   let detail = await screen(page, 'workout-sheet');
+  await detail.getByTestId('workout-edit').click();
   await detail.getByTestId('workout-minutes').fill('75');
   await detail.getByTestId('workout-save').click();
   tab = await screen(page, 'training-screen');
@@ -205,6 +206,7 @@ test('an activity for yesterday, edited, then deleted and undone (AC16, AC19)', 
 
   await tab.getByTestId(`workout-${stored!.id}`).click();
   detail = await screen(page, 'workout-sheet');
+  await detail.getByTestId('workout-edit').click();
   await detail.getByTestId('workout-delete').click();
   tab = await screen(page, 'training-screen');
   await expect(tab.getByTestId(`workout-${stored!.id}`)).toBeHidden();
