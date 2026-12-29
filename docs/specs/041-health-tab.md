@@ -143,5 +143,9 @@ Only JavaScript, but it builds on spec 040, so it goes in the same native build 
 
 ## Progress
 
-- [ ] core · [ ] ui · [ ] e2e · [ ] phone check
+- [x] core · [ ] ui · [ ] e2e · [ ] phone check
 - Decisions taken during implementation:
+  - D1 (core): usual times and how much they vary are told in steps of 5 minutes, for a watch is not exact to the
+    minute (AC8, AC9).
+  - D2 (core): the heart screen keeps the latest value of the 28 days, with its date and compared with the days
+    before it, when it is older than the 3 days of the recovery card (AC15).
