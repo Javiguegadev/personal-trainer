@@ -1,4 +1,4 @@
-import type { HealthSyncReason } from '@pt/core';
+import { healthReadTypes, zoneMaxHeartRate, type HealthSyncReason } from '@pt/core';
 import { useCallback, useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
@@ -20,7 +20,8 @@ export function requestHealthSync(reason: HealthSyncReason): Promise<HealthSyncR
 }
 
 /**
- * What a sync needs from the signed-in app: the day, the day start, `ed_soft_stop` and the queue.
+ * What a sync needs from the signed-in app: the day, the day start, what this user may have read (spec 040
+ * AC1), the maximum of their zones and the queue.
  * Used by `useHealthSync` and by "Conectar" (spec 027 AC3).
  */
 export function useHealthSyncInput(): Omit<HealthSyncInput, 'reason'> {
@@ -29,10 +30,16 @@ export function useHealthSyncInput(): Omit<HealthSyncInput, 'reason'> {
   const dayStartMinute = useDayStartMinute();
   const profile = useMe({ enabled: false }).data?.profile;
   const { mutate } = useHealthImport();
+  const reader = profile && {
+    safetyFlags: profile.safetyFlags,
+    birthDate: profile.birthDate,
+    today,
+  };
   return {
     today,
     clock: { dayStartMinute },
-    hideWeight: profile?.safetyFlags.includes('ed_soft_stop') ?? false,
+    allowed: reader ? healthReadTypes(reader) : { weight: false, heart: false, distance: false },
+    maxHr: reader ? zoneMaxHeartRate(reader) : null,
     nameOf: (key) => t.health.workoutNames[key],
     send: (request) => mutate(request),
   };
@@ -44,7 +51,9 @@ export function useHealthSyncInput(): Omit<HealthSyncInput, 'reason'> {
  */
 export function useHealthSync(): void {
   const input = useHealthSyncInput();
-  const connected = useHealthState().platform !== null;
+  // Without the profile nothing says what may be read.
+  const hasProfile = useMe({ enabled: false }).data?.profile != null;
+  const connected = useHealthState().platform !== null && hasProfile;
   const run = useCallback<Runner>((reason) => runHealthSync({ ...input, reason }), [input]);
 
   useEffect(() => {
