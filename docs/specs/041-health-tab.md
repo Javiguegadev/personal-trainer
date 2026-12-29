@@ -48,10 +48,10 @@ The phases and heart values of spec 040 are hidden inside each night.
 - **AC7** — Given `/health/sleep`, then it shows the last 28 nights as bars (a night without data is a gap, not a
   zero), the 7-day average and the list of nights, which open in place as in spec 040 AC15. _(free)_
 - **AC8** — Given at least 7 nights with times in the last 14 days, then `sleepRegularity` in `@pt/core` returns the
-  median time of falling asleep and of waking up, and how many minutes each usually moves (median distance to the
-  median). Times around midnight are compared as a clock: 23:50 and 00:10 are 20 minutes apart. _(free)_
-- **AC9** — Given that result, then the screen says "Sueles dormirte sobre las {a} y despertarte sobre las {b}" and
-  "Suele variar unos {n} min". With fewer nights it says how many are missing. Given a user who works shifts or
+  median time of falling asleep and of waking up, and the margin around each that holds 8 of 10 nights, never
+  under 5 minutes. Times around midnight are compared as a clock: 23:50 and 00:10 are 20 minutes apart. _(free)_
+- **AC9** — Given that result, then the screen says "Te duermes sobre las {a}, ± {n} min" and the same for waking up. Given
+  a margin over 3 hours, it says that the hours change a lot instead. With fewer nights it says how many are missing. Given a user who works shifts or
   irregular hours, then nothing about regularity is shown. _(free)_
 
 ### Recovery and heart
@@ -65,7 +65,7 @@ The phases and heart values of spec 040 are hidden inside each night.
   median for variability, to each side of the median. Variability uses only values of the same method. _(free)_
 - **AC13** — Given that range, then the value says "Dentro de lo habitual en ti", "Por encima de lo habitual en ti" or
   "Por debajo de lo habitual en ti", with a mark on a bar that shows the range; the three look the same. With fewer
-  days: "Faltan {n} días para conocer lo habitual en ti". A value on the edge is inside. _(free)_
+  days: "Con {n} días más con datos en 4 semanas sabremos lo habitual en ti". A value on the edge is inside. _(free)_
 - **AC14** — Given the heart values, then the card says "De momento no cambian tu recuperación ni tu entreno". _(free)_
 - **AC15** — Given a tap on a heart value, then `/health/heart` opens: for each, 28 days as dots over the band of the
   usual range, the latest value, how it is computed and the "¿Qué es esto?" of spec 040 AC17. Days without a value
@@ -149,3 +149,8 @@ Only JavaScript, but it builds on spec 040, so it goes in the same native build 
     minute (AC8, AC9).
   - D2 (core): the heart screen keeps the latest value of the 28 days, with its date and compared with the days
     before it, when it is older than the 3 days of the recovery card (AC15).
+  - Domain review of the core step (2026-12-29), all applied:
+  - D3: the regularity tells the margin of 8 of 10 nights instead of the median distance, which said "0 min" to someone
+    who sleeps 3 hours longer every weekend; over 3 hours there is no usual time (AC8, AC9).
+  - D4: "Faltan {n} días" read as a countdown, but the window moves and may never fill: the text names the 4 weeks (AC13).
+  - D5: the percentiles use the (n + 1)p rule, so 8 of 10 days are inside also with only 14 of them (AC12).

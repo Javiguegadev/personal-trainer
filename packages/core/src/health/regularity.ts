@@ -9,6 +9,10 @@ export const SLEEP_REGULARITY = {
   minNights: 7,
   /** The watch is not exact to the minute: times and changes are told in steps of 5 min. */
   stepMinutes: 5,
+  /** 8 of 10 nights fall within the margin: a median would hide the weekends. */
+  marginShare: 0.8,
+  /** With a wider margin there is no usual time to tell. */
+  marginMinutesMax: 180,
   /** The night shown as the latest: today's or one of the two days before. */
   recentDays: 3,
 } as const;
@@ -33,25 +37,33 @@ const inSteps = (minutes: number) =>
 export interface UsualTime {
   /** Minutes after midnight. */
   minute: number;
-  /** How far from it a night usually falls. */
-  variesMinutes: number;
+  /** 8 of 10 nights fall this close to it. */
+  marginMinutes: number;
 }
 
-/** The median time and the median distance to it, both on the clock. */
+/** The median time and how close to it 8 of 10 nights fall, both on the clock. */
 function usualTime(minutes: readonly number[]): UsualTime {
   // The time nearest to all the others is the zero, so midnight does not cut the list in two.
   const far = (from: number) => minutes.reduce((s, m) => s + Math.abs(clockOffset(from, m)), 0);
   const zero = minutes.reduce((best, m) => (far(m) < far(best) ? m : best));
   const offsets = minutes.map((m) => clockOffset(zero, m));
   const middle = median(offsets);
+  const distances = offsets.map((o) => Math.abs(o - middle)).sort((a, b) => a - b);
+  const at = (distances.length - 1) * SLEEP_REGULARITY.marginShare;
+  const below = distances[Math.floor(at)]!;
+  const margin = below + (distances[Math.ceil(at)]! - below) * (at - Math.floor(at));
+  const step = SLEEP_REGULARITY.stepMinutes;
   return {
     minute: (inSteps(zero + middle) + DAY) % DAY,
-    variesMinutes: inSteps(median(offsets.map((o) => Math.abs(o - middle)))),
+    // Rounded up, and never 0: a watch is not that exact.
+    marginMinutes: Math.max(step, Math.ceil(margin / step - 1e-9) * step),
   };
 }
 
 export type SleepRegularity =
-  { kind: 'missing'; nights: number } | { kind: 'known'; asleep: UsualTime; awake: UsualTime };
+  | { kind: 'missing'; nights: number }
+  | { kind: 'varied' }
+  | { kind: 'known'; asleep: UsualTime; awake: UsualTime };
 
 /**
  * When the user usually falls asleep and wakes up, from the nights with times of the last 14 days (AC8), or
@@ -72,11 +84,12 @@ export function sleepRegularity(
   if (nights.length < SLEEP_REGULARITY.minNights) {
     return { kind: 'missing', nights: SLEEP_REGULARITY.minNights - nights.length };
   }
-  return {
-    kind: 'known',
-    asleep: usualTime(nights.map((n) => localMinuteOf(n.startedAt, timeZone))),
-    awake: usualTime(nights.map((n) => localMinuteOf(n.endedAt, timeZone))),
-  };
+  const asleep = usualTime(nights.map((n) => localMinuteOf(n.startedAt, timeZone)));
+  const awake = usualTime(nights.map((n) => localMinuteOf(n.endedAt, timeZone)));
+  const margin = Math.max(asleep.marginMinutes, awake.marginMinutes);
+  return margin > SLEEP_REGULARITY.marginMinutesMax
+    ? { kind: 'varied' }
+    : { kind: 'known', asleep, awake };
 }
 
 /** The night the card shows: today's, or the newest of the two days before, told with its date (AC5). */

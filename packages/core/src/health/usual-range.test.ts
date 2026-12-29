@@ -29,7 +29,14 @@ describe('usualRange (spec 041 AC12)', () => {
   it('goes from the 10th to the 90th percentile', () => {
     const values = Array.from({ length: 21 }, (_, i) => 50 + i);
     expect(usualRange(points(values), TODAY, 'restingHr')).toEqual({
-      range: { low: 52, median: 60, high: 68 },
+      range: { low: 51, median: 60, high: 69 },
+    });
+  });
+
+  it('holds about 8 of 10 days with only 14 of them', () => {
+    const values = Array.from({ length: 14 }, (_, i) => 30 + 2 * i);
+    expect(usualRange(points(values), TODAY, 'hrv')).toEqual({
+      range: { low: 31, median: 43, high: 55 },
     });
   });
 

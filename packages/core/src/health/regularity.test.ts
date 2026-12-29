@@ -31,8 +31,8 @@ describe('sleepRegularity (spec 041 AC8, AC9)', () => {
     ]);
     expect(sleepRegularity(days, TODAY, 'fixed', 'UTC')).toEqual({
       kind: 'known',
-      asleep: { minute: 0, variesMinutes: 20 },
-      awake: { minute: 450, variesMinutes: 20 },
+      asleep: { minute: 0, marginMinutes: 30 },
+      awake: { minute: 450, marginMinutes: 30 },
     });
   });
 
@@ -40,9 +40,26 @@ describe('sleepRegularity (spec 041 AC8, AC9)', () => {
     const days = nights([...same(7), ['04:00', '11:00']]);
     expect(sleepRegularity(days, TODAY, null, 'UTC')).toEqual({
       kind: 'known',
-      asleep: { minute: 1380, variesMinutes: 0 },
-      awake: { minute: 420, variesMinutes: 0 },
+      asleep: { minute: 1380, marginMinutes: 5 },
+      awake: { minute: 420, marginMinutes: 5 },
     });
+  });
+
+  it('tells the weekends: 8 of 10 nights fall within the margin', () => {
+    const days = nights([...same(10), ...Array(4).fill(['02:00', '10:00'])]);
+    expect(sleepRegularity(days, TODAY, 'fixed', 'UTC')).toEqual({
+      kind: 'known',
+      asleep: { minute: 1380, marginMinutes: 180 },
+      awake: { minute: 420, marginMinutes: 180 },
+    });
+  });
+
+  it('gives no usual time when the hours change by more than 3 h, as with fixed night shifts', () => {
+    const days = nights([
+      ...Array(4).fill(['08:30', '15:00']),
+      ...Array(4).fill(['00:30', '08:00']),
+    ]);
+    expect(sleepRegularity(days, TODAY, 'fixed', 'UTC')).toEqual({ kind: 'varied' });
   });
 
   it('never says 24:00', () => {

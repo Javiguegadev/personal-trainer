@@ -31,9 +31,12 @@ export interface UsualRange {
 
 export type UsualState = 'below' | 'inside' | 'above';
 
-/** Linear interpolation between the two nearest values of a sorted list. */
+/**
+ * The (n + 1)p quantile (Hyndman and Fan's type 6): a new day falls under it with probability p also with few
+ * days, where the usual (n − 1)p one gives too narrow a range. Needs 9 values or more for 0.1 and 0.9.
+ */
 function percentile(sorted: readonly number[], share: number): number {
-  const at = (sorted.length - 1) * share;
+  const at = (sorted.length + 1) * share - 1;
   const low = Math.floor(at);
   const below = sorted[low]!;
   return below + ((sorted[low + 1] ?? below) - below) * (at - low);
