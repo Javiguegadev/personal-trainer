@@ -155,6 +155,7 @@ function RootNavigator() {
           <Stack.Screen name="training/exercises/new" options={{ presentation: 'modal' }} />
           <Stack.Screen name="training/leagues" />
           <Stack.Screen name="training/load" />
+          <Stack.Screen name="training/history" />
           <Stack.Screen name="training/routine/index" />
           <Stack.Screen name="training/routine/new" />
           <Stack.Screen name="settings" />

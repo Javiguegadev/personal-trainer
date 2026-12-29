@@ -16,7 +16,14 @@ import { MiniBars } from './MiniBars';
  * The last 7 days of training against the user's usual week (spec 039 AC13–AC17), in neutral words, and
  * the effort of a workout just imported. Nothing with an eating-disorder signal.
  */
-export function TrainingLoadTile({ profile }: { profile: Profile }) {
+export function TrainingLoadTile({
+  profile,
+  onTab = false,
+}: {
+  profile: Profile;
+  /** On the Entreno tab (spec 042 AC4): without the effort question, which is on Today. */
+  onTab?: boolean;
+}) {
   const { t, format } = useI18n();
   const { scheme } = useTheme();
   const router = useRouter();
@@ -33,7 +40,7 @@ export function TrainingLoadTile({ profile }: { profile: Profile }) {
         title={l.title}
         area="training"
         text={l.empty}
-        onPress={() => router.navigate('/training')}
+        onPress={() => router.navigate(onTab ? '/training/activity' : '/training')}
         testID="load-empty"
       />
     );
@@ -72,7 +79,7 @@ export function TrainingLoadTile({ profile }: { profile: Profile }) {
       pressTestID="load-open"
     >
       {effort.toast}
-      {question ? (
+      {question && !onTab ? (
         <EffortQuestion
           workout={question}
           today={today}

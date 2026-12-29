@@ -7,10 +7,22 @@ import { AppText } from './AppText';
 type Area = keyof (typeof tokens.area)['light'];
 
 /** A card of the Salud tab (spec 041): its surface, around one or more parts to press. */
-export function LinkCard({ children, testID }: { children: ReactNode; testID: string }) {
+export function LinkCard({
+  children,
+  fill = false,
+  testID,
+}: {
+  children: ReactNode;
+  /** As tall as the card beside it. */
+  fill?: boolean;
+  testID: string;
+}) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface }]} testID={testID}>
+    <View
+      style={[styles.card, fill && styles.grow, { backgroundColor: colors.surface }]}
+      testID={testID}
+    >
       {children}
     </View>
   );
@@ -29,7 +41,7 @@ export function LinkCardPart({
   title: string;
   area?: Area;
   a11y: string;
-  hint: string;
+  hint?: string;
   onPress: () => void;
   children: ReactNode;
   testID: string;
