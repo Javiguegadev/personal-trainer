@@ -34,6 +34,7 @@ const response = (change: Partial<HealthImportResponse> = {}): HealthImportRespo
   sleep: { written: [], skipped: [] },
   weights: { written: [], skipped: [], held: [] },
   workouts: { written: [], skipped: [], deleted: [] },
+  metrics: { days: [], workouts: [] },
   weightsIgnored: false,
   targetsChange: null,
   ...change,

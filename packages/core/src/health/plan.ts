@@ -303,6 +303,7 @@ export function healthImportResponse(
       skipped: plan.workouts.skipped,
       deleted: plan.workouts.delete.map((d) => d.externalId),
     },
+    metrics: { days: [], workouts: [] },
     weightsIgnored: plan.weightsIgnored,
     targetsChange,
   };

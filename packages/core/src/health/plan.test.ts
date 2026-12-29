@@ -349,6 +349,7 @@ describe('healthImportResponse', () => {
       sleep: { written: [TODAY], skipped: [] },
       weights: { written: [], skipped: [], held: [] },
       workouts: { written: ['hk-run'], skipped: [], deleted: ['hk-old'] },
+      metrics: { days: [], workouts: [] },
       weightsIgnored: false,
       targetsChange: null,
     });

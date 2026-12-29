@@ -8,6 +8,7 @@ import {
   type HealthImportRequest,
   type HealthWorkout,
 } from './health-import';
+import { HealthMetricsQuerySchema } from './health-import';
 import { ExportResponseSchema } from './privacy';
 import { WorkoutInputMethodSchema, WorkoutSchema, WorkoutUpsertRequestSchema } from './training';
 import { WeightEntrySchema, WeightUpsertRequestSchema } from './weight';
@@ -114,6 +115,7 @@ describe('health import contracts (spec 027)', () => {
         held: [{ ...request.weights[0]!, previousKg: 68 }],
       },
       workouts: { written: [workout.externalId], skipped: [], deleted: [] },
+      metrics: { days: ['2026-12-16'], workouts: [workout.externalId] },
       weightsIgnored: false,
       targetsChange: null,
     };
@@ -177,6 +179,79 @@ describe('sources on the existing records (spec 027)', () => {
   });
 
   it('raises the consent version: the text names sleep, weight and workouts read (AC18)', () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v23');
+    expect(CONSENT_VERSION).toBe('2026-12-v24');
+  });
+});
+
+describe('sleep phases, heart values and distance (spec 040)', () => {
+  const night = {
+    startedAt: '2026-12-15T23:50:00.000+01:00',
+    endedAt: '2026-12-16T07:10:00.000+01:00',
+    phases: { lightMinutes: 240, deepMinutes: 70, remMinutes: 92, awakeMinutes: 18, awakenings: 2 },
+  };
+  const metrics = {
+    distanceM: 8200,
+    avgHr: 148,
+    maxHr: 176,
+    zones: { seconds: [120, 300, 900, 1200, 180], estimatedMaxHr: 184 },
+  };
+  const heartDay = {
+    localDate: '2026-12-16',
+    restingHr: 52,
+    hrv: { ms: 48.5, method: 'sdnn' as const },
+  };
+  const full = {
+    ...request,
+    sleep: [{ ...request.sleep[0]!, night }],
+    workouts: [{ ...workout, metrics }],
+    heartDays: [heartDay],
+  };
+  const ok = (body: unknown) => HealthImportRequestSchema.safeParse(body).success;
+
+  it('accepts the new values, and a body of version 0.3.0 without them (AC20)', () => {
+    expect(ok(full)).toBe(true);
+    expect(ok(request)).toBe(true);
+    expect(
+      ok({ ...full, sleep: [{ ...request.sleep[0]!, night: { ...night, phases: null } }] }),
+    ).toBe(true);
+  });
+
+  it('refuses values out of range (AC8, AC10)', () => {
+    for (const bad of [{ restingHr: 24 }, { restingHr: 151 }, { hrv: { ms: 301, method: 'sdnn' } }])
+      expect(ok({ ...full, heartDays: [{ ...heartDay, ...bad }] })).toBe(false);
+    for (const bad of [
+      { avgHr: 29 },
+      { maxHr: 241 },
+      { distanceM: 0 },
+      { zones: { ...metrics.zones, seconds: [1, 2, 3, 4] } },
+    ])
+      expect(ok({ ...full, workouts: [{ ...workout, metrics: { ...metrics, ...bad } }] })).toBe(
+        false,
+      );
+  });
+
+  it('refuses a night that ends before it starts, and a heart day sent twice', () => {
+    const backwards = { ...night, endedAt: night.startedAt };
+    expect(ok({ ...full, sleep: [{ ...request.sleep[0]!, night: backwards }] })).toBe(false);
+    expect(ok({ ...full, heartDays: [heartDay, heartDay] })).toBe(false);
+  });
+
+  it('reads 92 days of metrics at most', () => {
+    const query = (from: string, to: string) =>
+      HealthMetricsQuerySchema.safeParse({ from, to }).success;
+    expect(query('2026-12-16', '2026-12-16')).toBe(true);
+    expect(query('2026-10-01', '2026-12-31')).toBe(true);
+    expect(query('2026-09-30', '2026-12-31')).toBe(false);
+    expect(query('2026-12-17', '2026-12-16')).toBe(false);
+  });
+
+  it('keeps them out of the workouts and check-ins, which the AI and professionals read (ADR 010)', () => {
+    const keys = [
+      ...Object.keys(WorkoutSchema.shape),
+      ...Object.keys(ExportResponseSchema.shape.checkins.element.shape),
+    ];
+    expect(keys.filter((key) => /hr|heart|zone|distanceM|night|phase|metrics/.test(key))).toEqual(
+      [],
+    );
   });
 });

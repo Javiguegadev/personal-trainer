@@ -739,6 +739,7 @@ export function createDrizzleStore(db: Db): Store {
         ...(await exportFoodLog(db, userId)),
         ...(await exportTrainingLog(db, userId)),
         checkins: await exportCheckins(db, userId),
+        healthMetrics: { days: [], workouts: [] },
         ...(await exportWater(db, userId)),
         strengthComparison: await exportStrengthComparison(db, userId),
         community: await exportCommunity(db, userId),

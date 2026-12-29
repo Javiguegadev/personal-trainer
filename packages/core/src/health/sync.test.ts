@@ -63,6 +63,7 @@ describe('healthSummaryCounts (spec 027 AC5)', () => {
       sleep: { written: ['2026-12-15', '2026-12-16'], skipped: ['2026-12-14'] },
       weights: { written: ['2026-12-16'], skipped: [], held: [] },
       workouts: { written: ['a', 'b', 'c'], skipped: ['d'], deleted: ['e'] },
+      metrics: { days: [], workouts: [] },
       weightsIgnored: false,
       targetsChange: null,
     };

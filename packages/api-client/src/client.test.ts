@@ -352,6 +352,7 @@ describe('createApiClient', () => {
             sleep: { written: ['2026-11-11'], skipped: [] },
             weights: { written: [], skipped: [], held: [] },
             workouts: { written: [], skipped: [], deleted: [] },
+            metrics: { days: [], workouts: [] },
             weightsIgnored: false,
             targetsChange: null,
           }),

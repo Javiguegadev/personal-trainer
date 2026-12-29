@@ -1474,6 +1474,7 @@ export class FakeStore implements Store {
     const rows = this.rows(userId);
     return {
       programs: structuredClone(rows.programs),
+      healthMetrics: { days: [], workouts: [] },
       checkins: [...rows.checkins]
         .sort((a, b) => a.localDate.localeCompare(b.localDate))
         .map((c) => ({ ...c })),

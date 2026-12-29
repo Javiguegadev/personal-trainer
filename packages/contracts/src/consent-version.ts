@@ -11,5 +11,7 @@
  * Spec 031 names the logged loads, the effort and the count of tired days the AI explains a weekly
  * training proposal from. Spec 033 names the weekly summaries of the last 12 weeks the coach reads.
  * Spec 035 names the patterns of the last weeks the AI words on the weekly review.
+ * Spec 040 names the sleep phases, the resting heart rate, the variability, and the heart rate and
+ * distance of the workouts read from Apple Health or Health Connect, never sent to the AI provider.
  */
-export const CONSENT_VERSION = '2026-12-v23';
+export const CONSENT_VERSION = '2026-12-v24';

@@ -4561,6 +4561,7 @@ export function createMockApiClient({
         programs: record.programs,
         // Deleted ones too, with `deletedAt` (spec 011 AC16).
         checkins: [...record.checkins].sort((a, b) => a.localDate.localeCompare(b.localDate)),
+        healthMetrics: { days: [], workouts: [] },
         favouriteFoods: record.favourites.map((f) => ({
           foodId: f.foodId,
           key: catalogById.get(f.foodId)?.key ?? MOCK_DISH_FOODS.get(f.foodId)?.es.key ?? '',

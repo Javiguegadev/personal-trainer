@@ -132,6 +132,7 @@ describe('healthImportChanges', () => {
       sleep: { written: [], skipped: [TODAY] },
       weights: { written: [], skipped: [], held: [] },
       workouts: { written: [], skipped: ['hk-1'], deleted: [] },
+      metrics: { days: [], workouts: [] },
       weightsIgnored: false,
       targetsChange: null,
     };
@@ -173,6 +174,7 @@ describe('health import mutation (spec 027 AC4, AC17)', () => {
       sleep: { written: [TODAY], skipped: [] },
       weights: { written: [TODAY], skipped: [], held: [] },
       workouts: { written: ['hk-1'], skipped: [], deleted: [] },
+      metrics: { days: [], workouts: [] },
       weightsIgnored: false,
     });
     expect(imported).toHaveBeenCalledWith(response, sync());
