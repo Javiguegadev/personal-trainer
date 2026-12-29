@@ -44,6 +44,7 @@ import {
   ReportReasonSchema,
   ReportResolutionSchema,
   HealthPlatformSchema,
+  HrvMethodSchema,
   AiJobStatusSchema,
   PlanContainerKindSchema,
   PlannedOriginSchema,
@@ -109,6 +110,8 @@ export const reportReasonEnum = pgEnum('report_reason', values(ReportReasonSchem
 export const reportResolutionEnum = pgEnum('report_resolution', values(ReportResolutionSchema));
 /** The health import (spec 027): the platform store an imported workout was read from. */
 export const healthPlatformEnum = pgEnum('health_platform', values(HealthPlatformSchema));
+/** How a heart rate variability was measured (spec 040). */
+export const hrvMethodEnum = pgEnum('hrv_method', values(HrvMethodSchema));
 /** AI jobs (spec 028, ADR 009): where a job is. */
 export const aiJobStatusEnum = pgEnum('ai_job_status', values(AiJobStatusSchema));
 /** The AI's memory (spec 032): what a memory is about, where it came from and its state. */
