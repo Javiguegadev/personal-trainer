@@ -23,6 +23,7 @@ import { RoutineCard } from '@/components/RoutineCard';
 import { Screen } from '@/components/Screen';
 import { SessionInProgress } from '@/components/SessionInProgress';
 import { TrainingAdaptationCard } from '@/components/TrainingAdaptationCard';
+import { TrainingLine } from '@/components/TrainingLine';
 import { TrainingNotes } from '@/components/TrainingNotes';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
 import { TabHeader } from '@/components/TabHeader';
@@ -234,6 +235,7 @@ function TrainingTab({ profile }: { profile: Profile }) {
         </Card>
       ) : null}
       {history}
+      <TrainingLine activities={profile.plannedActivities} focus={profile.trainingFocus} />
       <Button
         variant="ghost"
         label={`${t.week.link} ›`}

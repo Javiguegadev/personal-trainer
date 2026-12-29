@@ -12,15 +12,18 @@ import { Button } from './Button';
 import { Card } from './Card';
 import { ReviewDecision } from './ReviewDecision';
 
+/** The review that waits on Today, or null. */
+export function useReviewToShow(today: string) {
+  return reviewToShow(useReview(today).data, useDismissedReviewWeek());
+}
+
 /**
  * "Tu semana" on Today (spec 014 AC1): the last complete week's review until the user decides on its
  * proposal, or closes a review without one ("Entendido"); the next week's review replaces it. Offline
  * it shows the last one received (AC15). Nothing while the review loads or when there is none.
  */
 export function TodayReview({ profile, today }: { profile: Profile; today: string }) {
-  const review = useReview(today);
-  const dismissedWeek = useDismissedReviewWeek();
-  const shown = reviewToShow(review.data, dismissedWeek);
+  const shown = useReviewToShow(today);
   if (!shown) return null;
   return <WeeklyReviewCard review={shown} profile={profile} today={today} />;
 }

@@ -11,6 +11,15 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
 
+/** The store to offer on Today, or null (spec 027 D35). */
+export function useHealthOffer() {
+  const { availability, store } = useHealthAvailability();
+  const state = useHealthState();
+  const hidden = useHealthPromptHidden();
+  const reachable = availability !== null && availability !== 'unavailable';
+  return store && reachable && state.platform === null && !hidden ? store : null;
+}
+
 /**
  * "Rellena tu sueño, peso y entrenamientos desde Salud" (spec 027 D35): first on Today, in the installed
  * app only, each time the user opens it until they connect. "Ahora no" hides it for this visit.
@@ -20,11 +29,8 @@ export function HealthTodayCard({ profile }: { profile: Profile }) {
   const c = t.health.todayCard;
   const copy = useHealthCopy();
   const router = useRouter();
-  const { availability, store } = useHealthAvailability();
-  const state = useHealthState();
-  const hidden = useHealthPromptHidden();
-  if (!store || availability === null || availability === 'unavailable') return null;
-  if (state.platform !== null || hidden) return null;
+  const store = useHealthOffer();
+  if (!store) return null;
 
   const platform = copy.platformName(store.platform);
   const hideWeight = profile.safetyFlags.includes('ed_soft_stop');

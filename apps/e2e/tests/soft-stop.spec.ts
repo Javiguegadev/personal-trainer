@@ -140,8 +140,10 @@ test.describe('the way out of the numbers-hidden mode (spec 017)', () => {
 
     // AC8: Today has its numbers again ("¿Por qué este objetivo?" comes back).
     await numbers.getByTestId('numbers-to-today').click();
-    const today = await screen(page, 'today-screen');
-    await expect(today.getByTestId('ask-targets-link')).toBeVisible();
+    await screen(page, 'today-screen');
+    const food = await openTab(page, 'food');
+    await expect(food.getByTestId('ask-targets-link')).toBeVisible();
+    await openTab(page, 'today');
 
     // AC9: a new signal raises it again, with no undo this time.
     ask = await openAsk(page);
@@ -215,7 +217,9 @@ test.describe('the way out of the numbers-hidden mode (spec 017)', () => {
     expect((await stored(page)).profile.safetyFlags).not.toContain('ed_soft_stop');
     expect(await events(page)).toEqual(['raised:assistant', 'lifted:user']);
     await numbers.getByTestId('numbers-to-today').click();
-    const today = await screen(page, 'today-screen');
-    await expect(today.getByTestId('ask-targets-link')).toBeVisible();
+    await screen(page, 'today-screen');
+    const food = await openTab(page, 'food');
+    await expect(food.getByTestId('ask-targets-link')).toBeVisible();
+    await openTab(page, 'today');
   });
 });

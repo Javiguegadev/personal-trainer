@@ -11,6 +11,21 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
 
+/** Whether Today offers the notices (spec 034 AC4). */
+export function useNotificationsOffer(profile: Profile): boolean {
+  const { available } = useNotificationStatus();
+  const state = useNotificationState();
+  const links = useProLinks();
+  const offered = offersNotifications({
+    openedDays: state.openedDays.length,
+    newLink: links.data?.links.some((link) => link.status === 'active') ?? false,
+    everOn: state.everOn,
+    dismissed: state.cardDismissed,
+    flags: profile.safetyFlags,
+  });
+  return available === true && offered;
+}
+
 /**
  * "¿Quieres que te avise?" (spec 034 AC4): once, after three days with the app open or with a linked
  * professional, only where notices work. Both buttons end it for good; nothing asks for the permission.
@@ -18,18 +33,8 @@ import { Card } from './Card';
 export function NotificationsTodayCard({ profile }: { profile: Profile }) {
   const { t } = useI18n();
   const router = useRouter();
-  const { available } = useNotificationStatus();
-  const state = useNotificationState();
-  const links = useProLinks();
-  const linked = links.data?.links.some((link) => link.status === 'active') ?? false;
-  const offered = offersNotifications({
-    openedDays: state.openedDays.length,
-    newLink: linked,
-    everOn: state.everOn,
-    dismissed: state.cardDismissed,
-    flags: profile.safetyFlags,
-  });
-  if (!available || !offered) return null;
+  const offered = useNotificationsOffer(profile);
+  if (!offered) return null;
 
   const c = t.notifications.card;
   const dismiss = () => updateNotificationState({ cardDismissed: true });

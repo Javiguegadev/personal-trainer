@@ -7,7 +7,7 @@ import { dispatchSession, type SessionSlot } from '@/lib/liveSession';
 import { Button } from './Button';
 import { Notice } from './Notice';
 import { AppText } from './AppText';
-import { AskWhySession } from './ReadinessLine';
+import { AskWhySession } from './AskWhySession';
 
 /**
  * The reason a live session was lightened (spec 011 AC8): "Has dormido poco: hoy una serie menos por

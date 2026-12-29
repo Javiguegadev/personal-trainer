@@ -1,14 +1,12 @@
 import type { Profile, TargetOverride, Targets } from '@pt/contracts';
 import { dailyTotals, showsFoodNumbers } from '@pt/core';
 import { useRouter } from 'expo-router';
-import { tokens } from '@pt/ui';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
 import { useToday } from '@/hooks/useToday';
 import { useFoodLog } from '@/lib/api';
 import { Button } from './Button';
-import { FeedbackCard } from './FeedbackCard';
 import { Notice } from './Notice';
 import { NutritionSummaryCard } from './NutritionSummaryCard';
 import { TargetOverrideNotice } from './TargetOverrideNotice';
@@ -16,7 +14,7 @@ import { TargetsCard } from './TargetsCard';
 
 /**
  * The food block of "Today" (spec 005 AC17): what was eaten today against the targets, and "Registrar
- * comida". With an eating-disorder signal the plain targets card stays, without eaten numbers (AC18).
+ * comida"; the day's feedback and how the targets are computed are in Comida (spec 039 AC12). With an eating-disorder signal the plain targets card stays, without eaten numbers (AC18).
  */
 export function TodayFoodCard({
   profile,
@@ -63,6 +61,7 @@ export function TodayFoodCard({
         ) : null
       }
       testID="targets-card"
+      compact
     >
       {failed ? (
         <>
@@ -72,37 +71,6 @@ export function TodayFoodCard({
       ) : null}
       <TargetOverrideNotice override={override} />
       {logFood}
-      {log.data ? (
-        <FeedbackCard
-          key={today}
-          localDate={today}
-          today={today}
-          items={todayItems}
-          safetyFlags={profile.safetyFlags}
-          hasTargets={targets !== null}
-        />
-      ) : null}
-      {targets ? (
-        <View style={styles.links}>
-          <Button
-            variant="ghost"
-            label={t.today.howCalculated}
-            onPress={() => router.push('/settings/profile')}
-            testID="how-calculated-link"
-          />
-          {/* Spec 015 AC1: opens the assistant with this question first; nothing is sent. */}
-          <Button
-            variant="ghost"
-            label={t.assistant.entry.targets}
-            onPress={() => router.push({ pathname: '/ask', params: { topic: 'targets' } })}
-            testID="ask-targets-link"
-          />
-        </View>
-      ) : null}
     </NutritionSummaryCard>
   );
 }
-
-const styles = StyleSheet.create({
-  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.space.xs },
-});

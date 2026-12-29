@@ -146,7 +146,25 @@ function FoodLog({
             title={f.summary.title}
             totals={dailyTotals(dayItems)}
             targets={targets}
-          />
+          >
+            {targets ? (
+              <View style={styles.links}>
+                <Button
+                  variant="ghost"
+                  label={t.today.howCalculated}
+                  onPress={() => router.push('/settings/profile')}
+                  testID="how-calculated-link"
+                />
+                {/* Spec 015 AC1: opens the assistant with this question first; nothing is sent. */}
+                <Button
+                  variant="ghost"
+                  label={t.assistant.entry.targets}
+                  onPress={() => router.push({ pathname: '/ask', params: { topic: 'targets' } })}
+                  testID="ask-targets-link"
+                />
+              </View>
+            ) : null}
+          </NutritionSummaryCard>
         ) : null}
         <TargetOverrideNotice override={override} compact />
         {showNumbers ? (
@@ -239,4 +257,5 @@ function FoodLog({
 const styles = StyleSheet.create({
   loading: { marginVertical: tokens.space.xl },
   gap: { gap: tokens.space.sm },
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.space.xs },
 });

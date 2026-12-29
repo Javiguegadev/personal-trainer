@@ -18,12 +18,15 @@ export function WaterSummary({
   source,
   units,
   showLeft = true,
+  compact = false,
   onPress,
 }: {
   view: WaterDayView;
   source: WaterTarget['source'];
   units: Units;
   showLeft?: boolean;
+  /** Today's tile (spec 039): a smaller figure. */
+  compact?: boolean;
   onPress?: () => void;
 }) {
   const { t, format } = useI18n();
@@ -39,7 +42,8 @@ export function WaterSummary({
   const content = (
     <>
       <AppText
-        variant="display"
+        variant={compact ? 'figure' : 'display'}
+        weight="bold"
         accessibilityLabel={onPress ? undefined : label}
         testID="water-total"
       >

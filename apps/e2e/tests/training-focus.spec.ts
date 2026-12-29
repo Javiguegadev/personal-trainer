@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { acceptConsent, confirmSummary, fillForm, screen, signInWithEmail } from './app';
+import { acceptConsent, confirmSummary, fillForm, openTab, screen, signInWithEmail } from './app';
 
 test.describe('training focus (spec 004)', () => {
   test('"gain strength" raises the protein and shows on Today (AC2, AC4, AC6, AC12)', async ({
@@ -41,7 +41,8 @@ test.describe('training focus (spec 004)', () => {
 
     const today = await confirmSummary(page);
     await expect(today.getByTestId('targets-protein')).toContainText('144 g');
-    await expect(today.getByTestId('training-for')).toHaveText('Para: ganar fuerza');
+    const training = await openTab(page, 'training');
+    await expect(training.getByTestId('training-for')).toHaveText('Para: ganar fuerza');
   });
 
   test('"perform in my sport" needs a named sport, then keeps the carbohydrates (AC3, AC5, AC7, AC12)', async ({
@@ -97,6 +98,7 @@ test.describe('training focus (spec 004)', () => {
     const today = await confirmSummary(page);
     await expect(today.getByTestId('targets-carbs')).toContainText('302 g');
     await expect(today.getByTestId('notice-performance_deficit')).toBeVisible();
-    await expect(today.getByTestId('training-for')).toHaveText('Para: rendir en fútbol');
+    const training = await openTab(page, 'training');
+    await expect(training.getByTestId('training-for')).toHaveText('Para: rendir en fútbol');
   });
 });

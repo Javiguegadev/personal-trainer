@@ -268,7 +268,9 @@ test.describe('questions assistant (spec 015)', () => {
     await ask.getByTestId('back-link').click();
     const today = await screen(page, 'today-screen');
     await expect(today.getByTestId('today-ask')).toBeVisible();
-    await expect(today.getByTestId('ask-targets-link')).toHaveCount(0);
+    const food = await openTab(page, 'food');
+    await expect(food.getByTestId('food-day')).toBeVisible();
+    await expect(food.getByTestId('ask-targets-link')).toHaveCount(0);
   });
 
   test('failures and limits: a 503 keeps the question with "Reintentar" and does not count, an ungrounded answer is refused, offline disables the input, the daily cap (AC7, AC15, AC16)', async ({
@@ -342,7 +344,7 @@ test.describe('questions assistant (spec 015)', () => {
     await onboard(page, 'ask-entry@example.com', [{ timesPerWeek: 3, minutes: 60 }]);
 
     // AC1: short sleep and high stress give today a readiness reason, with "¿Por qué?".
-    let today = await openTab(page, 'today');
+    const today = await openTab(page, 'today');
     await today.getByTestId('today-view-day').click();
     const card = today.getByTestId('checkin-card');
     await card.getByTestId('checkin-sleep-5_6').click();
@@ -370,16 +372,17 @@ test.describe('questions assistant (spec 015)', () => {
     await entry.getByTestId('ask-source-app_rules').click();
     await screen(page, 'settings-profile-screen');
 
-    // AC1: "¿Por qué este objetivo?" on Today's food card puts the targets question first.
+    // AC1: "¿Por qué este objetivo?" on the summary of Comida (spec 039 AC12) puts the targets
+    // question first.
     await page.goto('/');
-    today = await screen(page, 'today-screen');
-    await today.getByTestId('ask-targets-link').click();
+    const food = await openTab(page, 'food');
+    await food.getByTestId('ask-targets-link').click();
     ask = await screen(page, 'ask-screen');
     await expect(chips(ask).first()).toHaveAttribute('data-testid', 'ask-suggestion-why_target');
 
     // AC19: Profile → "Fuentes de datos" lists the guideline sources after the food ones.
     await ask.getByTestId('back-link').click();
-    await screen(page, 'today-screen');
+    await screen(page, 'food-screen');
     const profile = await openTab(page, 'profile');
     await profile.getByTestId('open-sources').click();
     const sources = (await screen(page, 'settings-sources-screen')).getByTestId(

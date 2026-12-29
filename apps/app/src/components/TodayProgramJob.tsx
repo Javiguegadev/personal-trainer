@@ -11,6 +11,14 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { Card } from './Card';
 
+/** The card of the AI program, or null. Following the job here keeps it going while the card is folded. */
+export function useProgramJobCard(profile: Profile) {
+  const followed = useAiJob(useFollowedProgramJob());
+  const unseen = useUnseenAiJobs();
+  const card = workoutProgramJobCard(unseen.data, followed.data);
+  return workoutProgramAiOffered(profile.safetyFlags) ? card : null;
+}
+
 /**
  * The AI program on Today (spec 030 AC8, spec 028 AC4): "Preparando tu programa con IA" while the one
  * this device asked for runs (followed here, so leaving the wait loses nothing), then "Tu programa con
@@ -20,11 +28,9 @@ import { Card } from './Card';
 export function TodayProgramJob({ profile }: { profile: Profile }) {
   const { t } = useI18n();
   const router = useRouter();
-  const followed = useAiJob(useFollowedProgramJob());
-  const unseen = useUnseenAiJobs();
   const { mutate: markSeen } = useMarkAiJobSeen();
-  const card = workoutProgramJobCard(unseen.data, followed.data);
-  if (!card || !workoutProgramAiOffered(profile.safetyFlags)) return null;
+  const card = useProgramJobCard(profile);
+  if (!card) return null;
 
   const k = t.programAi.today;
   const { job } = card;
