@@ -264,15 +264,17 @@ test.describe('Apple Health and Health Connect import (spec 027)', () => {
     ]);
 
     // AC12: the weight list marks the imported entry.
-    const progress = await openTab(page, 'progress');
+    const tab = await openTab(page, 'progress');
+    await tab.getByTestId('weight-open').click();
+    const progress = await screen(page, 'weight-screen');
     await expect(progress.getByTestId(`weight-row-${threeDaysAgo}-source`)).toHaveText(
       'Apple Salud',
     );
     await expect(progress.getByTestId(`weight-row-${yesterday}-source`)).toBeHidden();
     // D34: the night shows in the sleep history.
-    await expect(progress.getByTestId(`sleep-night-${day}`)).toContainText(
-      '7 h 18 min · Apple Salud',
-    );
+    await progress.getByTestId('back-link').click();
+    await tab.getByTestId('last-night-open').click();
+    await expect(page.getByTestId(`sleep-night-${day}`)).toContainText('7 h 18 min · Apple Salud');
   });
 
   test('a new workout comes with the next read, a lost anchor reads the 28 days again; "Desconectar" stops reading and "Borrar los datos importados" removes them (AC4–AC6)', async ({

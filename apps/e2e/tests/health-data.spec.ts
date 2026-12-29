@@ -172,7 +172,8 @@ test.describe('Nights, heart values and workout metrics (spec 040)', () => {
     );
 
     // AC15: 7 h 30 min asleep, the phases, one awakening, 52 bpm and the variability of the sleep only.
-    const progress = await leaveHealth(page, health, 'progress');
+    await (await leaveHealth(page, health, 'progress')).getByTestId('last-night-open').click();
+    const progress = await screen(page, 'sleep-screen');
     const night = progress.getByTestId(`sleep-night-${day}`);
     await expect(night).toHaveAttribute('aria-expanded', 'false');
     await night.click();
@@ -192,6 +193,7 @@ test.describe('Nights, heart values and workout metrics (spec 040)', () => {
     await expect(details.getByTestId('health-help-text')).toContainText('No es un diagnóstico');
 
     // AC16: 34 years → an estimated maximum of 184; 150 bpm is 81 %, zone 4.
+    await progress.getByTestId('back-link').click();
     const [run] = (await stored(page)).workouts;
     const sheet = await openWorkout(page, run!.id);
     const metrics = sheet.getByTestId('workout-metrics');
@@ -269,13 +271,16 @@ test.describe('Nights, heart values and workout metrics (spec 040)', () => {
     const health = await connect(page);
 
     // AC7: the total is the user's; the watch's night is beside it.
-    const progress = await leaveHealth(page, health, 'progress');
+    await (await leaveHealth(page, health, 'progress')).getByTestId('last-night-open').click();
+    const progress = await screen(page, 'sleep-screen');
     const night = progress.getByTestId(`sleep-night-${day}`);
     await expect(night).toContainText('5 h 30 min');
     await night.click();
     const details = progress.getByTestId(`sleep-details-${day}`);
     await expect(details.getByTestId('night-from-watch')).toHaveText('Según tu reloj');
     await expect(details.getByTestId('night-times')).toContainText('de 23:20 a 07:00');
+
+    await progress.getByTestId('back-link').click();
 
     // AC13: not imported twice; the values are on the logged session, whose sets stay.
     expect((await stored(page)).workouts).toHaveLength(1);
