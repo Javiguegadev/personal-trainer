@@ -5,7 +5,8 @@ import { METRES_PER_MILE } from '../health/display';
 /** Limits of a pace (spec 042 Safety): outside them the distance or the time is wrong, and nothing shows. */
 export const PACE = {
   minDistanceM: 500,
-  minMinutes: 5,
+  /** The log keeps whole minutes: in a shorter workout the rounding would show in the pace. */
+  minMinutes: 10,
   /** Running and walking, in minutes per km. */
   minPerKmMin: 2,
   minPerKmMax: 30,
@@ -20,14 +21,17 @@ export type Pace =
 
 /**
  * The mean pace of a run or a walk, or the mean speed of a ride (AC13), over the minutes of the workout.
- * Null for any other activity.
+ * Null for any other activity, and for a workout the user logged: its minutes are typed and its distance is
+ * the watch's, so they may not be of the same stretch.
  */
 export function paceOf(
-  workout: Pick<Workout, 'activity' | 'minutes'>,
+  workout: Pick<Workout, 'activity' | 'minutes' | 'importPlatform'>,
   distanceM: number | null,
   units: Units,
 ): Pace | null {
-  const { activity, minutes } = workout;
+  const { activity, minutes, importPlatform } = workout;
+  // Not `inputMethod`: answering the effort changes it, and the pace would go.
+  if (importPlatform === null) return null;
   if (distanceM === null || distanceM < PACE.minDistanceM || minutes < PACE.minMinutes) return null;
   const unit = units === 'imperial' ? 'mi' : 'km';
   const perUnit = distanceM / (unit === 'mi' ? METRES_PER_MILE : 1000);

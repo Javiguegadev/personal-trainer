@@ -31,8 +31,9 @@ describe('zoneTotals (spec 042 AC8, AC16, AC17)', () => {
     expect(zoneTotals(log, [m('a', [0, 0, 0, 0, 0])], TODAY, [])).toBeNull();
   });
 
-  it('is hidden with ed_soft_stop and in pregnancy', () => {
+  it('is hidden with ed_soft_stop, in pregnancy and for a minor', () => {
     expect(zoneTotals(log, metrics, TODAY, ['ed_soft_stop'])).toBeNull();
     expect(zoneTotals(log, metrics, TODAY, ['pregnancy'])).toBeNull();
+    expect(zoneTotals(log, metrics, TODAY, ['teen_limited'])).toBeNull();
   });
 });

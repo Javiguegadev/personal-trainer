@@ -26,7 +26,7 @@ export function zoneTotals(
   today: string,
   flags: readonly SafetyFlag[],
 ): ZoneTotals | null {
-  if (loadView(flags) !== 'full') return null;
+  if (loadView(flags) !== 'full' || flags.includes('teen_limited')) return null;
   const zonesOf = new Map(metrics.map((m) => [m.workoutId, m.zones]));
   const measured = workouts.flatMap((w) => {
     const age = daysBetween(w.localDate, today);

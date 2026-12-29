@@ -53,7 +53,7 @@ workout, on a screen that is an edit form.
 
 - **AC8** — Given workouts of the last 30 days with zones (spec 040 AC11), then `zoneTotals` in `@pt/core` adds up the
   seconds in each, and the card shows them as one segmented bar with words and minutes, and "De {n} entrenos con
-  pulso". _(free)_
+  zonas". _(free)_
 - **AC9** — Given that card, then it says that the maximum is an estimate by age, and "¿Qué es esto?" explains the zones
   (spec 040 AC17). Beats per minute are left out: they may differ between workouts. _(free)_
 
@@ -121,8 +121,9 @@ None. The tab reads the workouts (60 days cached), `GET /me/health/metrics`, the
 - Exercise can be part of an eating disorder: AC16 removes every total, not only the kcal.
 - Zones and pace never come with advice. The estimated maximum is wrong for many people.
 - Two workouts on one day count as two workouts and one day trained.
-- A first import brings 28 days, so AC6 hides the comparison until the earlier period is complete.
-- A pace needs at least 0.5 km and 5 minutes; a result outside 2–30 min/km, or 3–80 km/h, is not shown (a wrong
+- A first import brings 28 days: AC6 hides the comparison until the earlier period is complete, and also while only this
+  period has workouts of the watch (D1).
+- A pace needs a workout imported from the watch (D2), at least 0.5 km and 10 minutes; a result outside 2–30 min/km, or 3–80 km/h, is not shown (a wrong
   distance).
 - An edit of an imported workout makes it the user's (spec 027 AC15); reading it never does.
 
@@ -146,5 +147,13 @@ spec 040; without it the tab works and those rows do not show.
 
 ## Progress
 
-- [ ] core · [ ] ui · [ ] e2e · [ ] phone check
+- [x] core (2026-12-29) · [ ] ui · [ ] e2e · [ ] phone check
 - Decisions taken during implementation:
+  - D1 (domain review): no comparison when this period has imported workouts and the first 7 days of the earlier one have
+    none. Connecting a watch records more; it would read as training more.
+  - D2 (domain review): no pace for a workout the user logged, even with a distance from the watch: its minutes are typed
+    and may cover another stretch. Known limit: an imported workout whose duration was edited. The full fix is to store the
+    minutes of the recording, which needs a migration.
+  - D3 (domain review): the pace needs 10 minutes, not 5, as the log keeps whole minutes, and it is labelled as an average.
+  - D4 (domain review): the zones card says "entrenos con zonas", as a workout can have a heart rate without zones, and
+    "¿Qué es esto?" says that very easy time is in no zone.

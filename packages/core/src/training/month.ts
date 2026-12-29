@@ -13,7 +13,7 @@ export const TRAINING_MONTH = {
   calendarWeeks: 5,
 } as const;
 
-type MonthWorkout = Pick<Workout, 'localDate' | 'minutes'>;
+type MonthWorkout = Pick<Workout, 'localDate' | 'minutes' | 'importPlatform'>;
 
 export interface TrainingPeriod {
   workouts: number;
@@ -31,8 +31,8 @@ function period(workouts: readonly MonthWorkout[]): TrainingPeriod {
 
 /**
  * The last 30 days, today included, and the 30 before them. `previous` is null while that period may be
- * incomplete (a new account, a first import of 28 days) and in pregnancy, as with the load. All of it is
- * null with an eating-disorder signal: exercise can be part of it (Safety).
+ * incomplete (a new account), while only the current one has the watch's workouts (a store connected since:
+ * more is recorded, not more trained) and in pregnancy, as with the load. All of it is null with an eating-disorder signal: exercise can be part of it (Safety).
  */
 export function trainingMonth(
   workouts: readonly MonthWorkout[],
@@ -44,9 +44,12 @@ export function trainingMonth(
   const { days, completeWithinDays } = TRAINING_MONTH;
   const age = (w: MonthWorkout) => daysBetween(w.localDate, today);
   const earlier = workouts.filter((w) => age(w) >= days && age(w) < 2 * days);
-  const complete = earlier.some((w) => age(w) >= 2 * days - completeWithinDays);
+  const current = workouts.filter((w) => age(w) >= 0 && age(w) < days);
+  const first = earlier.filter((w) => age(w) >= 2 * days - completeWithinDays);
+  const imported = (list: readonly MonthWorkout[]) => list.some((w) => w.importPlatform !== null);
+  const complete = first.length > 0 && (!imported(current) || imported(first));
   return {
-    current: period(workouts.filter((w) => age(w) >= 0 && age(w) < days)),
+    current: period(current),
     previous: view === 'full' && complete ? period(earlier) : null,
   };
 }
@@ -59,11 +62,14 @@ export interface CalendarDay {
   future: boolean;
 }
 
-/** The last 5 weeks, Monday first and oldest week first; the last one is this week (AC7). */
+/** The last 5 weeks, Monday first and oldest week first; the last one is this week (AC7). Null with
+ * an eating-disorder signal. */
 export function trainingCalendar(
   workouts: readonly Pick<Workout, 'localDate'>[],
   today: string,
-): { weekStart: string; days: CalendarDay[]; daysTrained: number }[] {
+  flags: readonly SafetyFlag[],
+): { weekStart: string; days: CalendarDay[]; daysTrained: number }[] | null {
+  if (loadView(flags) === 'hidden') return null;
   const trained = new Set(workouts.map((w) => w.localDate));
   const { calendarWeeks } = TRAINING_MONTH;
   return Array.from({ length: calendarWeeks }, (_, i) => {
