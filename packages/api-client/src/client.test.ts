@@ -359,6 +359,12 @@ describe('createApiClient', () => {
           }),
       },
       {
+        run: (a: Api) => a.getHealthMetrics({ from: '2026-11-01', to: '2026-11-11' }),
+        method: 'GET',
+        path: '/me/health/metrics?from=2026-11-01&to=2026-11-11',
+        res: () => Response.json({ days: [], workouts: [] }),
+      },
+      {
         run: (a: Api) => a.deleteImportedHealth({ today: '2026-11-11' }),
         method: 'DELETE',
         path: '/me/health/imported?today=2026-11-11',

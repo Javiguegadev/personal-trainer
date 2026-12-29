@@ -20,7 +20,7 @@ const NEXT_MONDAY = new Date('2026-11-30T12:00:00+01:00');
 const WEEK = '2026-11-23';
 
 /** Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts. */
-const MOCK_DB_KEY = 'pt.mock-db.v26';
+const MOCK_DB_KEY = 'pt.mock-db.v27';
 
 interface StoredRecord {
   challengeWeeks: { weekStart: string; chosenKind: string | null; completedOn: string | null }[];

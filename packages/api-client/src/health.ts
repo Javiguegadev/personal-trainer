@@ -9,8 +9,8 @@ import type {
   HealthImportRequest,
   HealthImportResponse,
 } from '@pt/contracts';
-import type { QueryClient } from '@tanstack/react-query';
-import { checkinKeys } from './checkins';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { checkinKeys, checkinRange } from './checkins';
 import { isApiError, type ApiClient } from './client';
 import { meKey, reviewKey, strengthKey, waterKey } from './keys';
 import { trainingKeys } from './training';
@@ -18,6 +18,8 @@ import { invalidateWeekLogs } from './week';
 import { isRejected, weightKeys } from './weights';
 
 export const healthKeys = {
+  /** The nights, heart values and workout metrics (spec 040), 12 weeks back as the check-ins. */
+  metrics: ['health-metrics'] as const,
   /** The last import the API refused, until the user dismisses it. */
   rejected: ['health-rejected'] as const,
   /** Prefix of both mutations. */
@@ -53,20 +55,31 @@ export interface HealthImportEvents {
   rejected?: (rejection: RejectedHealthImport, request: HealthImportRequest) => void;
 }
 
+/** `GET /me/health/metrics` for the days the check-in list holds (spec 040). */
+export function healthMetricsQueryOptions(api: ApiClient, today: string) {
+  return queryOptions({
+    queryKey: healthKeys.metrics,
+    queryFn: () => api.getHealthMetrics(checkinRange(today)),
+    retry: (failureCount: number, error: unknown) => !isRejected(error) && failureCount < 2,
+  });
+}
+
 /** Which cached lists an import changed: a sync that wrote nothing refetches nothing (AC4). */
 export function healthImportChanges(response: HealthImportResponse): {
   sleep: boolean;
   weights: boolean;
   workouts: boolean;
+  metrics: boolean;
 } {
   return {
     sleep: response.sleep.written.length > 0,
     weights: response.weights.written.length > 0,
     workouts: response.workouts.written.length + response.workouts.deleted.length > 0,
+    metrics: response.metrics.days.length + response.metrics.workouts.length > 0,
   };
 }
 
-const EVERYTHING = { sleep: true, weights: true, workouts: true };
+const EVERYTHING = { sleep: true, weights: true, workouts: true, metrics: true };
 
 /** Refetches what imported rows show in: the check-in, the weight log, the training log and the days. */
 async function refetchImported(
@@ -74,6 +87,8 @@ async function refetchImported(
   changed: ReturnType<typeof healthImportChanges>,
 ): Promise<void> {
   const keys: (readonly unknown[])[] = [];
+  // Only their own screens show them: no other list reads the heart values (ADR 010).
+  if (changed.metrics) await queryClient.invalidateQueries({ queryKey: healthKeys.metrics });
   if (changed.sleep) keys.push(checkinKeys.list);
   // The profile weight and the targets follow the latest weight (AC12), and the strength ratios
   // read the body weight (spec 024).

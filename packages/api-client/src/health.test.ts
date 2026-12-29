@@ -136,10 +136,16 @@ describe('healthImportChanges', () => {
       weightsIgnored: false,
       targetsChange: null,
     };
-    expect(healthImportChanges(none)).toEqual({ sleep: false, weights: false, workouts: false });
+    const nothing = { sleep: false, weights: false, workouts: false, metrics: false };
+    expect(healthImportChanges(none)).toEqual(nothing);
     expect(
       healthImportChanges({ ...none, workouts: { written: [], skipped: [], deleted: ['hk-1'] } }),
-    ).toEqual({ sleep: false, weights: false, workouts: true });
+    ).toEqual({ ...nothing, workouts: true });
+    // A night beside a typed sleep changes only the metrics (spec 040).
+    expect(healthImportChanges({ ...none, metrics: { days: [TODAY], workouts: [] } })).toEqual({
+      ...nothing,
+      metrics: true,
+    });
   });
 });
 

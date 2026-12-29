@@ -65,6 +65,7 @@ import {
   PushDevicePutSchema,
   HealthImportRequestSchema,
   HealthImportedDeleteQuerySchema,
+  HealthMetricsQuerySchema,
   WorkoutDeleteQuerySchema,
   WorkoutIdParamSchema,
   WorkoutLogQuerySchema,
@@ -104,6 +105,8 @@ import {
   type ApiErrorCode,
   type DietaryPrefs,
   type Exercise,
+  type HealthMetricsDay,
+  type HealthMetricsResponse,
   type Workout,
   type FeedbackNote,
   type ExportResponse,
@@ -177,11 +180,14 @@ import {
   type RatioSession,
   type StandingLiftInput,
   applyLatestWeight,
+  allowedHealthImport,
   checkHealthImport,
   clearImportedSleep,
   healthImportResponse,
   isImportOnlyCheckin,
   planHealthImport,
+  visibleHealthMetrics,
+  type StoredWorkoutMetrics,
   assistantBreakdown,
   clientToday,
   effectiveTargets,
@@ -448,6 +454,9 @@ interface UserRecord
   programs: StoredProgram[];
   /** Daily check-ins, deletes kept as tombstones (spec 011 AC15). */
   checkins: StoredCheckin[];
+  /** The nights, heart values and workout metrics of the health import (spec 040). */
+  healthDays: HealthMetricsDay[];
+  workoutMetrics: StoredWorkoutMetrics[];
   /** The plan, deletes kept as tombstones (spec 013 AC23). */
   plannedMealItems: (PlannedMealItem & { deletedAt: string | null })[];
   plannedWorkouts: (PlannedWorkout & { deletedAt: string | null })[];
@@ -519,7 +528,7 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** Storage key of the mock database. The suffix changes with the shape of the stored rows (v25: spec 035). */
-export const MOCK_DB_KEY = 'pt.mock-db.v26';
+export const MOCK_DB_KEY = 'pt.mock-db.v27';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -791,6 +800,8 @@ const emptyUser = (email: string | null): UserRecord => ({
   customExercises: [],
   programs: [],
   checkins: [],
+  healthDays: [],
+  workoutMetrics: [],
   plannedMealItems: [],
   plannedWorkouts: [],
   planContainers: [],
@@ -2028,6 +2039,28 @@ export function createMockApiClient({
   }
 
   /** The live check-ins of a range, oldest first (spec 011). */
+  /** What the watch gave, as stored (spec 040); the caller hides what the flags do not allow. */
+  const healthMetricsOf = (
+    record: UserRecord,
+    from = '0000-01-01',
+    to = '9999-12-31',
+  ): HealthMetricsResponse => {
+    const inRange = (day: string) => day >= from && day <= to;
+    return {
+      days: record.healthDays
+        .filter((d) => inRange(d.localDate))
+        .sort((a, b) => a.localDate.localeCompare(b.localDate)),
+      workouts: record.workouts
+        .filter((w) => !w.deleted && inRange(w.localDate))
+        .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+        .flatMap((w) =>
+          record.workoutMetrics
+            .filter((m) => m.workoutId === w.id)
+            .map(({ externalId: _, ...metrics }) => ({ ...metrics, localDate: w.localDate })),
+        ),
+    };
+  };
+
   const checkinsOf = (record: UserRecord, from: string, to: string): DailyCheckin[] =>
     record.checkins
       .filter((c) => !c.deletedAt && c.localDate >= from && c.localDate <= to)
@@ -3055,13 +3088,20 @@ export function createMockApiClient({
         stored.recordedAt = iso;
         persist();
       }
-      return { checkin: liveCheckin(record, localDate) };
+      const live = liveCheckin(record, localDate);
+      // The night and heart values of a day go with its check-in (spec 040 AC7).
+      if (!live) {
+        record.healthDays = record.healthDays.filter((d) => d.localDate !== localDate);
+        persist();
+      }
+      return { checkin: live };
     },
 
     deleteAllCheckins: async () => {
       const { record } = await authenticateWithConsent();
       // Tombstones, as the per-day delete: an older queued write cannot bring one back.
       const at = now().toISOString();
+      record.healthDays = [];
       for (const checkin of record.checkins) {
         if (checkin.deletedAt === null) {
           checkin.deletedAt = at;
@@ -3074,15 +3114,20 @@ export function createMockApiClient({
     // The health import (spec 027), with the rules of `planHealthImport`, as `store/health-store.ts`.
     importHealth: async (body) => {
       const { record } = await authenticateWithConsent();
-      const request = parse(HealthImportRequestSchema, body);
-      const invalid = checkHealthImport(request, now());
+      const parsed = parse(HealthImportRequestSchema, body);
+      const invalid = checkHealthImport(parsed, now());
       if (invalid) throw fail('validation_error', invalid);
       const profile = record.profile;
       if (!profile) throw fail('validation_error', { profile: 'required' });
-      const sleepDays = new Set(request.sleep.map((d) => d.localDate));
+      const request = allowedHealthImport(parsed, { ...profile, today: parsed.today });
+      const metricDays = new Set(
+        [...request.sleep, ...(request.heartDays ?? [])].map((d) => d.localDate),
+      );
       const plan = planHealthImport(request, {
+        days: record.healthDays,
+        metrics: record.workoutMetrics,
         checkins: record.checkins
-          .filter((c) => sleepDays.has(c.localDate))
+          .filter((c) => metricDays.has(c.localDate))
           .map((c) => ({ ...c, deleted: c.deletedAt !== null })),
         weights: record.weights.map(({ localDate, weightKg, source }) => ({
           localDate,
@@ -3159,6 +3204,25 @@ export function createMockApiClient({
           stored.deleted = true;
         }
       }
+      for (const day of plan.days) {
+        record.healthDays = [
+          ...record.healthDays.filter((d) => d.localDate !== day.localDate),
+          day,
+        ];
+      }
+      const dropMetrics = (id: string) => {
+        record.workoutMetrics = record.workoutMetrics.filter((m) => m.workoutId !== id);
+      };
+      for (const { workoutId } of plan.metrics.delete) dropMetrics(workoutId);
+      for (const { workoutId, insertedFrom, ...metrics } of plan.metrics.set) {
+        const id =
+          workoutId ??
+          record.workouts.find(
+            (w) => w.importPlatform === request.platform && w.externalId === insertedFrom,
+          )!.id;
+        dropMetrics(id);
+        record.workoutMetrics.push({ ...metrics, workoutId: id, platform: request.platform });
+      }
       // The profile weight and the targets follow the latest weight as after a typed one (AC12).
       const { targetsChange } =
         plan.weights.upsert.length > 0
@@ -3166,6 +3230,16 @@ export function createMockApiClient({
           : { targetsChange: null };
       persist();
       return healthImportResponse(plan, targetsChange);
+    },
+
+    getHealthMetrics: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { from, to } = parse(HealthMetricsQuerySchema, query);
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      return visibleHealthMetrics(healthMetricsOf(record, from, to), {
+        ...record.profile,
+        today: now().toISOString().slice(0, 10),
+      });
     },
 
     deleteImportedHealth: async (query) => {
@@ -3189,6 +3263,9 @@ export function createMockApiClient({
         (w) => w.inputMethod === 'health_import' && !w.deleted,
       ).length;
       record.workouts = record.workouts.filter((w) => w.inputMethod !== 'health_import');
+      // Also on workouts the user edited or logged (spec 040 AC19).
+      record.healthDays = [];
+      record.workoutMetrics = [];
       // The profile weight follows the weight log as after a deleted weight (spec 003 AC9).
       const { targetsChange } =
         weights > 0 ? afterWeightWrite(record, today, today) : { targetsChange: null };
@@ -3683,6 +3760,8 @@ export function createMockApiClient({
       if (stored && writeWins(stored.recordedAt, recordedAt)) {
         stored.deleted = true;
         stored.recordedAt = new Date(recordedAt).toISOString();
+        // Its heart rate and distance go for good (spec 040).
+        record.workoutMetrics = record.workoutMetrics.filter((m) => m.workoutId !== id);
         persist();
       }
       return { workout: null };
@@ -4561,7 +4640,7 @@ export function createMockApiClient({
         programs: record.programs,
         // Deleted ones too, with `deletedAt` (spec 011 AC16).
         checkins: [...record.checkins].sort((a, b) => a.localDate.localeCompare(b.localDate)),
-        healthMetrics: { days: [], workouts: [] },
+        healthMetrics: healthMetricsOf(record),
         favouriteFoods: record.favourites.map((f) => ({
           foodId: f.foodId,
           key: catalogById.get(f.foodId)?.key ?? MOCK_DISH_FOODS.get(f.foodId)?.es.key ?? '',

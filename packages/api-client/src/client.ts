@@ -89,6 +89,7 @@ import {
   FoodSearchResponseSchema,
   HealthImportedDeleteResponseSchema,
   HealthImportResponseSchema,
+  HealthMetricsResponseSchema,
   HealthResponseSchema,
   KnowledgeSourcesResponseSchema,
   LabelScanResponseSchema,
@@ -182,6 +183,8 @@ import {
   type HealthImportedDeleteResponse,
   type HealthImportRequest,
   type HealthImportResponse,
+  type HealthMetricsQuery,
+  type HealthMetricsResponse,
   type HealthResponse,
   type KnowledgeSourcesResponse,
   type LabelScanRequest,
@@ -562,6 +565,10 @@ export function createApiClient({
      */
     importHealth: (body: HealthImportRequest): Promise<HealthImportResponse> =>
       request('/me/health/import', HealthImportResponseSchema, { method: 'POST', json: body }),
+
+    /** `GET /me/health/metrics`: the nights, heart values and workout metrics of a range (spec 040). */
+    getHealthMetrics: ({ from, to }: HealthMetricsQuery): Promise<HealthMetricsResponse> =>
+      request(`/me/health/metrics?from=${from}&to=${to}`, HealthMetricsResponseSchema),
 
     /** `DELETE /me/health/imported`: "Borrar los datos importados" (spec 027 AC6, D7). */
     deleteImportedHealth: ({
