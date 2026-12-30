@@ -19,6 +19,7 @@ export * from './challenges';
 export * from './insights';
 export * from './knowledge';
 export * from './meal-draft';
+export * from './meal-photos';
 export * from './meal-plan';
 export * from './meal-plan-ai';
 export * from './memory';

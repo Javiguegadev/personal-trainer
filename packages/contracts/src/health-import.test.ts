@@ -179,7 +179,7 @@ describe('sources on the existing records (spec 027)', () => {
   });
 
   it('raises the consent version: the text names sleep, weight and workouts read (AC18)', () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v24');
+    expect(CONSENT_VERSION).toBe('2026-12-v25');
   });
 });
 

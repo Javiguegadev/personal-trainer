@@ -128,6 +128,6 @@ describe('the plan and the consent (AC7, AC16)', () => {
   });
 
   it('raises the consent version', () => {
-    expect(CONSENT_VERSION).toBe('2026-12-v24');
+    expect(CONSENT_VERSION).toBe('2026-12-v25');
   });
 });
