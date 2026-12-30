@@ -299,6 +299,23 @@ From `apps/app` (`cd apps/app`), with `npx eas-cli@latest login` done once.
    - Play Console → Health apps declaration: add heart rate, resting heart rate, heart rate variability and distance.
    - The privacy policy names the same data and says that it is not sent to the AI provider.
 
+10. **Photos of the meals** (spec 043). JavaScript only: it runs on build 0.4.0. In this order:
+    - Before the merge: apply migration `0035`, then create the private bucket (safe to run again):
+
+      ```powershell
+      $env:SUPABASE_URL = "<production project URL>"
+      $env:SUPABASE_SERVICE_ROLE_KEY = "<production service role key>"
+      pnpm --filter @pt/db storage:setup
+      Remove-Item Env:SUPABASE_URL, Env:SUPABASE_SERVICE_ROLE_KEY
+      ```
+
+    - Right after the merge: publish the EAS Update. The consent goes to `2026-12-v25`, which a phone with the
+      earlier JavaScript cannot accept.
+    - The privacy policy says that a plate photo is kept only if the user asks, where, and how it is deleted. The
+      App Store and Play data forms add "Photos or Videos", linked to the user, for the app's own function.
+    - Once a month, look at the space used in Supabase → Storage: the Free plan gives 1 GB of files and 5 GB of
+      traffic for the whole project (about 5 000 photos). The database backups do not include the files.
+
 ## 8. Legal pages
 
 Write the privacy policy and the beta terms (es and en), ideally checked by a lawyer. They name every

@@ -330,4 +330,10 @@ pnpm format
   workout opens to be read, with pace, zones and a one-tap effort, and "Editar" opens the form): done with E2E on
   2026-12-29 on `feat/spec-042-training-tab` (from the spec 041 branch); no migration, no consent change, same build
   0.4.0. Left: the phone check, a read of the copy, the professional review (Open questions). The redesign is complete.
+- Spec 043 (photos kept with the meals: "Guardar la foto con la comida" on the draft, off at first, "Añadir foto" without
+  AI, up to 3 a meal, a viewer with "Quitar foto", "Fotos de tus comidas" in Privacidad; private bucket `meal-photos`,
+  signed links, metadata removed; not under 18 nor with `ed_soft_stop`): done with E2E on 2026-12-30 on
+  `feat/spec-043-meal-photos` (from the spec 042 branch); migration `0035` applied and `storage:setup` run on dev;
+  consent `2026-12-v25`; no new native module. Left: `0035` and `storage:setup` on production, an EAS Update with the
+  merge, the phone check, a read of the copy, the privacy policy and the store forms, the professional review.
 - Next (ADR 003, ADR 006, ADR 007, plans above): E6 payments → E9 launch → E10 (watch APIs such as Garmin).

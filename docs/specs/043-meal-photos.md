@@ -1,6 +1,6 @@
 # 043 — The photo stays with the meal
 
-- Status: approved (2026-12-30)
+- Status: implemented (approved 2026-12-30)
 - Phase: redesign, before E6 (`docs/plans/redesign-health-food.md`, part 038b); backlog of 2026-11-27
 - Tier: free (no new AI call)
 
@@ -153,5 +153,23 @@ Videos" in the App Store and Play data forms. JavaScript only: it runs on the na
 
 ## Progress
 
-- [ ] contracts · [ ] db · [ ] core · [ ] api · [ ] client · [ ] ui · [ ] e2e
+- [x] contracts · [x] db · [x] core · [x] api · [x] client · [x] ui · [x] e2e
+- AC1–AC17 are covered by tests at the level that proves each: Playwright (AC1, AC2, AC4–AC8, AC10–AC12), the client
+  (AC3, AC9), the API and the dev project's Storage and database (AC5, AC8, AC9, AC14–AC17).
 - Decisions taken during implementation:
+  - **D1** The switch lives in `GET/PUT /me/meal-photos/settings` with the count (instead of `summary` and the
+    profile), so neither the profile nor what reads it knows about photos.
+  - **D2** Photos also show on the screen of a past day, with "Añadir foto" where foods can be added.
+  - **D3** The 24 hours without foods (AC8) and following the last food (AC9) are rules of the store in SQL, not
+    functions of `core`: both need the rows as they are at that moment.
+  - **D4** A food that changes meal is written in one transaction with its photos, under the same lock as an upload:
+    a failure halfway or two moves at once never leave photos on an empty meal (review).
+  - **D5** The API checks the limits before it writes the file, and again with the row.
+  - **D6** The line of AC4 shows until the first photo is kept, instead of remembering that it was seen.
+  - **D7** A refused upload (the meal is full, the day's limit) says why and offers only "Descartar foto".
+  - **D8** The consent says that the photo of a deleted meal goes "in about two days": 24 hours, then the nightly job.
+  - **D9** The request log replaces the id of a photo, which is the name of its file.
+  - Known limit: moving the last food by mistake onto a meal that has foods, and back, leaves the photos in the
+    second meal.
+- Left for the human: the phone check (camera, gallery, a photo taken sideways, a photo seen without a connection),
+  a read of the copy and of the consent text, the Open questions, and the production steps (runbook step 7.10).
