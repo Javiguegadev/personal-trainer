@@ -4,6 +4,7 @@ import { ApiErrorSchema, CronDailyResponseSchema } from '@pt/contracts';
 import type { Deps } from '../../deps';
 import { apiError, createRouter } from '../../http';
 import { deleteExpiredAiJobs } from '../../services/ai-jobs';
+import { sweepMealPhotos } from '../../services/meal-photos';
 import { deleteExpiredMemoryProposals } from '../../services/memory';
 import { deleteStalePushDevices } from '../../services/push';
 
@@ -25,7 +26,7 @@ export function cronRoutes(deps: Deps) {
     path: '/internal/cron/daily',
     responses: {
       200: {
-        description: 'The expired AI jobs, memory proposals and push devices were deleted',
+        description: 'The expired AI jobs, memory proposals, push devices and photos were deleted',
         content: { 'application/json': { schema: CronDailyResponseSchema } },
       },
       401: {
@@ -41,11 +42,12 @@ export function cronRoutes(deps: Deps) {
     if (!secret || !match || !sameSecret(match[1] as string, secret)) {
       return apiError(c, 401, 'unauthorized');
     }
-    const [deletedJobs, deletedMemories, deletedDevices] = await Promise.all([
+    const [deletedJobs, deletedMemories, deletedDevices, photos] = await Promise.all([
       deleteExpiredAiJobs(deps),
       deleteExpiredMemoryProposals(deps),
       deleteStalePushDevices(deps),
+      sweepMealPhotos(deps),
     ]);
-    return c.json({ deletedJobs, deletedMemories, deletedDevices }, 200);
+    return c.json({ deletedJobs, deletedMemories, deletedDevices, ...photos }, 200);
   });
 }

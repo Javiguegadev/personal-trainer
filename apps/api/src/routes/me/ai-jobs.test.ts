@@ -457,6 +457,8 @@ describe('GET /internal/cron/daily (spec 028 AC7)', () => {
       deletedJobs: 1,
       deletedMemories: 0,
       deletedDevices: 0,
+      deletedPhotos: 0,
+      deletedPhotoFiles: 0,
     });
     expect(t.store.aiJobs.jobs).toHaveLength(1);
   });

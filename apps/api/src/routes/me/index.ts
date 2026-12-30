@@ -1,5 +1,6 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
+  MEAL_PHOTO_LIMITS,
   ApiErrorSchema,
   CONSENT_VERSION,
   ConsentRequestSchema,
@@ -26,6 +27,7 @@ import { healthImportRoutes } from './health-import';
 import { strengthRoutes } from './strength';
 import { memoryRoutes } from './memories';
 import { pushDeviceRoutes } from './push-device';
+import { mealPhotoRoutes } from './meal-photos';
 import { waterRoutes } from './water';
 import { reviewRoutes } from './review';
 import { safetyRoutes } from './safety';
@@ -34,6 +36,7 @@ import { weightRoutes } from './weights';
 import { apiError, createRouter } from '../../http';
 import { requireAuth, requireConsent } from '../../middleware/auth';
 import { deleteAccount } from '../../services/account';
+import { withLinks } from '../../services/meal-photos';
 import { saveProfile } from '../../services/profile';
 import { meView } from '../../services/targets';
 
@@ -165,7 +168,14 @@ export function meRoutes(deps: Deps) {
         'content-disposition',
         `attachment; filename="personal-trainer-export-${exportedAt.slice(0, 10)}.json"`,
       );
-      return c.json({ exportedAt, userId, email, ...record }, 200);
+      // The links of the photos work for 24 hours (spec 043 AC14).
+      const mealPhotos = await withLinks(
+        deps,
+        userId,
+        record.mealPhotos,
+        MEAL_PHOTO_LIMITS.exportUrlSeconds,
+      );
+      return c.json({ exportedAt, userId, email, ...record, mealPhotos }, 200);
     })
     .openapi(deleteMe, async (c) => {
       await deleteAccount(deps, c.var.user, c.var.requestId);
@@ -176,6 +186,7 @@ export function meRoutes(deps: Deps) {
     .route('/', checkinRoutes(deps))
     .route('/', healthImportRoutes(deps))
     .route('/', waterRoutes(deps))
+    .route('/', mealPhotoRoutes(deps))
     .route('/', strengthRoutes(deps))
     .route('/', reviewRoutes(deps))
     .route('/', insightRoutes(deps))

@@ -7,6 +7,7 @@ import { DietaryPrefsSchema, ProfileSchema, StoredTargetsSchema } from './profil
 import { WeightEntrySchema } from './weight';
 import { FoodSchema, MealItemSchema, RecipeIngredientSchema } from './food';
 import { ExerciseSchema, ExportedWorkoutSchema, ProgramSchema } from './training';
+import { MealPhotoSchema } from './meal-photos';
 import { ExportedPlanSchema } from './plan';
 import { ExportedAiJobSchema } from './ai-jobs';
 import { ExportedMemorySchema } from './memory';
@@ -49,6 +50,9 @@ export const ExportResponseSchema = z.object({
   weights: z.array(WeightEntrySchema),
   /** The food log, oldest first (spec 005 AC23). */
   mealItems: z.array(MealItemSchema),
+  /** The photos kept with the meals, with links that work for 24 hours, and the switch (spec 043 AC14). */
+  mealPhotos: z.array(MealPhotoSchema),
+  keepMealPhotos: z.boolean(),
   /** Starred foods (spec 005 AC23). */
   favouriteFoods: z.array(z.object({ foodId: z.uuid(), key: z.string(), createdAt: datetime })),
   /** The foods the user created, recipes included, in Spanish (spec 006 AC22, spec 020 AC19). */

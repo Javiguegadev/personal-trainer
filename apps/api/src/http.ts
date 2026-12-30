@@ -72,6 +72,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   memory_not_allowed: 'This text cannot be remembered',
   adaptation_decided: 'This training proposal is already decided',
   adaptation_stale: 'The proposal is not the latest, or the routine changed since',
+  meal_photos_full: 'The meal has the most photos it can hold',
+  photos_unavailable: 'Meal photos are not available for this account',
 };
 
 export function errorBody(code: ApiErrorCode, fields?: Record<string, string>): ApiErrorBody {
