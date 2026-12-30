@@ -20,11 +20,14 @@ export function WorkoutRow({
   workout,
   today,
   records,
+  distance = null,
   pending,
 }: {
   workout: Workout;
   today: string;
   records: number;
+  /** What the watch measured, already formatted (spec 042 AC11). */
+  distance?: string | null;
   pending: boolean;
 }) {
   const { t } = useI18n();
@@ -33,7 +36,7 @@ export function WorkoutRow({
   const dayLabel = useDayLabel(today);
   const text = useWorkoutText();
   const label = text.label(workout);
-  const detail = text.detail(workout);
+  const detail = [distance, text.detail(workout)].filter(Boolean).join(' · ');
   const source = useHealthCopy().workoutSource(workout);
   return (
     <Pressable

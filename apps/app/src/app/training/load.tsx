@@ -1,11 +1,5 @@
 import type { Profile } from '@pt/contracts';
-import {
-  daysBetween,
-  formatNumber,
-  LOAD_RULES,
-  workoutRecordCount,
-  workoutsWithoutEffort,
-} from '@pt/core';
+import { daysBetween, formatNumber, LOAD_RULES, workoutsWithoutEffort } from '@pt/core';
 import { tokens } from '@pt/ui';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
@@ -19,14 +13,13 @@ import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { Screen } from '@/components/Screen';
 import { TrainingRejectedNotice } from '@/components/TrainingRejectedNotice';
-import { WorkoutRow } from '@/components/WorkoutRow';
+import { WorkoutList } from '@/components/WorkoutList';
 import { useEffortAnswer } from '@/hooks/useEffortAnswer';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
-import { useExerciseLookups } from '@/hooks/useTraining';
 import { useTrainingLoad } from '@/hooks/useTrainingLoad';
 import { useWorkoutText } from '@/hooks/useWorkoutText';
-import { useMe, usePendingTrainingIds } from '@/lib/api';
+import { useMe } from '@/lib/api';
 
 /** "Carga de entreno" (spec 039 AC16, AC17): the figures, the workouts behind them and how it is computed. */
 export default function LoadRoute() {
@@ -40,8 +33,6 @@ function LoadScreen({ profile }: { profile: Profile }) {
   const { colors, scheme } = useTheme();
   const text = useWorkoutText();
   const { query, load, view, today } = useTrainingLoad(profile);
-  const { statsList } = useExerciseLookups();
-  const pendingIds = usePendingTrainingIds();
   const dayLabel = useDayLabel(today);
   const effort = useEffortAnswer();
   const l = t.load;
@@ -149,15 +140,7 @@ function LoadScreen({ profile }: { profile: Profile }) {
             <AppText variant="subtitle" weight="bold" accessibilityRole="header">
               {l.workouts}
             </AppText>
-            {recent.map((workout) => (
-              <WorkoutRow
-                key={workout.id}
-                workout={workout}
-                today={today}
-                records={workoutRecordCount(workout, workouts, statsList, profile.safetyFlags)}
-                pending={pendingIds.includes(workout.id)}
-              />
-            ))}
+            <WorkoutList workouts={recent} profile={profile} />
           </View>
         ) : null}
         <Card title={l.how.title} testID="load-how">

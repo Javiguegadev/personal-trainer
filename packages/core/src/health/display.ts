@@ -2,7 +2,7 @@ import type { HealthNight, HeartZones, Locale, Units } from '@pt/contracts';
 import { formatNumber } from '../format';
 import { HEART } from './heart';
 
-const METRES_PER_MILE = 1609.344;
+export const METRES_PER_MILE = 1609.344;
 
 /** "8,01 km", or "4.98 mi" for a user of imperial units (spec 040 AC16). */
 export function formatDistance(metres: number, units: Units, locale: Locale): string {

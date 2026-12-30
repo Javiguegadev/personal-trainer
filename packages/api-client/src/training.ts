@@ -265,7 +265,15 @@ export function registerTrainingMutations(queryClient: QueryClient, api: ApiClie
     const previous =
       queryClient.getQueryData<Workout[]>(trainingKeys.log)?.find((w) => w.id === id) ??
       cachedWeekWorkout(queryClient, id);
-    setWorkout(id, workout);
+    // A request does not say where a workout was imported from; the server keeps it through an edit.
+    setWorkout(
+      id,
+      workout && {
+        ...workout,
+        importPlatform: previous?.importPlatform ?? workout.importPlatform,
+        originName: previous?.originName ?? workout.originName,
+      },
+    );
     // A new record must show in the next session also without a connection (AC10, AC22).
     if (workout) {
       queryClient.setQueryData<ExerciseStats[]>(trainingKeys.stats, (stats) =>

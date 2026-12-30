@@ -15,11 +15,14 @@ export function EffortQuestion({
   today,
   onAnswer,
   onLater,
+  bare = false,
 }: {
   workout: Workout;
   today: string;
   onAnswer: (rpe: number) => void;
   onLater?: () => void;
+  /** On the screen of the workout, which already says which one it is. */
+  bare?: boolean;
 }) {
   const { t, format } = useI18n();
   const text = useWorkoutText();
@@ -30,9 +33,11 @@ export function EffortQuestion({
     <View style={styles.group} testID={`effort-${workout.id}`}>
       <View>
         <AppText weight="bold">{e.question}</AppText>
-        <AppText variant="caption" tone="muted">
-          {[name, dayLabel(workout.localDate), text.minutes(workout.minutes)].join(' · ')}
-        </AppText>
+        {bare ? null : (
+          <AppText variant="caption" tone="muted">
+            {[name, dayLabel(workout.localDate), text.minutes(workout.minutes)].join(' · ')}
+          </AppText>
+        )}
       </View>
       <View style={styles.chips}>
         {EFFORT_CHOICES.map(({ key, rpe }) => (

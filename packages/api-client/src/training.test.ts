@@ -260,6 +260,21 @@ describe('workout mutations (AC10, AC19, AC22, AC23)', () => {
     expect(stats()).toEqual((await api.exerciseStats()).stats);
   });
 
+  it('keeps where an imported workout came from while its edit waits (spec 042 AC14)', async () => {
+    const { queryClient, save, cached } = await setup();
+    const { preview } = benchSession(workoutId(1), 60);
+    queryClient.setQueryData<Workout[]>(trainingKeys.log, [
+      { ...preview, importPlatform: 'apple_health', originName: 'Garmin Connect' },
+    ]);
+    onlineManager.setOnline(false);
+    void save(benchSession(workoutId(1), 60, { sessionRpe: 3, recordedAt: at(5) }));
+    await expect.poll(() => cached()[0]?.sessionRpe).toBe(3);
+    expect(cached()[0]).toMatchObject({
+      importPlatform: 'apple_health',
+      originName: 'Garmin Connect',
+    });
+  });
+
   it('refetches the streak after a write (spec 014 AC9)', async () => {
     const { api, queryClient, save } = await setup();
     await queryClient.fetchQuery(reviewQueryOptions(api, TODAY));
