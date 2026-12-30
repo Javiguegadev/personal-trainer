@@ -1354,6 +1354,49 @@ export const es = {
       macroProgress: '{label}: {eaten} de {target} gramos',
       logFood: 'Registrar comida',
     },
+    photos: {
+      keep: 'Guardar la foto con la comida',
+      keepNote: 'Solo la ves tú. Puedes borrarla cuando quieras.',
+      add: 'Añadir foto',
+      addLabel: 'Añadir foto a {meal}',
+      first: 'La foto se guarda en tu cuenta y solo la ves tú. Encuadra solo el plato.',
+      name: 'Foto {meal} del {day}',
+      position: '{index} de {count}',
+      ofMeal: {
+        breakfast: 'del desayuno',
+        mid_morning: 'de la media mañana',
+        lunch: 'de la comida',
+        afternoon_snack: 'de la merienda',
+        dinner: 'de la cena',
+        other: 'de otra comida',
+      },
+      sending: 'Guardando la foto…',
+      failed: 'No se ha podido guardar la foto',
+      discard: 'Descartar foto',
+      denied:
+        'La cámara está desactivada para esta app. Puedes activarla en los ajustes del teléfono o elegir una foto de la galería.',
+      unusable: 'No hemos podido usar esa foto. Prueba con otra.',
+      needsConnection: 'Para añadir o quitar fotos necesitas conexión.',
+      offline: 'Sin conexión',
+      missing: 'No disponible',
+      loadError: 'No hemos podido cargar las fotos.',
+      close: 'Cerrar la foto',
+      remove: 'Quitar foto',
+      removeQuestion: '¿Quitar la foto? Se borra del todo y no se puede deshacer.',
+      settings: {
+        title: 'Fotos de tus comidas',
+        note: 'Al añadir una comida desde una foto, la foto se queda con ella. Solo la ves tú.',
+        offNote:
+          'Las fotos nuevas no se guardan. Las que ya tenías siguen aquí hasta que las borres.',
+        none: 'No tienes fotos guardadas.',
+        countOne: 'Tienes 1 foto guardada.',
+        countOther: 'Tienes {count} fotos guardadas.',
+        loadError: 'No hemos podido cargar tus fotos.',
+        removeAll: 'Borrar todas las fotos',
+        removeQuestion:
+          '¿Borrar todas las fotos de tus comidas? No se puede deshacer. Tus comidas no cambian.',
+      },
+    },
     meal: {
       add: 'Añadir',
       addTo: 'Añadir a {meal}',
@@ -1426,7 +1469,7 @@ export const es = {
       mode: 'Qué quieres leer',
       modes: { meal: 'Comida', code: 'Código', label: 'Etiqueta' },
       help: {
-        meal: 'Desde arriba y con todo el plato dentro. La foto no se guarda.',
+        meal: 'Desde arriba y con todo el plato dentro. La foto solo se guarda si tú lo eliges.',
         code: 'Pon el código de barras dentro del marco.',
         label: 'Encuadra solo la tabla nutricional. La foto no se guarda.',
       },
@@ -1441,7 +1484,7 @@ export const es = {
       close: 'Cerrar la cámara',
       permissionTitle: 'Necesitamos la cámara',
       permissionText:
-        'La usamos para la foto de tu comida, los códigos de barras y las etiquetas. No guardamos ninguna imagen.',
+        'La usamos para la foto de tu comida, los códigos de barras y las etiquetas. Solo guardamos la foto de una comida si tú lo eliges.',
       allow: 'Permitir cámara',
       deniedText:
         'La cámara está desactivada para esta app. Puedes activarla en los ajustes del teléfono, elegir una foto de la galería o escribir el código.',
@@ -3677,7 +3720,7 @@ export const es = {
     title: 'Privacidad y datos',
     export: {
       title: 'Descargar mis datos',
-      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), las noches, el pulso, la variabilidad y la distancia que leímos de esas apps, ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, lo que has pedido recordar, los móviles que reciben avisos, consentimientos y uso del asistente.',
+      text: 'Un archivo JSON con todo lo que guardamos de tu cuenta: perfil, preferencias, objetivos, registro de peso, registro de comidas, las fotos de tus comidas (con enlaces que caducan a las 24 horas), registro de agua (con los días de calor y tu objetivo propio), alimentos favoritos, alimentos y recetas que has creado, entrenamientos y actividades (con su origen si los importaste de Salud o Health Connect), las noches, el pulso, la variabilidad y la distancia que leímos de esas apps, ejercicios que has creado, tu semana, tu rutina, tu alias, las recetas que has publicado, las valoraciones que has dado, las denuncias que has hecho, lo que has pedido recordar, los móviles que reciben avisos, consentimientos y uso del asistente.',
       button: 'Descargar mis datos',
       done: 'Archivo preparado: {file}',
     },

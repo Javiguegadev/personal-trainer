@@ -109,6 +109,8 @@ interface MealDraftViewProps {
   unresolved: { mention: string }[];
   /** The photo as a data URI, shown above the draft; it lives only in memory (AC3). */
   photoUri: string | null;
+  /** "Guardar la foto con la comida", under the photo (spec 043 AC1). */
+  photoOption: ReactNode;
   /** The meal chips of the add screen, when its meal can still change (AC7). */
   mealPicker: ReactNode;
   showNumbers: boolean;
@@ -133,6 +135,7 @@ export function MealDraftView({
   items,
   unresolved: initialUnresolved,
   photoUri,
+  photoOption,
   mealPicker,
   showNumbers,
   favouriteIds,
@@ -431,6 +434,7 @@ export function MealDraftView({
           accessibilityIgnoresInvertColors
         />
       ) : null}
+      {photoUri ? photoOption : null}
       {mealPicker}
       {previous ? (
         <Notice tone="success" message={d.correction.done} testID="draft-corrected">

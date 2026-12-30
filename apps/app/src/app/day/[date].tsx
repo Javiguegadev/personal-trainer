@@ -40,6 +40,7 @@ import { Card } from '@/components/Card';
 import { DayCheckin } from '@/components/DayCheckin';
 import { DayNotices } from '@/components/DayNotices';
 import { DescribeWorkoutButton } from '@/components/DescribeWorkoutButton';
+import { MealPhotos } from '@/components/MealPhotos';
 import { MealSection } from '@/components/MealSection';
 import { Notice } from '@/components/Notice';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -54,6 +55,7 @@ import { useCheckinList } from '@/hooks/useCheckin';
 import { useDraftGuard } from '@/hooks/useDraftGuard';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
+import { useMealPhotosAllowed } from '@/hooks/useMealPhotosAllowed';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { usePlannedStart } from '@/hooks/usePlannedStart';
 import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
@@ -157,6 +159,8 @@ function DayScreen({
   const flags = profile.safetyFlags;
   const showNumbers = showsFoodNumbers(flags);
 
+  const photosAllowed = useMealPhotosAllowed();
+
   const week = {
     workBlocks: profileWeek(profile).workBlocks,
     plannedActivities: profileActivities(profile),
@@ -258,6 +262,16 @@ function DayScreen({
                 key={meal.mealType}
                 meal={meal.mealType}
                 originLine={plannedOrigin}
+                photos={
+                  photosAllowed ? (
+                    <MealPhotos
+                      range={{ from: date, to: date }}
+                      localDate={date}
+                      mealType={meal.mealType}
+                      canAdd={canAdd}
+                    />
+                  ) : null
+                }
                 items={meal.items}
                 showNumbers={showNumbers}
                 pendingIds={[...pendingItems, ...pendingPlan]}

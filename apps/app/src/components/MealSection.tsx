@@ -1,6 +1,7 @@
 import type { MealItem, MealType, PlannedMealItem } from '@pt/contracts';
 import { dailyTotals, formatNumber, formatPortion } from '@pt/core';
 import { tokens } from '@pt/ui';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/hooks/useI18n';
 import { useTheme } from '@/hooks/useTheme';
@@ -34,6 +35,8 @@ interface MealSectionProps {
    * "Del menú propuesto" (spec 028 AC15). `usePlannedOrigin`.
    */
   originLine?: (item: PlannedMealItem) => string | null;
+  /** The photos of the meal (spec 043), shown under the title while it has foods. */
+  photos?: ReactNode;
 }
 
 /**
@@ -54,6 +57,7 @@ export function MealSection({
   onLogPlanned,
   onOpenPlanned,
   originLine,
+  photos,
 }: MealSectionProps) {
   const { t, format, locale } = useI18n();
   const { colors } = useTheme();
@@ -90,6 +94,8 @@ export function MealSection({
           />
         ) : null}
       </View>
+
+      {items.length > 0 ? photos : null}
 
       {items.map((item) => {
         const portion = formatPortion(item, locale);

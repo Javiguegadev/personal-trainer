@@ -43,6 +43,7 @@ import { FoodCamera } from '@/components/FoodCamera';
 import type { CameraMode } from '@/components/FoodCameraFallback';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
 import { FoodRow } from '@/components/FoodRow';
+import { KeepPhotoSwitch } from '@/components/KeepPhotoSwitch';
 import { MealDraftView } from '@/components/MealDraftView';
 import { MealTextInput } from '@/components/MealTextInput';
 import { Notice } from '@/components/Notice';
@@ -57,6 +58,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useDeferredFoodDelete } from '@/hooks/useDeferredFoodDelete';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
+import { useMealPhotosAllowed } from '@/hooks/useMealPhotosAllowed';
 import { useOnline } from '@/hooks/useOnline';
 import { usePlanActions, type NewPlannedItem } from '@/hooks/usePlanActions';
 import { useTheme } from '@/hooks/useTheme';
@@ -68,6 +70,8 @@ import {
   useFood,
   useFoodSearch,
   useMealDraft,
+  useMealPhotoSettings,
+  useMealPhotoWrites,
   useMe,
   usePlan,
   useRecentFoods,
@@ -77,7 +81,7 @@ import {
 import { useFoodUndo } from '@/lib/foodUndo';
 import { useDishChoice } from '@/lib/dishChoice';
 import { newId } from '@/lib/id';
-import { pickPhoto } from '@/lib/photo';
+import { photoToKeep, pickPhoto } from '@/lib/photo';
 import { usePlanUndo } from '@/lib/planUndo';
 import { addRecipeIngredient, useSavedRecipe } from '@/lib/recipeDraft';
 
@@ -106,6 +110,8 @@ type Step =
       items: DraftItem[];
       unresolved: { mention: string }[];
       photoUri: string | null;
+      /** The photo of the plate, to keep it with the meal (spec 043). */
+      image: ImageUpload | null;
     }
   | { kind: 'draftFailed'; source: DraftSource; text: string; message: string };
 
@@ -292,6 +298,9 @@ function FoodAdd({
   const deferredDelete = useDeferredFoodDelete();
   const barcodes = useBarcodeLookup();
   const mealDraft = useMealDraft();
+  const photosAllowed = useMealPhotosAllowed();
+  const photoSettings = useMealPhotoSettings({ enabled: photosAllowed });
+  const { upload: uploadPhoto } = useMealPhotoWrites();
   const undo = useFoodUndo();
   const recents = useRecentFoods(locale);
   const favourites = useFavouriteFoods(locale);
@@ -447,6 +456,7 @@ function FoodAdd({
           items: draft.items,
           unresolved: draft.unresolved,
           photoUri,
+          image: 'image' in input ? input.image : null,
         };
       }
       const reason: MealUnreadableReason = draft.reason;
@@ -558,6 +568,7 @@ function FoodAdd({
         items={step.items}
         unresolved={step.unresolved}
         photoUri={step.photoUri}
+        photoOption={photosAllowed ? <KeepPhotoSwitch note={t.food.photos.keepNote} /> : null}
         mealPicker={
           mealFixed ? null : (
             <ChoiceGroup
@@ -574,6 +585,12 @@ function FoodAdd({
         onToggleFavourite={toggleFavourite}
         onSave={(entries) => {
           const items = actions.addDraft(entries, source, date, mealType);
+          // After the foods, which never wait for it (spec 043 AC2).
+          if (step.image && photosAllowed && photoSettings.data?.enabled) {
+            void photoToKeep(step.image).then((image) =>
+              uploadPhoto.mutate({ id: newId(), localDate: date, mealType, image }),
+            );
+          }
           setDone(
             format(t.food.item.added, {
               count:

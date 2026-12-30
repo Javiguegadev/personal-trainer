@@ -1333,6 +1333,49 @@ export const en: DeepStringRecord<typeof es> = {
       macroProgress: '{label}: {eaten} of {target} grams',
       logFood: 'Log food',
     },
+    photos: {
+      keep: 'Keep the photo with the meal',
+      keepNote: 'Only you can see it. You can delete it whenever you like.',
+      add: 'Add photo',
+      addLabel: 'Add a photo to {meal}',
+      first: 'The photo is kept in your account and only you can see it. Frame only the plate.',
+      name: 'Photo of {meal}, {day}',
+      position: '{index} of {count}',
+      ofMeal: {
+        breakfast: 'breakfast',
+        mid_morning: 'the mid-morning meal',
+        lunch: 'lunch',
+        afternoon_snack: 'the afternoon snack',
+        dinner: 'dinner',
+        other: 'another meal',
+      },
+      sending: 'Saving the photo…',
+      failed: 'The photo could not be saved',
+      discard: 'Discard photo',
+      denied:
+        'The camera is off for this app. You can turn it on in your phone’s settings or choose a photo from the gallery.',
+      unusable: 'We could not use that photo. Try another one.',
+      needsConnection: 'You need a connection to add or remove photos.',
+      offline: 'No connection',
+      missing: 'Not available',
+      loadError: 'We could not load the photos.',
+      close: 'Close the photo',
+      remove: 'Remove photo',
+      removeQuestion: 'Remove the photo? It is deleted for good and cannot be undone.',
+      settings: {
+        title: 'Photos of your meals',
+        note: 'When you add a meal from a photo, the photo stays with it. Only you can see it.',
+        offNote:
+          'New photos are not kept. The ones you already had stay here until you delete them.',
+        none: 'You have no photos kept.',
+        countOne: 'You have 1 photo kept.',
+        countOther: 'You have {count} photos kept.',
+        loadError: 'We could not load your photos.',
+        removeAll: 'Delete all the photos',
+        removeQuestion:
+          'Delete all the photos of your meals? This cannot be undone. Your meals do not change.',
+      },
+    },
     meal: {
       add: 'Add',
       addTo: 'Add to {meal}',
@@ -1405,7 +1448,7 @@ export const en: DeepStringRecord<typeof es> = {
       mode: 'What do you want to read',
       modes: { meal: 'Meal', code: 'Barcode', label: 'Label' },
       help: {
-        meal: 'From above, with the whole plate in it. The photo is not stored.',
+        meal: 'From above, with the whole plate in it. The photo is only kept if you choose to.',
         code: 'Place the barcode inside the frame.',
         label: 'Frame only the nutrition table. The photo is not stored.',
       },
@@ -1420,7 +1463,7 @@ export const en: DeepStringRecord<typeof es> = {
       close: 'Close the camera',
       permissionTitle: 'We need the camera',
       permissionText:
-        'We use it for the photo of your meal, barcodes and labels. We do not store any image.',
+        'We use it for the photo of your meal, barcodes and labels. We only keep the photo of a meal if you choose to.',
       allow: 'Allow camera',
       deniedText:
         "The camera is turned off for this app. You can turn it on in your phone's settings, choose a photo from the gallery or type the code.",
@@ -3637,7 +3680,7 @@ export const en: DeepStringRecord<typeof es> = {
     title: 'Privacy and data',
     export: {
       title: 'Download my data',
-      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities (with their origin if you imported them from Health or Health Connect), the nights, heart rate, variability and distance we read from those apps, exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, what you asked to remember, the phones that get notices, consents and assistant usage.',
+      text: 'A JSON file with everything we store for your account: profile, preferences, targets, weight log, food log, the photos of your meals (with links that expire after 24 hours), water log (with hot days and your own target), favourite foods, foods and recipes you created, workouts and activities (with their origin if you imported them from Health or Health Connect), the nights, heart rate, variability and distance we read from those apps, exercises you created, your week, your routine, your alias, the recipes you published, the ratings you gave, the reports you made, what you asked to remember, the phones that get notices, consents and assistant usage.',
       button: 'Download my data',
       done: 'File ready: {file}',
     },

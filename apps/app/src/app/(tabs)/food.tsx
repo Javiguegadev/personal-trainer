@@ -26,6 +26,7 @@ import { DaySelector } from '@/components/DaySelector';
 import { FeedbackCard } from '@/components/FeedbackCard';
 import { FoodWeekChart } from '@/components/FoodWeekChart';
 import { FoodRejectedNotice } from '@/components/FoodRejectedNotice';
+import { MealPhotos } from '@/components/MealPhotos';
 import { MealSection } from '@/components/MealSection';
 import { Notice } from '@/components/Notice';
 import { NutritionSummaryCard } from '@/components/NutritionSummaryCard';
@@ -38,6 +39,7 @@ import { UndoToast } from '@/components/UndoToast';
 import { useTabToasts } from '@/components/VoiceUndoToast';
 import { useFoodLogActions } from '@/hooks/useFoodLogActions';
 import { useI18n } from '@/hooks/useI18n';
+import { useMealPhotosAllowed } from '@/hooks/useMealPhotosAllowed';
 import { usePlanActions } from '@/hooks/usePlanActions';
 import { usePlannedOrigin } from '@/hooks/usePlannedOrigin';
 import { useTheme } from '@/hooks/useTheme';
@@ -106,6 +108,10 @@ function FoodLog({
     ) : null,
   );
 
+  const photosAllowed = useMealPhotosAllowed();
+  const days = lastDays(today, FOOD_LOG_DAYS - 1);
+  const photoRange = { from: days.at(-1) ?? today, to: today };
+
   const showNumbers = showsFoodNumbers(profile.safetyFlags);
   const items = log.data ?? [];
   const dayItems = items.filter((item) => item.localDate === day);
@@ -170,7 +176,7 @@ function FoodLog({
         {showNumbers ? (
           <FoodWeekChart
             items={items}
-            dates={lastDays(today, FOOD_LOG_DAYS - 1).reverse()}
+            dates={[...days].reverse()}
             today={today}
             selected={day}
             onSelect={setDay}
@@ -204,6 +210,11 @@ function FoodLog({
             onOpenItem={open}
             planned={plannedOf(meal)}
             originLine={plannedOrigin}
+            photos={
+              photosAllowed ? (
+                <MealPhotos key={day} range={photoRange} localDate={day} mealType={meal} canAdd />
+              ) : null
+            }
             onLogPlanned={() => planActions.logPlanned(plannedOf(meal))}
             onOpenPlanned={(item) =>
               router.push({ pathname: '/plan/item/[id]', params: { id: item.id } })
@@ -242,7 +253,7 @@ function FoodLog({
       <DaySelector
         label={f.day}
         // Today and the 6 days before; the cached log holds one more day for "repeat yesterday".
-        days={lastDays(today, FOOD_LOG_DAYS - 1)}
+        days={days}
         today={today}
         value={day}
         onChange={setDay}
