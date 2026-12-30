@@ -69,6 +69,8 @@ export const profiles = pgTable(
     memoryEnabled: boolean('memory_enabled').notNull().default(true),
     /** "Retos y logros" (spec 036 AC17): off, nothing is shown and no week is computed. */
     challengesEnabled: boolean('challenges_enabled').notNull().default(true),
+    /** "Guardar la foto con la comida" (spec 043 AC1, AC11): off until the user turns it on. */
+    keepMealPhotos: boolean('keep_meal_photos').notNull().default(false),
     /** A synthetic user of the dev seed (spec 024 AC16); never in production. */
     synthetic: boolean('synthetic').notNull().default(false),
     /** The public alias of the community (spec 026 AC1): never the real name or the email. */

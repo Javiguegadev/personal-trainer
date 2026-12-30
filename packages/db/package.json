@@ -20,6 +20,7 @@
     "strength:opl": "node node_modules/tsx/dist/cli.mjs src/knowledge/strength/opl-summary.ts",
     "dishes:snapshot": "node node_modules/tsx/dist/cli.mjs src/knowledge/dishes-snapshot.ts",
     "strength:snapshot": "node node_modules/tsx/dist/cli.mjs src/knowledge/strength-snapshot.ts",
+    "storage:setup": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/storage-setup.ts",
     "beta:invite": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/beta-invite.ts",
     "pro:review": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/pro-review.ts",
     "community:review": "node --env-file-if-exists=../../.env node_modules/tsx/dist/cli.mjs src/scripts/community-review.ts",
