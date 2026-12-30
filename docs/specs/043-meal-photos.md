@@ -1,6 +1,6 @@
 # 043 — The photo stays with the meal
 
-- Status: draft
+- Status: approved (2026-12-30)
 - Phase: redesign, before E6 (`docs/plans/redesign-health-food.md`, part 038b); backlog of 2026-11-27
 - Tier: free (no new AI call)
 
