@@ -21,7 +21,7 @@ import {
 const WEDNESDAY = new Date('2026-12-16T16:00:00+01:00');
 const RUNNING = 37;
 // Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts.
-const MOCK_DB = 'pt.mock-db.v27';
+const MOCK_DB = 'pt.mock-db.v28';
 
 interface StoredWorkout {
   id: string;

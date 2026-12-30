@@ -24,7 +24,7 @@ import {
   markSavedInCommunity,
   type RecipePublicationState,
 } from './community-cache';
-import { challengesKey, communityKey, reviewKey, waterKey } from './keys';
+import { challengesKey, communityKey, reviewKey, waterKey, mealPhotosKey } from './keys';
 import { cachedWeekMealItem, cancelWeekLogs, invalidateWeekLogs, setWeekMealItem } from './week';
 import { isRejected } from './weights';
 
@@ -326,7 +326,11 @@ export function registerFoodMutations(queryClient: QueryClient, api: ApiClient):
       cachedWeekMealItem(queryClient, id);
     setItem(id, item);
     queryClient.setQueryData(foodKeys.rejected, null);
-    return { previous };
+    const moved =
+      !!previous &&
+      !!item &&
+      (previous.localDate !== item.localDate || previous.mealType !== item.mealType);
+    return { previous, moved };
   };
 
   const itemShared = {
@@ -344,7 +348,14 @@ export function registerFoodMutations(queryClient: QueryClient, api: ApiClient):
       // The stored item can differ from the one sent: a later write from another device wins (AC20).
       setItem(variables.id, data.item);
     },
-    onSettled: async () => {
+    onSettled: async (
+      _data: unknown,
+      _error: unknown,
+      _variables: unknown,
+      context: { moved: boolean } | undefined,
+    ) => {
+      // The photos of a meal go with its last food (spec 043 AC9).
+      if (context?.moved) void queryClient.invalidateQueries({ queryKey: mealPhotosKey });
       if (!lastInQueue()) return;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: foodKeys.log }),

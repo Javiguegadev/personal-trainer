@@ -307,6 +307,8 @@ describe('createApiClient', () => {
             aiJobs: [],
             memories: [],
             memoryEnabled: true,
+            mealPhotos: [],
+            keepMealPhotos: false,
             aiUsage: [],
           }),
       },

@@ -10,7 +10,7 @@ import {
 } from './app';
 
 /** Must match `MOCK_DB_KEY` in packages/api-client/src/mock/backend.ts. */
-const MOCK_DB_KEY = 'pt.mock-db.v27';
+const MOCK_DB_KEY = 'pt.mock-db.v28';
 
 async function onboard(page: Page, email: string): Promise<Locator> {
   await signInWithEmail(page, email);

@@ -192,7 +192,16 @@ import {
   type MealCorrectionRequest,
   type MealCorrectionResponse,
   type MealDraftResponse,
+  type MealPhoto,
   type MealPhotoDraftRequest,
+  MealPhotoSchema,
+  type MealPhotoSettings,
+  MealPhotoSettingsSchema,
+  type MealPhotoSettingsUpdate,
+  type MealPhotosQuery,
+  type MealPhotosResponse,
+  MealPhotosResponseSchema,
+  type MealPhotoUpload,
   type MealTextDraftRequest,
   type Locale,
   type MealItemDeleteQuery,
@@ -709,6 +718,35 @@ export function createApiClient({
         MealItemSaveResponseSchema,
         { method: 'DELETE' },
       ),
+
+    /** `GET /me/meal-photos`: the photos of at most 31 days, with links for an hour (spec 043). */
+    listMealPhotos: ({ from, to }: MealPhotosQuery): Promise<MealPhotosResponse> =>
+      request(`/me/meal-photos?from=${from}&to=${to}`, MealPhotosResponseSchema),
+
+    /**
+     * `PUT /me/meal-photos/:id`: keeps a photo with a meal. 403 `photos_unavailable`, 409
+     * `meal_photos_full`, 413 `image_too_large`, 429 `daily_limit` (spec 043).
+     */
+    saveMealPhoto: (id: string, body: MealPhotoUpload): Promise<MealPhoto> =>
+      request(`/me/meal-photos/${id}`, MealPhotoSchema, { method: 'PUT', json: body, ...AI }),
+
+    /** `DELETE /me/meal-photos/:id`: succeeds when it does not exist (spec 043 AC7). */
+    deleteMealPhoto: async (id: string): Promise<void> => {
+      await send(`/me/meal-photos/${id}`, { method: 'DELETE' });
+    },
+
+    /** `DELETE /me/meal-photos`: all of them (spec 043 AC11). */
+    deleteAllMealPhotos: async (): Promise<void> => {
+      await send('/me/meal-photos', { method: 'DELETE' });
+    },
+
+    /** `GET /me/meal-photos/settings`: the switch and how many are kept (spec 043 AC11). */
+    getMealPhotoSettings: (): Promise<MealPhotoSettings> =>
+      request('/me/meal-photos/settings', MealPhotoSettingsSchema),
+
+    /** `PUT /me/meal-photos/settings`: 403 `photos_unavailable` when turning it on (spec 043 AC12). */
+    setMealPhotoSettings: (body: MealPhotoSettingsUpdate): Promise<MealPhotoSettings> =>
+      request('/me/meal-photos/settings', MealPhotoSettingsSchema, { method: 'PUT', json: body }),
 
     /** `GET /me/foods/recent`: with the portion used last (spec 005 AC7). */
     recentFoods: (locale: Locale): Promise<RecentFoodsResponse> =>
