@@ -123,6 +123,7 @@ import { FakeInsightStore } from './fake-insight-store';
 import { FakeMemoryStore } from './fake-memory-store';
 import { FakePushStore } from './fake-push-store';
 import type { PushMessage, PushTicket } from '../push/client';
+import { FakeMealPhotoStore, FakePhotoFiles } from './fake-meal-photo-store';
 import { FakeWaterStore } from './fake-water-store';
 
 export const NOW = new Date('2026-11-11T10:00:00Z');
@@ -140,7 +141,7 @@ interface UserRows {
   /** Kept sorted by day. */
   weights: WeightEntry[];
   /** The food log, with deleted items kept as tombstones (spec 005 AC20). */
-  mealItems: (MealItem & { deleted: boolean })[];
+  mealItems: (MealItem & { deleted: boolean; deletedAt?: string })[];
   favourites: { foodId: string; createdAt: string }[];
   /** The training log, with deleted workouts kept as tombstones (spec 009 AC23); `externalId`: the
    * store's id of an imported workout (spec 027). */
@@ -245,6 +246,15 @@ export class FakeStore implements Store {
 
   /** Alcoholic foods (spec 023): catalog drinks and scanned products marked so. */
   alcoholicFoodIds = new Set<string>();
+  /** The photos of the meals (spec 043). */
+  readonly photos = new FakeMealPhotoStore({
+    hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
+    mealItems: (userId) =>
+      (this.users.get(userId)?.mealItems ?? []).map((i) => ({
+        ...i,
+        deletedAt: i.deleted ? (i.deletedAt ?? i.recordedAt) : null,
+      })),
+  });
   /** The water counter (spec 023). */
   readonly water = new FakeWaterStore({
     hasProfile: (userId) => Boolean(this.users.get(userId)?.profile),
@@ -685,12 +695,17 @@ export class FakeStore implements Store {
     }
     const rows = this.rows(userId);
     const stored = rows.mealItems.find((i) => i.id === item.id);
+    const from = stored ? { ...stored } : null;
     if (!stored || Date.parse(stored.recordedAt) <= Date.parse(item.recordedAt)) {
       const next = { ...item, recordedAt: new Date(item.recordedAt).toISOString(), deleted: false };
       rows.mealItems = [...rows.mealItems.filter((i) => i.id !== item.id), next];
     }
     const current = rows.mealItems.find((i) => i.id === item.id);
-    return current && !current.deleted ? (({ deleted: _, ...i }) => i)(current) : null;
+    if (!current || current.deleted) return null;
+    if (from && (from.localDate !== current.localDate || from.mealType !== current.mealType)) {
+      this.photos.follow(userId, from, current);
+    }
+    return (({ deleted: _, deletedAt: _at, ...i }) => i)(current);
   }
 
   async deleteMealItem(userId: string, id: string, recordedAt: string) {
@@ -698,6 +713,7 @@ export class FakeStore implements Store {
     if (stored && Date.parse(stored.recordedAt) <= Date.parse(recordedAt)) {
       stored.deleted = true;
       stored.recordedAt = new Date(recordedAt).toISOString();
+      stored.deletedAt = stored.recordedAt;
     }
   }
 
@@ -1524,6 +1540,24 @@ export class FakeStore implements Store {
     return this.ownerOf((rows) => rows.workouts.some((w) => w.id === id), userId);
   }
 
+  // Photos of the meals (spec 043).
+
+  getMealPhotoSettings: Store['getMealPhotoSettings'] = (...args) =>
+    this.photos.getMealPhotoSettings(...args);
+  setKeepMealPhotos: Store['setKeepMealPhotos'] = (userId, enabled) =>
+    this.photos.setKeepMealPhotos(userId, enabled);
+  listMealPhotos: Store['listMealPhotos'] = (...args) => this.photos.listMealPhotos(...args);
+  checkMealPhoto: Store['checkMealPhoto'] = (...args) => this.photos.checkMealPhoto(...args);
+  addMealPhoto: Store['addMealPhoto'] = (...args) => this.photos.addMealPhoto(...args);
+  deleteMealPhoto: Store['deleteMealPhoto'] = (...args) => this.photos.deleteMealPhoto(...args);
+  deleteMealPhotos: Store['deleteMealPhotos'] = (...args) => this.photos.deleteMealPhotos(...args);
+  listMealPhotoFiles: Store['listMealPhotoFiles'] = (...args) =>
+    this.photos.listMealPhotoFiles(...args);
+  deleteEmptyMealPhotos: Store['deleteEmptyMealPhotos'] = (...args) =>
+    this.photos.deleteEmptyMealPhotos(...args);
+  listOrphanMealPhotoFiles: Store['listOrphanMealPhotoFiles'] = (...args) =>
+    this.photos.listOrphanMealPhotoFiles(...args);
+
   async exportUser(userId: string): Promise<ExportRecord> {
     const rows = this.rows(userId);
     return {
@@ -1569,6 +1603,7 @@ export class FakeStore implements Store {
       ...this.challenges.export(userId),
       safetyEvents: structuredClone(rows.safetyEvents),
       ...this.water.export(userId),
+      ...this.photos.export(userId),
       ...this.strength.export(userId),
       ...this.community.export(userId),
       professionals: await this.pro.export(userId),
@@ -2083,6 +2118,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
       store.appleTokens.delete(userId);
       store.pro.deleteUser(userId);
       store.water.deleteUser(userId);
+      store.photos.deleteUser(userId);
       store.memory.deleteUser(userId);
       store.push.deleteUser(userId);
       store.adaptations.deleteUser(userId);
@@ -2299,6 +2335,8 @@ export async function createTestApp(options: TestAppOptions = {}) {
     asked: [] as string[],
     down: false,
   };
+  const photoFiles = new FakePhotoFiles(() => clock.now);
+  store.photos.files = photoFiles;
   const deps: Deps = {
     push:
       options.push === false
@@ -2320,6 +2358,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     verifyToken: tokens.verifyToken,
     store,
     authAdmin,
+    photoFiles,
     lookupProduct: async (barcode) => {
       off.calls.push(barcode);
       return off.answers.get(barcode) ?? { status: 'not_found' };
@@ -2402,6 +2441,7 @@ export async function createTestApp(options: TestAppOptions = {}) {
     monitor,
     apple,
     push,
+    photoFiles,
     deps,
     settle,
   };

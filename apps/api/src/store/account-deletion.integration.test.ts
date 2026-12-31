@@ -16,6 +16,8 @@ import { silentMonitor } from '../monitor';
 import { deleteAccount } from '../services/account';
 import { profileInput } from '../test/fakes';
 import { createDrizzleStore } from './drizzle-store';
+import { mealPhotoPath } from './meal-photo-store';
+import { createSupabasePhotoFiles } from './photo-files';
 import { createSupabaseAuthAdmin } from './supabase-admin';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -34,6 +36,7 @@ const COVERED_USER_TABLES = [
   'consents',
   'ai_usage',
   'meal_items',
+  'meal_photos',
   'favourite_foods',
   // Spec 006: the user's own foods (`owner_id`); catalog foods and products have no owner.
   'foods',
@@ -1868,6 +1871,20 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
       .values({ workoutId, userId: id, platform: 'apple_health', externalId: 'hk-1', avgHr: 140 });
     expect((await store.exportUser(id)).healthMetrics.days).toHaveLength(1);
 
+    // Spec 043 AC15: a kept photo, whose file goes with the account.
+    const photoFiles = createSupabasePhotoFiles({ supabaseUrl: base, serviceRoleKey: key });
+    const photo = {
+      id: crypto.randomUUID(),
+      localDate: TODAY,
+      mealType: 'lunch' as const,
+      width: 1024,
+      height: 768,
+      createdAt: now.toISOString(),
+    };
+    await photoFiles.put(mealPhotoPath(id, photo.id), new Uint8Array([0xff, 0xd8, 0xff]));
+    await store.addMealPhoto(id, { ...photo, bytes: 3 }, now);
+    expect((await store.exportUser(id)).mealPhotos).toEqual([photo]);
+
     // Spec 002 AC16: the list of user tables comes from the database, so a new table with a user
     // column that is not covered below fails this test.
     const userTables = await db.execute<{ table_name: string; column_name: string }>(sql`
@@ -1897,11 +1914,14 @@ describe.skipIf(!enabled)('account deletion (AC24, dev DB)', () => {
           },
         },
         monitor: silentMonitor,
+        photoFiles,
+        now: () => now,
       },
       { userId: id, email },
       'integration-test',
     );
     userId = null;
+    expect(await store.listMealPhotoFiles(id)).toEqual([]);
     expect(revoked).toEqual(['test-refresh-token']);
     expect(await store.isInvited(email)).toBe(false);
 

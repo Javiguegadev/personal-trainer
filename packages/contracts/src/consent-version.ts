@@ -13,5 +13,6 @@
  * Spec 035 names the patterns of the last weeks the AI words on the weekly review.
  * Spec 040 names the sleep phases, the resting heart rate, the variability, and the heart rate and
  * distance of the workouts read from Apple Health or Health Connect, never sent to the AI provider.
+ * Spec 043 names the plate photos the user chooses to keep with the meal.
  */
-export const CONSENT_VERSION = '2026-12-v24';
+export const CONSENT_VERSION = '2026-12-v25';

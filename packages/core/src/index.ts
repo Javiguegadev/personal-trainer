@@ -40,6 +40,8 @@ export * from './food/item-request';
 export * from './food/label';
 export * from './food/meal-correction';
 export * from './food/meal-draft';
+export * from './food/meal-photos';
+export * from './food/jpeg';
 export * from './food/meal-type';
 export * from './food/nutrition';
 export * from './food/portion';

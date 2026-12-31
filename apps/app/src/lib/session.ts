@@ -8,6 +8,7 @@ import { removeSessions } from './liveSession';
 import { removeNotificationState } from './notifications/state';
 import { stopNotifications } from './notifications/sync';
 import { stopOfflineCache } from './offline';
+import { clearPhotoCache } from './photoCache';
 import { queryClient } from './query';
 import { removeReviewPrefs } from './reviewPrefs';
 
@@ -35,6 +36,8 @@ async function endSession(): Promise<void> {
   // Clears the queries and the mutations (the queue).
   queryClient.clear();
   await removeSavedCache();
+  // The pictures of the meals (spec 043).
+  clearPhotoCache();
   // The workout in progress and a draft are this user's too (spec 009 AC11), and so are "Hoy no" and
   // the preferred shift hours of the check-in (spec 011), the dismissed weekly review (spec 014) and
   // the closed beta's refusal (spec 018: "Salir" lets the person sign in again once invited) and the

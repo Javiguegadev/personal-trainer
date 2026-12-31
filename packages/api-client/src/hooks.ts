@@ -14,7 +14,9 @@ import type {
   HealthImportedDeleteResponse,
   HealthImportResponse,
   LabelScanRequest,
+  MealPhoto,
   MealPhotoDraftRequest,
+  MealPhotosQuery,
   MealCorrectionRequest,
   MealTextDraftRequest,
   WorkoutTextDraftRequest,
@@ -143,6 +145,18 @@ import {
 } from './challenges';
 import { insightsQueryOptions, insightTextsMutationOptions } from './insights';
 import { meKey, strengthKey } from './keys';
+import {
+  deleteAllMealPhotosMutationOptions,
+  deleteMealPhotoMutationOptions,
+  dismissMealPhotoUpload,
+  mealPhotoKeys,
+  mealPhotoSettingsMutationOptions,
+  mealPhotoSettingsQueryOptions,
+  mealPhotosQueryOptions,
+  mealPhotoUploadState,
+  uploadMealPhotoMutationOptions,
+  type UploadMealPhotoVariables,
+} from './meal-photos';
 import { mealPlanSourcesState, recipeIdsOf, type MealPlanSourcesState } from './meal-plan';
 import {
   dismissRejectedPlanWrite,
@@ -505,6 +519,37 @@ export function createApiHooks(api: ApiClient) {
       useMutation<WaterOwnTargetResponse, unknown, SetWaterTargetVariables>({
         mutationKey: waterKeys.target,
       }),
+
+    /** The photos of at most 31 days (spec 043). Kept offline: the pictures seen before still show. */
+    useMealPhotos: (range: MealPhotosQuery, options: { enabled?: boolean } = {}) =>
+      useQuery({ ...mealPhotosQueryOptions(api, range), enabled: options.enabled ?? true }),
+
+    /** "Guardar la foto con la comida" and how many are kept (spec 043 AC1, AC11). */
+    useMealPhotoSettings: (options: { enabled?: boolean } = {}) =>
+      useQuery({ ...mealPhotoSettingsQueryOptions(api), enabled: options.enabled ?? true }),
+
+    /** The writes of the photos: all need a connection (spec 043 AC10). */
+    useMealPhotoWrites: () => {
+      const queryClient = useQueryClient();
+      return {
+        upload: useMutation<MealPhoto, unknown, UploadMealPhotoVariables>(
+          uploadMealPhotoMutationOptions(api, queryClient),
+        ),
+        remove: useMutation(deleteMealPhotoMutationOptions(api, queryClient)),
+        removeAll: useMutation(deleteAllMealPhotosMutationOptions(api, queryClient)),
+        settings: useMutation(mealPhotoSettingsMutationOptions(api, queryClient)),
+      };
+    },
+
+    /** The uploads running and failed, whatever screen started them (spec 043 AC3). */
+    useMealPhotoUploads: () => {
+      const queryClient = useQueryClient();
+      const uploads = useMutationState({
+        filters: { mutationKey: mealPhotoKeys.upload },
+        select: mealPhotoUploadState,
+      }).filter((upload) => upload !== null);
+      return { uploads, dismiss: (id: string) => dismissMealPhotoUpload(queryClient, id) };
+    },
 
     /** How many water writes have not reached the server yet (AC8). */
     usePendingWaterWrites: (): number =>

@@ -401,7 +401,10 @@ export const CustomFoodsResponseSchema = z.object({
 });
 export type CustomFoodsResponse = z.infer<typeof CustomFoodsResponseSchema>;
 
-/** A photo sent to the AI (label, plate), resized on the device. Never stored (spec 006 AC19). */
+/**
+ * A photo sent to the AI (label, plate), resized on the device. Its routes never store it (spec 006
+ * AC19); the photo a user keeps with a meal is another upload (spec 043).
+ */
 export const ImageUploadSchema = z.object({
   mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
   /** Base64 without the `data:` prefix. */

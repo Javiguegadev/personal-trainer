@@ -39,6 +39,7 @@ import { createPlanStore, exportPlan } from './plan-store';
 import { createProStore, exportProfessionals } from './pro-store';
 import { createTrainingStore, exportTrainingLog } from './training-store';
 import { createStrengthStore, exportStrengthComparison } from './strength-store';
+import { createMealPhotoStore, exportMealPhotos } from './meal-photo-store';
 import { createMemoryStore, exportMemories } from './memory-store';
 import { createPushStore, exportPushDevices } from './push-store';
 import { createWaterStore, exportWater } from './water-store';
@@ -323,6 +324,7 @@ export function createDrizzleStore(db: Db): Store {
     ...createCheckinStore(db),
     ...createHealthStore(db, followLatestWeight),
     ...createWaterStore(db),
+    ...createMealPhotoStore(db),
     ...createMemoryStore(db),
     ...createPushStore(db),
     ...createStrengthStore(db),
@@ -741,6 +743,7 @@ export function createDrizzleStore(db: Db): Store {
         checkins: await exportCheckins(db, userId),
         healthMetrics: await readHealthMetrics(db, userId),
         ...(await exportWater(db, userId)),
+        ...(await exportMealPhotos(db, userId)),
         strengthComparison: await exportStrengthComparison(db, userId),
         community: await exportCommunity(db, userId),
         plan: await exportPlan(db, userId),

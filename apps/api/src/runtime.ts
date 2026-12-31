@@ -43,6 +43,7 @@ import { createAppleClient } from './apple/client';
 import { createOffClient } from './off/client';
 import { createExpoPush } from './push/client';
 import { createDrizzleStore } from './store/drizzle-store';
+import { createSupabasePhotoFiles } from './store/photo-files';
 import { createSupabaseAuthAdmin } from './store/supabase-admin';
 
 /** The failure of every AI call when there is no API key: the app falls back to its forms. */
@@ -208,6 +209,10 @@ function createDeps(config: ApiConfig, monitor: Monitor, background: Background)
     // answers 503 `server_busy` (see `isDbBusy`).
     store: createDrizzleStore(createDb(supabase.databaseUrl, { max: 3 })),
     authAdmin: createSupabaseAuthAdmin({
+      supabaseUrl: supabase.url,
+      serviceRoleKey: supabase.serviceRoleKey,
+    }),
+    photoFiles: createSupabasePhotoFiles({
       supabaseUrl: supabase.url,
       serviceRoleKey: supabase.serviceRoleKey,
     }),

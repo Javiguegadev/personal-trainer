@@ -7,10 +7,7 @@ fix when its turn comes; move it out of this list then, with the spec or commit 
 
 ### Food logging
 
-- **Photos on meals.** A meal can carry a photo; when a plate photo is used to estimate a meal (spec 007)
-  and the meal is added, its (resized) photo stays with the meal. Today plate photos are not stored
-  (spec 007: never longer than the feature needs), so this changes the privacy terms, the consent text
-  and the storage (Supabase Storage, deletion with the account and the export).
+- ~~Photos on meals~~: done in spec 043 (2026-12-30).
 
 ### Daily schedule
 

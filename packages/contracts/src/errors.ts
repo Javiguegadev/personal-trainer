@@ -89,6 +89,9 @@ export const ApiErrorCodeSchema = z.enum([
   // routine changed since
   'adaptation_decided',
   'adaptation_stale',
+  // Meal photos (spec 043): 3 on the meal already, and a user who has none in the app (AC12)
+  'meal_photos_full',
+  'photos_unavailable',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

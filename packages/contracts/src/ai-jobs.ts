@@ -92,6 +92,10 @@ export const CronDailyResponseSchema = z.object({
   deletedMemories: z.number().int().min(0),
   /** Push devices not refreshed in 90 days, or gone according to Expo (spec 034 AC12). */
   deletedDevices: z.number().int().min(0),
+  /** Photos of meals without foods for 24 hours (spec 043 AC8). */
+  deletedPhotos: z.number().int().min(0),
+  /** Photo files left without their row or their account (spec 043 AC15). */
+  deletedPhotoFiles: z.number().int().min(0),
 });
 export type CronDailyResponse = z.infer<typeof CronDailyResponseSchema>;
 

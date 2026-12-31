@@ -45,3 +45,9 @@ export const communityKey = ['community'] as const;
  * workout with the workout, so those deletions refetch it.
  */
 export const healthMetricsKey = ['health-metrics'] as const;
+
+/**
+ * Prefix of `GET /me/meal-photos` (spec 043). The photos go with the last food of their meal, so moving a
+ * food to another meal refetches them.
+ */
+export const mealPhotosKey = ['meal-photos'] as const;

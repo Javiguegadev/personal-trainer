@@ -22,6 +22,7 @@ import {
 } from '@pt/db';
 import type { BarcodeMissReason, CatalogFood, RecipeWrite, Store } from '../deps';
 import { toFood } from '../services/foods';
+import { followMeal, type MealOf } from './meal-photo-store';
 
 const {
   barcodeMisses,
@@ -30,6 +31,7 @@ const {
   foods,
   knowledgeSources,
   mealItems,
+  profiles,
   publishedRecipes,
   recipeIngredients,
 } = schema;
@@ -295,20 +297,44 @@ export function createFoodStore(db: Db): FoodStore {
         deletedAt: null,
       };
       const values = { id: item.id, userId, ...update };
-      // AC20: the later device time wins, also against a delete; another user's id is never touched.
-      await db
-        .insert(mealItems)
-        .values(values)
-        .onConflictDoUpdate({
-          target: mealItems.id,
-          set: { ...update, updatedAt: sql`now()` },
-          setWhere: sql`${mealItems.userId} = ${userId} and ${mealItems.recordedAt} <= ${item.recordedAt}::timestamptz`,
-        });
-      const [row] = await db
-        .select()
-        .from(mealItems)
-        .where(and(eq(mealItems.id, item.id), eq(mealItems.userId, userId)));
-      return row && row.deletedAt === null ? toMealItem(row) : null;
+      const own = and(eq(mealItems.id, item.id), eq(mealItems.userId, userId));
+      // Deleted ones too: a later write can bring the food back in another meal.
+      const stored = async (tx: Pick<Db, 'select'>) =>
+        (await tx.select().from(mealItems).where(own))[0];
+      const write = async (tx: Pick<Db, 'insert' | 'select'>) => {
+        // AC20: the later device time wins, also against a delete; another user's id is never touched.
+        await tx
+          .insert(mealItems)
+          .values(values)
+          .onConflictDoUpdate({
+            target: mealItems.id,
+            set: { ...update, updatedAt: sql`now()` },
+            setWhere: sql`${mealItems.userId} = ${userId} and ${mealItems.recordedAt} <= ${item.recordedAt}::timestamptz`,
+          });
+        const row = await stored(tx);
+        return row && row.deletedAt === null ? row : null;
+      };
+      const moves = (row: MealItemRow | null | undefined, to: MealOf) =>
+        !!row && (row.localDate !== to.localDate || row.mealType !== to.mealType);
+
+      if (!moves(await stored(db), item)) {
+        const row = await write(db);
+        return row && toMealItem(row);
+      }
+      // The food goes to another meal, and the photos of the one it leaves may go with it (spec 043 AC9):
+      // all or nothing, so a failure halfway never leaves them on an empty meal. The profile's lock, the
+      // one of an upload, puts two moves at once in line: each must see the other's.
+      return db.transaction(async (tx) => {
+        await tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(eq(profiles.id, userId))
+          .for('update');
+        const before = await stored(tx);
+        const row = await write(tx);
+        if (row && before && moves(before, row)) await followMeal(tx, userId, before, row);
+        return row && toMealItem(row);
+      });
     },
 
     async deleteMealItem(userId, id, recordedAt) {

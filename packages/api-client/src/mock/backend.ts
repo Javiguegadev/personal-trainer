@@ -166,6 +166,10 @@ import {
   ChallengeWeekParamSchema,
   ChooseChallengeRequestSchema,
   type ChallengesResponse,
+  MealPhotoIdParamSchema,
+  MealPhotoSettingsUpdateSchema,
+  MealPhotosQuerySchema,
+  MealPhotoUploadSchema,
 } from '@pt/contracts';
 import {
   areasAfterProfileSave,
@@ -318,6 +322,7 @@ import {
   daysPlannedAhead,
   noChallenges,
   waterCaution,
+  mealPhotosAllowed,
 } from '@pt/core';
 import type { z } from 'zod';
 import { ApiError, isCapRefusal, type ApiClient, type BetaRefusal } from '../client';
@@ -389,6 +394,13 @@ import {
   type MockChallengeRecord,
 } from './challenges';
 import {
+  addMockPhoto,
+  emptyMealPhotoRecord,
+  followMockMeal,
+  mockPhotoView,
+  type MockMealPhotoRecord,
+} from './meal-photos';
+import {
   addMockProposals,
   emptyMemoryRecord,
   exportMockMemories,
@@ -426,7 +438,12 @@ export interface MockApiClientOptions {
 }
 
 interface UserRecord
-  extends MockProRecord, MockCommunityRecord, MockMemoryRecord, MockChallengeRecord {
+  extends
+    MockMealPhotoRecord,
+    MockProRecord,
+    MockCommunityRecord,
+    MockMemoryRecord,
+    MockChallengeRecord {
   email: string | null;
   consents: ExportResponse['consents'];
   profile: Profile | null;
@@ -528,7 +545,7 @@ const ALCOHOLIC_CATALOG_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** Storage key of the mock database. The suffix changes with the shape of the stored rows (v25: spec 035). */
-export const MOCK_DB_KEY = 'pt.mock-db.v27';
+export const MOCK_DB_KEY = 'pt.mock-db.v28';
 
 /**
  * Storage key of the mock's invite list, `{ "invites": ["ana@example.com"] }` (spec 018 AC7). While it
@@ -700,6 +717,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   memory_not_allowed: 'This text cannot be remembered',
   adaptation_decided: 'This training proposal is already decided',
   adaptation_stale: 'The proposal is not the latest, or the routine changed since',
+  meal_photos_full: 'The meal has the most photos it can hold',
+  photos_unavailable: 'Meal photos are not available for this account',
 };
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -763,6 +782,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   memory_not_allowed: 400,
   adaptation_decided: 409,
   adaptation_stale: 409,
+  meal_photos_full: 409,
+  photos_unavailable: 403,
 };
 
 const fail = (code: ApiErrorCode, fields?: Record<string, string>) =>
@@ -823,6 +844,7 @@ const emptyUser = (email: string | null): UserRecord => ({
   targetOverride: null,
   ...emptyCommunityRecord(),
   ...emptyMemoryRecord(),
+  ...emptyMealPhotoRecord(),
   ...emptyChallengeRecord(),
 });
 
@@ -997,6 +1019,15 @@ export function createMockApiClient({
 
   const liveWaterEntry = (record: UserRecord, id: string): WaterEntry | null =>
     liveWaterEntries(record).find((e) => e.id === id) ?? null;
+
+  /** Under 18 or with `ed_soft_stop`, no photos in the app (spec 043 AC12). */
+  const photosAllowed = ({ profile }: UserRecord) =>
+    profile !== null &&
+    mealPhotosAllowed({
+      safetyFlags: profile.safetyFlags,
+      birthDate: profile.birthDate,
+      today: now().toISOString().slice(0, 10),
+    });
 
   /** `GET /me/water`, built by `waterDay` in `@pt/core` as the API does. */
   const waterDayOf = (
@@ -3401,6 +3432,59 @@ export function createMockApiClient({
       return { enabled };
     },
 
+    // The photos of the meals (spec 043), with the rules of the API.
+    listMealPhotos: async (query) => {
+      const { record } = await authenticateWithConsent();
+      const { from, to } = parse(MealPhotosQuerySchema, query);
+      if (!photosAllowed(record)) return { photos: [] };
+      return {
+        photos: record.mealPhotos
+          .filter((p) => p.localDate >= from && p.localDate <= to)
+          .map((p) => mockPhotoView(p, now())),
+      };
+    },
+
+    saveMealPhoto: async (photoId, body) => {
+      const { record } = await authenticateWithConsent();
+      const { id } = parse(MealPhotoIdParamSchema, { id: photoId });
+      const upload = parse(MealPhotoUploadSchema, body);
+      if (!photosAllowed(record)) throw fail('photos_unavailable');
+      const photo = addMockPhoto(record, id, upload, now());
+      if (photo === 'invalid') throw fail('validation_error', { image: 'invalid' });
+      if (photo === 'meal_full') throw fail('meal_photos_full');
+      if (photo === 'daily_limit') throw fail('daily_limit');
+      persist();
+      return mockPhotoView(photo, now());
+    },
+
+    deleteMealPhoto: async (photoId) => {
+      const { record } = await authenticateWithConsent();
+      const { id } = parse(MealPhotoIdParamSchema, { id: photoId });
+      record.mealPhotos = record.mealPhotos.filter((p) => p.id !== id);
+      persist();
+    },
+
+    deleteAllMealPhotos: async () => {
+      const { record } = await authenticateWithConsent();
+      record.mealPhotos = [];
+      persist();
+    },
+
+    getMealPhotoSettings: async () => {
+      const { record } = await authenticateWithConsent();
+      return { enabled: record.keepMealPhotos, count: record.mealPhotos.length };
+    },
+
+    setMealPhotoSettings: async (body) => {
+      const { record } = await authenticateWithConsent();
+      const { enabled } = parse(MealPhotoSettingsUpdateSchema, body);
+      if (enabled && !photosAllowed(record)) throw fail('photos_unavailable');
+      if (!record.profile) throw fail('validation_error', { profile: 'required' });
+      record.keepMealPhotos = enabled;
+      persist();
+      return { enabled, count: record.mealPhotos.length };
+    },
+
     getWaterDay: async (query) => {
       const { record } = await authenticateWithConsent();
       const { date, today } = parse(WaterDayQuerySchema, query);
@@ -3828,6 +3912,7 @@ export function createMockApiClient({
           ...record.mealItems.filter((i) => i.id !== id),
           { ...item, recordedAt: new Date(item.recordedAt).toISOString(), deleted: false },
         ];
+        if (stored) followMockMeal(record, live(record), stored, item);
         persist();
       }
       const current = record.mealItems.find((i) => i.id === id);
@@ -4667,6 +4752,9 @@ export function createMockApiClient({
         ),
         waterDays: [...record.waterDays].sort((a, b) => a.localDate.localeCompare(b.localDate)),
         waterTargetMl: record.waterTargetMl,
+        // The photos of the meals (spec 043 AC14).
+        mealPhotos: record.mealPhotos.map((p) => mockPhotoView(p, now())),
+        keepMealPhotos: record.keepMealPhotos,
         // The comparison setting (spec 024 AC14).
         strengthComparison: record.profile ? record.strengthComparison : null,
         // The community (spec 026 AC16).

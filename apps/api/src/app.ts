@@ -50,7 +50,11 @@ export function createApp(config: AppConfig) {
   const app = new OpenAPIHono<AppEnv>();
   const monitor = config.monitor ?? silentMonitor;
 
-  app.use('*', logger());
+  app.use(
+    '*',
+    // The id of a photo is the name of its file, which never reaches the logs (spec 043 AC16).
+    logger((line) => console.log(line.replace(/(\/meal-photos\/)[0-9a-f-]{36}/gi, '$1:id'))),
+  );
   app.use('*', cors({ origin: config.webOrigins, credentials: true }));
   // The id a 500 answers with and its Sentry report carries (AC13), also as a response header.
   app.use('*', async (c, next) => {

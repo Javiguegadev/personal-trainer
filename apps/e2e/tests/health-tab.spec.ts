@@ -117,7 +117,7 @@ const back = async (from: Locator, page: Page) => {
   return screen(page, 'progress-screen');
 };
 
-const MOCK_DB = 'pt.mock-db.v27';
+const MOCK_DB = 'pt.mock-db.v28';
 
 /** Changes the stored profile, as the server would, and starts the app again on a path. */
 async function changeProfile(

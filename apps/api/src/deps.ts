@@ -35,6 +35,8 @@ import type {
   WaterEntry,
   WaterFoodDrink,
   MealItem,
+  MealPhoto,
+  MealPhotoSettings,
   Nutrients,
   CustomFoodUpsertRequest,
   FoodOrigin,
@@ -243,7 +245,17 @@ export interface WeightWriteResult {
   previousTargets: StoredTargets | null;
 }
 
-export type ExportRecord = Omit<ExportResponse, 'exportedAt' | 'userId' | 'email'>;
+/** A photo of a meal as stored (spec 043); the API adds its link. */
+export type StoredMealPhoto = Omit<MealPhoto, 'url' | 'urlExpiresAt'>;
+
+/** A photo to store, with the size of its file. */
+export type MealPhotoWrite = StoredMealPhoto & { bytes: number };
+
+/** What the database gives of the export; the route adds the links of the photos. */
+export type ExportRecord = Omit<
+  ExportResponse,
+  'exportedAt' | 'userId' | 'email' | 'mealPhotos'
+> & { mealPhotos: StoredMealPhoto[] };
 
 /**
  * One `ai_usage` row: the call's own status, or, for an assistant answer that `@pt/core` refused,
@@ -593,10 +605,49 @@ export interface Store {
   /**
    * Stores the item unless the stored row of that id (live or deleted) was recorded later (AC20). Returns
    * the live item stored after the write, or null when that id is deleted or belongs to another user.
+   * When it was the last food of another meal, that meal's photos go with it (spec 043 AC9).
    */
   upsertMealItem(userId: string, item: MealItem): Promise<MealItem | null>;
   /** Marks the item deleted (a tombstone) unless it was recorded after `recordedAt` (AC20). */
   deleteMealItem(userId: string, id: string, recordedAt: string): Promise<void>;
+
+  // Photos of the meals (spec 043). The files are in `PhotoFiles`; these are their rows.
+  getMealPhotoSettings(userId: string): Promise<MealPhotoSettings>;
+  /** False without a profile. */
+  setKeepMealPhotos(userId: string, enabled: boolean, at: Date): Promise<boolean>;
+  /** The photos dated from `from` to `to` (inclusive), oldest first. */
+  listMealPhotos(userId: string, from: string, to: string): Promise<StoredMealPhoto[]>;
+  /**
+   * What `addMealPhoto` would find, without writing: null when there is room. It spares the upload of a
+   * file that would be refused.
+   */
+  checkMealPhoto(
+    userId: string,
+    photo: Pick<StoredMealPhoto, 'id' | 'localDate' | 'mealType'>,
+    since: Date,
+  ): Promise<StoredMealPhoto | 'meal_full' | 'daily_limit' | 'taken' | null>;
+  /**
+   * Stores a photo within the limits of its meal and of the photos created from `since` on (AC4, AC17).
+   * The same id of the same user returns the stored one; `taken`: it is another user's.
+   */
+  addMealPhoto(
+    userId: string,
+    photo: MealPhotoWrite,
+    since: Date,
+  ): Promise<StoredMealPhoto | 'meal_full' | 'daily_limit' | 'taken'>;
+  /** True when it existed. */
+  deleteMealPhoto(userId: string, id: string): Promise<boolean>;
+  deleteMealPhotos(userId: string): Promise<void>;
+  /** Every file in the user's folder, with or without its row. */
+  listMealPhotoFiles(userId: string): Promise<string[]>;
+  /**
+   * Deletes the rows of the photos created before `before` whose meal has had no food since then (AC8),
+   * and returns their files.
+   */
+  deleteEmptyMealPhotos(before: Date): Promise<string[]>;
+  /** Files created before `before` that no row names, oldest first. */
+  listOrphanMealPhotoFiles(before: Date, limit: number): Promise<string[]>;
+
   /** The latest live item of each catalog food logged from `since` on, newest first (AC7). */
   listRecentFoodItems(userId: string, since: string, limit: number): Promise<MealItem[]>;
   /** Starred food ids, most recently starred first (AC14). */
@@ -1437,10 +1488,21 @@ export interface AuthAdmin {
   deleteUser(userId: string): Promise<void>;
 }
 
+/** The photo files in the private bucket (spec 043). A path is `<user id>/<photo id>.jpg`. */
+export interface PhotoFiles {
+  put(path: string, bytes: Uint8Array): Promise<void>;
+  /** A link per path that works for `seconds`; a missing file has none. */
+  sign(paths: string[], seconds: number): Promise<ReadonlyMap<string, string>>;
+  /** Succeeds for the files that do not exist. */
+  remove(paths: string[]): Promise<void>;
+}
+
 export interface Deps {
   verifyToken: VerifyToken;
   store: Store;
   authAdmin: AuthAdmin;
+  /** The photos kept with the meals (spec 043). */
+  photoFiles: PhotoFiles;
   /** Open Food Facts, one product per call (spec 006 AC3). */
   lookupProduct: LookupProduct;
   /** Claude reading a nutrition label (spec 006 AC15). */

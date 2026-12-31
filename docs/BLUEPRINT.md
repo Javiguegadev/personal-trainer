@@ -203,8 +203,8 @@ Daily signals (one row per user and local_date, upsert)
                  source[manual|health_import])
 
 Logs (instances, client-generated ids)
-  meals(id, user_id, local_date, eaten_at, meal_type, input_method[text|photo|barcode|manual|saved|plan])
-  meal_items(id, meal_id, food_id?, label, grams, kcal/protein/carbs/fat snapshot)
+  meal_items(id, user_id, local_date, meal_type, input_method, food_id?, label, grams, kcal/protein/carbs/fat snapshot)
+  meal_photos(id, user_id, local_date, meal_type, width, height, bytes)        ← spec 043, files in Storage
   saved_meals(id, user_id, name) → saved_meal_items                          (same shape as meal_items)
   workouts(id, user_id, local_date, started_at, kind[gym|sport], program_session_id?, minutes, session_rpe)
   workout_sets(id, workout_id, exercise_id, reps, weight, rpe, distance, duration) / personal_records
@@ -244,11 +244,8 @@ Changes from v2:
 - **Weight is a time series** (`body_measurements`), which makes the trend and the weekly review possible.
   The latest entry is copied to `profiles.weight_kg` and recomputes the targets (ADR 005).
 - **Injuries are structured**, so programs can filter exercises.
-- **`meals` → `meal_items`** replaces the flat `meal_entries`: a photo or a sentence is one meal with
-  several foods. Until a meal has data of its own (the plate photo, saved meals), spec 005 stores only
-  `meal_items` with `user_id`, `local_date` and `meal_type`: a meal is the items of one day and meal
-  type. Slice (c) (spec 007) stores no photo, so it adds only the `photo` and `text` input methods;
-  the `meals` row arrives with saved meals or with a stored photo.
+- **A meal is the `meal_items` of one day and meal type** (spec 005): there is no `meals` table. The photos
+  the user keeps hang from the same day and type (`meal_photos`, spec 043).
 
 ### User context (read model)
 
@@ -281,8 +278,9 @@ typed tables ─► @pt/core context functions (pure) ─► ContextSnapshot (Zo
 - **`local_date`.** Every log and daily signal carries the user's day plus a timestamp. The day starts at
   `day_start_minute` (midnight by default), so a shift worker's 02:00 meal counts for the right day.
 - **Photos.** They are resized on the device before upload. The AI result is always an editable draft,
-  never an automatic entry. Photos are not stored by default; if one is stored, it lives in a private
-  bucket and account deletion removes it explicitly through the Storage API.
+  never an automatic entry. A plate photo is stored only when the user asks for it (spec 043): without
+  metadata, in the private bucket `meal-photos`, seen through links signed for an hour, and deleted with the
+  account through the Storage API. Label photos are never stored.
 
 ## 6. Payments
 

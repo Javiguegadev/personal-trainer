@@ -14,6 +14,7 @@ export * from './review';
 export * from './safety';
 export * from './nutrition';
 export * from './food';
+export * from './meal-photos';
 export * from './dishes';
 export * from './community';
 export * from './training';
